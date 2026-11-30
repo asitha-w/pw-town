@@ -240,6 +240,7 @@ pre.art { margin: 0; font: 500 13px/1.45 var(--mono); color: var(--muted); backg
 pre.art.wide { margin-top: 40px; }
 pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y { color: var(--mustard); } pre.art .f { color: var(--fg); }
 @media (max-width: 900px) { .feat.has-art { grid-template-columns: minmax(0, 1fr); gap: 20px; } .feat.has-art:nth-of-type(even) pre.art { order: 0; } pre.art { font-size: 11.5px; } }
+.hero .tagline { font-size: clamp(1.1rem, 2vw, 1.35rem); font-weight: 600; color: var(--fg); margin: 14px 0 0; }
 </style>
 </head>
 <body>
@@ -262,8 +263,9 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <section class="hero">
   <div class="wrap">
     <div>
-      <span class="kicker">A platform watch with AI on call</span>
-      <h1>Scripts watch. Models only think when something's <em>wrong</em>.</h1>
+      <span class="kicker">pw-town · open source</span>
+      <h1>A platform watch with <em>AI on call</em>.</h1>
+      <p class="tagline">Scripts watch. Models only think when something's wrong.</p>
       <p class="sub">A small, self-hosted town of agents that looks into trouble on your platform and hands you the answer. <span class="mustard">You decide.</span></p>
       <a class="btn primary" href="https://github.com/asitha-w/pw-town">View on GitHub</a><a class="btn ghost" href="#how">How it works</a>
     </div>
