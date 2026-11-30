@@ -328,8 +328,21 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   <span class="f">└───────────────┘   └────────────────┘</span>
      each step goes where its tools are</pre>
       </article>
-      <article class="feat" style="--c:var(--mustard)">
+      <article class="feat has-art" style="--c:var(--mustard)">
         <div><span class="n">3</span><h3>Connections in your words</h3><p>A tool, a login and an agreement you write, plus a never-list enforced by a hook. Every command is recorded. The login is the only hard limit, so give it the weakest one that does the job.</p><span class="tag">you decide</span></div>
+      <pre class="art">  connection  <span class="f">kube-staging</span>
+  ┌─────────────────────────────────────┐
+  │ tool       kubectl                  │
+  │ login      the hard limit           │
+  │ agreement  <span class="y">"Read anything. Never</span>     │
+  │            <span class="y">delete or scale."</span>        │
+  │ never      <span class="y">kubectl delete *</span>         │
+  └─────────────────────────────────────┘
+      worker tries:  kubectl delete pod x
+                │
+         <span class="m">hook ──┤</span>  <span class="m">✗ refused, recorded</span>
+                │
+      worker runs:   kubectl get pods   <span class="m">✓</span></pre>
       </article>
       <article class="feat has-art" style="--c:var(--falu)">
         <div><span class="n">4</span><h3>The second time is cheaper</h3><p>Answers go into a knowledge graph that every agent searches first. The Mayor writes playbooks from real work; you mark them reviewed.</p></div>
@@ -345,8 +358,17 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
    <span class="f">└────────────────────┘</span>
      the second time is cheaper</pre>
       </article>
-      <article class="feat" style="--c:var(--moss)">
+      <article class="feat has-art" style="--c:var(--moss)">
         <div><span class="n">5</span><h3>The Doctor</h3><p>Checks every login, says plainly when one can write, and repairs what it can, such as a dropped port-forward. No model.</p><span class="tag">free and deterministic</span></div>
+      <pre class="art">  $ pw doctor          <span class="m">every hour · no model</span>
+  ┌─────────────────────────────────────┐
+  │ <span class="m">ok</span>        core                      │
+  │ <span class="m">ok</span>        database                  │
+  │ <span class="m">ok</span>        gh         logged in      │
+  │ <span class="y">!!</span>        kube-staging  <span class="y">CAN WRITE</span>   │
+  │ <span class="r">✗</span> → <span class="m">✓</span>     port-forward  <span class="m">repaired</span>    │
+  └─────────────────────────────────────┘
+        <span class="m">$0 · fixed commands · says it plainly</span></pre>
       </article>
     </div>
   </div>
