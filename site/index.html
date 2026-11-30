@@ -234,6 +234,12 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 }
 .hero .wrap { grid-template-columns: minmax(0, 1fr); } .hero .wrap > * { max-width: 760px; }
 .feat { grid-template-columns: minmax(0, 1fr); max-width: 720px; padding: 40px 0; gap: 0; }
+.feat.has-art { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); max-width: none; gap: 48px; }
+.feat.has-art:nth-of-type(even) pre.art { order: -1; }
+pre.art { margin: 0; font: 500 13px/1.45 var(--mono); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; overflow-x: auto; min-width: 0; white-space: pre; }
+pre.art.wide { margin-top: 40px; }
+pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y { color: var(--mustard); } pre.art .f { color: var(--fg); }
+@media (max-width: 900px) { .feat.has-art { grid-template-columns: minmax(0, 1fr); gap: 20px; } .feat.has-art:nth-of-type(even) pre.art { order: 0; } pre.art { font-size: 11.5px; } }
 </style>
 </head>
 <body>
@@ -289,17 +295,55 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     </div>
 
     <div class="feats">
-      <article class="feat" style="--c:var(--moss)">
+      <article class="feat has-art" style="--c:var(--moss)">
         <div><span class="n">1</span><h3>Zero-cost loops</h3><p>Watches and the Doctor are plain scripts and fixed commands, approved by you as text. They run all day without calling a model.</p><span class="tag">free and deterministic</span></div>
+      <pre class="art"><span class="m">      .-----------------.
+     /   every 15 min    \
+    |   ┌─────────────┐   |
+    |   │  watch.py   │   |      $0 a tick
+    |   └──────┬──────┘   |
+     \   tick  │  tick   /
+      '--------┼--------'</span>
+               │ <span class="f">nothing found</span>  <span class="m">→ sleep</span>
+               │
+               ▼ <span class="f">found something</span>
+         <span class="r">┌───────────┐</span>
+         <span class="r">│   Mayor   │</span>   paid, capped
+         <span class="r">└─────┬─────┘</span>
+               ▼
+         <span class="y">[ you decide ]</span></pre>
       </article>
-      <article class="feat" style="--c:var(--muted)">
+      <article class="feat has-art" style="--c:var(--muted)">
         <div><span class="n">2</span><h3>Runners where the tools are</h3><p>A workers runner in a container takes the Mayor's turns. A local runner on your machine uses its tools for worker steps, watches and the Doctor. Each step goes to the runner that has what it needs.</p></div>
+      <pre class="art">               <span class="r">┌──────────┐</span>
+               <span class="r">│  Mayor   │</span>  writes the plan
+               <span class="r">└────┬─────┘</span>
+          ┌─────────┴─────────┐
+          ▼                   ▼
+  <span class="f">┌───────────────┐   ┌────────────────┐</span>
+  <span class="f">│ workers runner│   │ local runner   │</span>
+  <span class="f">│  ▣ container  │   │ ⌂ your machine │</span>
+  <span class="f">│               │   │  kubectl  gh   │</span>
+  <span class="f">│  Mayor turns  │   │  az   gcx      │</span>
+  <span class="f">└───────────────┘   └────────────────┘</span>
+     each step goes where its tools are</pre>
       </article>
       <article class="feat" style="--c:var(--mustard)">
         <div><span class="n">3</span><h3>Connections in your words</h3><p>A tool, a login and an agreement you write, plus a never-list enforced by a hook. Every command is recorded. The login is the only hard limit, so give it the weakest one that does the job.</p><span class="tag">you decide</span></div>
       </article>
-      <article class="feat" style="--c:var(--falu)">
+      <article class="feat has-art" style="--c:var(--falu)">
         <div><span class="n">4</span><h3>The second time is cheaper</h3><p>Answers go into a knowledge graph that every agent searches first. The Mayor writes playbooks from real work; you mark them reviewed.</p></div>
+      <pre class="art">  first time                   second time
+  <span class="r">●───●───●───●───●</span>              <span class="m">●═══════●</span>
+  look  try  ask  find  fix      playbook  fix
+           │
+           ▼
+   <span class="f">┌────────────────────┐</span>
+   <span class="f">│  knowledge graph   │</span>  system ── work
+   <span class="f">│   ▤ playbooks      │</span>     │      │
+   <span class="f">│   ▤ systems  ▤ work│</span>  playbook ─┘
+   <span class="f">└────────────────────┘</span>
+     the second time is cheaper</pre>
       </article>
       <article class="feat" style="--c:var(--moss)">
         <div><span class="n">5</span><h3>The Doctor</h3><p>Checks every login, says plainly when one can write, and repairs what it can, such as a dropped port-forward. No model.</p><span class="tag">free and deterministic</span></div>
@@ -319,6 +363,21 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
       <li style="--c:var(--falu)"><b>Workers check things</b><span>Read-only, by default.</span></li>
       <li style="--c:var(--mustard)"><b>You get the answer and decide</b><span>In your inbox.</span></li>
     </ol>
+    <pre class="art wide"><span class="m">  1 something looks off       2 a Case opens</span>           <span class="r">3 the Mayor plans</span>
+  <span class="m">┌──────────┐                ┌──────────┐</span>             <span class="r">┌──────────┐</span>
+  <span class="m">│ watch.py │ ── finding ──▶ │   Case   │</span> ── goal ──▶ <span class="r">│  Mayor   │</span>
+  <span class="m">└──────────┘     $0         └──────────┘</span>             <span class="r">└────┬─────┘</span>
+                                                             │ plan, or a playbook
+                                              ┌──────────────┼──────────────┐
+                                              ▼              ▼              ▼
+                                         <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>
+                                         <span class="r">│ worker │     │ worker │     │ worker │</span>  <span class="r">4 workers check</span>
+                                         <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>    read-only
+                                             └──────────────┼──────────────┘
+                                                            ▼
+                                                  <span class="y">┌──────────────────┐</span>
+                                                  <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
+                                                  <span class="y">└──────────────────┘</span></pre>
     <div class="gloss">
       <p><b class="mustard">You:</b> the only human. Says yes or no.</p>
       <p><b class="falu">Mayor:</b> the planner. Thinks, never touches your systems itself.</p>
