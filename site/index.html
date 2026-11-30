@@ -246,6 +246,15 @@ pre.art.wide { margin-top: 40px; }
 pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y { color: var(--mustard); } pre.art .f { color: var(--fg); }
 @media (max-width: 900px) { .feat.has-art { grid-template-columns: minmax(0, 1fr); gap: 20px; } .feat.has-art:nth-of-type(even) pre.art { order: 0; } pre.art { font-size: 11.5px; } }
 .hero .tagline { font-size: clamp(1.1rem, 2vw, 1.35rem); font-weight: 600; color: var(--fg); margin: 14px 0 0; }
+.zero { display: block; text-align: center; }
+.zero-num { font-size: clamp(4rem, 9vw, 6rem); }
+.zero-cap { margin: 10px auto 0; max-width: none; }
+#zero { padding-bottom: 24px; }
+.story li b { font-size: 19px; display: block; }
+.story li span { font-size: 16px; display: block; }
+#how { padding-top: 40px; }
+.story li .cost { display: inline-block; font: 500 12px/1 var(--mono); font-style: normal; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); border-radius: 999px; padding: 4px 10px; margin: 8px 0 6px; }
+.gloss img.who { width: 72px; height: 72px; }
 </style>
 </head>
 <body>
@@ -255,8 +264,8 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <a class="brand" href="#"><span class="logo"></span>pw-town</a>
     <nav aria-label="Sections">
       <a href="#zero">$0</a>
-      <a href="#different">Keeps watch</a>
-      <a href="#how">How it works</a>
+      <a href="#how">How it works</a><a href="#different">Keeps watch</a>
+      
       <a href="#see">See it</a>
       <a class="gh" href="https://github.com/asitha-w/pw-town">GitHub</a>
     </nav>
@@ -280,16 +289,45 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 
 <section id="zero">
   <div class="wrap zero">
-    <div>
-      <div class="zero-num">$0</div>
-      <p class="zero-cap">in model spend when nothing is wrong.</p>
-    </div>
-    <ol class="ladder">
-      <li class="l-moss"><div class="row1"><b>A watch ticks</b><span class="cost">$0</span></div><p>A plain script on a timer. No model inside.</p></li>
-      <li class="l-moss"><div class="row1"><b>The Doctor checks</b><span class="cost">$0</span></div><p>Fixed commands. No model either.</p></li>
-      <li class="l-falu"><div class="row1"><b>The Mayor plans</b><span class="cost">paid · capped</span></div><p>Only when a watch finds something. Spend limits apply.</p></li>
-      <li class="l-mustard"><div class="row1"><b>You decide</b><span class="cost">your call</span></div><p>The answer lands in your inbox.</p></li>
+    <div class="zero-num">$0</div>
+    <p class="zero-cap">in model spend when nothing is wrong.</p>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="lead">Five steps. You only show up for the last one.</p>
+    <ol class="story">
+      <li style="--c:var(--moss)"><b>Something looks off</b><em class="cost">$0</em><span>A watch notices.</span></li>
+      <li style="--c:var(--moss)"><b>A Case opens</b><em class="cost">$0</em><span>One thing to look at.</span></li>
+      <li style="--c:var(--falu)"><b>The Mayor makes a plan</b><em class="cost">paid · capped</em><span>Or reuses a playbook.</span></li>
+      <li style="--c:var(--falu)"><b>Workers check things</b><em class="cost">paid · capped</em><span>Read-only, by default.</span></li>
+      <li style="--c:var(--mustard)"><b>You get the answer and decide</b><em class="cost">your call</em><span>In your inbox.</span></li>
     </ol>
+    <pre class="art wide"><span class="m">  1 something looks off       2 a Case opens</span>           <span class="r">3 the Mayor plans</span>
+  <span class="m">┌──────────┐                ┌──────────┐</span>             <span class="r">┌──────────┐</span>
+  <span class="m">│ watch.py │ ── finding ──▶ │   Case   │</span> ── goal ──▶ <span class="r">│  Mayor   │</span>
+  <span class="m">└──────────┘     $0         └──────────┘</span>             <span class="r">└────┬─────┘</span>
+                                                             │ plan, or a playbook
+                                              ┌──────────────┼──────────────┐
+                                              ▼              ▼              ▼
+                                         <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>
+                                         <span class="r">│ worker │     │ worker │     │ worker │</span>  <span class="r">4 workers check</span>
+                                         <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>    read-only
+                                             └──────────────┼──────────────┘
+                                                            ▼
+                                                  <span class="y">┌──────────────────┐</span>
+                                                  <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
+                                                  <span class="y">└──────────────────┘</span></pre>
+    <div class="gloss">
+      <p><img class="who" src="img/you-letter.webp" alt="" width="56" height="56" loading="lazy"><span><b class="mustard">You:</b> the only human. Says yes or no.</span></p>
+      <p><img class="who" src="img/mayor-fox.webp" alt="" width="56" height="56" loading="lazy"><span><b class="falu">Mayor:</b> the planner. Thinks, never touches your systems itself.</span></p>
+      <p><img class="who" src="img/worker-hedgehog.webp" alt="" width="56" height="56" loading="lazy"><span><b class="falu">Worker:</b> does one step, then reports back.</span></p>
+      <p><img class="who" src="img/watch-owl.webp" alt="" width="56" height="56" loading="lazy"><span><b class="moss">Watch:</b> a small script on a timer.</span></p>
+      <p><img class="who" src="img/doctor-badger.webp" alt="" width="56" height="56" loading="lazy"><span><b class="moss">Doctor:</b> checks the town is healthy.</span></p>
+      <p><span><b>Front desk:</b> the <code>/pw</code> skill in your Claude Code session.</span></p>
+    </div>
   </div>
 </section>
 
@@ -398,42 +436,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   </div>
 </section>
 
-<section id="how">
-  <div class="wrap">
-    <h2>How it works</h2>
-    <p class="lead">Five steps. You only show up for the last one.</p>
-    <ol class="story">
-      <li style="--c:var(--moss)"><b>Something looks off</b><span>A watch notices.</span></li>
-      <li style="--c:var(--moss)"><b>A Case opens</b><span>One thing to look at.</span></li>
-      <li style="--c:var(--falu)"><b>The Mayor makes a plan</b><span>Or reuses a playbook.</span></li>
-      <li style="--c:var(--falu)"><b>Workers check things</b><span>Read-only, by default.</span></li>
-      <li style="--c:var(--mustard)"><b>You get the answer and decide</b><span>In your inbox.</span></li>
-    </ol>
-    <pre class="art wide"><span class="m">  1 something looks off       2 a Case opens</span>           <span class="r">3 the Mayor plans</span>
-  <span class="m">┌──────────┐                ┌──────────┐</span>             <span class="r">┌──────────┐</span>
-  <span class="m">│ watch.py │ ── finding ──▶ │   Case   │</span> ── goal ──▶ <span class="r">│  Mayor   │</span>
-  <span class="m">└──────────┘     $0         └──────────┘</span>             <span class="r">└────┬─────┘</span>
-                                                             │ plan, or a playbook
-                                              ┌──────────────┼──────────────┐
-                                              ▼              ▼              ▼
-                                         <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>
-                                         <span class="r">│ worker │     │ worker │     │ worker │</span>  <span class="r">4 workers check</span>
-                                         <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>    read-only
-                                             └──────────────┼──────────────┘
-                                                            ▼
-                                                  <span class="y">┌──────────────────┐</span>
-                                                  <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
-                                                  <span class="y">└──────────────────┘</span></pre>
-    <div class="gloss">
-      <p><img class="who" src="img/you-letter.webp" alt="" width="56" height="56" loading="lazy"><span><b class="mustard">You:</b> the only human. Says yes or no.</span></p>
-      <p><img class="who" src="img/mayor-fox.webp" alt="" width="56" height="56" loading="lazy"><span><b class="falu">Mayor:</b> the planner. Thinks, never touches your systems itself.</span></p>
-      <p><img class="who" src="img/worker-hedgehog.webp" alt="" width="56" height="56" loading="lazy"><span><b class="falu">Worker:</b> does one step, then reports back.</span></p>
-      <p><img class="who" src="img/watch-owl.webp" alt="" width="56" height="56" loading="lazy"><span><b class="moss">Watch:</b> a small script on a timer.</span></p>
-      <p><img class="who" src="img/doctor-badger.webp" alt="" width="56" height="56" loading="lazy"><span><b class="moss">Doctor:</b> checks the town is healthy.</span></p>
-      <p><span><b>Front desk:</b> the <code>/pw</code> skill in your Claude Code session.</span></p>
-    </div>
-  </div>
-</section>
+
 
 <section id="reliable">
   <div class="wrap">
