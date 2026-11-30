@@ -1,18 +1,63 @@
-# Platform Watch
+# pw-town
 
-`pw` runs a small town of agents on your machine that watches your platform, finds out why
-something is wrong, and hands you the answer or a pull request. It is built for one platform
-engineer: you stay in your own Claude Code session, and the town does the legwork.
+**A platform watch with AI on call.** Scripts watch. Models only think when something's wrong.
+
+`pw` runs a small, self-hosted town of agents that watches your platform, finds out why something
+is wrong, and hands you the answer or a pull request. It is built for one platform engineer: you
+stay in your own Claude Code session, and the town does the legwork. You decide.
+
+Product page: https://asitha-w.github.io/pw-town/
+
+## How it keeps watch
+
+Cheap when it's quiet, careful when it's not.
+
+1. **Zero-cost loops.** Watches and the Doctor are plain scripts and fixed commands you approve as
+   text. They run all day without calling a model; the model is paid only when a script finds
+   something, and spend limits cap it.
+2. **Runners where the tools are.** A workers runner in a container takes the Mayor's turns. A local
+   runner on your machine uses its tools for worker steps, watches and the Doctor. Each step goes to
+   the runner that has what it needs.
+3. **Connections in your words.** A tool, a login and an agreement you write, plus a never list
+   enforced by a hook. Every command is recorded. The login is the only hard limit.
+4. **The second time is cheaper.** Answers go into a knowledge graph that every agent searches first.
+   The Mayor writes playbooks from real work; you mark them reviewed.
+5. **The Doctor.** Checks every login, says plainly when one can write, and repairs what it can,
+   such as a dropped port-forward. No model.
+6. **Durable execution, on DBOS.** Every investigation, step and watch run is a
+   [DBOS](https://github.com/dbos-inc/dbos-transact-golang) workflow in Postgres. A restart picks up
+   where it stopped: nothing finished runs again, nothing paid for is paid twice, and a wait for you
+   survives anything.
+
+## How it works
+
+Five steps. You only show up for the last one.
+
+```
+  1 something looks off       2 a Case opens           3 the Mayor plans
+  ┌──────────┐                ┌──────────┐             ┌──────────┐
+  │ watch.py │ ── finding ──▶ │   Case   │ ── goal ──▶ │  Mayor   │
+  └──────────┘     $0         └──────────┘             └────┬─────┘
+                                                             │ plan, or a playbook
+                                              ┌──────────────┼──────────────┐
+                                              ▼              ▼              ▼
+                                         ┌────────┐     ┌────────┐     ┌────────┐
+                                         │ worker │     │ worker │     │ worker │  4 workers check
+                                         └───┬────┘     └───┬────┘     └───┬────┘    read-only
+                                             └──────────────┼──────────────┘
+                                                            ▼
+                                                  ┌──────────────────┐
+                                                  │ answer, in inbox │ ──▶ [ you decide ]  5
+                                                  └──────────────────┘
+```
 
 - **Watches** are plain scripts you approve. They run on a schedule and print findings. No model.
 - A new finding opens a **Case** and, when the watch says so, starts an **investigation**.
 - The **Mayor** (Claude) plans the investigation; **workers** (Claude) carry out its steps with the
   real tools: `kubectl`, `az`, `gh`, `gcx`, `git`.
 - The answer waits in your **inbox**. Nothing that gives the town more reach happens without your yes.
-- The **Doctor** checks the town and its connections every hour and repairs what it safely can.
 
-Built in Go on Postgres and [DBOS](https://github.com/dbos-inc/dbos-transact-golang). Runs on Linux
-and macOS.
+Built in Go on Postgres and DBOS. Runs on Linux and macOS.
 
 ## How the town reaches your systems
 
