@@ -287,7 +287,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 
 <section id="different">
   <div class="wrap">
-    <h2>Five things that make it different</h2>
+    <h2>Six things that make it different</h2>
     <div class="legend">
       <span style="--c:var(--moss)">free and deterministic</span>
       <span style="--c:var(--falu)">a model thinks</span>
@@ -369,6 +369,21 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   │ <span class="r">✗</span> → <span class="m">✓</span>     port-forward  <span class="m">repaired</span>    │
   └─────────────────────────────────────┘
         <span class="m">$0 · fixed commands · says it plainly</span></pre>
+      </article>
+      <article class="feat has-art" style="--c:var(--moss)">
+        <div><span class="n">6</span><h3>Durable execution, on DBOS</h3><p>Every investigation, step and watch run is a DBOS workflow in Postgres. A restart picks up where it stopped: nothing finished runs again, nothing paid for is paid twice, and a wait for you survives anything.</p><span class="tag">free and deterministic</span></div>
+<pre class="art">  investigation  <span class="f">a DBOS workflow, kept in Postgres</span>
+  ─────────────────────────────────────────
+  <span class="m">✓</span> <span class="r">Mayor plans</span>            <span class="m">recorded</span>
+  <span class="m">✓</span> <span class="r">worker step 1</span>          <span class="m">recorded</span>
+  <span class="m">✓</span> <span class="y">waits for you</span>          <span class="m">recorded</span>
+           │
+     <span class="f">⚡ the machine restarts</span>
+           │
+  <span class="m">↻ resume</span>   replays the record,
+             pays for nothing twice
+  <span class="r">→ worker step 2</span>          runs once
+  <span class="m">✓</span> answer                 <span class="y">in your inbox</span></pre>
       </article>
     </div>
   </div>
