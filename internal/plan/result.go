@@ -1,0 +1,170 @@
+package plan
+
+// A step's result (one finding with evidence that cites this task's commands or knowledge nodes)
+// and the Mayor's turns.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/asitha-w/pw-town/internal/town"
+)
+
+// Result is what a worker submits with `pw result`.
+type Result struct {
+	Finding    string     `json:"finding"`
+	Evidence   []Evidence `json:"evidence"`
+	Confidence float64    `json:"confidence"`
+}
+
+// Evidence cites one tool call of this task or one knowledge node.
+type Evidence struct {
+	Call string `json:"call,omitempty"`
+	Node string `json:"node,omitempty"`
+	Note string `json:"note"`
+}
+
+// Cited says which citations exist: the task's tool call ids, and a lookup for node ids (nil
+// accepts any node id).
+type Cited struct {
+	Calls map[string]bool
+	Node  func(id string) bool
+}
+
+const (
+	maxFinding  = 2000
+	maxEvidence = 10
+	maxNote     = 500
+)
+
+// CheckResult decodes and checks a worker's result. Its errors are what the worker is told.
+func CheckResult(raw []byte, c Cited) (*Result, error) {
+	var r Result
+	if err := strictJSON(raw, &r); err != nil {
+		return nil, fmt.Errorf(`a result is {"finding", "evidence": [{"call" or "node", "note"}], "confidence"}: %w`, err)
+	}
+	if n := len(strings.TrimSpace(r.Finding)); n == 0 || len(r.Finding) > maxFinding {
+		return nil, fmt.Errorf("finding must be 1 to %d characters", maxFinding)
+	}
+	if r.Confidence < 0 || r.Confidence > 1 {
+		return nil, errors.New("confidence must be a number from 0 to 1")
+	}
+	if err := c.check(r.Evidence); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+func (c Cited) check(ev []Evidence) error {
+	if len(ev) == 0 {
+		return errors.New("no evidence: cite a call of this task (its id from pw x) or a node")
+	}
+	if len(ev) > maxEvidence {
+		return fmt.Errorf("at most %d evidence items", maxEvidence)
+	}
+	for i, e := range ev {
+		switch {
+		case (e.Call == "") == (e.Node == ""):
+			return fmt.Errorf("evidence %d: give exactly one of call or node", i+1)
+		case e.Call != "" && !c.Calls[e.Call]:
+			return fmt.Errorf("evidence %d: %s is not a call of this task", i+1, e.Call)
+		case e.Node != "" && c.Node != nil && !c.Node(e.Node):
+			return fmt.Errorf("evidence %d: no node %s", i+1, e.Node)
+		case strings.TrimSpace(e.Note) == "" || len(e.Note) > maxNote:
+			return fmt.Errorf("evidence %d: note must be 1 to %d characters", i+1, maxNote)
+		}
+	}
+	return nil
+}
+
+// Turn is what a Mayor turn returns: a plan, or a verdict on a round.
+type Turn struct {
+	Plan     *Doc       `json:"plan,omitempty"`
+	Verdict  string     `json:"verdict,omitempty"` // answer | more | ask
+	Answer   string     `json:"answer,omitempty"`
+	Evidence []Evidence `json:"evidence,omitempty"`
+	Steps    []Step     `json:"steps,omitempty"`
+	Question string     `json:"question,omitempty"`
+	Why      string     `json:"why,omitempty"`
+	// Replies answer parked workers (more): step id → the reply its continuation carries.
+	Replies map[string]string `json:"replies,omitempty"`
+	// For is the parked step an ask is on behalf of: its question goes to the overseer.
+	For string `json:"for,omitempty"`
+	// Learn is what an answer says about a playbook: the one used and whether it held, or one the
+	// Mayor writes or changes from what the investigation found.
+	Learn *Learn `json:"playbook,omitempty"`
+}
+
+// Learn is a Mayor's report on one playbook. Fields are the playbook's own (when, goal, steps,
+// limits, cause, aliases), checked by Town knowledge against the playbook type.
+type Learn struct {
+	// None is why the investigation taught nothing reusable; then nothing else is set.
+	None    string         `json:"none,omitempty"`
+	ID      string         `json:"id,omitempty"` // playbook/<slug>
+	Worked  *bool          `json:"worked,omitempty"`
+	Note    string         `json:"note,omitempty"`
+	Title   string         `json:"title,omitempty"`
+	Summary string         `json:"summary,omitempty"`
+	Fields  map[string]any `json:"fields,omitempty"`
+}
+
+// CheckTurn decodes and checks a Mayor turn. A plan is validated whole; a verdict's new steps are
+// validated against the plan so far (Doc.Add does that when they are applied, so here only the
+// shape is checked). The answer's evidence cites calls of the investigation.
+func CheckTurn(raw []byte, cfg *town.Config, c Cited) (*Turn, error) {
+	var t Turn
+	if err := strictJSON(raw, &t); err != nil {
+		return nil, fmt.Errorf("a turn is {\"plan\": ...} or {\"verdict\": \"answer\"|\"more\"|\"ask\", ...}: %w", err)
+	}
+	if t.Plan != nil {
+		if t.Verdict != "" {
+			return nil, errors.New("give a plan or a verdict, not both")
+		}
+		return &t, t.Plan.Validate(cfg)
+	}
+	if t.Learn != nil && t.Verdict != "answer" {
+		return nil, errors.New("a playbook report goes with an answer verdict")
+	}
+	switch t.Verdict {
+	case "answer":
+		if strings.TrimSpace(t.Answer) == "" || len(t.Answer) > maxFinding {
+			return nil, fmt.Errorf("an answer must be 1 to %d characters", maxFinding)
+		}
+		if err := c.check(t.Evidence); err != nil {
+			return nil, err
+		}
+		switch l := t.Learn; {
+		case l == nil:
+			return nil, errors.New("say what the town learned: --playbook with the playbook you used (id, worked, note) or one you write for this job (id, title, goal, steps); or --playbook 'none: <why this job will not come again>'")
+		case l.None != "" && (l.ID != "" || len(l.Fields) > 0):
+			return nil, errors.New("playbook: give none with its reason, or a playbook, not both")
+		case l.None == "" && l.ID == "":
+			return nil, errors.New("playbook: give its id (playbook/<slug>), or none with the reason")
+		}
+		return &t, nil
+	case "more":
+		if len(t.Steps)+len(t.Replies) == 0 || strings.TrimSpace(t.Why) == "" {
+			return nil, errors.New("more needs why, and steps or replies to parked workers")
+		}
+		for id, r := range t.Replies {
+			if strings.TrimSpace(r) == "" || len(r) > maxFinding {
+				return nil, fmt.Errorf("the reply to %s must be 1 to %d characters", id, maxFinding)
+			}
+		}
+	case "ask":
+		if (strings.TrimSpace(t.Question) == "" && t.For == "") || strings.TrimSpace(t.Why) == "" {
+			return nil, errors.New("ask needs why, and a question or for: the parked step whose question goes to the overseer")
+		}
+	default:
+		return nil, fmt.Errorf("verdict must be answer, more or ask, not %q", t.Verdict)
+	}
+	return &t, nil
+}
+
+func strictJSON(raw []byte, v any) error {
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}

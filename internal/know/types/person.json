@@ -1,0 +1,15 @@
+{ "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "person",
+  "description": "Someone work waits on or is shared with. Handles only, never contact details. From Cairn schemas/person.yaml.",
+  "type": "object",
+  "properties": {
+    "handle": { "type": "string", "x-owner": "human", "description": "GitHub or chat handle" },
+    "role":   { "type": "string", "x-owner": "human" },
+    "tags":   { "type": "array", "items": {"type": "string"}, "x-owner": "human" },
+    "body":    { "type": "string", "x-owner": "human",
+                 "description": "Markdown kept as written under the title: an intro, Gotchas, Runbooks (Cairn's body)" } },
+  "additionalProperties": false,
+  "x-owners": { "title": "human|producer:*", "state": "human",
+                "decision": "human", "context": "human", "log": "human|producer:*" },
+  "x-relations": {
+    "owns": { "to": ["system", "work"], "owner": "human" } } }

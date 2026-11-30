@@ -1,0 +1,313 @@
+// Package inbox is the only code that writes town.inbox: one row for
+// everything that waits on a person. It also sets a Case's state, which a wait changes with it.
+package inbox
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/asitha-w/pw-town/internal/runes"
+)
+
+// Q is what the functions here write through: a dbos.Tx inside a workflow, or Pgx(tx) in a handler.
+type Q = dbos.Querier
+
+// ErrNotOpen: the row is not open (HTTP 409).
+var ErrNotOpen = errors.New("not open")
+
+// Item is a row to open. There is no title field: the title comes from Title.
+type Item struct {
+	WaitKey, Case, Kind, Addressee, Subject string
+	Body, Author                            string
+	Options                                 []string
+	Command                                 string // "{id}" is replaced by the row's id
+	// TitleFacts fill the title template after the subject's id: names from code or town.yaml
+	// (a tool, a connection, a gate rule), never text an agent wrote.
+	TitleFacts    []string
+	WfID, Message string // the workflow and DBOS message the reply goes to
+	OnTimeout     string // none | assume | fail | deny
+	Expires       time.Time
+}
+
+// Row is a row as the routes return it.
+type Row struct {
+	ID        string     `json:"id"`
+	Case      string     `json:"case"`
+	Kind      string     `json:"kind"`
+	Addressee string     `json:"addressee"`
+	Subject   string     `json:"subject"`
+	Title     string     `json:"title"`
+	Body      string     `json:"body"`
+	Author    string     `json:"author"`
+	Options   []string   `json:"options,omitempty"`
+	Command   string     `json:"command,omitempty"`
+	State     string     `json:"state"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Reply     *string    `json:"reply,omitempty"`
+	RepliedBy *string    `json:"replied_by,omitempty"`
+	SeenAt    *time.Time `json:"seen_at,omitempty"`
+}
+
+// titles: one template per kind and subject kind; %s is the subject's id.
+var titles = map[string]string{
+	"plan inv":        "Investigation %s needs a plan",
+	"answer inv":      "Investigation %s has an answer",
+	"question inv":    "Investigation %s asks you a question",
+	"question work":   "Worker %s asks a question",
+	"runner inv":      "Investigation %s waits for a runner",
+	"approval call":   "Refused call %s: %s on %s, rule %s",
+	"approval def":    "Approve %s",
+	"approval config": "Power change #%s waits for your approval",
+	"advice town":     "Advice from the Doctor",
+	"advice def":      "Watch %s needs a look",
+	"tell work":       "A message for worker %s",
+	"advice limits":   "Spend limit %s reached",
+	"answer notice":   "Watch %s has something ready for you",
+}
+
+// Title is the code-written title of a kind and subject ('inv:ik3m9q').
+func Title(kind, subject string, facts ...string) (string, error) {
+	sk, id, _ := strings.Cut(subject, ":")
+	t, ok := titles[kind+" "+sk]
+	if !ok {
+		return "", fmt.Errorf("no title template for %s %s", kind, sk)
+	}
+	if !strings.Contains(t, "%s") {
+		return t, nil
+	}
+	args := []any{id}
+	for _, f := range facts {
+		args = append(args, f)
+	}
+	if n := strings.Count(t, "%s"); len(args) != n {
+		return "", fmt.Errorf("title %s %s takes %d facts, got %d", kind, sk, n-1, len(facts))
+	}
+	return runes.Cut(fmt.Sprintf(t, args...), 120, ""), nil
+}
+
+const crockford = "0123456789abcdefghjkmnpqrstvwxyz"
+
+// NewID is prefix plus 6 Crockford base32 characters from crypto/rand.
+func NewID(prefix string) string {
+	b := make([]byte, 6)
+	rand.Read(b)
+	for i := range b {
+		b[i] = crockford[int(b[i])%32]
+	}
+	return prefix + string(b)
+}
+
+// Open inserts the row, or returns the id of the row already opened under its wait key.
+func Open(ctx context.Context, q Q, it Item) (string, error) {
+	title, err := Title(it.Kind, it.Subject, it.TitleFacts...)
+	if err != nil {
+		return "", err
+	}
+	it.Body = runes.Cut(it.Body, 4000, "")
+	if it.OnTimeout == "" {
+		it.OnTimeout = "none"
+	}
+	var opts, exp, wf, msg any
+	if it.Options != nil {
+		opts, _ = json.Marshal(it.Options)
+	}
+	if !it.Expires.IsZero() {
+		exp = it.Expires
+	}
+	if it.WfID != "" {
+		wf, msg = it.WfID, it.Message
+	}
+	for range 5 {
+		id := NewID("rq-")
+		res, err := q.Exec(ctx, `insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, body, author,
+			options, command, wf_id, message, on_timeout, expires_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+			on conflict do nothing`, id, it.WaitKey, it.Case, it.Kind, it.Addressee, it.Subject, title, it.Body, it.Author,
+			opts, strings.ReplaceAll(it.Command, "{id}", id), wf, msg, it.OnTimeout, exp)
+		if err != nil {
+			return "", err
+		}
+		if n, _ := res.RowsAffected(); n == 1 {
+			return id, nil
+		}
+		var have string
+		if err := q.QueryRow(ctx, `select id from town.inbox where wait_key = $1`, it.WaitKey).Scan(&have); err == nil {
+			return have, nil
+		}
+		// the id collided: try another
+	}
+	return "", errors.New("inbox: no free id after 5 tries")
+}
+
+// Close marks an open row replied and, when a workflow waits on it, sends it the reply in the same
+// transaction. tx is a pgx.Tx: Close runs in a handler, never in a workflow.
+func Close(ctx context.Context, d dbos.Context, tx pgx.Tx, id, reply, by string) (Row, error) {
+	var wf, msg *string
+	err := tx.QueryRow(ctx, `update town.inbox set state = 'replied', reply = $2, replied_by = $3, replied_at = now()
+		where id = $1 and state = 'open' returning wf_id, message`, id, reply, by).Scan(&wf, &msg)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Row{}, ErrNotOpen
+	}
+	if err != nil {
+		return Row{}, err
+	}
+	if wf != nil && d != nil {
+		if err := dbos.Send(d, *wf, reply, *msg, dbos.WithSendTransaction(tx), dbos.WithIdempotencyKey(id)); err != nil {
+			return Row{}, err
+		}
+	}
+	return Get(ctx, Pgx(tx), id)
+}
+
+// Expire sets the row of a wait key expired when it is still open.
+func Expire(ctx context.Context, q Q, waitKey string) error {
+	_, err := q.Exec(ctx, `update town.inbox set state = 'expired' where wait_key = $1 and state = 'open'`, waitKey)
+	return err
+}
+
+// WithdrawSubject withdraws the open rows about one subject ('inv:<id>') but its answer row, with
+// why as the reply, when the work they wait for has ended.
+func WithdrawSubject(ctx context.Context, q Q, subject, why string) error {
+	_, err := q.Exec(ctx, `update town.inbox set state = 'withdrawn', reply = $2 where subject = $1 and state = 'open'
+		and kind <> 'answer'`, subject, why)
+	return err
+}
+
+// Tell is a message to a running task (pw tell).
+type Tell struct {
+	At   time.Time
+	Text string
+}
+
+// TakeTells marks the open tell rows of an addressee ('task:<work id>') delivered and returns
+// them, oldest first: each is delivered once.
+func TakeTells(ctx context.Context, q Q, addressee string) ([]Tell, error) {
+	rows, err := q.Query(ctx, `update town.inbox set state = 'replied', reply = 'delivered', replied_by = 'task', replied_at = now()
+		where addressee = $1 and kind = 'tell' and state = 'open' returning created_at, body`, addressee)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Tell
+	for rows.Next() {
+		var t Tell
+		if err := rows.Scan(&t.At, &t.Text); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b Tell) int { return a.At.Compare(b.At) })
+	return out, rows.Err()
+}
+
+// ExpireTells expires the tells still open for a task that has ended.
+func ExpireTells(ctx context.Context, q Q, addressee string) error {
+	_, err := q.Exec(ctx, `update town.inbox set state = 'expired' where addressee = $1 and kind = 'tell' and state = 'open'`, addressee)
+	return err
+}
+
+const cols = `id, case_id, kind, addressee, subject, title, body, author, options, coalesce(command,''), state, created_at,
+	expires_at, reply, replied_by, seen_at`
+
+func scan(r interface{ Scan(...any) error }) (Row, error) {
+	var x Row
+	var opts []byte
+	err := r.Scan(&x.ID, &x.Case, &x.Kind, &x.Addressee, &x.Subject, &x.Title, &x.Body, &x.Author, &opts, &x.Command,
+		&x.State, &x.CreatedAt, &x.ExpiresAt, &x.Reply, &x.RepliedBy, &x.SeenAt)
+	if len(opts) > 0 {
+		json.Unmarshal(opts, &x.Options)
+	}
+	return x, err
+}
+
+// Get is one row.
+func Get(ctx context.Context, q Q, id string) (Row, error) {
+	return scan(q.QueryRow(ctx, `select `+cols+` from town.inbox where id = $1`, id))
+}
+
+// Filter picks rows: addressees, open only or also closed in the last 7 days, newer than Since,
+// of one Case.
+type Filter struct {
+	Addressees []string
+	All        bool
+	Since      time.Time
+	Case       string
+}
+
+// List is the rows of f, oldest first.
+func List(ctx context.Context, q Q, f Filter) ([]Row, error) {
+	if f.Addressees == nil {
+		f.Addressees = []string{}
+	}
+	rows, err := q.Query(ctx, `select `+cols+` from town.inbox
+		where (cardinality($1::text[]) = 0 or addressee = any($1))
+		  and (state = 'open' or ($2 and created_at > now() - interval '7 days'))
+		  and created_at > $3 and ($4 = '' or case_id = $4)
+		order by created_at, id`, f.Addressees, f.All, f.Since, f.Case)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Row{}
+	for rows.Next() {
+		x, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// SetCaseState moves a Case to state; the standing Town Health never changes.
+func SetCaseState(ctx context.Context, q Q, caseID, state string) error {
+	_, err := q.Exec(ctx, `update town.cases set state = $2 where id = $1 and not standing and state <> 'closed'`, caseID, state)
+	return err
+}
+
+// Pgx adapts a pgx transaction or pool to Q.
+func Pgx(p PgxQ) Q { return pgxQ{p} }
+
+// PgxQ is what pgx.Tx and *pgxpool.Pool have in common.
+type PgxQ interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+type pgxQ struct{ p PgxQ }
+
+type pgxResult struct{ t pgconn.CommandTag }
+
+func (r pgxResult) RowsAffected() (int64, error) { return r.t.RowsAffected(), nil }
+
+type pgxRows struct{ pgx.Rows }
+
+func (r pgxRows) Close() error { r.Rows.Close(); return nil }
+
+func (q pgxQ) Exec(ctx context.Context, s string, a ...any) (dbos.Result, error) {
+	t, err := q.p.Exec(ctx, s, a...)
+	return pgxResult{t}, err
+}
+
+func (q pgxQ) Query(ctx context.Context, s string, a ...any) (dbos.Rows, error) {
+	r, err := q.p.Query(ctx, s, a...)
+	if err != nil {
+		return nil, err
+	}
+	return pgxRows{r}, nil
+}
+
+func (q pgxQ) QueryRow(ctx context.Context, s string, a ...any) dbos.Row {
+	return q.p.QueryRow(ctx, s, a...)
+}

@@ -1,0 +1,269 @@
+package client
+
+import "time"
+
+// TownHall is GET /v1/townhall: what needs the overseer and what runs now. Title,
+// Command and Kind fields are written by the core's code; Body, Last, ArgvHead, Summary, Title of a
+// Case and Recent.Text are data from agents, tools or clusters, labelled by Author where known.
+type TownHall struct {
+	At        time.Time   `json:"at"`
+	Town      TownLine    `json:"town"`
+	Attention []Attention `json:"attention"`
+	Agents    Agents      `json:"agents"`
+	Watches   WatchLane   `json:"watches"`
+	Cases     []CaseRow   `json:"cases"`
+	Recent    []Recent    `json:"recent"`
+	// Investigations is the Investigations tab: waiting on you, running, the last 10 ended.
+	Investigations []InvRow `json:"investigations"`
+}
+
+// TownLine is the header and `pw status --line`.
+type TownLine struct {
+	Name     string  `json:"name"`
+	Health   string  `json:"health"` // running | degraded | broken | stopped
+	Stopped  bool    `json:"stopped"`
+	Seen     int     `json:"runners_seen"`
+	Runners  int     `json:"runners_configured"`
+	TodayUSD float64 `json:"today_usd"`
+	LimitUSD float64 `json:"limit_usd"`
+	NeedYou  int     `json:"need_you"`   // attention rows that are blocked or broken
+	Cases    int     `json:"cases_open"` // len(cases)
+}
+
+// Attention is one row of Needs you or Trouble.
+type Attention struct {
+	ID         string     `json:"id"`     // the inbox id, or "<problem>:<subject>"
+	Source     string     `json:"source"` // inbox | problem
+	Key        string     `json:"key"`    // the row's kind: inbox:approval:def/watch, problem:runner-missing, expired
+	Severity   string     `json:"severity"`
+	Title      string     `json:"title"`
+	Body       string     `json:"body"`
+	Author     string     `json:"author"`
+	Command    string     `json:"command"`
+	ByOverseer bool       `json:"by_overseer"`
+	Case       string     `json:"case,omitempty"`
+	Since      time.Time  `json:"since"`
+	Expires    *time.Time `json:"expires,omitempty"`
+	OnTimeout  string     `json:"on_timeout,omitempty"`
+	// Kind is the inbox row's kind, or problem or expired; Subject is the inbox row's subject
+	// (call:<id>, def:watch/<name>@<v>, inv:<id>, work:<task>, config:<n>, town).
+	Kind          string `json:"kind"`
+	Subject       string `json:"subject,omitempty"`
+	Investigation string `json:"investigation,omitempty"`
+	// Effect is what approving or acting does: more reach, reply, to read, repair. Asker is who asked, in the code's words.
+	Effect string `json:"effect"`
+	Asker  string `json:"asker,omitempty"`
+	What   *What  `json:"what,omitempty"`
+	// About is the title of the row's Case (a finding's summary or the overseer's question), when
+	// the Case is not a standing one: what the row is about, as people read it.
+	About string `json:"about,omitempty"`
+}
+
+// What is the thing a Needs-you row asks about, in full: a watch to approve or a plan to confirm.
+// Name, Version, Every and Connections come from code and town.yaml; Reason, Reads, Trial and Steps
+// are data written by the asker (an agent or a script), shown quoted.
+type What struct {
+	Reason      string    `json:"reason,omitempty"` // a plan: why another round
+	Name        string    `json:"name,omitempty"`   // a watch
+	Version     int       `json:"version,omitempty"`
+	Every       string    `json:"every,omitempty"`
+	Output      string    `json:"output,omitempty"`
+	Connections []string  `json:"connections,omitempty"` // empty: every connection of the town
+	Reads       []string  `json:"reads,omitempty"`       // a watch: the lines of its script that run a tool
+	Trial       string    `json:"trial,omitempty"`
+	Steps       []InvStep `json:"steps,omitempty"` // a plan: the proposed round
+}
+
+// Agents is the agents lane: running and parked step tasks, investigations between
+// steps, the Doctor.
+type Agents struct {
+	Running int        `json:"running"`
+	Waiting int        `json:"waiting"`
+	Queued  int        `json:"queued"` // step workflows enqueued in DBOS
+	Rows    []AgentRow `json:"rows"`
+}
+
+// AgentRow is a task (State running or parked) or an investigation with no live task (State is
+// its Case's state, Task empty).
+type AgentRow struct {
+	Short         string    `json:"short,omitempty"` // the short id: A<n> of the task, I<n> of an investigation with none
+	Task          string    `json:"task,omitempty"`
+	Name          string    `json:"name,omitempty"` // <domain>-<goal>, the task's name as people read it
+	Kind          string    `json:"kind"`           // step | mayor | investigation
+	State         string    `json:"state"`
+	Investigation string    `json:"investigation,omitempty"`
+	Case          string    `json:"case,omitempty"`
+	Step          string    `json:"step,omitempty"`
+	Profile       string    `json:"profile,omitempty"`
+	Runner        string    `json:"runner,omitempty"`
+	Started       time.Time `json:"started"`
+	Turns         int       `json:"turns"`
+	CostUSD       float64   `json:"cost_usd"`
+	Last          string    `json:"last,omitempty"`
+	Quiet         bool      `json:"quiet"`
+	WaitingOn     string    `json:"waiting_on,omitempty"` // the open inbox row a parked task waits on
+	Title         string    `json:"title,omitempty"`      // the Case's title: what the agent works on
+}
+
+// WatchLane is the lane of watches: the runs in flight, each watch's next tick, the queues and the
+// runners.
+type WatchLane struct {
+	Running int            `json:"running"`
+	Rows    []RunningWatch `json:"rows"`
+	Next    []NextRun      `json:"next"`
+	Queues  []QueueRow     `json:"queues"`
+	Runners []RunnerRow    `json:"runners"`
+}
+
+// RunnerRow is one runner of town.yaml as the core last heard from it: attached while its
+// heartbeat is under a minute old.
+type RunnerRow struct {
+	Name     string     `json:"name"`
+	Where    string     `json:"where"` // local (your machine) | docker
+	Serves   []string   `json:"serves"`
+	Attached bool       `json:"attached"`
+	LastSeen *time.Time `json:"last_seen,omitempty"`
+	Started  *time.Time `json:"started,omitempty"`
+	Version  string     `json:"version,omitempty"`
+}
+
+// RunningWatch is a run of a watch that is in flight.
+type RunningWatch struct {
+	Short   string    `json:"short,omitempty"` // R<n>, once its task row exists
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`  // the watch
+	Run     string    `json:"run"`   // trial | tick
+	State   string    `json:"state"` // running | waiting for a runner
+	Started time.Time `json:"started"`
+}
+
+// NextRun is a watch that is active or paused: its state, its last tick and its next.
+type NextRun struct {
+	Name      string     `json:"name"`
+	At        time.Time  `json:"at"`
+	State     string     `json:"state"` // active | paused | backoff | waiting
+	EveryMin  int        `json:"every_min"`
+	Last      *time.Time `json:"last,omitempty"`       // the last run; nil before the first
+	Short     string     `json:"short"`                // W<n>, the watch's short id
+	WaitingOn string     `json:"waiting_on,omitempty"` // state waiting: the connection it could not reach
+}
+
+// ShortID is GET /v1/short/{id}: what a short id (A12, R7, W3, I4) stands for. Ref is the task id,
+// the watch's name or the investigation id.
+type ShortID struct {
+	Short string `json:"short"`
+	Kind  string `json:"kind"` // agent | run | watch | investigation | role | connection (Ref is its name)
+	Ref   string `json:"ref"`
+}
+
+// QueueRow is a queue with work waiting or running.
+type QueueRow struct {
+	Name    string `json:"name"`
+	Waiting int    `json:"waiting"`
+	Running int    `json:"running"`
+	OldestS int    `json:"oldest_s"`
+}
+
+// CaseRow is an open Case, Town Health first.
+type CaseRow struct {
+	ID            string    `json:"id"`
+	Title         string    `json:"title"`
+	State         string    `json:"state"`
+	Watch         string    `json:"watch,omitempty"`
+	Key           string    `json:"key"`
+	Summary       string    `json:"summary,omitempty"`
+	Findings      int       `json:"findings"`
+	Grouped       *int      `json:"grouped,omitempty"`
+	Opened        time.Time `json:"opened"`
+	Investigation string    `json:"investigation,omitempty"`
+	Standing      bool      `json:"standing"`
+}
+
+// Recent is one line of Just happened.
+type Recent struct {
+	At     time.Time `json:"at"`
+	Kind   string    `json:"kind"` // finding | cleared | answered | unanswered | stopped | closed | approved
+	Text   string    `json:"text"`
+	Author string    `json:"author,omitempty"`
+	Case   string    `json:"case,omitempty"`
+}
+
+// CasePage is the Case page of the View: the Case, its latest investigations' work logs
+// (findings, plans, steps, calls, answers) and its inbox rows.
+type CasePage struct {
+	Case           CaseRow     `json:"case"`
+	Answer         string      `json:"answer,omitempty"`
+	AnsweredBy     string      `json:"answered_by,omitempty"`
+	Investigations []WorkLog   `json:"investigations"`
+	Inbox          []InboxLine `json:"inbox"`
+	Runs           []WatchRun  `json:"runs,omitempty"` // a watch's own Case: the runs its history keeps
+}
+
+// WatchRun is one run of a watch: Output and Error are what the script printed, as data.
+type WatchRun struct {
+	ID       string    `json:"id"`
+	Kind     string    `json:"kind"` // tick | trial
+	At       time.Time `json:"at"`
+	OK       bool      `json:"ok"`
+	Findings int       `json:"findings"`
+	Opened   int       `json:"opened"`
+	Resolved int       `json:"resolved"`
+	Error    string    `json:"error,omitempty"`
+	Output   string    `json:"output,omitempty"`
+}
+
+// InboxLine is one inbox row of a Case, open or closed.
+type InboxLine struct {
+	ID, Kind, State, Title, Body, Author, Command string
+	At                                            time.Time
+	Reply, RepliedBy                              string
+}
+
+// InvStep is one step of an investigation's plan as the Investigations tab shows it. ID, Do and
+// State come from code; Text (a prompt, a command, a question, or a running step's last command)
+// is data from an agent.
+type InvStep struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name,omitempty"` // an agent step's <domain>-<goal>
+	Do      string    `json:"do"`             // agent | command | ask | mayor
+	State   string    `json:"state"`          // pending | queued | running | parked | done | failed | skipped | proposed
+	Since   time.Time `json:"since,omitzero"`
+	Text    string    `json:"text,omitempty"`
+	Note    string    `json:"note,omitempty"`   // a failure's reason, a refused call's rule
+	Task    string    `json:"task,omitempty"`   // what the step was asked: the prompt, the command, the question
+	Result  string    `json:"result,omitempty"` // what came back, raw: a finding with its evidence, a command's output
+	Current bool      `json:"current"`
+	// Role is the step's role (a Mayor turn: mayor); Ended, Finding (the result's one line) and
+	// CostUSD are the step's latest run.
+	Role    string    `json:"role,omitempty"`
+	Ended   time.Time `json:"ended,omitzero"`
+	Finding string    `json:"finding,omitempty"`
+	CostUSD float64   `json:"cost_usd,omitempty"`
+	Model   string    `json:"model,omitempty"` // the model the run reported, once it ended
+}
+
+// InvRow is one investigation on the Investigations tab: waiting on you, running, or among the
+// last ten ended. Goal and CaseTitle are data; Steps are the latest plan's, in plan order, plus
+// the Mayor's latest turn; Proposed is a round the Mayor proposed that you have not confirmed.
+type InvRow struct {
+	Short       string     `json:"short,omitempty"` // I<n>
+	ID          string     `json:"id"`
+	Case        string     `json:"case"`
+	CaseTitle   string     `json:"case_title"`
+	Goal        string     `json:"goal"`
+	StartedBy   string     `json:"started_by"`
+	Route       string     `json:"route"` // responder | mayor, or empty before a plan
+	Group       string     `json:"group"` // waiting | running | ended
+	Outcome     string     `json:"outcome,omitempty"`
+	Answer      string     `json:"answer,omitempty"`
+	Waiting     []string   `json:"waiting"` // the open inbox rows for you: "<id> <kind>"
+	Round       int        `json:"round"`
+	MaxRounds   int        `json:"max_rounds"`
+	CostUSD     float64    `json:"cost_usd"`
+	LimitUSD    float64    `json:"limit_usd"`
+	Created     time.Time  `json:"created"`
+	Closed      *time.Time `json:"closed,omitempty"`
+	Steps       []InvStep  `json:"steps"`
+	Proposed    []InvStep  `json:"proposed,omitempty"`
+	ProposedWhy string     `json:"proposed_why,omitempty"`
+}

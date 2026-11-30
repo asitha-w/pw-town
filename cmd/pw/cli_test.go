@@ -1,0 +1,69 @@
+package main
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// runPw runs pw against a fake core that answers each request with h.
+func runPw(t *testing.T, h http.HandlerFunc, args ...string) (string, error) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	t.Setenv("PW_TOKEN", "x")
+	t.Setenv("PW_CORE_URL", srv.URL)
+	t.Chdir(t.TempDir())
+	cl = nil
+	defer func() { cl = nil }()
+	var out bytes.Buffer
+	root := newRoot()
+	root.SetOut(&out)
+	root.SetArgs(args)
+	err := root.Execute()
+	return out.String(), err
+}
+
+func answer(code int, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(code)
+		w.Write([]byte(body))
+	}
+}
+
+// A refusal (403) is exit 4 whichever command meets it.
+func TestForbiddenExits4(t *testing.T) {
+	for _, args := range [][]string{{"case", "close", "cs-1"}, {"cases"}, {"plan", "ok", "ik1"}, {"inbox", "show", "rq-1"}, {"stop"}} {
+		_, err := runPw(t, answer(http.StatusForbidden, `{"error": "not yours"}`), args...)
+		if exitCode(err) != ExitStopped {
+			t.Errorf("pw %s: %v (exit %d), want exit 4", strings.Join(args, " "), err, exitCode(err))
+		}
+	}
+}
+
+func TestReinvestigatePrintsTheInvestigation(t *testing.T) {
+	out, err := runPw(t, answer(http.StatusOK, `{"investigation": "ik7q2m9"}`), "case", "reinvestigate", "cs-1")
+	if err != nil || !strings.HasPrefix(out, "ik7q2m9\ncase cs-1;") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+// pw inbox --wait gives up at once when the core refuses (a bad token), instead of waiting out
+// its timeout in silence.
+func TestInboxWaitStopsOnRefusal(t *testing.T) {
+	start := time.Now()
+	_, err := runPw(t, answer(http.StatusUnauthorized, `{"error": "bad token"}`), "inbox", "--wait", "--timeout", "30s")
+	if err == nil || !strings.Contains(err.Error(), "bad token") || time.Since(start) > 10*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(start))
+	}
+}
+
+func TestNoCasesSaysSo(t *testing.T) {
+	out, err := runPw(t, answer(http.StatusOK, `[]`), "cases")
+	if err != nil || out != "No Cases.\n" {
+		t.Fatalf("%q %v", out, err)
+	}
+}

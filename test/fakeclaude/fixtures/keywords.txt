@@ -1,0 +1,8 @@
+# fixture  keyword (lower case; the first fixture whose keyword the prompt contains wins)
+question   ask the overseer
+question   pw question
+budget     over budget
+failure    core is down
+backgrounded  sleep 200
+helper     helper ask
+finding    pods restart

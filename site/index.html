@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pw-town</title>
+<meta name="description" content="pw-town (Platform Watch): a small, self-hosted town of agents that does platform legwork for one engineer. Durable on DBOS and Postgres.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Nord: Polar Night, Snow Storm, Frost, Aurora */
+  --bg: #2e3440; --bg-alt: #2b303b; --card: #3b4252; --raise: #434c5e; --code: #434c5e;
+  --fg: #eceff4; --soft: #d8dee9; --muted: #c5ccd8; --line: #4c566a;
+  --accent: #88c0d0; --accent-2: #81a1c1; --accent-dim: rgba(136,192,208,.14); --accent-glow: rgba(136,192,208,.22);
+  --ok: #a3be8c; --warn: #ebcb8b; --blocked: #bf616a;
+  --on-accent: #1f232b;
+  /* the product's own UI surface, darker than the page */
+  --ui-bg: #0d0e0f; --ui-side: #111314; --ui-card: #16181a; --ui-line: #262a2d; --ui-raise: #1d2023; --ui-code: #1f2326;
+  --ui-fg: #f3f2ee; --ui-muted: #a3a8ae; --ui-ok: #8fd6ae; --ui-warn: #f1c75b; --ui-blocked: #ff8a7a; --ui-accent: #8fbcdb;
+  --frame: #4c566a;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 500 17px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-feature-settings: "ss01", "cv11"; -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { color: var(--fg); }
+code { font-family: var(--mono); font-size: .84em; background: var(--code); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; color: var(--fg); overflow-wrap: anywhere; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+section { padding: 96px 0; border-top: 1px solid var(--line); }
+main > section:nth-of-type(even) { background: var(--bg-alt); }
+h1, h2, h3 { letter-spacing: -.02em; line-height: 1.15; margin: 0; }
+h2 { font-size: clamp(28px, 4vw, 40px); font-weight: 800; margin-bottom: 14px; }
+h3 { font-size: 20px; font-weight: 700; }
+p { margin: 0 0 12px; }
+.eyebrow { font: 600 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 16px; display: block; }
+.lead { font-size: 19px; color: var(--soft); max-width: 680px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; }
+.grid-fix > * { min-width: 0; }
+
+/* nav */
+.top { position: sticky; top: 0; z-index: 5; background: rgba(46,52,64,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--fg); text-decoration: none; }
+.brand .mark { width: 14px; height: 14px; border-radius: 4px; background: var(--accent); }
+.top nav { display: flex; gap: 22px; font-size: 15px; }
+.top nav a { color: var(--soft); text-decoration: none; font-weight: 600; }
+.top nav a:hover { color: var(--fg); }
+@media (max-width: 760px) { .top nav a:not(.gh) { display: none; } }
+
+/* hero */
+.hero { padding: 120px 0 104px; border-top: 0; }
+.hero h1 { font-size: clamp(48px, 8vw, 84px); font-weight: 800; letter-spacing: -.04em; }
+.pitch { font-size: clamp(22px, 3vw, 30px); font-weight: 700; margin: 24px 0 14px; max-width: 760px; line-height: 1.3; }
+.pitch em { font-style: normal; color: var(--accent); }
+.ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.btn { display: inline-flex; padding: 12px 20px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 16px; }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: #a3d3e0; color: var(--on-accent); }
+.btn.ghost { border: 1px solid var(--line); color: var(--fg); background: var(--card); }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-top: 40px; color: var(--soft); font-size: 15px; }
+.facts span::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 9px; vertical-align: middle; }
+
+/* DBOS */
+.core-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; margin-top: 36px; }
+@media (max-width: 900px) { .core-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
+.diagram svg { width: 100%; height: auto; display: block; }
+.quote-big { font-size: 28px; font-weight: 800; line-height: 1.25; letter-spacing: -.02em; margin-bottom: 18px; }
+.quote-big span { color: var(--accent); }
+.own { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.own div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; font-size: 15px; }
+.own b { display: block; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+.own ul { margin: 0; padding-left: 18px; color: var(--soft); } .own li { margin: 3px 0; }
+@media (max-width: 520px) { .own { grid-template-columns: 1fr; } }
+.split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; margin-top: 56px; align-items: start; }
+@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px 10px 0; border-top: 1px solid var(--line); }
+th { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; border-top: 0; }
+td.wf { font-family: var(--mono); font-size: 14px; color: var(--accent); white-space: nowrap; }
+tr.hl td { background: var(--accent-dim); }
+tr.hl td:first-child { box-shadow: inset 3px 0 0 var(--accent); padding-left: 10px; }
+.loop { font-family: var(--mono); font-size: 13.5px; line-height: 1.75; background: var(--ui-bg); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 14px 0; white-space: pre-wrap; color: var(--soft); }
+.loop b { color: var(--fg); font-weight: 600; } .loop i { color: var(--accent); font-style: normal; }
+.restart { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 20px; }
+@media (max-width: 760px) { .restart { grid-template-columns: 1fr; } }
+.restart div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.restart b { display: block; font-size: 14px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+.restart p { margin: 0; font-weight: 700; }
+
+/* pillars */
+.pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 36px; }
+@media (max-width: 960px) { .pillars { grid-template-columns: minmax(0, 1fr); } }
+.pillar { display: flex; flex-direction: column; gap: 14px; }
+.pillar .bar { height: 3px; width: 44px; background: var(--accent); border-radius: 2px; }
+.pillar h3 { font-size: 26px; }
+.pillar h3 small { display: block; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-top: 6px; }
+.pillar ul { margin: 0; padding-left: 18px; } .pillar li { margin: 6px 0; }
+.pillar .why { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+.honest { margin-top: 24px; border-left: 3px solid var(--warn); background: var(--card); border-radius: 0 12px 12px 0; padding: 18px 24px; }
+.honest b.h { color: var(--warn); display: block; margin-bottom: 6px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+.honest p { margin: 0; }
+
+/* story */
+.story { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin: 40px 0 0; padding: 0; list-style: none; }
+.story li { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px 18px; position: relative; }
+.story li:not(:last-child)::after { content: "→"; position: absolute; right: -13px; top: 38px; color: var(--accent); font-weight: 800; z-index: 1; }
+.story .ic { width: 44px; height: 44px; border-radius: 12px; background: var(--accent-dim); display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+.story .ic svg { width: 24px; height: 24px; }
+.story b { display: block; font-size: 17px; line-height: 1.3; margin-bottom: 4px; }
+.story span { color: var(--muted); font-size: 14px; }
+.story li.you { border-color: var(--accent); }
+@media (max-width: 900px) {
+  .story { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .story li { display: grid; grid-template-columns: 44px 1fr; gap: 0 16px; align-items: center; padding: 16px 18px; }
+  .story .ic { margin: 0; grid-row: span 2; }
+  .story li:not(:last-child)::after { content: "↓"; right: auto; left: 32px; top: auto; bottom: -19px; }
+}
+.gloss { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px; margin-top: 48px; }
+@media (max-width: 900px) { .gloss { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .gloss { grid-template-columns: minmax(0, 1fr); } }
+.gloss h3 { grid-column: 1 / -1; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.gloss p { margin: 0; padding: 12px 0; border-top: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+.gloss p b { color: var(--fg); }
+
+/* mockups: the product's own darker surface, framed */
+.shot { margin: 40px 0 0; border-radius: 14px; overflow: hidden; border: 1px solid #000; background: var(--ui-bg); box-shadow: 0 0 0 6px var(--frame), 0 30px 70px -30px rgba(0,0,0,.6); }
+.shot { color: var(--ui-fg); --muted: var(--ui-muted); --soft: #d9dbd7; --ok: var(--ui-ok); --warn: var(--ui-warn); --blocked: var(--ui-blocked); --accent: var(--ui-accent); }
+.chrome { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; background: var(--ui-card); border-bottom: 1px solid var(--ui-line); font: 500 12px/1 var(--mono); color: var(--muted); }
+.chrome i { width: 11px; height: 11px; border-radius: 50%; background: #2c3034; display: inline-block; }
+.chrome .url { margin-left: 10px; background: var(--ui-bg); border: 1px solid var(--ui-line); padding: 5px 12px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th { display: grid; grid-template-columns: 220px minmax(0, 1fr); font-size: 14px; }
+.th-side { background: var(--ui-side); border-right: 1px solid var(--ui-line); padding: 20px 12px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.th-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; padding: 0 8px; }
+.th-brand .mark { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); }
+.th-brand small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.th-status { border: 1px solid var(--ui-line); background: var(--ui-card); border-radius: 8px; padding: 9px 11px; font-size: 12.5px; }
+.th-status .s { display: flex; align-items: center; gap: 7px; font-weight: 700; }
+.th-status .m { color: var(--muted); margin-top: 3px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); display: inline-block; }
+.ng { display: flex; flex-direction: column; gap: 1px; }
+.ng-gap { margin-top: 14px; }
+.nl { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; padding: 0 9px 5px; }
+.ng span { display: flex; justify-content: space-between; padding: 6px 9px; border-radius: 6px; color: var(--muted); font-weight: 600; border-left: 2px solid transparent; }
+.ng span.on { color: var(--fg); background: var(--ui-raise); border-left-color: var(--accent); }
+.ng em { font-style: normal; font-size: 11px; font-weight: 700; background: var(--blocked); color: #1a0806; border-radius: 9px; padding: 1px 7px; margin-left: 8px; }
+.th-main { padding: 24px 26px; min-width: 0; }
+.th-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.th-cols > * { min-width: 0; }
+@media (max-width: 980px) { .th-cols { grid-template-columns: minmax(0, 1fr); } }
+.th-card { background: var(--ui-card); border: 1px solid var(--ui-line); border-radius: 10px; padding: 18px 20px; }
+.th-card h4 { margin: 0 0 10px; font-size: 18px; font-weight: 700; }
+.th-card h5 { margin: 12px 0 4px; font-size: 13px; font-weight: 700; } .th-card h5 span { color: var(--muted); font-weight: 500; }
+.th-card code { background: var(--ui-code); border-color: var(--ui-line); font-size: 12px; }
+.rq { border-left: 3px solid var(--blocked); padding: 6px 0 8px 12px; margin: 10px 0; }
+.rq .k { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--blocked); }
+.rq .k span { color: var(--muted); margin-left: 8px; }
+.rq .t { font-weight: 700; margin: 2px 0 4px; overflow-wrap: anywhere; }
+.wt { font-size: 13px; }
+.wt td { padding: 6px 10px 6px 0; border-top: 1px solid var(--ui-line); overflow-wrap: anywhere; }
+.wt td:first-child { font-family: var(--mono); color: var(--muted); font-size: 12px; width: 44px; }
+.st { font-weight: 700; } .st.run { color: var(--ok); } .st.next { color: var(--soft); font-weight: 600; }
+@media (max-width: 760px) {
+  .th { grid-template-columns: minmax(0, 1fr); }
+  .th-side { border-right: 0; border-bottom: 1px solid var(--ui-line); padding: 14px; }
+  .th-nav { display: flex; gap: 2px; overflow-x: auto; }
+  .ng { flex-direction: row; } .nl { display: none; } .ng-gap { margin-top: 0; }
+  .ng span { white-space: nowrap; border-left: 0; }
+  .th-main { padding: 16px; }
+}
+.term pre { margin: 0; padding: 22px 24px; font: 500 13px/1.65 var(--mono); color: #d9dbd7; overflow-x: auto; white-space: pre; }
+.term .p { color: var(--accent); } .term .ok { color: var(--ok); } .term .dg { color: var(--warn); } .term .mu { color: var(--muted); } .term .b { color: var(--fg); font-weight: 600; }
+.caption { margin-top: 18px; font-size: 15px; color: var(--soft); }
+.caption b { color: var(--fg); }
+
+/* face-off */
+.faceoff { margin-top: 36px; }
+.fo-head, .fo-row { display: grid; grid-template-columns: 210px minmax(0,1fr) minmax(0,1fr); gap: 0 20px; }
+.fo-head { align-items: stretch; margin-bottom: 8px; }
+.fo-card { border-radius: 14px; padding: 22px 24px; border: 1px solid var(--line); background: var(--card); }
+.fo-card h3 { font-size: 24px; margin-bottom: 8px; }
+.fo-card p { margin: 0; color: var(--soft); font-size: 15px; line-height: 1.5; }
+.fo-card .kind { display: block; font: 600 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+.fo-card.pw { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-dim), var(--card) 70%); box-shadow: 0 0 0 4px var(--accent-dim), 0 18px 50px -24px var(--accent-glow); }
+.fo-card.pw .kind, .fo-card.pw h3 { color: var(--accent); }
+.fo-row { align-items: center; border-top: 1px solid var(--line); }
+.fo-row:last-child { border-bottom: 1px solid var(--line); }
+.fo-dim { display: flex; align-items: center; gap: 12px; padding: 22px 0; font-weight: 700; color: var(--muted); font-size: 15px; }
+.fo-dim svg { width: 22px; height: 22px; flex: none; }
+.fo-gt, .fo-pw { padding: 22px 24px; font-size: 18px; font-weight: 600; color: var(--soft); }
+.fo-pw { color: var(--fg); font-weight: 700; background: var(--accent-dim); border-left: 2px solid var(--accent); align-self: stretch; display: flex; align-items: center; }
+.fo-gt { align-self: stretch; display: flex; align-items: center; }
+.fo-note { margin-top: 28px; font-size: 16px; color: var(--soft); }
+.fo-note b { color: var(--fg); }
+@media (max-width: 760px) {
+  .fo-head { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .fo-head > .fo-spacer { display: none; }
+  .fo-card { padding: 16px; } .fo-card h3 { font-size: 19px; } .fo-card p { font-size: 13.5px; }
+  .fo-row { grid-template-columns: 1fr 1fr; gap: 0 12px; border-top: 0; margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px 14px; }
+  .fo-row:last-child { border-bottom: 1px solid var(--line); }
+  .fo-dim { grid-column: 1 / -1; padding: 14px 0 10px; }
+  .fo-gt, .fo-pw { padding: 10px 12px; font-size: 15px; border-radius: 8px; flex-direction: column; align-items: flex-start; justify-content: center; }
+  .fo-gt { background: var(--raise); }
+  .fo-gt::before, .fo-pw::before { font: 600 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; color: var(--muted); }
+  .fo-gt::before { content: "Gas Town"; } .fo-pw::before { content: "pw-town"; color: var(--accent); }
+  .fo-pw { border-left: 0; box-shadow: inset 0 0 0 1px var(--accent); }
+}
+.src { margin-top: 18px; font-size: 14px; color: var(--muted); }
+
+footer { border-top: 1px solid var(--line); padding: 40px 0 56px; color: var(--soft); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
+
+@media (max-width: 600px) {
+  .wrap { padding: 0 16px; }
+  section { padding: 64px 0; }
+  .hero { padding: 72px 0 64px; }
+  .card { padding: 22px; }
+  body { font-size: 16px; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><span class="mark" aria-hidden="true"></span>pw-town</a>
+    <nav aria-label="Sections">
+      <a href="#core">DBOS core</a>
+      <a href="#pillars">Pillars</a>
+      <a href="#cast">How it works</a>
+      <a href="#see">See it</a>
+      <a href="#gastown">vs Gas Town</a>
+      <a class="gh" href="https://github.com/asitha-w/pw-town">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="wrap">
+    <span class="eyebrow">Platform Watch · pw</span>
+    <h1>pw-town</h1>
+    <p class="pitch">Scripts notice, a Mayor plans, workers look, <em>and you decide.</em></p>
+    <p class="lead">A small town of agents that does platform legwork for one engineer, and hands you the answer or a pull request.</p>
+    <div class="ctas">
+      <a class="btn primary" href="https://github.com/asitha-w/pw-town">View the repository →</a>
+      <a class="btn ghost" href="#core">How it works</a>
+    </div>
+    <div class="facts">
+      <span>Go + Postgres + DBOS</span>
+      <span>Claude Code workers</span>
+      <span>Linux and macOS</span>
+      <span>MIT</span>
+    </div>
+  </div>
+</section>
+
+<section id="core">
+  <div class="wrap">
+    <span class="eyebrow">01 · The core</span>
+    <h2>DBOS at the core</h2>
+    <p class="lead">Durable workflows on Postgres. Everything else stands on it.</p>
+
+    <div class="core-grid">
+      <figure class="diagram" style="margin:0">
+        <svg viewBox="0 0 560 400" role="img" aria-labelledby="dg-t dg-d">
+          <title id="dg-t">DBOS core with three pillars</title>
+          <desc id="dg-d">A roof labelled pw-town rests on three pillars, Control, Context and Config, which stand on a base labelled DBOS, durable workflows on Postgres.</desc>
+          <defs>
+            <linearGradient id="pil" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#3b4252"/>
+            </linearGradient>
+          </defs>
+          <path d="M40 92 L280 22 L520 92 Z" fill="#3b4252" stroke="#88c0d0" stroke-width="2" stroke-linejoin="round"/>
+          <text x="280" y="78" text-anchor="middle" fill="#eceff4" font-family="Inter, sans-serif" font-weight="800" font-size="22">pw-town</text>
+          <rect x="52" y="96" width="456" height="10" rx="3" fill="#4c566a"/>
+          <g font-family="Inter, sans-serif" text-anchor="middle">
+            <rect x="80" y="112" width="104" height="168" rx="6" fill="url(#pil)" stroke="#4c566a"/>
+            <rect x="228" y="112" width="104" height="168" rx="6" fill="url(#pil)" stroke="#4c566a"/>
+            <rect x="376" y="112" width="104" height="168" rx="6" fill="url(#pil)" stroke="#4c566a"/>
+            <g stroke="#4c566a" stroke-width="1">
+              <line x1="106" y1="124" x2="106" y2="268"/><line x1="158" y1="124" x2="158" y2="268"/>
+              <line x1="254" y1="124" x2="254" y2="268"/><line x1="306" y1="124" x2="306" y2="268"/>
+              <line x1="402" y1="124" x2="402" y2="268"/><line x1="454" y1="124" x2="454" y2="268"/>
+            </g>
+            <text x="132" y="200" fill="#eceff4" font-weight="800" font-size="20">Control</text>
+            <text x="280" y="200" fill="#eceff4" font-weight="800" font-size="20">Context</text>
+            <text x="428" y="200" fill="#eceff4" font-weight="800" font-size="20">Config</text>
+          </g>
+          <rect x="52" y="286" width="456" height="10" rx="3" fill="#4c566a"/>
+          <rect x="24" y="302" width="512" height="80" rx="10" fill="rgba(136,192,208,.14)" stroke="#88c0d0" stroke-width="2"/>
+          <text x="280" y="336" text-anchor="middle" fill="#eceff4" font-family="Inter, sans-serif" font-weight="800" font-size="24">DBOS</text>
+          <text x="280" y="362" text-anchor="middle" fill="#88c0d0" font-family="JetBrains Mono, monospace" font-weight="600" font-size="13">durable workflows on Postgres</text>
+        </svg>
+      </figure>
+
+      <div>
+        <p class="quote-big"><span>DBOS owns execution.</span><br>The town owns the record.</p>
+        <div class="own">
+          <div><b>DBOS</b><ul><li>runs, waits, retries</li><li>queues and deadlines</li><li>replay after a restart</li></ul></div>
+          <div><b>The town</b><ul><li>Cases and answers</li><li>every command run</li><li>spend and knowledge</li></ul></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="split grid-fix">
+      <div class="card">
+        <h3 style="margin-bottom:12px">Seven workflows</h3>
+        <table>
+          <tbody>
+            <tr><td class="wf">watchTick</td><td>Time to run a watch</td></tr>
+            <tr><td class="wf">runWatch</td><td>Queue the watch's run</td></tr>
+            <tr><td class="wf">watchRun</td><td>Run the script once</td></tr>
+            <tr><td class="wf">applyWatch</td><td>Open or clear Cases</td></tr>
+            <tr class="hl"><td class="wf">investigation</td><td>Carry out the Mayor's plan</td></tr>
+            <tr><td class="wf">step</td><td>One Claude run</td></tr>
+            <tr><td class="wf">retention</td><td>Prune old history, daily</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3 style="margin-bottom:8px">One workflow, a dynamic plan</h3>
+        <p style="color:var(--soft)">The code fixes the rules; the Mayor writes the steps.</p>
+<div class="loop"><b>loop:</b>
+  run every ready step
+  the Mayor judges
+    <i>answer</i>  write it, stop
+    <i>ask</i>     wait for you
+    <i>more</i>    add steps, go again</div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:56px">What a restart costs</h3>
+    <div class="restart">
+      <div><b>Investigation</b><p>Resumes at the same move.</p></div>
+      <div><b>Finished steps</b><p>Never paid for twice.</p></div>
+      <div><b>Step cut off mid-run</b><p>Reruns once, at most.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="pillars">
+  <div class="wrap">
+    <span class="eyebrow">02 · Three pillars</span>
+    <h2>Control, Context, Config</h2>
+    <p class="lead">The same three groups as the Town Hall sidebar.</p>
+
+    <div class="pillars">
+      <article class="card pillar">
+        <div class="bar"></div>
+        <h3>Control <small>"Runtime" in the UI</small></h3>
+        <ul>
+          <li>One inbox for every decision</li>
+          <li>Kill switch: <code>pw stop</code></li>
+          <li>Approvals and five spend limits</li>
+        </ul>
+        <p class="why">Agents with real logins are only acceptable when stopping them is one command away.</p>
+      </article>
+      <article class="card pillar">
+        <div class="bar"></div>
+        <h3>Context <small>Knowledge, Playbooks, Roles</small></h3>
+        <ul>
+          <li>Knowledge graph in Postgres</li>
+          <li>Searched before any live system</li>
+          <li>Playbooks the Mayor keeps, you review</li>
+        </ul>
+        <p class="why">The second time is cheaper than the first.</p>
+      </article>
+      <article class="card pillar">
+        <div class="bar"></div>
+        <h3>Config <small>Connections, Health, Config</small></h3>
+        <ul>
+          <li>Connections: tool + login + agreement</li>
+          <li>Read-only defaults; gh never merges</li>
+          <li>The Doctor flags logins that can write</li>
+        </ul>
+        <p class="why">Pick the weakest login that does the job, and see that it works.</p>
+      </article>
+    </div>
+
+    <aside class="honest" aria-label="Read before you connect">
+      <b class="h">Read before you connect</b>
+      <p>Workers run on your machine with the town's logins. A per-task token, per-connection agreements, a never-list hook, a kill switch and budgets keep them in line, but <b>the login itself is the only hard limit.</b></p>
+    </aside>
+  </div>
+</section>
+
+<section id="cast">
+  <div class="wrap">
+    <span class="eyebrow">03 · How it works</span>
+    <h2>From "huh?" to an answer</h2>
+    <p class="lead">Five steps. You only show up for the last one.</p>
+
+    <ol class="story">
+      <li>
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <b>Something looks off</b><span>A watch notices.</span>
+      </li>
+      <li>
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg></div>
+        <b>A Case opens</b><span>One thing to look at.</span>
+      </li>
+      <li>
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></div>
+        <b>The Mayor makes a plan</b><span>Or reuses a playbook.</span>
+      </li>
+      <li>
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
+        <b>Workers check things</b><span>Read-only, by default.</span>
+      </li>
+      <li class="you">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></div>
+        <b>You get the answer and decide</b><span>In your inbox.</span>
+      </li>
+    </ol>
+
+    <div class="gloss">
+      <h3>Who is who</h3>
+      <p><b>You (the overseer):</b> the only human. Says yes or no.</p>
+      <p><b>Mayor:</b> the planner. Thinks, never touches your systems itself.</p>
+      <p><b>Worker:</b> does one step, then reports back.</p>
+      <p><b>Watch:</b> a small script on a timer. No AI inside.</p>
+      <p><b>Doctor:</b> checks the town is healthy. No AI either.</p>
+      <p><b>Front desk:</b> the <code>/pw</code> skill in your Claude Code session.</p>
+    </div>
+  </div>
+</section>
+
+<section id="see">
+  <div class="wrap">
+    <span class="eyebrow">04 · See it</span>
+    <h2>The Town Hall, and the terminal</h2>
+    <p class="lead">A read-only page. Every change is a <code>pw</code> command. Example data.</p>
+
+    <figure class="shot" aria-label="Town Hall page, recreated">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · Town Hall</span></div>
+      <div class="th">
+        <div class="th-side">
+          <div class="th-brand"><span class="mark"></span>pw-town <small>acme-town</small></div>
+          <div class="th-status">
+            <div class="s"><span class="dot"></span>running</div>
+            <div class="m">runners 2/2 · 3 need you · 12 open Cases</div>
+          </div>
+          <div class="th-nav">
+            <div class="ng"><div class="nl">Runtime</div><span class="on">Inbox <em>3</em></span><span>Activity</span><span>Cases</span></div>
+            <div class="ng ng-gap"><div class="nl">Context</div><span>Knowledge</span><span>Playbooks</span><span>Roles</span></div>
+            <div class="ng ng-gap"><div class="nl">Configuration</div><span>Connections</span><span>Health</span><span>Config</span><span>Documentation</span></div>
+          </div>
+        </div>
+        <div class="th-main">
+          <div class="th-cols">
+            <div class="th-card">
+              <h4>Inbox (3)</h4>
+              <h5>Decide <span>(3) · newest first</span></h5>
+              <div class="rq"><div class="k">question<span>12m</span></div><div class="t">Worker ikkjqvc.A.1 asks a question</div><code>pw reply rq-a85a3w "&lt;text&gt;"</code></div>
+              <div class="rq"><div class="k">answer<span>41m</span></div><div class="t">Investigation ikkv6fx has an answer</div><code>pw case close cs-p1pper</code></div>
+              <div class="rq"><div class="k">answer<span>1h05m</span></div><div class="t">Watch my-prs has something ready for you</div><code>pw inbox done rq-rqwe0b</code></div>
+            </div>
+            <div class="th-card">
+              <h4>Activity</h4>
+              <h5>Agents <span>(1 running · 1 waiting · 0 queued)</span></h5>
+              <table class="wt"><tr><td>A214</td><td>orders-find-lagging-sink <span style="color:var(--muted)">· worker · 3m12s</span></td></tr></table>
+              <h5>Watches <span>(1 running now · 12 on a schedule)</span></h5>
+              <table class="wt">
+                <tr><td>W6</td><td>prod-dlq-growth</td><td class="st run">running</td></tr>
+                <tr><td>W8</td><td>prod-connector-tasks</td><td class="st next">next 14:20 UTC</td></tr>
+                <tr><td>W12</td><td>critical-alerts</td><td class="st next">next 16:00 UTC</td></tr>
+                <tr><td>W10</td><td>argocd-drift</td><td class="st next">every 360m</td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+    <p class="caption"><b>Town Hall.</b> What needs you, then what runs now.</p>
+
+    <figure class="shot term" aria-label="pw doctor output, recreated">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">~/acme-town</span></div>
+<pre><span class="p">$</span> <span class="b">pw doctor</span>
+<span class="b">acme-town · degraded · 20 checks, 1 failing, 0 repaired · report H39</span>
+
+<span class="b">The town</span>
+<span class="ok">ok</span>       docker                 server 29.5.3
+<span class="ok">ok</span>       core
+<span class="ok">ok</span>       database
+<span class="ok">ok</span>       runners
+<span class="ok">ok</span>       spend
+<span class="dg">degraded</span> kill switch            The town is stopped: stopped by session
+         <span class="mu">fix:</span> pw start
+<span class="mu">…</span>
+
+<span class="b">Connections</span>
+<span class="ok">ok</span>       gh                     Logged in to github.com account overseer
+<span class="ok">ok</span>       grafana                7 datasources visible
+<span class="ok">ok</span>       kube-staging           its login <span class="dg">CAN WRITE</span>: only its agreement keeps a worker from writing
+<span class="ok">ok</span>       kube-ops               its login reads only</pre>
+    </figure>
+    <p class="caption"><b>The Doctor</b> says it plainly when a login can write.</p>
+  </div>
+</section>
+
+<section id="gastown">
+  <div class="wrap">
+    <span class="eyebrow">05 · Lineage</span>
+    <h2>Gas Town and pw-town</h2>
+    <p class="lead">Same vocabulary, different jobs.</p>
+
+    <div class="faceoff" role="table" aria-label="Gas Town compared with pw-town">
+      <div class="fo-head" role="row">
+        <div class="fo-spacer" aria-hidden="true"></div>
+        <div class="fo-card gt" role="columnheader"><span class="kind">A coding factory</span><h3>Gas Town</h3><p>Many agents writing code in parallel.</p></div>
+        <div class="fo-card pw" role="columnheader"><span class="kind">A platform watch</span><h3>pw-town</h3><p>Agents that find and explain trouble, and you decide.</p></div>
+      </div>
+        <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Built for</div><div class="fo-gt" role="cell">Writing code at scale</div><div class="fo-pw" role="cell">Watching a platform</div></div>
+        <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>Work comes from</div><div class="fo-gt" role="cell">You, via the Mayor</div><div class="fo-pw" role="cell">Watches, or you</div></div>
+        <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Remembers in</div><div class="fo-gt" role="cell">Git</div><div class="fo-pw" role="cell">Postgres, via DBOS</div></div>
+        <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watchers</div><div class="fo-gt" role="cell">Agents</div><div class="fo-pw" role="cell">Plain scripts</div></div>
+        <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l10 5-10 5L2 7z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>Scale</div><div class="fo-gt" role="cell">20–30+ agents</div><div class="fo-pw" role="cell">A few runners</div></div>
+        <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#88c0d0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Models</div><div class="fo-gt" role="cell">Multi-vendor</div><div class="fo-pw" role="cell">Claude Code</div></div>
+    </div>
+    <p class="fo-note"><b>Different jobs, shared roots.</b> The town and its Mayor come from Steve Yegge's Gas Town. Source: <a href="https://github.com/steveyegge/gastown">Gas Town on GitHub</a></p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span><b style="color:var(--fg)">pw-town</b> · MIT licence</span>
+    <a href="https://github.com/asitha-w/pw-town">github.com/asitha-w/pw-town</a>
+  </div>
+</footer>
+
+</body>
+</html>

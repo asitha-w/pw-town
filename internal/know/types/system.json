@@ -1,0 +1,23 @@
+{ "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "system",
+  "description": "A thing the town operates: its node is the card an agent reads before touching it. From Cairn schemas/system.yaml, plus kind.",
+  "type": "object",
+  "properties": {
+    "access":  { "type": "string", "minLength": 5, "x-owner": "human",
+                 "description": "how to reach it from this workstation, one line" },
+    "look_in": { "type": "string", "x-owner": "human", "description": "where its config and code live, one line" },
+    "env":     { "type": "array", "items": {"type": "string"}, "x-owner": "human" },
+    "aliases": { "type": "array", "items": {"type": "string"}, "x-owner": "human",
+                 "description": "other words people use for it; search hits these" },
+    "tags":    { "type": "array", "items": {"type": "string"}, "x-owner": "human" },
+    "kind":    { "type": "string", "x-owner": "human|producer:*",
+                 "description": "free text such as cluster, namespace, workload, repo; set by whoever creates the node" },
+    "body":    { "type": "string", "x-owner": "human",
+                 "description": "Markdown kept as written under the title: an intro, Gotchas, Runbooks (Cairn's body)" } },
+  "additionalProperties": false,
+  "x-owners": { "title": "human|producer:*", "state": "human",
+                "decision": "human", "context": "human", "log": "human|producer:*" },
+  "x-relations": {
+    "part_of":    { "to": ["system"], "owner": "human|producer:*" },
+    "runs_on":    { "to": ["system"], "owner": "human|producer:*" },
+    "depends_on": { "to": ["system"], "owner": "human" } } }

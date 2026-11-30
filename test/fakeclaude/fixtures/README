@@ -1,0 +1,15 @@
+Recorded with Claude Code 2.1.311, model alias haiku (resolved claude-haiku-5-5), with the flags
+a worker runs with. One file per run;
+<name>.exit holds claude's exit code when it was not 0.
+
+finding       worker investigates restarting pods, records pw result           exit 0
+failure       pw x answers "core unreachable" twice; worker stops, no result   exit 0
+budget        --max-budget-usd 0.002: error_max_budget_usd after 7 calls       exit 1
+maxturns      --max-turns 2: error_max_turns after 2 tool calls                exit 1
+question      worker runs pw question and stops                                exit 0
+backgrounded  pw x sleep 200: Bash tool moves it to the background at 120 s;
+              two result lines (the last is the run's total)                   exit 0
+helper        helper shape: MCP tool run only, haiku, 8-command stop           exit 0
+
+Session ids and uuids are as recorded; no token, email or account id is in these files
+(checked with grep before they were added).

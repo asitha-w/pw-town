@@ -1,0 +1,14 @@
+[
+ {
+  "repository": {
+   "name": "platform",
+   "nameWithOwner": "vanaheim/platform"
+  },
+  "number": 455,
+  "title": "Bump the ingress chart for the next Kubernetes minor (#362)",
+  "state": "open",
+  "updatedAt": "2026-09-19T08:00:00Z",
+  "url": "https://github.com/vanaheim/platform/pull/455",
+  "labels": []
+ }
+]

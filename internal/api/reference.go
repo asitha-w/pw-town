@@ -1,0 +1,72 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/asitha-w/pw-town/assets"
+	"github.com/asitha-w/pw-town/internal/api/client"
+)
+
+// Reference is what the Documentation tab reads from the live town, so the manual shows this town
+// as it is: its settings, its tables as Postgres has them, its knowledge types and its watches.
+func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) {
+	if c := s.Town; c != nil {
+		b, _ := yaml.Marshal(map[string]any{"autonomy": c.Autonomy, "limits": c.Limits, "hitl": c.HITL, "agents": c.Agents,
+			"cases": c.Cases, "runners": c.Runners, "environment": c.Environment, "watermark": c.Watermark})
+		r.Settings = string(b)
+	}
+	cols, err := collect[struct{ Schema, Table, Column, Type string }](ctx, s, `select table_schema, table_name, column_name,
+		data_type || case when is_nullable = 'NO' then ' not null' else '' end from information_schema.columns
+		where table_schema in ('town', 'knowledge') order by table_schema, table_name, ordinal_position`)
+	if err != nil {
+		return r, err
+	}
+	for _, c := range cols {
+		name := c.Schema + "." + c.Table
+		if n := len(r.Tables); n == 0 || r.Tables[n-1].Name != name {
+			t := client.RefTable{Name: name}
+			s.Pool.QueryRow(ctx, `select count(*) from `+name).Scan(&t.Rows) // a name Postgres just gave
+			r.Tables = append(r.Tables, t)
+		}
+		t := &r.Tables[len(r.Tables)-1]
+		t.Columns = append(t.Columns, [2]string{c.Column, c.Type})
+	}
+	types, err := collect[struct {
+		Name   string
+		Schema json.RawMessage
+	}](ctx, s, `select name, schema from knowledge.types order by name`)
+	if err != nil {
+		return r, err
+	}
+	for _, t := range types {
+		b, _ := json.MarshalIndent(t.Schema, "", "  ")
+		r.Types = append(r.Types, client.RefType{Name: t.Name, Schema: string(b)})
+	}
+	if r.Roles, r.Playbooks, err = s.roleBook(ctx); err != nil {
+		return r, err
+	}
+	if c := s.Town; c != nil {
+		r.Agents = []client.RefAgent{{Who: "Mayor", Model: c.AgentSettings("mayor").Model, Set: "pw config set agents.mayor.model <model>"},
+			{Who: "Workers", Model: c.AgentSettings("worker").Model, Set: "pw config set agents.worker.model <model>"}}
+		for _, role := range r.Roles {
+			if role.Model != "" {
+				r.Agents = append(r.Agents, client.RefAgent{Who: "Workers with role " + role.Name, Model: role.Model, Set: "# model: in the role's file, then pw role set"})
+			}
+		}
+	}
+	b, _ := assets.FS.ReadFile("skills/mayor/SKILL.md")
+	r.Mayor = string(b)
+	if r.Usage, err = collect[client.RefUsage](ctx, s, `select model, who, count(*)::int, sum(tokens_in)::bigint, sum(tokens_out)::bigint, sum(cost_usd)::float8
+		from town.usage where at >= date_trunc('day', now(), 'UTC') group by model, who order by 6 desc`); err != nil {
+		return r, err
+	}
+	r.Watches, err = collect[client.RefWatch](ctx, s, `select distinct on (d.name) d.name, d.state, d.version,
+		coalesce((d.header->>'every')::float8, 0) / 6e10, coalesce(d.header->>'output', ''), coalesce(d.header->>'respond', ''),
+		coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(d.header->'connections') x), ''),
+		coalesce((select short from town.short_ids s where s.kind = 'watch' and s.ref = d.name), '')
+		from town.defs d where d.kind = 'watch' and d.state in ('active', 'paused', 'proposed') order by d.name, d.version desc`)
+	return r, err
+}

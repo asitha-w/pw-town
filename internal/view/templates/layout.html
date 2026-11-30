@@ -1,0 +1,40 @@
+{{define "top"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{with .Title}}{{.}} · {{end}}pw-town {{.Town}}</title>
+<link rel="stylesheet" href="/static/view.css">
+{{with .Script}}<script src="/static/{{.}}" defer></script>{{end}}
+</head>
+<body class="app">
+<aside class="side">
+  <a class="brand" href="/"><span class="mark"></span>pw-town <small>{{.Town}}</small></a>
+  {{if eq .Script "townhall.js"}}<div class="status" id="p-header">{{template "part-header" .}}</div>
+  <nav class="sidenav" id="p-tabs">{{template "part-tabs" .}}</nav>
+  <a id="bell" class="muted" href="#notify" hidden>notify me</a>{{else}}<nav class="sidenav">{{template "sidenav-static"}}</nav>{{end}}
+</aside>
+<main class="content">
+{{end}}
+
+{{define "bottom"}}
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "error"}}{{template "top" .}}
+<section class="card">
+  <h1>The core could not build this page</h1>
+  <pre class="quote">{{.Error}}</pre>
+  <p>In your session: <code>pw doctor</code></p>
+</section>
+{{template "bottom" .}}{{end}}
+
+{{/* the sidebar on pages other than the Town Hall: the same groups, links into the Town Hall */}}
+{{define "sidenav-static"}}<div class="ngroup"><div class="nlabel">Runtime</div>
+<a href="/#needs">Inbox</a><a href="/#running">Activity</a><a href="/#cases">Cases</a></div>
+<div class="ngroup"><div class="nlabel">Context</div>
+<a href="/#knowledge">Knowledge</a><a href="/#playbooks">Playbooks</a><a href="/#roles">Roles</a></div>
+<div class="ngroup"><div class="nlabel">Configuration</div>
+<a href="/#connections">Connections</a><a href="/#health">Health</a><a href="/#config">Config</a><a href="/#docs">Documentation</a></div>{{end}}

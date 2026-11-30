@@ -1,0 +1,123 @@
+# Platform Watch
+
+`pw` runs a small town of agents on your machine that watches your platform, finds out why
+something is wrong, and hands you the answer or a pull request. It is built for one platform
+engineer: you stay in your own Claude Code session, and the town does the legwork.
+
+- **Watches** are plain scripts you approve. They run on a schedule and print findings. No model.
+- A new finding opens a **Case** and, when the watch says so, starts an **investigation**.
+- The **Mayor** (Claude) plans the investigation; **workers** (Claude) carry out its steps with the
+  real tools: `kubectl`, `az`, `gh`, `gcx`, `git`.
+- The answer waits in your **inbox**. Nothing that gives the town more reach happens without your yes.
+- The **Doctor** checks the town and its connections every hour and repairs what it safely can.
+
+Built in Go on Postgres and [DBOS](https://github.com/dbos-inc/dbos-transact-golang). Runs on Linux
+and macOS.
+
+## How the town reaches your systems
+
+A **connection** is a tool, the town's own login for it, and where it points: a kubectl context, an
+az login, a gh login, a Grafana context. Four things bound what a worker does with one:
+
+| Part | What it is | What holds it |
+|---|---|---|
+| the login | What is possible at all. Give the town the weakest login that does the job. | The system itself. **This is the only hard limit.** |
+| the agreement | Your words for what a worker may do: "open pull requests, never merge". | The worker: it is in the brief of every step that uses the connection. |
+| the never list | Commands stopped before they run: `gh pr merge`, `kubectl delete`. | A hook on the worker. It stops the plain cases; it is not a wall. |
+| the record | Every command, with its output, under the agreement in force. | The town's database. |
+
+Read this before you connect anything that can write:
+
+- An agreement is a promise kept by a model, not a lock. A login that can delete can be made to delete.
+- Workers and watch scripts run on your machine, as you, with your shell.
+- Every worker has every connection's login in its environment, whatever its step says it uses.
+  The step's agreements tell it which to use; nothing stops it from using another.
+
+## What it is made of
+
+| Part | Where it runs | What it does |
+|---|---|---|
+| core | Docker | The API, the workflows, the read-only page. |
+| postgres | Docker | All state. |
+| workers runner | Docker | The Mayor's turns. Has no connection. |
+| local runner | your machine | Worker steps, watch scripts and the Doctor, through the town's connections. |
+| `/pw` skill | your Claude Code session | The front desk: setup, status, questions, approvals on your word. |
+
+## Install
+
+You need Docker, git and [Claude Code](https://docs.claude.com/en/docs/claude-code). No sudo.
+
+```sh
+git clone https://github.com/asitha-w/pw-town ~/.cache/pw-town/src
+PW_FROM_SOURCE=1 PW_SRC=~/.cache/pw-town/src sh ~/.cache/pw-town/src/install.sh
+```
+
+This builds `~/.local/bin/pw` and the town's image. Then, in a Claude Code session:
+
+```sh
+pw skill install     # the /pw skill: your session becomes the town's front desk
+```
+
+Type `/pw` and say which folder should be the town. The skill runs `pw doctor`, `pw init`, asks
+which of your logins the town may have, and starts it. To do it by hand:
+
+```sh
+mkdir ~/my-town && cd ~/my-town
+pw init --name my-town
+pw connection add kube --context <a kubectl context>
+pw secret claude          # paste the token from: claude setup-token
+pw up                     # prints the address of the town's page
+pw doctor
+```
+
+## Using it
+
+You talk to the town through your session. These are the commands the skill runs for you; each
+takes `--help`.
+
+| To | Commands |
+|---|---|
+| set up and run | `init`, `skill install`, `secret claude`, `connection add\|login\|list\|check`, `config get\|set\|validate\|diff\|apply`, `up`, `down`, `doctor`, `stop`, `start` |
+| see | `status`, `now`, `view`, `inbox`, `cases`, `case`, `work`, `know`, `id` |
+| work | `ask`, `reply`, `plan`, `answer`, `x`, `role`, `watch` |
+
+```sh
+pw ask "why do pods in shop restart?"     # an investigation; the answer comes to your inbox
+pw watch propose crashloops.py            # trial a watch and ask for your approval
+pw now                                    # what needs you, trouble, what is running
+pw stop                                   # the kill switch: every agent stops now
+```
+
+The town's page (`pw view`) is read-only and bound to `127.0.0.1`. Its Documentation tab is the
+manual, written against the live town.
+
+## Health
+
+`pw doctor` checks this machine, the town (core, database, runners, queues, watches, spend, disk)
+and every connection: that it logs in and reaches its system. It also runs by itself when the town
+starts, every hour, and before a watch ticks for the connections that watch names in its header.
+
+A connection can carry a repair command, for what is safe to run unattended:
+
+```sh
+pw config set connections.grafana.repair "sh ~/bin/grafana-port-forward.sh"
+pw config apply
+```
+
+When the check fails, the Doctor runs the repair once and checks again. A connection that is still
+unreachable is one problem named by the connection, and the watches that need it wait for it
+instead of failing. Every run is kept as a health report on the page's Health tab.
+
+## Developing
+
+```sh
+make check        # vet, tests (on the development Postgres, started if needed), dependency rules, size guard
+make build image  # bin/pw and the town's image
+```
+
+`CLAUDE.md` has the rules for a coding agent working in this repository. The schema is
+`internal/store/migrations/`; tests never call a real model (`test/fakeclaude`).
+
+## License
+
+MIT. See `LICENSE`.

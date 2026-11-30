@@ -1,0 +1,78 @@
+[
+ {
+  "repository": {
+   "name": "product",
+   "nameWithOwner": "vanaheim/product"
+  },
+  "number": 431,
+  "title": "order-api creates a second order on a client retry",
+  "state": "open",
+  "updatedAt": "2026-09-20T11:00:00Z",
+  "url": "https://github.com/vanaheim/product/issues/431",
+  "labels": [
+   {
+    "name": "P2"
+   }
+  ]
+ },
+ {
+  "repository": {
+   "name": "product",
+   "nameWithOwner": "vanaheim/product"
+  },
+  "number": 419,
+  "title": "Usage-based pricing prototype for the product owner",
+  "state": "open",
+  "updatedAt": "2026-09-15T15:00:00Z",
+  "url": "https://github.com/vanaheim/product/issues/419",
+  "labels": []
+ },
+ {
+  "repository": {
+   "name": "platform",
+   "nameWithOwner": "vanaheim/platform"
+  },
+  "number": 362,
+  "title": "Upgrade both clusters to the next Kubernetes minor",
+  "state": "open",
+  "updatedAt": "2026-09-16T09:00:00Z",
+  "url": "https://github.com/vanaheim/platform/issues/362",
+  "labels": []
+ },
+ {
+  "repository": {
+   "name": "platform",
+   "nameWithOwner": "vanaheim/platform"
+  },
+  "number": 408,
+  "title": "Rotate the VPN certificate authority and close the legacy SSO endpoint",
+  "state": "open",
+  "updatedAt": "2026-09-14T10:00:00Z",
+  "url": "https://github.com/vanaheim/platform/issues/408",
+  "labels": []
+ },
+ {
+  "repository": {
+   "name": "compliance",
+   "nameWithOwner": "vanaheim/compliance"
+  },
+  "number": 377,
+  "title": "ISO 27001 surveillance audit evidence pack",
+  "state": "open",
+  "updatedAt": "2026-09-13T12:00:00Z",
+  "url": "https://github.com/vanaheim/compliance/issues/377",
+  "labels": []
+ },
+ {
+  "repository": {
+   "name": "compliance",
+   "nameWithOwner": "vanaheim/compliance"
+  },
+  "number": 512,
+  "title": "Add the new payments vendor to the supplier register before the audit",
+  "state": "open",
+  "updatedAt": "2026-09-19T06:00:00Z",
+  "url": "https://github.com/vanaheim/compliance/issues/512",
+  "labels": []
+ }
+]

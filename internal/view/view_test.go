@@ -1,0 +1,348 @@
+package view
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
+)
+
+// The hostile-text harness: every string the pages show is set to one of these, and no page may
+// carry one unescaped.
+var hostiles = []string{`<script>alert(1)</script>`, `"><img src=x onerror=alert(2)>`, `javascript:alert(3)`}
+
+// fillHostile sets every string in v (structs, slices, pointers, recursively) to a hostile string,
+// and every empty slice to one element, so each template branch that lists rows renders one.
+func fillHostile(v reflect.Value, n *int) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() {
+			v.Set(reflect.New(v.Type().Elem()))
+		}
+		fillHostile(v.Elem(), n)
+	case reflect.Struct:
+		if v.Type() == reflect.TypeOf(time.Time{}) {
+			v.Set(reflect.ValueOf(time.Now().Add(-time.Minute)))
+			return
+		}
+		for i := range v.NumField() {
+			if v.Type().Field(i).IsExported() {
+				fillHostile(v.Field(i), n)
+			}
+		}
+	case reflect.Slice:
+		if v.Len() == 0 {
+			v.Set(reflect.MakeSlice(v.Type(), 2, 2))
+		}
+		for i := range v.Len() {
+			fillHostile(v.Index(i), n)
+		}
+	case reflect.String:
+		v.SetString(hostiles[*n%len(hostiles)])
+		*n++
+	case reflect.Interface: // a node's field value
+		v.Set(reflect.ValueOf(hostiles[*n%len(hostiles)]))
+		*n++
+	case reflect.Map: // one hostile key with a hostile value
+		k, e := reflect.New(v.Type().Key()).Elem(), reflect.New(v.Type().Elem()).Elem()
+		fillHostile(k, n)
+		fillHostile(e, n)
+		m := reflect.MakeMap(v.Type())
+		m.SetMapIndex(k, e)
+		v.Set(m)
+	}
+}
+
+// checkPage is the harness's assertion: nothing hostile unescaped, the escaped form present (the
+// text was shown, not dropped), nothing that submits, nothing loaded from outside the core.
+func checkPage(t *testing.T, name, body string) {
+	t.Helper()
+	for _, h := range hostiles[:2] {
+		if strings.Contains(body, h) {
+			t.Errorf("%s: unescaped %q", name, h)
+		}
+	}
+	if !strings.Contains(body, "&lt;script&gt;alert(1)&lt;/script&gt;") {
+		t.Errorf("%s: the hostile text is not shown escaped", name)
+	}
+	if regexp.MustCompile(`(?i)href="javascript:|src="javascript:`).MatchString(body) {
+		t.Errorf("%s: a javascript: URL in an attribute", name)
+	}
+	// html/template quotes every attribute and escapes quotes in text, so with quoted values
+	// removed, what remains of each tag is its names
+	bare := regexp.MustCompile(`"[^"]*"`).ReplaceAllString(body, `""`)
+	if m := regexp.MustCompile(`(?i)<script>|<script[^>]*>[^<]|<[^>]+\son[a-z]+=`).FindString(bare); m != "" {
+		t.Errorf("%s: inline script or handler: %s", name, m)
+	}
+	// the page renders nothing that submits: it is view-only
+	if regexp.MustCompile(`(?i)<form|<input|<textarea|<select`).MatchString(body) {
+		t.Errorf("%s: an element that submits", name)
+	}
+	for _, b := range regexp.MustCompile(`(?i)<button[^>]*>`).FindAllString(body, -1) {
+		if !strings.Contains(b, `class="copy"`) {
+			t.Errorf("%s: a button other than copy: %s", name, b)
+		}
+	}
+	for _, u := range regexp.MustCompile(`(?i)(?:src|href|action)="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		local := strings.HasPrefix(u[1], "/") || strings.HasPrefix(u[1], "#") || strings.HasPrefix(u[1], "?") // this core, this page
+		if !local || strings.HasPrefix(u[1], "//") {
+			t.Errorf("%s: a URL outside the core: %q", name, u[1])
+		}
+	}
+}
+
+type fakeSource struct {
+	th  client.TownHall
+	tp  client.CasePage
+	kp  client.KnowPage
+	cs  []client.Connection
+	hp  client.HealthPage
+	ref client.Reference
+}
+
+func (f fakeSource) KnowledgePage(context.Context, string, int, client.KnowFilter) (client.KnowPage, error) {
+	return f.kp, nil
+}
+
+func (f fakeSource) TownHall(context.Context) (client.TownHall, error) { return f.th, nil }
+
+func (f fakeSource) Connections(context.Context) ([]client.Connection, error) { return f.cs, nil }
+
+func (f fakeSource) Health(context.Context) (client.HealthPage, error) { return f.hp, nil }
+
+func (f fakeSource) Reference(context.Context) (client.Reference, error) { return f.ref, nil }
+
+func (f fakeSource) CasePage(_ context.Context, id string) (client.CasePage, error) {
+	if id != "cs-x" {
+		return f.tp, errors.New("no case " + id)
+	}
+	return f.tp, nil
+}
+
+// hostileSource is a snapshot whose every string is hostile, except the few that pick a branch:
+// one attention row per severity, one agent row of each shape, one watch run.
+func hostileSource() fakeSource {
+	var f fakeSource
+	keys := []string{"inbox:approval:def/watch", "inbox:question", "inbox:plan", "inbox:answer", "inbox:runner",
+		"problem:runner-missing", "problem:town-stopped", "inbox:advice"}
+	f.th.Attention = make([]client.Attention, len(keys))
+	f.th.Agents.Rows = make([]client.AgentRow, 3)
+	f.th.Investigations = make([]client.InvRow, 3)
+	n := 0
+	fillHostile(reflect.ValueOf(&f.th).Elem(), &n)
+	for i, k := range keys {
+		f.th.Attention[i].Key, f.th.Attention[i].Severity = k, map[int]string{5: "broken", 6: "degraded", 7: "note"}[i]
+		if i < 5 {
+			f.th.Attention[i].Severity = "blocked"
+		}
+	}
+	f.th.Agents.Rows[0].State, f.th.Agents.Rows[1].State, f.th.Agents.Rows[2].Task = "running", "parked", ""
+	for i, g := range []string{"waiting", "running", "ended"} {
+		f.th.Investigations[i].Group, f.th.Investigations[i].Steps[0].Current = g, true
+	}
+	fillHostile(reflect.ValueOf(&f.tp).Elem(), &n)
+	fillHostile(reflect.ValueOf(&f.kp).Elem(), &n)
+	f.kp.Types[0].Count = 30 // more than it lists
+	fillHostile(reflect.ValueOf(&f.cs).Elem(), &n)
+	f.cs[0].State, f.cs[1].State = "active", "revoked"
+	fillHostile(reflect.ValueOf(&f.hp).Elem(), &n)
+	f.hp.State = "degraded"
+	fillHostile(reflect.ValueOf(&f.ref).Elem(), &n)
+	f.tp.Inbox[0].State = "open"
+	return f
+}
+
+func get(t *testing.T, h http.Handler, path string) (*http.Response, string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7700"+path, nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	b, _ := io.ReadAll(rec.Result().Body)
+	return rec.Result(), string(b)
+}
+
+// TestNoLogin: the page opens with no login; it carries its security headers.
+func TestNoLogin(t *testing.T) {
+	v := New(hostileSource(), hostiles[0])
+	res, body := get(t, v.Handler(), "/")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("the page: %d\n%s", res.StatusCode, body)
+	}
+	checkPage(t, "layout", body)
+	for k, want := range map[string]string{"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff"} {
+		if res.Header.Get(k) != want {
+			t.Errorf("%s: %q", k, res.Header.Get(k))
+		}
+	}
+	if res, _ := get(t, v.Handler(), "/login?code=x"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("a login page is still served: %d", res.StatusCode)
+	}
+}
+
+func TestOnlyGetFromThisMachine(t *testing.T) {
+	v := New(hostileSource(), "home")
+	h := v.Handler()
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
+		req := httptest.NewRequest(m, "http://127.0.0.1:7700/", strings.NewReader("{}"))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s: %d", m, rec.Code)
+		}
+	}
+	req := httptest.NewRequest(http.MethodGet, "http://attacker.example:7700/", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusMisdirectedRequest {
+		t.Errorf("another host name (DNS rebinding): %d", rec.Code)
+	}
+}
+
+// TestTownHallPage: the page and every fragment render a snapshot whose every string is hostile;
+// the harness finds nothing unescaped, nothing that submits, no URL outside the core.
+func TestTownHallPage(t *testing.T) {
+	v := New(hostileSource(), "home")
+	h := v.Handler()
+	res, body := get(t, h, "/")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("page: %d\n%s", res.StatusCode, body)
+	}
+	checkPage(t, "townhall", body)
+	for _, want := range []string{`<script src="/static/townhall.js" defer></script>`,
+		`id="down" class="downbar" hidden`, "Inbox", "Trouble", "notes</summary>",
+		`<a href="#needs" data-tab="needs" data-n="5" class="hot">Inbox<b class="badge">5</b></a>`, `<a id="bell" class="muted" href="#notify" hidden>notify me</a>`, `<summary>task and result</summary>`, `href="#running"`, `href="#cases"`,
+		`<section class="card tab" id="needs">`, `<section class="card tab" id="running">`, `<section class="card tab" id="cases">`,
+		`<div id="p-investigations" class="sub">`, `<aside class="side">`, `<div class="nlabel">Runtime</div>`, `<div class="nlabel">Context</div>`, `<div class="nlabel">Configuration</div>`, `class="step current st-`, "the next round the Mayor proposes",
+		`<section class="card tab" id="knowledge">`, `<canvas id="graph"`, `<script src="/static/graph.js" defer></script>`, "Decisions", "Edges (2)",
+		"<code>pw know describe ", "the 2 most recently active of 30"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	for _, p := range parts {
+		res, body := get(t, h, "/townhall/part/"+p)
+		if res.StatusCode != http.StatusOK || strings.Contains(body, "<html") {
+			t.Errorf("part %s: %d", p, res.StatusCode)
+		}
+		if p == "attention" || p == "cases" || p == "recent" || p == "agents" || p == "investigations" || p == "knowledge" {
+			checkPage(t, "part "+p, body)
+		} else if strings.Contains(body, hostiles[0]) || strings.Contains(body, hostiles[1]) {
+			t.Errorf("part %s: unescaped", p)
+		}
+	}
+	if res, _ := get(t, h, "/townhall/part/nope"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown part: %d", res.StatusCode)
+	}
+	for _, js := range []string{"townhall.js", "graph.js"} {
+		if res, _ := get(t, h, "/static/"+js); res.StatusCode != http.StatusOK {
+			t.Errorf("script %s: %d", js, res.StatusCode)
+		}
+	}
+}
+
+// TestCasePage: the Case page renders a Case whose every string is hostile; an unknown Case is
+// a 404 that shows its id escaped.
+func TestCasePage(t *testing.T) {
+	v := New(hostileSource(), "home")
+	h := v.Handler()
+	res, body := get(t, h, "/cases/cs-x")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("case: %d\n%s", res.StatusCode, body)
+	}
+	checkPage(t, "case", body)
+	for _, want := range []string{"Investigation", "Inbox rows", "pw work log", `class="copy"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("case page lacks %q", want)
+		}
+	}
+	// Each row says who wrote its body and who replied (it printed " wrote:" with no author).
+	f := hostileSource()
+	f.tp.Inbox[0].Author, f.tp.Inbox[0].RepliedBy = "session", "overseer"
+	v2 := New(f, "home")
+	_, labelled := get(t, v2.Handler(), "/cases/cs-x")
+	for _, want := range []string{`<div class="label">session wrote:</div>`, `<div class="label">reply by overseer:</div>`} {
+		if !strings.Contains(labelled, want) {
+			t.Errorf("case page lacks %q", want)
+		}
+	}
+	res, body = get(t, h, "/cases/%3Cscript%3Ealert(1)%3C%2Fscript%3E")
+	if res.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown case: %d", res.StatusCode)
+	}
+	checkPage(t, "case 404", body)
+}
+
+// TestNeedsYouRows: a blocked row shows criticality, who asked, the exact thing, what approving
+// means (with no agent text in it) and the command. The page is view-only.
+func TestNeedsYouRows(t *testing.T) {
+	var f fakeSource
+	f.th.Attention = []client.Attention{
+		{ID: "rq-watch", Key: "inbox:approval:def/watch", Severity: "blocked", Effect: "more reach", Kind: "approval",
+			Subject: "def:watch/pods@2", Case: "cs-health", Title: "Watch pods v2 was proposed", Asker: "the Mayor", Body: hostiles[0],
+			Command: "pw watch approve pods", ByOverseer: true,
+			What: &client.What{Name: "pods", Version: 2, Every: "1m", Connections: []string{"kube-sample"}, Reads: []string{hostiles[1]}, Trial: "ok true, 0 findings"}},
+		{ID: "rq-plan", Key: "inbox:plan", Severity: "blocked", Effect: "reply", Kind: "plan", Subject: "inv:ik1", Investigation: "ik1",
+			Case: "cs-a", Title: "Investigation ik1 needs a plan", Asker: "the Mayor", Body: "The Mayor wants another round: " + hostiles[0],
+			What: &client.What{Reason: hostiles[0], Steps: []client.InvStep{{ID: "logs", Do: "agent", State: "proposed", Text: hostiles[1]}}}},
+	}
+	v := New(f, "home")
+	_, body := get(t, v.Handler(), "/townhall/part/attention")
+	checkPage(t, "attention", body)
+	for _, want := range []string{
+		`<b class="badge b-decide">approval</b>`, `<span class="c">more reach</span>`,
+		`asked by <b>the Mayor</b>`,
+		`Approving runs this script every <b>1m</b> on your machine, with the town's connections in its environment (it names <b>kube-sample</b>), until you pause it.`,
+		`the tool calls in its script, as the Mayor wrote them:`,
+		`the proposed round (1 steps), as the Mayor wrote it:`,
+		`Confirming runs these steps as the next round`,
+		`<code>pw watch approve pods</code>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("attention lacks %q", want)
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?s)<p class="means">.*?</p>`).FindAllString(body, -1) {
+		if strings.Contains(m, "alert") {
+			t.Errorf("agent text in what approving means: %s", m)
+		}
+	}
+	if strings.Contains(body, "row-actions") {
+		t.Errorf("the page is view-only: no action hooks")
+	}
+}
+
+// Every page of the manual renders, has a title in the tree and passes the page's rules; the
+// Documentation tab is the last tab.
+func TestDocs(t *testing.T) {
+	v := New(hostileSource(), "t")
+	for page, title := range docTitles {
+		if v.pages.Lookup("doc-"+page) == nil {
+			t.Errorf("%s (%s) has a title and no page", page, title)
+			continue
+		}
+		res, body := get(t, v.Handler(), "/townhall/part/docs?doc="+page)
+		if res.StatusCode != http.StatusOK || !strings.Contains(body, "<h2>"+title+"</h2>") {
+			t.Errorf("%s: status %d, title %q not on the page", page, res.StatusCode, title)
+		}
+		for _, h := range hostiles[:2] {
+			if strings.Contains(body, h) {
+				t.Errorf("%s: unescaped %q", page, h)
+			}
+		}
+		if regexp.MustCompile(`(?i)<form|<input|<textarea|<select|<button`).MatchString(body) {
+			t.Errorf("%s: the manual submits nothing and has no button", page)
+		}
+	}
+	var b strings.Builder
+	if err := v.pages.ExecuteTemplate(&b, "part-tabs", hallData{}); err != nil || !strings.HasSuffix(strings.TrimSpace(b.String()), `data-tab="docs">Documentation</a></div>`) {
+		t.Errorf("the tabs do not end with Documentation: %v\n%s", err, b.String())
+	}
+}

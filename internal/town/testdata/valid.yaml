@@ -1,0 +1,48 @@
+version: 1
+id: twn-4k2m9q
+name: home
+ports:
+  core: 7480
+  postgres: 7432
+autonomy: extension
+runners:
+  - name: workers
+    where: docker
+    count: 2
+    serves:
+      - agents:staff
+    executor_ids:
+      - runner-a1b2c3
+      - runner-d4e5f6
+  # the runner on this machine: workers and watch scripts, with the town's keys
+  - name: local
+    where: local
+    serves:
+      - agents
+      - watches
+    executor_ids:
+      - runner-x7f3k2
+connections:
+  gh:
+    tool: gh
+  kube-prod-ro:
+    tool: kubectl
+    context: prod-aks
+agents:
+  mayor:
+    model: sonnet
+  worker:
+    model: sonnet
+    max_turns: 30
+limits:
+  run_usd: 1
+  watch_day_usd: 2
+  max_rounds: 3
+  investigation_usd: 3
+  town_day_usd: 20
+hitl:
+  question_timeout: 4h
+  on_question_timeout: assume
+  max_questions_per_step: 2
+cases:
+  flood: 10

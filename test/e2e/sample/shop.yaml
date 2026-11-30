@@ -1,0 +1,51 @@
+# The sample the exit tests look at: a namespace "shop" with three small workloads. Nothing real;
+# every container is busybox. break.sh breaks one of them, `break.sh fix` applies this file again.
+apiVersion: v1
+kind: Namespace
+metadata: { name: shop }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: frontend, namespace: shop, labels: { app: frontend } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: frontend } }
+  template:
+    metadata: { labels: { app: frontend } }
+    spec:
+      containers:
+        - name: web
+          image: busybox:1.37
+          command: ["sh", "-c", "echo frontend up; mkdir -p /www && echo ok > /www/index.html && exec httpd -f -p 8080 -h /www"]
+          resources: { requests: { memory: 16Mi, cpu: 10m }, limits: { memory: 64Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api, namespace: shop, labels: { app: api } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: api } }
+  template:
+    metadata: { labels: { app: api } }
+    spec:
+      containers:
+        - name: api
+          image: busybox:1.37
+          env: [{ name: DB_URL, value: "postgres://orders@db.shop:5432/orders" }]
+          command: ["sh", "-c", "echo \"api up, db $DB_URL\"; mkdir -p /www && echo ok > /www/index.html && exec httpd -f -p 8080 -h /www"]
+          resources: { requests: { memory: 16Mi, cpu: 10m }, limits: { memory: 64Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: worker, namespace: shop, labels: { app: worker } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: worker } }
+  template:
+    metadata: { labels: { app: worker } }
+    spec:
+      containers:
+        - name: worker
+          image: busybox:1.37
+          command: ["sh", "-c", "while true; do echo \"worker: queue empty\"; sleep 30; done"]
+          resources: { requests: { memory: 16Mi, cpu: 10m }, limits: { memory: 64Mi } }

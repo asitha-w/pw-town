@@ -1,0 +1,129 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/asitha-w/pw-town/internal/town"
+)
+
+// loadTown finds the town folder and loads town.yaml.
+func loadTown() (string, *town.Config, error) {
+	dir, err := town.Find(".")
+	if err != nil {
+		return "", nil, err
+	}
+	c, err := town.Load(dir)
+	if err != nil {
+		return "", nil, err
+	}
+	return dir, c, nil
+}
+
+func newConfig() *cobra.Command {
+	cfg := &cobra.Command{Use: "config", Short: "Shape the town: read, edit, check and apply town.yaml"}
+	cfg.AddCommand(&cobra.Command{
+		Use: "get [path]", Short: "Print town.yaml, or the value at a dotted path (runners.workers.count)",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, c, err := loadTown()
+			if err != nil {
+				return err
+			}
+			v, err := c.Get(strings.Join(args, ""))
+			if err != nil {
+				return err
+			}
+			fmt.Fprint(cmd.OutOrStdout(), v)
+			return nil
+		},
+	}, &cobra.Command{
+		Use: "set <path> <value>", Short: "Set a value in town.yaml (YAML: 3, [a, b], {k: v}; null removes); checked before it is written",
+		Example: "  pw config set runners.workers.count 2\n  pw config set limits.town_day_usd 10\n  pw config set autonomy autonomous",
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir, c, err := loadTown()
+			if err != nil {
+				return err
+			}
+			n, err := c.Set(args[0], args[1])
+			if err != nil {
+				return err
+			}
+			return saveAndReport(cmd, dir, n)
+		},
+	}, newAddRunner(), &cobra.Command{
+		Use: "validate", Short: "Check town.yaml: errors and warnings", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, c, err := loadTown()
+			if err != nil {
+				return err
+			}
+			ps := c.Validate()
+			for _, p := range ps {
+				fmt.Fprintln(cmd.OutOrStdout(), p)
+			}
+			if len(c.Errors()) > 0 {
+				return exitErr(ExitError, "town.yaml has %d error(s)", len(c.Errors()))
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "town.yaml is valid")
+			return nil
+		},
+	}, &cobra.Command{
+		Use: "diff", Short: "What changed in town.yaml since the last pw config apply", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			dir, c, err := loadTown()
+			if err != nil {
+				return err
+			}
+			old, _ := os.ReadFile(filepath.Join(dir, town.Applied))
+			cur, _ := c.Marshal()
+			for _, l := range town.Diff(string(old), string(cur)) {
+				fmt.Fprintln(cmd.OutOrStdout(), l)
+			}
+			return nil
+		},
+	}, newApply())
+	return cfg
+}
+
+// saveAndReport writes town.yaml and prints what validation says.
+func saveAndReport(cmd *cobra.Command, dir string, c *town.Config) error {
+	w := cmd.OutOrStdout()
+	if err := c.Save(dir); err != nil {
+		return err
+	}
+	for _, p := range c.Validate() {
+		fmt.Fprintln(w, p)
+	}
+	fmt.Fprintln(w, "Written. Run pw config apply to make the running town match.")
+	return nil
+}
+
+func newAddRunner() *cobra.Command {
+	var r town.Runner
+	cmd := &cobra.Command{
+		Use: "add-runner <name> --where docker|local --serves q1,q2 [--count n]", Short: "Add a runner to town.yaml",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir, c, err := loadTown()
+			if err != nil {
+				return err
+			}
+			r.Name = args[0]
+			n, err := c.AddRunner(r)
+			if err != nil {
+				return err
+			}
+			return saveAndReport(cmd, dir, n)
+		},
+	}
+	cmd.Flags().StringVar(&r.Where, "where", "docker", "local or docker")
+	cmd.Flags().StringSliceVar(&r.Serves, "serves", []string{"agents"}, "queues: agents, agents:<class>, watches")
+	cmd.Flags().IntVar(&r.Count, "count", 1, "instances (1 for local)")
+	return cmd
+}

@@ -1,0 +1,478 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/inbox"
+	"github.com/asitha-w/pw-town/internal/town"
+	"github.com/asitha-w/pw-town/internal/view"
+)
+
+// TestTownHallTable: every problem of the catalogue has a row in hallTable, and every problem row
+// names a problem of the catalogue.
+func TestTownHallTable(t *testing.T) {
+	for id := range town.Catalogue {
+		if _, ok := hallTable["problem:"+id]; !ok {
+			t.Errorf("problem %s has no row in hallTable", id)
+		}
+	}
+	for key := range hallTable {
+		if id, ok := strings.CutPrefix(key, "problem:"); ok {
+			if _, known := town.Catalogue[id]; !known {
+				t.Errorf("hallTable row %s names no problem of the catalogue", key)
+			}
+		}
+	}
+}
+
+const (
+	hostile1 = `<script>alert(1)</script>`
+	hostile2 = `"><img src=x onerror=alert(2)>`
+)
+
+// hallServer is a server over a fresh database and a town with a runner that is never seen, an
+// connection the signed manifest does not hold (power-pending), and a $1 daily limit.
+func hallServer(t *testing.T) (*Server, *client.Client) {
+	t.Helper()
+	dir, _ := testTown(t)
+	pool := dbPool(t)
+	s, ts := testServer(t, pool, routes)
+	c, err := town.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Runners[0].ExecutorIDs = []string{"runner-w1"}
+	c.Connections = map[string]town.Connection{"kube": {Tool: "kubectl", Context: "kind-x"}}
+	c.Limits.TownDayUSD = 1
+	s.Town, s.Dir = c, dir
+	return s, client.New(ts.URL, roleTokens[Session])
+}
+
+func sqlExec(t *testing.T, s *Server, sql ...string) {
+	t.Helper()
+	for _, q := range sql {
+		if _, err := s.Pool.Exec(context.Background(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+}
+
+func getHall(t *testing.T, c *client.Client) client.TownHall {
+	t.Helper()
+	var th client.TownHall
+	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/townhall", nil, &th); err != nil {
+		t.Fatal(err)
+	}
+	return th
+}
+
+func TestTownHallSnapshot(t *testing.T) {
+	s, c := hallServer(t)
+	inboxRow := func(id, kind, addressee, subject, body, created string) string {
+		return `insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, body, author, created_at)
+			values ('` + id + `', '` + id + `', 'cs-health', '` + kind + `', '` + addressee + `', '` + subject + `', 'code title ` + id + `',
+			'` + body + `', 'work:ik1.v1.a.1', now() - interval '` + created + `')`
+	}
+	sqlExec(t, s,
+		`insert into town.cases (id, key, title, source, summary, state) values ('cs-a', 'k/a', 'pods in shop', 'watch', '`+hostile2+`', 'investigating')`,
+		`insert into town.investigations (id, case_id, started_by, goal) values ('ik1', 'cs-a', 'watch:w', 'why')`,
+		inboxRow("rq-note", "advice", "session", "town", hostile1, "2 days"), // older than every approval: still below them
+		inboxRow("rq-watch", "approval", "overseer", "def:watch/w@2", hostile1, "2 minutes"),
+		inboxRow("rq-ques", "question", "session", "work:ik1.v1.a.1", hostile1, "5 minutes"),
+		inboxRow("rq-plan", "plan", "session", "inv:ik1", "The Mayor wants another round: see the steps", "6 minutes"),
+		inboxRow("rq-answ", "answer", "session", "inv:ik1", "", "7 minutes"),
+		inboxRow("rq-runr", "runner", "session", "inv:ik1", "", "8 minutes"),
+		inboxRow("rq-wadv", "advice", "session", "def:w", "", "9 minutes"),                // folded into watch-failing
+		inboxRow("rq-ladv", "advice", "session", "limits:town_day_usd", "", "10 minutes"), // folded into spend-over
+		inboxRow("rq-tell", "tell", "task:ik1.v1.a.1", "work:ik1.v1.a.1", "", "1 minute"), // not for a person
+		inboxRow("rq-exp1", "question", "session", "inv:ik1", "", "3 hours"),
+		inboxRow("rq-exp2", "question", "session", "inv:ik1", "", "3 days"),
+		`update town.inbox set state = 'expired', expires_at = created_at + interval '1 hour' where id like 'rq-exp%'`,
+		`update town.inbox set command = 'pw watch approve w' where id = 'rq-watch'`,
+		`insert into town.settings (key, value, updated_by) values ('stopped', '{}', 'session')`,
+		`insert into town.watch_state (name, version, failures, delay_s, last_error) values ('w', 1, 3, 60, '`+hostile1+`')`,
+		`insert into town.usage (who, ref, model, cost_usd) values ('worker', 't1', 'sonnet', 1.5)`,
+		`insert into town.tasks (id, kind, queue, token_hash, state, fail_reason, ended_at, expires_at)
+		   values ('wk-old', 'step', 'agents', 'x', 'failed', 'claude-auth', now() - interval '1 hour', now())`,
+		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, progress, expires_at, started_at) values
+		   ('ik1.v1.a.1', 'step', 'ik1', 'a', 'worker', 'agents', 'x', 'parked', null, now() + interval '1 hour', now()),
+		   ('ik1.v1.b.1', 'step', 'ik1', 'b', 'worker', 'agents', 'x', 'running',
+		    '{"turns": 3, "cost_usd": 0.2, "last": "`+strings.ReplaceAll(hostile2, `"`, `\"`)+`", "at": "2020-01-01T00:00:00Z"}', now() + interval '1 hour', now()),
+		   ('ik1.mayor.1', 'step', 'ik1', 'mayor', 'mayor', 'agents:staff', 'x', 'running', null, now() + interval '1 hour', now())`,
+		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, result, expires_at, started_at) values
+		   ('ik1.mayor.0', 'step', 'ik1', 'mayor', 'mayor', 'agents:staff', 'x', 'done', '{"verdict": "more", "why": "`+strings.ReplaceAll(hostile2, `"`, `\"`)+`",
+		    "steps": [{"id": "c", "do": "agent", "prompt": "look at `+hostile1+`"}, {"id": "d", "do": "agent", "prompt": "list the pods"}]}',
+		    now(), now() - interval '1 hour')`,
+		`insert into town.defs (kind, name, version, body, header, state, trial, proposed_by) values ('watch', 'w', 2,
+		   E'#!/bin/sh\n# pw-watch: w\npw x kubectl get pods -A\necho `+hostile1+`\n',
+		   '{"name": "w", "every": 3600000000000, "connections": ["kube"], "output": "cases"}', 'proposed', '{"ok": true, "findings": 2}', 'mayor')`,
+	)
+	th := getHall(t, c)
+
+	want := map[string]string{ // id → key
+		"rq-watch": "inbox:approval:def/watch",
+		"rq-ques":  "inbox:question", "rq-plan": "inbox:plan", "rq-answ": "inbox:answer",
+		"rq-runr": "inbox:runner", "rq-note": "inbox:advice", "rq-exp1": "expired",
+		"runner-missing:runner:workers": "problem:runner-missing", "watch-failing:watch:w": "problem:watch-failing",
+		"spend-over:limits.town_day_usd": "problem:spend-over", "town-stopped:town": "problem:town-stopped",
+		"claude-auth:claude": "problem:claude-auth",
+	}
+	got := map[string]client.Attention{}
+	for _, a := range th.Attention {
+		if _, dup := got[a.ID]; dup {
+			t.Errorf("%s twice", a.ID)
+		}
+		got[a.ID] = a
+		if want[a.ID] != a.Key {
+			t.Errorf("unexpected row %s (%s)", a.ID, a.Key)
+		}
+		if hallTable[a.Key][0] != a.Severity {
+			t.Errorf("%s: severity %s, table %s", a.ID, a.Severity, hallTable[a.Key][0])
+		}
+		for _, h := range []string{"<script", "onerror", "<img"} {
+			if strings.Contains(a.Title, h) || strings.Contains(a.Command, h) {
+				t.Errorf("%s: agent text in title or command: %q / %q", a.ID, a.Title, a.Command)
+			}
+		}
+	}
+	for id := range want {
+		if _, ok := got[id]; !ok {
+			t.Errorf("missing %s", id)
+		}
+	}
+	cmds := map[string]string{"rq-watch": "pw watch approve w", "rq-ques": `pw reply rq-ques "<text>"`, "rq-plan": "pw plan submit ik1 <file>",
+		"rq-answ": "pw case close cs-health", "rq-runr": "pw up", "rq-note": "pw inbox done rq-note", "rq-exp1": "",
+		"watch-failing:watch:w": "pw watch show w", "town-stopped:town": "pw start"}
+	for id, cmd := range cmds {
+		if got[id].Command != cmd {
+			t.Errorf("%s: command %q, want %q", id, got[id].Command, cmd)
+		}
+	}
+	if !got["rq-watch"].ByOverseer || got["rq-ques"].ByOverseer || !got["claude-auth:claude"].ByOverseer {
+		t.Errorf("by_overseer: %+v", got)
+	}
+	if got["rq-watch"].Body != hostile1 || got["rq-ques"].Body != hostile1 || got["watch-failing:watch:w"].Body != "3 failures in a row: "+hostile1 {
+		t.Errorf("bodies are not the data unaltered: %q %q", got["rq-watch"].Body, got["watch-failing:watch:w"].Body)
+	}
+	// what each row is, who asked and what acting does
+	for id, w := range map[string][4]string{ // kind, subject, investigation, effect
+		"rq-watch": {"approval", "def:watch/w@2", "", "more reach"},
+		"rq-ques":  {"question", "work:ik1.v1.a.1", "ik1", "reply"}, "rq-plan": {"plan", "inv:ik1", "ik1", "reply"},
+		"rq-answ": {"answer", "inv:ik1", "ik1", "to read"}, "rq-runr": {"runner", "inv:ik1", "ik1", "repair"},
+		"rq-exp1":                       {"expired", "inv:ik1", "", "to read"},
+		"runner-missing:runner:workers": {"problem", "", "", "repair"}, "claude-auth:claude": {"problem", "", "", "more reach"},
+	} {
+		if a := got[id]; a.Kind != w[0] || a.Subject != w[1] || a.Investigation != w[2] || a.Effect != w[3] {
+			t.Errorf("%s: kind %q subject %q investigation %q effect %q, want %v", id, a.Kind, a.Subject, a.Investigation, a.Effect, w)
+		}
+	}
+	if w := got["rq-watch"].What; w == nil || w.Name != "w" || w.Version != 2 || w.Every != "1h" || len(w.Connections) != 1 ||
+		len(w.Reads) != 1 || w.Reads[0] != "pw x kubectl get pods -A" || w.Trial != "ok true, 2 findings " || got["rq-watch"].Asker != "the Mayor" {
+		t.Errorf("the watch's approval: %+v %+v", got["rq-watch"], w)
+	}
+	if w := got["rq-plan"].What; w == nil || w.Reason != hostile2 || len(w.Steps) != 2 || w.Steps[0].Text != "look at "+hostile1 ||
+		w.Steps[1].Text != "list the pods" || w.Steps[1].State != "proposed" {
+		t.Errorf("the proposed round: %+v", w)
+	}
+	if got["rq-ques"].Asker != "worker step ik1.v1.a.1, through the Mayor" || got["rq-call"].What != nil {
+		t.Errorf("asker %q; a call without its event has no details: %+v", got["rq-ques"].Asker, got["rq-call"].What)
+	}
+	last := -1
+	for i, a := range th.Attention {
+		if r := severityRank[a.Severity]; r < last {
+			t.Errorf("row %d (%s, %s) out of severity order", i, a.ID, a.Severity)
+		} else {
+			last = r
+		}
+	}
+	// counts equal the lengths of their lists
+	need := 0
+	for _, a := range th.Attention {
+		if a.Severity == "blocked" || a.Severity == "broken" {
+			need++
+		}
+	}
+	if th.Town.NeedYou != need || th.Town.Cases != 1 || len(th.Cases) != 2 || th.Town.Health != "stopped" || th.Town.Runners < 1 {
+		t.Errorf("town line %+v (need %d, cases %d)", th.Town, need, len(th.Cases))
+	}
+	ag := th.Agents
+	rows := map[string]client.AgentRow{}
+	for _, r := range ag.Rows {
+		rows[r.Task] = r
+	}
+	if ag.Running != 2 || ag.Waiting != 1 || len(ag.Rows) != 3 {
+		t.Errorf("agents %+v", ag)
+	}
+	if r := rows["ik1.v1.a.1"]; r.State != "parked" || r.WaitingOn != "rq-ques" {
+		t.Errorf("parked step: %+v", r)
+	}
+	if r := rows["ik1.v1.b.1"]; r.Last != hostile2 || !r.Quiet || r.Turns != 3 || r.Case != "cs-a" {
+		t.Errorf("running step: %+v", r)
+	}
+	if rows["ik1.mayor.1"].Kind != "mayor" {
+		t.Errorf("mayor turn: %+v", rows["ik1.mayor.1"])
+	}
+	if th.Cases[1].ID != "cs-health" || th.Cases[0].Summary != hostile2 {
+		t.Errorf("cases %+v", th.Cases)
+	}
+
+	// the Town Hall page renders this snapshot, the agents' text escaped
+	page := viewGet(t, s, "/")
+	for _, want := range []string{"code title rq-watch", "pw watch approve w", "&lt;script&gt;alert(1)&lt;/script&gt;", ">quiet</b>", "Town Health"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, hostile1) || strings.Contains(page, hostile2) {
+		t.Error("the page shows agent text unescaped")
+	}
+	// and the Case page of cs-a: its investigation's steps and the summary, escaped
+	page = viewGet(t, s, "/cases/cs-a")
+	for _, want := range []string{"Investigation ik1", "ik1.v1.b.1", "&#34;&gt;&lt;img src=x onerror=alert(2)&gt;"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the Case page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, hostile2) {
+		t.Error("the Case page shows agent text unescaped")
+	}
+}
+
+// viewGet returns the body of path on s's View.
+func viewGet(t *testing.T, s *Server, path string) string {
+	t.Helper()
+	if s.View == nil {
+		s.View = view.New(s, "test")
+	}
+	rec := httptest.NewRecorder()
+	s.View.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+path, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s: %d\n%s", path, rec.Code, rec.Body)
+	}
+	return rec.Body.String()
+}
+
+func readEvent(t *testing.T, sc *bufio.Scanner) (event, data string) {
+	t.Helper()
+	for sc.Scan() {
+		l := sc.Text()
+		switch {
+		case strings.HasPrefix(l, "event: "):
+			event = l[7:]
+		case strings.HasPrefix(l, "data: "):
+			data = l[6:]
+		case l == "" && event != "":
+			return
+		}
+	}
+	t.Fatalf("stream ended: %v", sc.Err())
+	return
+}
+
+func TestTownHallStream(t *testing.T) {
+	s, c := hallServer(t)
+	url := c.URL + "/v1/townhall/stream"
+	req, _ := http.NewRequest(http.MethodGet, url, nil)
+	req.Header.Set("Authorization", "Bearer "+roleTokens[Session])
+	req.Header.Set("Origin", "http://evil.example")
+	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("forged Origin: %v %v", res.StatusCode, err)
+	}
+	req.Header.Del("Origin")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	res, err := http.DefaultClient.Do(req.WithContext(ctx))
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("stream: %v %v", res, err)
+	}
+	defer res.Body.Close()
+	sc := bufio.NewScanner(res.Body)
+	if ev, _ := readEvent(t, sc); ev != "hello" {
+		t.Fatalf("first event %q", ev)
+	}
+	start := time.Now()
+	if _, err := inbox.Open(ctx, inbox.Pgx(s.Pool), inbox.Item{WaitKey: "k1", Case: "cs-health", Kind: "advice", Addressee: "session",
+		Subject: "town", Author: "doctor"}); err != nil {
+		t.Fatal(err)
+	}
+	ev, data := readEvent(t, sc)
+	if ev != "changed" || !strings.Contains(data, `"attention"`) || time.Since(start) > time.Second {
+		t.Fatalf("after an inbox row: %s %s in %s", ev, data, time.Since(start))
+	}
+	found := false
+	for _, a := range getHall(t, c).Attention {
+		found = found || a.Key == "inbox:advice"
+	}
+	if !found {
+		t.Error("the snapshot after a notice is not rebuilt")
+	}
+}
+
+// TestViewLocal: with no token, this machine reads the snapshot and its stream from the page's own
+// origin; a forged Origin, a write and another host name are refused.
+func TestViewLocal(t *testing.T) {
+	s, c := hallServer(t)
+	s.View = view.New(s, "test")
+	try := func(method, path, origin, host string) int {
+		req, _ := http.NewRequest(method, c.URL+path, nil)
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		if host != "" {
+			req.Host = host
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		res, err := http.DefaultClient.Do(req.WithContext(ctx))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if got := try(http.MethodGet, "/v1/townhall", "", ""); got != http.StatusOK {
+		t.Errorf("snapshot with no token: %d", got)
+	}
+	if got := try(http.MethodGet, "/v1/townhall/stream", c.URL, ""); got != http.StatusOK {
+		t.Errorf("stream from the page's origin: %d", got)
+	}
+	for _, x := range []struct{ method, path, origin, host string }{
+		{http.MethodGet, "/v1/townhall/stream", "http://evil.example", ""},
+		{http.MethodGet, "/v1/townhall", "", "evil.example"},
+		{http.MethodPost, "/v1/inbox/rq-x/reply", c.URL, ""},
+	} {
+		if got := try(x.method, x.path, x.origin, x.host); got != http.StatusForbidden && got != http.StatusUnauthorized {
+			t.Errorf("%s %s (origin %q, host %q) with no token: %d", x.method, x.path, x.origin, x.host, got)
+		}
+	}
+}
+
+// TestInvestigationsTab: open investigations grouped by whether they wait on you, the
+// last ended ones, each step's state from its own table, the current step marked, a proposed
+// round shown before it is confirmed.
+func TestInvestigationsTab(t *testing.T) {
+	s, c := hallServer(t)
+	planOf := func(inv, steps string) string {
+		return `insert into town.plans (investigation, version, body, written_by) values ('` + inv + `', 1, '{"goal": "g", "steps": [` + steps + `]}', 'mayor')`
+	}
+	task := func(id, inv, step, state, token, progress string) string {
+		return `insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, progress, expires_at, started_at) values ('` +
+			id + `', 'step', '` + inv + `', '` + step + `', 'worker', 'agents', '` + token + `', '` + state + `', ` + progress + `, now() + interval '1 hour', now())`
+	}
+	sqlExec(t, s,
+		`insert into town.cases (id, key, title, source, state) values ('cs-a', 'k/a', '`+hostile1+`', 'watch', 'investigating'),
+		   ('cs-b', 'k/b', 'b', 'watch', 'investigating'), ('cs-c', 'k/c', 'c', 'watch', 'answered'), ('cs-d', 'k/d', 'd', 'watch', 'investigating')`,
+		`insert into town.investigations (id, case_id, started_by, goal, route, rounds, created_at) values
+		   ('ik1', 'cs-a', 'watch:w', '`+hostile2+`', 'mayor', 1, now() - interval '4 minutes'),
+		   ('ik2', 'cs-b', 'mayor', 'g2', 'responder', 0, now() - interval '3 minutes'),
+		   ('ik4', 'cs-d', 'overseer', 'g4', 'mayor', 1, now() - interval '1 minute')`,
+		`insert into town.investigations (id, case_id, started_by, goal, outcome, answer, closed_at, created_at)
+		   values ('ik3', 'cs-c', 'mayor', 'g3', 'answered', 'x', now(), now() - interval '10 minutes')`,
+		planOf("ik1", `{"id": "a", "do": "agent"}, {"id": "b", "do": "agent"}, {"id": "c", "do": "agent"}, {"id": "q", "do": "ask", "question": "which ns?"}, {"id": "e", "do": "agent"}`),
+		planOf("ik2", `{"id": "a", "do": "agent"}, {"id": "z", "do": "agent"}`),
+		planOf("ik3", `{"id": "a", "do": "agent"}`),
+		task("ik1.a.1", "ik1", "a", "done", "x", "null"),
+		task("ik1.b.1", "ik1", "b", "running", "x", `'{"last": "`+strings.ReplaceAll(hostile2, `"`, `\"`)+`"}'`),
+		task("ik1.mayor.1", "ik1", "mayor", "done", "x", "null"),
+		task("ik2.a.1", "ik2", "a", "running", "", "null"),
+		`insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, body, author) values
+		   ('rq-ask', 'ik1:question:1', 'cs-a', 'question', 'session', 'inv:ik1', 't', 'which ns?', 'mayor'),
+		   ('rq-more', 'ik4:plan:1', 'cs-d', 'plan', 'session', 'inv:ik4', 't', 'The Mayor wants another round: more', 'core')`,
+		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, result, expires_at) values
+		   ('ik4.mayor.1', 'step', 'ik4', 'mayor', 'mayor', 'agents:staff', 'x', 'done',
+		    '{"verdict": "more", "why": "w", "steps": [{"id": "n", "do": "agent", "prompt": "next"}]}', now())`,
+		`insert into town.usage (who, ref, investigation, model, cost_usd) values ('worker', 'ik1.a.1', 'ik1', 'sonnet', 0.25)`,
+	)
+	invs := map[string]client.InvRow{}
+	order := []string{}
+	for _, x := range getHall(t, c).Investigations {
+		invs[x.ID] = x
+		order = append(order, x.ID)
+	}
+	if strings.Join(order, " ") != "ik4 ik2 ik1 ik3" {
+		t.Errorf("order (newest first): %v", order)
+	}
+	states := func(x client.InvRow) string {
+		var out []string
+		for _, st := range x.Steps {
+			mark := ""
+			if st.Current {
+				mark = "*"
+			}
+			out = append(out, st.ID+"="+st.State+mark)
+		}
+		return strings.Join(out, " ")
+	}
+	ik1 := invs["ik1"]
+	if ik1.Group != "waiting" || len(ik1.Waiting) != 1 || ik1.CaseTitle != hostile1 || ik1.Goal != hostile2 || ik1.CostUSD != 0.25 ||
+		ik1.Round != 1 || ik1.MaxRounds != s.Town.Limits.MaxRounds || ik1.Route != "mayor" {
+		t.Errorf("ik1: %+v", ik1)
+	}
+	if got := states(ik1); got != "a=done b=running* c=pending q=parked* e=pending mayor=done" {
+		t.Errorf("ik1 steps: %s", got)
+	}
+	if ik1.Steps[1].Text != hostile2 {
+		t.Errorf("ik1 running step's last line: %+v", ik1.Steps)
+	}
+	if x := invs["ik2"]; x.Group != "running" || states(x) != "a=queued* z=pending" {
+		t.Errorf("ik2: %s %s", x.Group, states(x))
+	}
+	if x := invs["ik3"]; x.Group != "ended" || x.Outcome != "answered" || states(x) != "a=skipped" {
+		t.Errorf("ik3: %s %s", x.Group, states(x))
+	}
+	if x := invs["ik4"]; x.Group != "waiting" || len(x.Proposed) != 1 || x.Proposed[0].Text != "next" || x.ProposedWhy != "w" || states(x) != "mayor=done" {
+		t.Errorf("ik4: %+v", x)
+	}
+
+	page := viewGet(t, s, "/")
+	for _, want := range []string{`<div id="p-investigations" class="sub">`, `href="#cases"`, "Investigations",
+		"wait on you", "ended, the last ten", `class="step current st-running"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, hostile1) || strings.Contains(page, hostile2) {
+		t.Error("the page shows agent text unescaped")
+	}
+}
+
+// Short ids: a task, a watch and an investigation each get one by trigger when their row is made;
+// a watch keeps its id over versions; the snapshot carries them and GET /v1/short resolves them.
+func TestShortIDs(t *testing.T) {
+	s, c := hallServer(t)
+	sqlExec(t, s,
+		`insert into town.cases (id, key, title, source, state) values ('cs-a', 'k/a', 'pods', 'watch', 'investigating')`,
+		`insert into town.investigations (id, case_id, started_by, goal) values ('ik1', 'cs-a', 'watch:w', 'why')`,
+		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, expires_at) values
+		   ('ik1.v1.a.1', 'step', 'ik1', 'a', 'worker', 'agents', 'x', 'running', now() + interval '1 hour')`,
+		`insert into town.tasks (id, kind, queue, token_hash, expires_at) values ('watch-w-1', 'watch', 'watches', 'x', now())`,
+		`insert into town.defs (kind, name, version, body, header, state, proposed_by, approved_at) values
+		   ('watch', 'w', 1, '', '{"every": 600000000000}', 'retired', 'session', now()),
+		   ('watch', 'w', 2, '', '{"every": 600000000000}', 'active', 'session', now())`)
+	th := getHall(t, c)
+	if len(th.Agents.Rows) != 1 || th.Agents.Rows[0].Short != "A1" {
+		t.Fatalf("agents: %+v, want the task as A1", th.Agents.Rows)
+	}
+	if len(th.Watches.Next) != 1 || th.Watches.Next[0].Short != "W1" {
+		t.Fatalf("watches: %+v, want one watch W1 over both versions", th.Watches.Next)
+	}
+	if len(th.Investigations) != 1 || th.Investigations[0].Short != "I1" {
+		t.Fatalf("investigations: %+v, want I1", th.Investigations)
+	}
+	for short, want := range map[string]string{"a1": "agent ik1.v1.a.1", "R1": "run watch-w-1", "W1": "watch w", "I1": "investigation ik1"} {
+		var x client.ShortID
+		if _, err := c.Do(context.Background(), http.MethodGet, "/v1/short/"+short, nil, &x); err != nil || x.Kind+" "+x.Ref != want {
+			t.Errorf("%s: %+v, err %v; want %s", short, x, err, want)
+		}
+	}
+	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/short/A99", nil, nil); err == nil {
+		t.Error("an unknown short id resolved")
+	}
+}

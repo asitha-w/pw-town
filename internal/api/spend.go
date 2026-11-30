@@ -1,0 +1,141 @@
+package api
+
+// Spend and the kill switch: pw stop and pw start. The checks before new work
+// starts are flow.Core.Halt (investigations) and notStopped (tool calls); watch ticks skip while
+// the town is stopped.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
+)
+
+// stop is POST /v1/stop {all}: the kill switch. In one transaction the flag is set, every running
+// investigation ends (stopped, kill-switch; its Case back to open) and every running or parked
+// agent task fails cancelled, so its token stops working; after commit their workflows are
+// cancelled, and each runner kills its claude at its next progress post. With all, your
+// session's own tool calls are refused too.
+func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		All bool `json:"all"`
+	}
+	json.NewDecoder(r.Body).Decode(&in)
+	ctx, p := r.Context(), Who(r)
+	val, _ := json.Marshal(map[string]any{"by": p.Role, "at": time.Now().UTC(), "all": in.All})
+	var cancel []string
+	var invs int
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `insert into town.settings (key, value, updated_by) values ('stopped', $1, $2)
+			on conflict (key) do update set value = $1, updated_by = $2, updated_at = now()`, val, p.Role); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `update town.investigations set outcome = 'stopped', stop_reason = $1, closed_at = now()
+			where outcome is null returning id, case_id`, flow.HaltKill)
+		if err != nil {
+			return err
+		}
+		type it struct{ id, caseID string }
+		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (it, error) {
+			var x it
+			return x, row.Scan(&x.id, &x.caseID)
+		})
+		if err != nil {
+			return err
+		}
+		for _, x := range list {
+			ids, err := endWork(ctx, tx, x.id, "the town was stopped")
+			if err != nil {
+				return err
+			}
+			cancel = append(cancel, ids...)
+			if _, err := tx.Exec(ctx, `update town.cases set state = 'open' where id = $1 and state in ('investigating', 'waiting')`, x.caseID); err != nil {
+				return err
+			}
+		}
+		invs = len(list)
+		rows, err = tx.Query(ctx, `update town.tasks set state = 'failed', fail_reason = 'cancelled', ended_at = now()
+			where kind = 'step' and state in ('running', 'parked') returning id`)
+		if err != nil {
+			return err
+		}
+		more, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		cancel = append(cancel, more...)
+		return err
+	})
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.cancelWorkflows(ctx, cancel)
+	s.reply(w, r, http.StatusOK, map[string]any{"stopped": true, "all": in.All, "investigations": invs, "cancelled": len(cancel)})
+}
+
+// start is POST /v1/start: the kill switch off. Investigations it stopped stay stopped
+// (pw case reinvestigate starts a new one); watch ticks run again.
+func (s *Server) start(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.Pool.Exec(r.Context(), `delete from town.settings where key = 'stopped'`); err != nil {
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reply(w, r, http.StatusOK, map[string]any{"stopped": false})
+}
+
+// Spend and SpendDay are the wire types (package client).
+type (
+	Spend    = client.Spend
+	SpendDay = client.SpendDay
+)
+
+// clear is POST /v1/clear (your session): the town's work state goes, what you set up stays. Gone:
+// inbox items, Cases (the town's own health and watch Cases stay, emptied), investigations with
+// their plans and tasks, what each watch last saw (so a finding that still holds opens a Case
+// again) and the short ids of all of these. Kept: Town knowledge, roles, agreements, watches and
+// their versions, settings, the record of commands and spend. Only while the town is stopped, so
+// nothing is running; {"yes": false} only counts.
+func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Yes bool `json:"yes"`
+	}
+	json.NewDecoder(r.Body).Decode(&in)
+	ctx := r.Context()
+	if stopped, _ := s.stopFlag(ctx); !stopped && in.Yes {
+		fail(w, http.StatusConflict, "stop the town first (pw stop), so nothing is running; then pw clear --yes, then pw start")
+		return
+	}
+	keep := `key = 'town/health' or key like 'watch/%'`
+	out := map[string]int64{}
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		for _, q := range [][2]string{{"inbox items", `delete from town.inbox`}, {"tasks", `delete from town.tasks`},
+			{"plans", `delete from town.plans`}, {"investigations", `delete from town.investigations`},
+			{"cases", `delete from town.cases where not (` + keep + `)`}, {"watch states", `delete from town.watch_state`},
+			{"watch runs", `delete from town.watch_runs`},
+			{"short ids", `delete from town.short_ids where kind in ('agent', 'run', 'investigation')`}} {
+			tag, err := tx.Exec(ctx, q[1])
+			if err != nil {
+				return fmt.Errorf("%s: %w", q[0], err)
+			}
+			out[q[0]] = tag.RowsAffected()
+		}
+		if _, err := tx.Exec(ctx, `update town.cases set state = 'open', answer = null where `+keep); err != nil {
+			return err
+		}
+		if !in.Yes {
+			return errDryRun
+		}
+		return nil
+	})
+	if err != nil && err != errDryRun {
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reply(w, r, http.StatusOK, out)
+}
+
+var errDryRun = errors.New("counted only")

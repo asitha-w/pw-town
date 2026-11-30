@@ -1,0 +1,93 @@
+#!/bin/sh
+# fakeclaude: stands in for `claude -p --output-format stream-json` in tests (tests never call
+# real Claude). It prints a recorded stream-json fixture and exits like claude did.
+#
+# Fixture choice, first match wins:
+#   1. $FAKECLAUDE_FIXTURE: a name in fixtures/ (without .jsonl) or a path to a .jsonl file
+#   2. a keyword in the prompt: "fixture:<name>" anywhere in it, else the first fixture whose
+#      name appears in fixtures/keywords.txt next to a word the prompt contains
+#   3. "finding"
+# The prompt is the last positional argument, or stdin when there is none.
+#
+# Flags: every claude flag is accepted; value flags are skipped. --max-turns N is honoured: when
+# the fixture reaches N tool round trips (user lines carrying a tool_result), the stream is cut
+# after the Nth and an error_max_turns result line (num_turns N+1) is printed with exit 1, as
+# claude 2.1.311 does: it needs one more model call after the Nth tool result, which is turn N+1.
+# Every line is replayed as recorded, including more than one result line (a run whose command
+# was auto-backgrounded gets a second turn and a second result; the last one is the total).
+# Exit code: fixtures/<name>.exit if present (claude exits 1 on any is_error result), else 0.
+#
+# Test hooks: $FAKECLAUDE_LOG gets one line per run (the argv, one argument per line, then "--");
+# $FAKECLAUDE_DELAY_MS sleeps between lines (needs a sleep that takes fractions; GNU and BSD do).
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+fix="$here/fixtures"
+
+max_turns=""
+prompt=""
+have_prompt=0
+if [ -n "${FAKECLAUDE_LOG:-}" ]; then
+	{ for a in "$@"; do printf '%s\n' "$a"; done; echo --; } >>"$FAKECLAUDE_LOG"
+fi
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--max-turns) max_turns=$2; shift 2 ;;
+	--max-turns=*) max_turns=${1#*=}; shift ;;
+	--output-format|--input-format|--tools|--allowedTools|--allowed-tools|--disallowedTools|\
+	--disallowed-tools|--setting-sources|--settings|--mcp-config|--model|--max-budget-usd|\
+	--append-system-prompt|--system-prompt|--append-system-prompt-file|--system-prompt-file|\
+	--permission-mode|--session-id|--fallback-model|--effort|--json-schema|--add-dir|\
+	--permission-prompts|--name|-n|--agents|--agent|--resume|-r)
+		shift; [ $# -gt 0 ] && shift ;;
+	--version|-v) echo "2.1.311 (Claude Code) [fake]"; exit 0 ;;
+	--*|-p|-d) shift ;;
+	*) prompt=$1; have_prompt=1; shift ;;
+	esac
+done
+if [ "$have_prompt" = 0 ] && [ ! -t 0 ]; then prompt=$(cat); fi
+
+name=${FAKECLAUDE_FIXTURE:-}
+if [ -z "$name" ]; then
+	name=$(printf '%s' "$prompt" | sed -n 's/.*fixture:\([a-z0-9_-]*\).*/\1/p' | head -n1)
+fi
+if [ -z "$name" ] && [ -f "$fix/keywords.txt" ]; then
+	low=$(printf '%s' "$prompt" | tr 'A-Z' 'a-z')
+	while read -r f kw; do
+		case "$f" in ''|\#*) continue ;; esac
+		case "$low" in *"$kw"*) name=$f; break ;; esac
+	done <"$fix/keywords.txt"
+fi
+name=${name:-finding}
+case "$name" in
+*/*|*.jsonl) file=$name; exitf="${name%.jsonl}.exit" ;;
+*) file="$fix/$name.jsonl"; exitf="$fix/$name.exit" ;;
+esac
+if [ ! -f "$file" ]; then
+	echo "fakeclaude: no fixture $file" >&2
+	exit 2
+fi
+
+delay=${FAKECLAUDE_DELAY_MS:-0}
+turns=0
+cut=0
+while IFS= read -r line || [ -n "$line" ]; do
+	printf '%s\n' "$line"
+	[ "$delay" != 0 ] && sleep "$(awk "BEGIN{print $delay/1000}")"
+	case "$line" in
+	*'"type":"user"'*'"tool_result"'*) turns=$((turns + 1)) ;;
+	esac
+	if [ -n "$max_turns" ] && [ "$turns" -ge "$max_turns" ]; then
+		# claude stops after the turn's tool results when the cap is reached.
+		cut=1
+		break
+	fi
+done <"$file"
+
+if [ "$cut" = 1 ]; then
+	cost=$(grep '"type":"result"' "$file" | sed -n 's/.*"total_cost_usd":\([0-9.eE-]*\).*/\1/p' | head -n1)
+	printf '{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":%s,"terminal_reason":"max_turns","stop_reason":"tool_use","errors":["Reached maximum number of turns (%s)"],"total_cost_usd":%s,"usage":{"input_tokens":0,"output_tokens":0},"permission_denials":[],"session_id":"00000000-0000-4000-8000-000000000000","fake":true}\n' \
+		"$((max_turns + 1))" "$max_turns" "${cost:-0}"
+	exit 1
+fi
+if [ -f "$exitf" ]; then exit "$(cat "$exitf")"; fi
+exit 0

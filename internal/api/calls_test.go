@@ -1,0 +1,147 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/runner"
+	"github.com/asitha-w/pw-town/internal/town"
+)
+
+// liveTown is a running core (in process, over httptest) and a local runner holding connection
+// kube, with a fake kubectl that counts its runs.
+type liveTown struct {
+	dir, count string
+	srv        *Server
+	session    *client.Client
+	dbURL      string
+	stop       func() // stops the core (the runners keep running)
+	url        string
+}
+
+func startLiveTown(t *testing.T, edits ...func(*town.Config)) *liveTown {
+	t.Helper()
+	dir, dbURL := testTown(t)
+	bin := t.TempDir()
+	count := filepath.Join(bin, "count")
+	os.WriteFile(filepath.Join(bin, "kubectl"), []byte("#!/bin/sh\necho run >> "+count+"\necho \"kubectl $*\"\n"), 0o755)
+	t.Setenv("PATH", bin+":/bin:/usr/bin")
+
+	c, _ := town.Load(dir)
+	c.Connections = map[string]town.Connection{"kube": {Tool: "kubectl", Context: "kind-x"}, "gh": {Tool: "gh"}}
+	// worker steps and Mayor turns are fakes registered with the core; the local runner, in this
+	// process, runs the watch scripts with the fake kubectl
+	c.Runners[0].Serves, c.Runners[1].Serves = []string{"agents", "agents:staff"}, []string{"watches"}
+	c.Runners[0].ExecutorIDs, c.Runners[1].ExecutorIDs = []string{"runner-w1"}, []string{"runner-l1"}
+	for _, e := range edits {
+		e(c)
+	}
+	if err := c.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	idDir := filepath.Join(dir, town.ConnectionDir("kube"))
+	os.MkdirAll(idDir, 0o700)
+	os.WriteFile(filepath.Join(idDir, "kubeconfig"), []byte("apiVersion: v1\n"), 0o600)
+	os.MkdirAll(filepath.Join(dir, town.ConnectionDir("gh"), "gh"), 0o700)
+	os.WriteFile(filepath.Join(dir, town.ConnectionDir("gh"), "gh", "hosts.yml"), []byte("github.com: {}\n"), 0o600)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s, stop, err := StartCore(ctx, CoreConfig{Dir: dir, DatabaseURL: dbURL, Version: "test", Log: slog.New(slog.DiscardHandler), Register: registerTest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	stopOnce := func() { once.Do(stop) }
+	t.Cleanup(stopOnce)
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+
+	// Local runners, and docker runners that serve only watches (a local runner never does),
+	// run in this process: a docker one passes its start-up check as in a container, then runs
+	// its scripts on the host, unsandboxed. The town's workers runner stays out (fake steps).
+	var inContainer atomic.Bool
+	runner.InContainer = inContainer.Load
+	rtok, _ := town.ReadSecret(dir, town.TokenFile("runner"))
+	for _, r := range c.Runners {
+		if r.Where != "local" && !slices.Equal(r.Serves, []string{"watches"}) {
+			continue
+		}
+		inContainer.Store(r.Where == "docker")
+		o := runner.Options{Dir: dir, Name: r.Name, DatabaseURL: dbURL, CoreURL: ts.URL, Token: rtok,
+			Version: "test", Log: slog.New(slog.DiscardHandler)}
+		if slices.Contains(r.Serves, "watches") {
+			o.Pw = pwBinary(t)
+		}
+		done := make(chan error, 1)
+		go func() { done <- runner.Run(ctx, o) }()
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+			var n int
+			s.Pool.QueryRow(ctx, `SELECT count(*) FROM town.runners WHERE name = $1`, r.Name).Scan(&n)
+			if n == 1 {
+				inContainer.Store(false)
+				break
+			}
+			select {
+			case err := <-done:
+				t.Fatalf("runner %s stopped: %v", r.Name, err)
+			default:
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("runner %s never heartbeat", r.Name)
+			}
+		}
+	}
+	// the workers runner is not run: tests register fake steps. Its row says it is up, so a step
+	// does not wait for a runner.
+	if _, err := s.Pool.Exec(ctx, `insert into town.runners (id, name, place, serves, version, started_at, last_seen_at)
+		values ('runner-w1', 'workers', 'docker', '{agents,"agents:staff"}', 'test', now(), now() + interval '1 day')`); err != nil {
+		t.Fatal(err)
+	}
+	stok, _ := town.ReadSecret(dir, town.TokenFile("session"))
+	return &liveTown{dir: dir, count: count, srv: s, session: client.New(ts.URL, stok), dbURL: dbURL, stop: stopOnce, url: ts.URL}
+}
+
+var (
+	pwOnce sync.Once
+	pwPath string
+	pwErr  error
+)
+
+// pwBinary builds pw once per test run, for the tool shims of watch scripts.
+func pwBinary(t *testing.T) string {
+	t.Helper()
+	pwOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "pw-test-bin-")
+		if err != nil {
+			pwErr = err
+			return
+		}
+		pwPath = filepath.Join(dir, "pw")
+		if out, err := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", pwPath, "../../cmd/pw").CombinedOutput(); err != nil {
+			pwErr = fmt.Errorf("go build pw: %v: %s", err, out)
+		}
+	})
+	if pwErr != nil {
+		t.Fatal(pwErr)
+	}
+	return pwPath
+}
+
+func (l *liveTown) runs() int {
+	b, _ := os.ReadFile(l.count)
+	return strings.Count(string(b), "run")
+}

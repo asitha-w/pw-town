@@ -1,0 +1,417 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
+
+	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/town"
+)
+
+// addWatch stores a watch version straight in state (the API path is TestDefs).
+func addWatch(t *testing.T, l *liveTown, name string, version int, state, body string) {
+	t.Helper()
+	_, err := l.srv.Pool.Exec(context.Background(), `insert into town.defs (kind, name, version, body, header, state, proposed_by)
+		values ('watch', $1, $2, $3, '{}', $4, 'session')`, name, version, body, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func tick(t *testing.T, l *liveTown, in flow.WatchTickIn) string {
+	t.Helper()
+	id, err := l.srv.Core.StartWatch(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := dbos.RetrieveWorkflow[string](l.srv.Core.F.Ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := h.GetResult(dbos.WithHandleTimeout(90 * time.Second))
+	if err != nil {
+		t.Fatalf("tick %s: %v", id, err)
+	}
+	return run
+}
+
+// TestWatchRun: a run's kubectl goes through pw x and is recorded as asked by the run; a trial and a
+// tick of one watch never overlap; a run past its timeout is failed and its processes killed; a
+// watch cannot use a connection its header does not name.
+func TestWatchRun(t *testing.T) {
+	l := startLiveTown(t, func(c *town.Config) {
+		c.Connections["kube"] = town.Connection{Tool: "kubectl", Context: "kind-x"} // read-only by default
+		c.Runners = append(c.Runners, town.Runner{Name: "watcher", Where: "docker", Serves: []string{"watches"},
+			ExecutorIDs: []string{"runner-x1"}})
+	})
+	ctx := context.Background()
+	state := func(name string) (ok bool, errText, out string, failures int) {
+		var e, o *string
+		l.srv.Pool.QueryRow(ctx, `select last_ok, last_error, last_output, failures from town.watch_state where name = $1`, name).Scan(&ok, &e, &o, &failures)
+		if e != nil {
+			errText = *e
+		}
+		if o != nil {
+			out = *o
+		}
+		return
+	}
+
+	t.Run("tool call", func(t *testing.T) {
+		addWatch(t, l, "pods", 1, "active", "#!/bin/sh\n# pw-watch: pods\n# every: 1m\nkubectl get pods >/dev/null || exit 3\n"+
+			`echo '{"key": "shop/web", "summary": "crash looping"}'`+"\n")
+		run := tick(t, l, flow.WatchTickIn{Name: "pods", Kind: "tick"})
+		if ok, e, out, _ := state("pods"); !ok || !strings.Contains(out, "shop/web") {
+			t.Fatalf("watch_state ok=%v err=%q out=%q", ok, e, out)
+		}
+		if l.runs() == 0 {
+			t.Fatal("the script did not run kubectl")
+		}
+		var taskState string
+		l.srv.Pool.QueryRow(ctx, `select state from town.tasks where id = $1`, run).Scan(&taskState)
+		if taskState != "done" {
+			t.Fatalf("task %s", taskState)
+		}
+	})
+
+	t.Run("no overlap", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "log")
+		body := func(v int) string {
+			return fmt.Sprintf("#!/bin/sh\n# pw-watch: slow\n# every: %dm\necho start >> %s\nsleep 1\necho end >> %s\n", v, log, log)
+		}
+		addWatch(t, l, "slow", 1, "active", body(1))
+		addWatch(t, l, "slow", 2, "proposed", body(2))
+		done := make(chan struct{}, 2)
+		for _, in := range []flow.WatchTickIn{{Name: "slow", Kind: "tick"}, {Name: "slow", Kind: "trial", Version: 2}} {
+			go func() { tick(t, l, in); done <- struct{}{} }()
+		}
+		<-done
+		<-done
+		b, _ := os.ReadFile(log)
+		if got := strings.Fields(string(b)); strings.Join(got, " ") != "start end start end" {
+			t.Fatalf("runs overlapped: %v", got)
+		}
+		var trial string
+		l.srv.Pool.QueryRow(ctx, `select trial->>'ok' from town.defs where name = 'slow' and version = 2`).Scan(&trial)
+		if trial != "true" {
+			t.Fatalf("trial ok = %q", trial)
+		}
+	})
+
+	t.Run("timeout", func(t *testing.T) {
+		pids := filepath.Join(t.TempDir(), "pids")
+		addWatch(t, l, "hang", 1, "active", fmt.Sprintf("#!/bin/sh\n# pw-watch: hang\n# every: 1m\n# timeout: 2s\nsleep 60 &\necho $! > %s\nwait\n", pids))
+		start := time.Now()
+		tick(t, l, flow.WatchTickIn{Name: "hang", Kind: "tick"})
+		if ok, e, _, failures := state("hang"); ok || !strings.Contains(e, "timed out") || failures != 1 {
+			t.Fatalf("ok=%v err=%q failures=%d", ok, e, failures)
+		}
+		if time.Since(start) > 30*time.Second {
+			t.Fatalf("the timeout took %s", time.Since(start))
+		}
+		b, _ := os.ReadFile(pids)
+		pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+		time.Sleep(200 * time.Millisecond)
+		if pid == 0 || syscall.Kill(pid, 0) == nil {
+			t.Fatalf("the script's child %d is still alive", pid)
+		}
+	})
+}
+
+// TestWatchCases: new keys open Cases (with the responder), the same keys only feed them, a gone
+// key clears its Case, a failed run changes nothing, a key that comes back is no longer cleared.
+func TestWatchCases(t *testing.T) {
+	l := startLiveTown(t, func(c *town.Config) {
+		c.Runners = append(c.Runners, town.Runner{Name: "watcher", Where: "docker", Serves: []string{"watches"}, ExecutorIDs: []string{"runner-x1"}})
+	})
+	ctx := context.Background()
+	out := filepath.Join(t.TempDir(), "out")
+	addWatch(t, l, "crash", 1, "active", fmt.Sprintf("#!/bin/sh\n# pw-watch: crash\n# every: 1m\n# respond: \"Find why.\"\ncat %s\n", out))
+	run := func(lines ...string) {
+		t.Helper()
+		os.WriteFile(out, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+		tick(t, l, flow.WatchTickIn{Name: "crash", Kind: "tick"})
+	}
+	type caseID struct {
+		findings int
+		cleared  bool
+		inv      string
+	}
+	cases := func() map[string]caseID {
+		rows, _ := l.srv.Pool.Query(ctx, `select key, findings, cleared_at is not null, coalesce(investigation, '') from town.cases where watch = 'crash'`)
+		defer rows.Close()
+		m := map[string]caseID{}
+		for rows.Next() {
+			var k string
+			var tp caseID
+			rows.Scan(&k, &tp.findings, &tp.cleared, &tp.inv)
+			m[k] = tp
+		}
+		return m
+	}
+	a, b := `{"key": "shop/a", "summary": "a crash loops"}`, `{"key": "shop/b", "summary": "b crash loops"}`
+
+	run(a, b)
+	got := cases()
+	if len(got) != 2 || got["shop/a"].inv == "" || got["shop/b"].inv == got["shop/a"].inv {
+		t.Fatalf("first run: %+v", got)
+	}
+	run(a, b)
+	if got := cases(); got["shop/a"].findings != 2 || got["shop/b"].findings != 2 || len(got) != 2 {
+		t.Fatalf("same keys again: %+v", got)
+	}
+	run(a)
+	if got := cases(); !got["shop/b"].cleared || got["shop/a"].cleared {
+		t.Fatalf("b gone: %+v", got)
+	}
+	run("not json")
+	if got := cases(); !got["shop/b"].cleared || got["shop/a"].findings != 3 {
+		t.Fatalf("a failed run changed Cases: %+v", got)
+	}
+	run(a, b)
+	if got := cases(); got["shop/b"].cleared || got["shop/b"].findings != 3 {
+		t.Fatalf("b back: %+v", got)
+	}
+	// the watch has its own standing Case, and its page lists the five runs, the failed one too
+	var summary string
+	var standing bool
+	l.srv.Pool.QueryRow(ctx, `select summary, standing from town.cases where id = 'cs-w-crash' and key = 'watch/crash' and watch is null`).Scan(&summary, &standing)
+	if !standing || summary != "last run (tick): ok, 2 found, 0 opened, 0 resolved" {
+		t.Fatalf("the watch's Case: standing %v, summary %q", standing, summary)
+	}
+	p, err := l.srv.CasePage(ctx, "cs-w-crash")
+	if err != nil || len(p.Runs) != 5 || !p.Runs[0].OK || p.Runs[1].OK || p.Runs[1].Error == "" || !strings.Contains(p.Runs[0].Output, "shop/b") || p.Runs[4].Opened != 2 {
+		t.Fatalf("runs on the Case page: %v %+v", err, p.Runs)
+	}
+	l.srv.Pool.Exec(ctx, `insert into town.watch_runs (id, name, version, kind, ok, at) select 'old-' || g, 'crash', 1, 'tick', true, now() - interval '1 day' from generate_series(1, 30) g`)
+	run(a, b)
+	var kept int
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.watch_runs where name = 'crash'`).Scan(&kept)
+	if kept != flow.KeepRuns {
+		t.Fatalf("the history keeps %d runs, want %d", kept, flow.KeepRuns)
+	}
+	var invs, responders int
+	l.srv.Pool.QueryRow(ctx, `select count(*), count(*) filter (where route = 'responder') from town.investigations`).Scan(&invs, &responders)
+	if invs != 2 || responders != 2 {
+		t.Fatalf("investigations %d (responder %d); want one per opened Case, routed to the responder", invs, responders)
+	}
+}
+
+// TestApplyRecovery: the core stops right after applyWatch's transaction commits; a new core
+// recovers it and exactly one responder runs per new Case.
+func TestApplyRecovery(t *testing.T) {
+	l := startLiveTown(t, func(c *town.Config) {
+		c.Runners = append(c.Runners, town.Runner{Name: "watcher", Where: "docker", Serves: []string{"watches"}, ExecutorIDs: []string{"runner-x1"}})
+	})
+	ctx := context.Background()
+	addWatch(t, l, "crash", 1, "active", "#!/bin/sh\n# pw-watch: crash\n# every: 1m\n# respond: \"Find why.\"\n"+
+		`echo '{"key": "shop/a", "summary": "a"}'; echo '{"key": "shop/b", "summary": "b"}'`+"\n")
+	reached := make(chan struct{})
+	l.srv.Core.Hook = func(p string) {
+		if p == "applied" {
+			close(reached)
+			select {} // the core "dies" here: this workflow never goes on in this process
+		}
+	}
+	if _, err := l.srv.Core.StartWatch(flow.WatchTickIn{Name: "crash", Kind: "tick"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-reached:
+	case <-time.After(60 * time.Second):
+		t.Fatal("applyWatch never committed")
+	}
+	l.stop()
+	var started int
+	l.srv.Pool.QueryRow(ctx, `select count(*) from dbos.workflow_status where name = 'investigation'`).Scan(&started)
+	if started != 0 {
+		t.Fatalf("%d investigations started before the stop", started)
+	}
+
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s2, stop2, err := StartCore(cctx, CoreConfig{Dir: l.dir, DatabaseURL: l.dbURL, Version: "test", Log: slog.New(slog.DiscardHandler), Register: registerTest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop2()
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		// done: each investigation reached its responder step (no runner serves agents here)
+		var wfs, rows, done int
+		s2.Pool.QueryRow(ctx, `select count(*), count(*) filter (where exists (select 1 from dbos.workflow_status s
+			where s.workflow_uuid = w.workflow_uuid || '.respond.1')) from dbos.workflow_status w where name = 'investigation'`).Scan(&wfs, &done)
+		s2.Pool.QueryRow(ctx, `select count(*) from town.investigations`).Scan(&rows)
+		if wfs == 2 && rows == 2 && done == 2 {
+			break
+		}
+		if wfs > 2 || rows > 2 {
+			t.Fatalf("%d investigation workflows, %d rows: want 2", wfs, rows)
+		}
+		if time.Now().After(deadline) {
+			rs, _ := s2.Pool.Query(ctx, `select workflow_uuid, name, status, coalesce(executor_id,''), coalesce(queue_name,'') from dbos.workflow_status order by created_at`)
+			for rs.Next() {
+				var a, b, c, d, e string
+				rs.Scan(&a, &b, &c, &d, &e)
+				t.Log(a, b, c, d, e) // which executor holds what
+			}
+			rs.Close()
+			t.Fatalf("after recovery: %d workflows, %d rows, %d done; want 2", wfs, rows, done)
+		}
+	}
+}
+
+// TestWatchApproval: the trial opens the approval row; a newer proposal withdraws it; approving
+// with the grant activates, closes the row and starts the schedule; pause pauses it and a paused
+// watch runs no tick; three failures in a row back off (doubling) and advise once.
+func TestWatchApproval(t *testing.T) {
+	l := startLiveTown(t, func(c *town.Config) {
+		c.Runners = append(c.Runners, town.Runner{Name: "watcher", Where: "docker", Serves: []string{"watches"}, ExecutorIDs: []string{"runner-x1"}})
+	})
+	ctx := context.Background()
+	body := func(v int, tail string) string {
+		return fmt.Sprintf("#!/bin/sh\n# pw-watch: ok\n# every: %dm\n%s\n", v, tail)
+	}
+	propose := func(b string) Def {
+		var d Def
+		if _, err := l.session.Do(ctx, http.MethodPost, "/v1/defs", map[string]string{"body": b}, &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	trial := func(name string) {
+		var res struct {
+			Done bool   `json:"done"`
+			Tick string `json:"tick"`
+		}
+		in := map[string]any{"wait": 25}
+		for range 6 {
+			if _, err := l.session.Do(ctx, http.MethodPost, "/v1/defs/watch/"+name+"/trial", in, &res); err != nil {
+				t.Fatal(err)
+			}
+			if res.Done {
+				return
+			}
+			in["tick"] = res.Tick
+		}
+		t.Fatal("the trial never finished")
+	}
+	row := func(key string) string {
+		var st string
+		l.srv.Pool.QueryRow(ctx, `select state from town.inbox where wait_key = $1`, key).Scan(&st)
+		return st
+	}
+	schedule := func(name string) string {
+		ss, err := dbos.ListSchedules(l.srv.Core.F.Ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range ss {
+			if s.ScheduleName == flow.ScheduleName(name) {
+				return string(s.Status)
+			}
+		}
+		return "none"
+	}
+
+	propose(body(1, "true"))
+	trial("ok")
+	if st := row("def:watch/ok@1"); st != "open" {
+		t.Fatalf("approval row after the trial: %q", st)
+	}
+	propose(body(2, "true"))
+	if st := row("def:watch/ok@1"); st != "withdrawn" {
+		t.Fatalf("approval row of v1 after v2: %q", st)
+	}
+	trial("ok")
+	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/defs/watch/ok/activate", map[string]any{"version": 2}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if st := row("def:watch/ok@2"); st != "replied" {
+		t.Fatalf("approval row after approve: %q", st)
+	}
+	if st := schedule("ok"); !strings.EqualFold(st, "active") {
+		t.Fatalf("schedule after approve: %s", st)
+	}
+	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/defs/watch/ok/pause", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if st := schedule("ok"); !strings.EqualFold(st, "paused") {
+		t.Fatalf("schedule after pause: %s", st)
+	}
+	if run := tick(t, l, flow.WatchTickIn{Name: "ok", Kind: "tick"}); run != "" {
+		t.Fatalf("a paused watch ran %s", run)
+	}
+
+	// backoff: a watch that always fails
+	addWatch(t, l, "bad", 1, "active", "#!/bin/sh\n# pw-watch: bad\n# every: 1m\nexit 1\n")
+	delays := []int{}
+	for range 4 {
+		tick(t, l, flow.WatchTickIn{Name: "bad", Kind: "tick"})
+		var d int
+		l.srv.Pool.QueryRow(ctx, `select delay_s from town.watch_state where name = 'bad'`).Scan(&d)
+		delays = append(delays, d)
+		l.srv.Pool.Exec(ctx, `update town.watch_state set last_run_at = now() - interval '2 hours' where name = 'bad'`)
+	}
+	if fmt.Sprint(delays) != "[0 0 120 240]" {
+		t.Fatalf("delays %v; want [0 0 120 240]", delays)
+	}
+	var advice int
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.inbox where kind = 'advice' and wait_key like 'backoff:bad:%'`).Scan(&advice)
+	if advice != 1 {
+		t.Fatalf("%d advice rows; want 1", advice)
+	}
+	l.srv.Pool.Exec(ctx, `update town.watch_state set last_run_at = now() where name = 'bad'`)
+	if run := tick(t, l, flow.WatchTickIn{Name: "bad", Kind: "tick"}); run != "" {
+		t.Fatal("a tick inside the backoff ran")
+	}
+}
+
+// TestWatchStates: a finding's state. The responder runs for a new finding, again when the state
+// changed and nothing runs, at most passes times; after the last pass you are told once. A state
+// with respond false starts no worker, and its notify reaches the inbox once.
+func TestWatchStates(t *testing.T) {
+	l := startLiveTown(t)
+	ctx := context.Background()
+	out := filepath.Join(t.TempDir(), "out")
+	addWatch(t, l, "prs", 1, "active", fmt.Sprintf("#!/bin/sh\n# pw-watch: prs\n# every: 1m\n# passes: 2\n# respond: \"Make it mergeable.\"\ncat %s\n", out))
+	run := func(state, extra string) (invs, notices int) {
+		t.Helper()
+		os.WriteFile(out, []byte(fmt.Sprintf(`{"key": "pr/1", "summary": "PR 1", "state": %q%s}`, state, extra)+"\n"), 0o644)
+		tick(t, l, flow.WatchTickIn{Name: "prs", Kind: "tick"})
+		l.srv.Pool.QueryRow(ctx, `select (select count(*) from town.investigations), (select count(*) from town.inbox where wait_key like 'notice:%')`).Scan(&invs, &notices)
+		l.srv.Pool.Exec(ctx, `update town.investigations set outcome = 'answered', closed_at = now() where outcome is null`) // the worker is done
+		return
+	}
+	for i, k := range []struct {
+		state, extra  string
+		invs, notices int
+	}{
+		{"red", "", 1, 0},    // new: the responder
+		{"red", "", 1, 0},    // unchanged: nothing
+		{"review", "", 2, 0}, // changed: the second pass
+		{"red", "", 2, 1},    // changed again, passes used up: you are told
+		{"red", "", 2, 1},    // and told once
+		{"mergeable", `, "respond": false, "notify": "PR 1 is mergeable"`, 2, 2},
+		{"mergeable", `, "respond": false, "notify": "PR 1 is mergeable"`, 2, 2},
+	} {
+		if invs, notices := run(k.state, k.extra); invs != k.invs || notices != k.notices {
+			t.Fatalf("run %d (%s): %d investigations, %d notices; want %d and %d", i+1, k.state, invs, notices, k.invs, k.notices)
+		}
+	}
+	var body, title string
+	l.srv.Pool.QueryRow(ctx, `select body, title from town.inbox where wait_key like 'notice:%:mergeable'`).Scan(&body, &title)
+	if body != "PR 1 is mergeable" || title != "Watch prs has something ready for you" {
+		t.Fatalf("the notice: %q %q", title, body)
+	}
+}

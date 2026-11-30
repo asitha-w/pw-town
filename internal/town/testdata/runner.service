@@ -1,0 +1,15 @@
+[Unit]
+Description=pw-town home: runner local
+
+[Service]
+ExecStart=/usr/local/bin/pw runner --name local
+Environment=PW_TOWN=/home/me/town
+Environment=PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+WorkingDirectory=/home/me/town
+Restart=always
+RestartSec=3
+StandardOutput=append:/home/me/town/.pw/state/runners/local.log
+StandardError=append:/home/me/town/.pw/state/runners/local.log
+
+[Install]
+WantedBy=default.target

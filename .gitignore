@@ -1,0 +1,12 @@
+# build output
+/bin/
+/dist/
+# a town folder's private part, if a town is ever created inside the repo for testing
+.pw/
+# editor and OS
+.DS_Store
+*.swp
+.idea/
+.vscode/
+# a binary built in the wrong place
+/pw

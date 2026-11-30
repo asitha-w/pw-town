@@ -1,0 +1,314 @@
+{{define "townhall"}}{{template "top" .}}
+<div id="down" class="downbar" hidden>The town's core is not answering. In your session: <code>pw doctor</code>.</div>
+<section class="card tab" id="needs"><div id="p-attention">{{template "part-attention" .}}</div></section>
+<section class="card tab" id="running"><h2>Activity</h2>
+  <div id="p-agents">{{template "part-agents" .}}</div><div id="p-watches">{{template "part-watches" .}}</div>
+</section>
+<section class="card tab" id="cases"><div id="p-cases">{{template "part-cases" .}}</div><div id="p-investigations" class="sub">{{template "part-investigations" .}}</div><div id="p-recent">{{template "part-recent" .}}</div></section>
+<section class="card tab" id="knowledge"><div id="p-knowledge">{{template "part-knowledge" .}}</div></section>
+<section class="card tab" id="roles"><div id="p-roles">{{template "part-roles" .}}</div></section>
+<section class="card tab" id="playbooks"><div id="p-playbooks">{{template "part-playbooks" .}}</div></section>
+<section class="card tab" id="connections"><div id="p-connections">{{template "part-connections" .}}</div></section>
+<section class="card tab" id="health"><div id="p-health">{{template "part-health" .}}</div></section>
+<section class="card tab" id="config"><div id="p-config">{{template "part-config" .}}</div></section>
+<section class="card tab" id="docs"><div id="p-docs">{{template "part-docs" .}}</div></section>
+<script src="/static/graph.js" defer></script>
+{{template "bottom" .}}{{end}}
+
+{{/* the sidebar: three groups, Runtime, Context and Configuration; a count only where it is a number
+you act on. Without the script these are anchors and every section shows, one under another. */}}
+{{define "part-tabs"}}{{$n := len (.Severity "blocked")}}{{$sick := or (eq .Health.State "broken") (eq .Health.State "degraded")}}<div class="ngroup"><div class="nlabel">Runtime</div>
+<a href="#needs" data-tab="needs" data-n="{{$n}}"{{if $n}} class="hot"{{end}}>Inbox<b class="badge">{{$n}}</b></a>
+<a href="#running" data-tab="running">Activity<b class="badge">{{add .Agents.Running .Watches.Running}}</b></a>
+<a href="#cases" data-tab="cases" data-n="{{len (.Work false)}}">Cases<b class="badge">{{len (.Work false)}}</b></a></div>
+<div class="ngroup"><div class="nlabel">Context</div>
+<a href="#knowledge" data-tab="knowledge">Knowledge</a>
+<a href="#playbooks" data-tab="playbooks">Playbooks</a>
+<a href="#roles" data-tab="roles">Roles</a></div>
+<div class="ngroup"><div class="nlabel">Configuration</div>
+<a href="#connections" data-tab="connections">Connections</a>
+<a href="#health" data-tab="health"{{if $sick}} class="hot"{{end}}>Health</a>
+<a href="#config" data-tab="config">Config</a>
+<a href="#docs" data-tab="docs">Documentation</a></div>{{end}}
+
+{{/* the Config tab: what steers the town's cost and judgement. Who runs on which model, what each
+model was used for today, the Mayor's instructions (the overseer's own, then the built-in ones) and
+the settings as the core loaded them. Role text is written by the overseer: shown as data. */}}
+{{define "part-config"}}<h2>Config</h2>
+<h3>Models</h3>
+<table><tr><th>Who</th><th>Model</th><th>Change it</th></tr>
+{{range .Ref.Agents}}<tr><td>{{.Who}}</td><td><b>{{.Model}}</b></td><td><code>{{.Set}}</code></td></tr>{{end}}</table>
+<p class="muted">A change holds from the next agent that starts. A command a worker runs may start agents of its own on other models: those are not counted here.</p>
+<h3>Used today, by model <span class="muted">(estimate at API prices{{with .TownHall.Town}}: ${{printf "%.2f" .TodayUSD}} in all{{if .LimitUSD}}, limit ${{printf "%.2f" .LimitUSD}}{{end}}{{end}})</span></h3>
+<p class="muted">The figures are what the same use would cost through the API. On a subscription seat nothing is billed per run: read them as a measure of how much each model was used.</p>
+{{if .Ref.Usage}}<table><tr><th>Model</th><th>Who</th><th>Runs</th><th>Tokens in</th><th>Tokens out</th><th>API estimate</th></tr>
+{{range .Ref.Usage}}<tr><td>{{.Model}}</td><td>{{.Who}}</td><td>{{.Runs}}</td><td>{{.TokensIn}}</td><td>{{.TokensOut}}</td><td>${{printf "%.2f" .USD}}</td></tr>{{end}}</table>
+{{else}}<p class="muted">No agent has run today.</p>{{end}}
+<h3>The Mayor's instructions</h3>
+{{$mine := false}}{{range .Ref.Roles}}{{if eq .Name "mayor"}}{{$mine = true}}
+<div class="label">yours, version {{.Version}} (the Mayor reads them at every turn, before its own):</div><pre class="quote">{{.Body}}</pre>
+{{with .Older}}<details data-k="mayor-old"><summary>{{len .}} older version(s)</summary>{{range .}}<div class="label">v{{.Version}}</div><pre class="quote">{{.Body}}</pre>{{end}}</details>{{end}}{{end}}{{end}}
+{{if not $mine}}<p class="muted">You have given the Mayor no instructions of your own. Write a role named <code>mayor</code> and store it with <code>pw role set</code>.</p>{{end}}
+<div class="copybox"><code>pw role show mayor &gt; mayor.md</code> <button class="copy" type="button">copy</button></div>
+<div class="copybox"><code>pw role set mayor.md</code> <button class="copy" type="button">copy</button></div>
+<details data-k="mayor-builtin"><summary>built in, the same in every town</summary><pre class="quote tall">{{.Ref.Mayor}}</pre></details>
+<h3>Settings</h3>
+<p class="muted">From <code>town.yaml</code>, as the core loaded it. Change one with <code>pw config set</code>, then <code>pw config apply</code>.</p>
+<pre class="quote tall">{{.Ref.Settings}}</pre>{{end}}
+
+{{/* the Roles tab: the roles (town.defs, kind role) and the playbooks (Town knowledge). A role's
+text and a playbook's fields are written by the overseer and by agents: shown as data. */}}
+{{define "part-roles"}}<h2>Roles ({{len .Ref.Roles}})</h2>
+<p class="muted">Every worker is the same generic worker. The Mayor shapes each one when it plans a step: a role (what kind of worker it is), a playbook (how this problem was fixed before), both, or only the step's own task. A role's keys still carry their agreements.</p>
+{{range .Ref.Roles}}{{if ne .Name "mayor"}}<article class="row edge-running">
+  <div class="crit"><b class="sid">{{.Short}}</b> <b>{{.Name}}</b> <span class="meta">v{{.Version}}{{with .Connections}} · connections {{join . ", "}}{{end}}{{with .Model}} · model {{.}}{{end}}{{if .Quiet}} · quiet{{end}}</span></div>
+  <div class="facts">{{.About}}</div>
+  <div class="facts">last 7 days: <b>{{.Runs7d}}</b> workers{{with .LastRun}} · last {{day .}}{{end}}</div>
+  <details data-k="role/{{.Name}}"><summary>instructions</summary><pre class="quote">{{.Body}}</pre></details>
+  {{$n := .Name}}{{with .Older}}<details data-k="role-old/{{$n}}"><summary>{{len .}} older version(s)</summary>{{range .}}<div class="label">v{{.Version}}</div><pre class="quote">{{.Body}}</pre>{{end}}</details>{{end}}
+</article>{{end}}{{else}}<p class="muted">The town has no role.</p>{{end}}
+<div class="label">change one, in your session or terminal</div>
+<div class="copybox"><code>pw role show &lt;name&gt; &gt; role.md</code> <button class="copy" type="button">copy</button></div>
+<div class="copybox"><code>pw role set role.md</code> <button class="copy" type="button">copy</button></div>{{end}}
+
+{{define "part-playbooks"}}<h2>Playbooks ({{len .Ref.Playbooks}})</h2>
+<p class="muted">A playbook says how the town does one job: when it applies, the goal, the agents to run and the decisions between them, the limits. It is written for the Mayor, which reads the one that matches before it plans and decides what each worker is given. The Mayor writes one when a job was done for the first time and corrects one that did not hold; those wait for you to read them.</p>
+{{range .Ref.Playbooks}}<article class="row edge-note">
+  <div class="crit"><a href="?node={{.ID}}#knowledge"><b>{{.ID}}</b></a> <b>{{.Title}}</b>{{if not .Reviewed}} <span class="muted">· written by the Mayor, not yet read by you</span>{{end}}</div>
+  {{with .Summary}}<div class="facts">{{.}}</div>{{end}}
+  <details data-k="rb/{{.ID}}"><summary>the playbook, as the Mayor reads it</summary><pre class="quote">{{.Text}}</pre></details>
+</article>{{else}}<p class="muted">The town has no playbook yet. The Mayor writes the first one when an investigation finishes a job that will come again.</p>{{end}}
+<div class="label">when you have read one, in your session or terminal</div>
+<div class="copybox"><code>pw know set playbook/&lt;slug&gt; reviewed=true</code> <button class="copy" type="button">copy</button></div>{{end}}
+
+{{/* the Connections tab: each connection with what the Doctor last saw and its agreement, by id.
+The agreement, the never list, the label, the name and the target are yours, from town.yaml: shown
+as data. */}}
+{{define "part-connections"}}<h2>Connections ({{len (.Conns "active")}})</h2>
+<p class="muted">A connection is how the town reaches one system: a tool, the town's own login for it, and where it points. Workers run on this machine with your shell; for each connection this is what you agreed a worker may do with it. The agreement goes into the brief of every worker whose step uses the connection. The never list is stopped by the worker's hook before it runs, whatever the worker thinks. Every command is recorded under the agreement. An agreement is a promise kept by the worker, not a lock: what the connection's login cannot do is the only hard limit. A change to an agreement revokes it and makes a new one under a new id.</p>
+{{range .Conns "active"}}{{template "connection" .}}{{else}}<p class="muted">The town has no connection. In your session: <code>pw connection add</code>.</p>{{end}}
+{{with .Conns "revoked"}}<details><summary>{{len .}} revoked</summary>{{range .}}{{template "connection" .}}{{end}}</details>{{end}}{{end}}
+
+{{define "connection"}}<article class="row edge-{{if ne .State "active"}}note{{else if and .Health (not .Health.OK)}}broken{{else}}running{{end}}">
+  <div class="crit"><b class="sid">{{.ID}}</b> <b>{{or .Label .Target .Name}}</b>
+    <span class="meta">{{.Name}} · {{.Tool}}{{with .Target}} · target {{.}}{{end}} · {{if eq .State "active"}}since {{day .AgreedAt}}{{else}}{{day .AgreedAt}} to {{with .RevokedAt}}{{day .}}{{end}}{{end}}</span></div>
+  {{with .Health}}<div class="facts">{{template "health-state" .}} {{.Detail}} <span class="meta">checked {{day .CheckedAt}}</span></div>{{end}}
+  <div class="label">agreed</div><pre class="quote">{{.Agreement}}</pre>
+  <div class="label">never run (stopped by the hook)</div><pre class="quote">{{join .Never "\n"}}</pre>
+  <div class="facts">last 7 days: <b>{{.Calls7d}}</b> commands, <b>{{.Refused7d}}</b> stopped{{with .LastCall}} · last {{day .}}{{end}}</div>
+  {{if eq .State "active"}}<div class="label">change it, in your session or terminal (then pw config apply)</div>
+  <div class="copybox"><code>pw config set connections.{{.Name}}.agreement "{{.Agreement}}"</code> <button class="copy" type="button">copy</button></div>{{end}}
+</article>{{end}}
+
+{{/* the Health tab: what the Doctor last saw. Three sections: the town itself, its connections,
+and the Doctor's reports. A check's detail may quote a tool's output: shown as data. */}}
+{{define "part-health"}}{{$h := .Health}}<h2>Health <span class="badge b-{{if eq $h.State "healthy"}}running{{else if eq $h.State "unknown"}}note{{else}}{{$h.State}}{{end}}">{{$h.State}}</span></h2>
+<p class="muted">The Doctor runs on this machine: when the town starts, every hour, when you ask (<code>pw doctor</code>), and before a watch ticks for the connections that watch names. When a connection's check fails and it has a repair command, the Doctor runs the repair once and checks again.{{with $h.At}} Last checked {{day .}}.{{end}}</p>
+{{if eq $h.State "unknown"}}<p class="muted">The Doctor has not run yet. In your session: <code>pw doctor</code>.</p>{{else}}
+<h3>The town ({{len $h.Town}})</h3>{{template "health-table" $h.Town}}
+<h3>Connections ({{len $h.Conns}})</h3>{{template "health-table" $h.Conns}}
+<h3>Health reports ({{len $h.Reports}})</h3>
+{{range $h.Reports}}<details class="report"><summary><b class="sid">{{.ID}}</b> {{day .At}} · <span class="badge b-{{if eq .State "healthy"}}running{{else}}{{.State}}{{end}}">{{.State}}</span> · {{.Cause}} · {{.Checks}} checks, {{.Failing}} failing{{if .Repaired}}, {{.Repaired}} repaired{{end}}</summary>{{template "report-table" .Lines}}</details>
+{{else}}<p class="muted">No report yet.</p>{{end}}{{end}}{{end}}
+
+{{define "health-state"}}<span class="badge b-{{if .OK}}running{{else}}{{or .Severity "degraded"}}{{end}}">{{if eq .Repair "repaired"}}repaired{{else if .OK}}ok{{else}}{{or .Severity "failing"}}{{end}}</span>{{end}}
+
+{{define "report-table"}}<table class="health"><tr><th>State</th><th>Check</th><th>Seen</th><th>Fix</th></tr>
+{{range .}}{{$line := .}}<tr><td>{{template "health-state" .}}</td><td>{{.Section}}: {{.Name}}</td><td>{{.Detail}}{{if and .Repair (ne .Repair "repaired")}} <span class="meta">repair {{.Repair}}</span>{{end}}</td><td>{{with .Fix}}{{if not $line.OK}}<code>{{.}}</code>{{end}}{{end}}</td></tr>
+{{end}}</table>{{end}}
+
+{{define "health-table"}}<table class="health"><tr><th>State</th><th>Check</th><th>Seen</th><th>Fix</th><th>Last ok</th></tr>
+{{range .}}{{$line := .}}<tr><td>{{template "health-state" .}}</td><td>{{.Name}}</td><td>{{.Detail}}{{if and .Repair (ne .Repair "repaired")}} <span class="meta">repair {{.Repair}}</span>{{end}}</td><td>{{with .Fix}}{{if not $line.OK}}<code>{{.}}</code>{{end}}{{end}}</td><td class="meta">{{with .OkAt}}{{day .}}{{else}}never{{end}}</td></tr>
+{{else}}<tr><td colspan="5" class="muted">Nothing checked.</td></tr>{{end}}</table>{{end}}
+
+{{/* the Knowledge tab: nodes by type, the picked node as pw know describe shows it, the graph
+around it on a canvas (graph.js) and the same edges as text. Titles, states, fields and entries are
+written by people, producers and agents: shown as data. */}}
+{{define "part-knowledge"}}{{with .Know}}{{$q := rawq .Filter.Query}}
+<div class="kfilter">{{$f := .Filter}}
+<p><b>Type</b> {{range $t := (list "" "work" "system" "person" "playbook")}}<a href="{{setq $f "type" $t}}"{{if eq $t $f.Type}} class="on"{{end}}>{{or $t "any"}}</a> {{end}}
+ <b>Stage</b> {{range $t := (list "" "active" "blocked" "parked" "done")}}<a href="{{setq $f "stage" $t}}"{{if eq $t $f.Stage}} class="on"{{end}}>{{or $t "any"}}</a> {{end}}
+ <b>Active in the last</b> {{range $t := (list "" "24h" "7d" "30d" "90d")}}<a href="{{setq $f "since" $t}}"{{if eq $t $f.Since}} class="on"{{end}}>{{or $t "any time"}}</a> {{end}}</p>
+<p><b>About</b> <a href="{{setq $f "about" ""}}"{{if not $f.About}} class="on"{{end}}>any system</a> {{range .Abouts}}<a href="{{setq $f "about" .}}"{{if eq . $f.About}} class="on"{{end}}>{{trimPrefix . "system/"}}</a> {{end}}</p>
+{{if $q}}<p><span class="muted">{{.Shown}} node(s) pass{{with $f.Q}} · words: {{.}}{{end}}</span> · <a href="/#knowledge">clear the filter</a></p>{{end}}
+</div>
+<div class="kcols">
+<nav class="ktypes"><h2>Knowledge</h2>
+{{range .Types}}<h3>{{.Type}} <span class="muted">({{.Count}})</span></h3>
+<ul class="lane">{{range .Nodes}}<li><a href="?node={{.ID}}{{$q}}#knowledge"{{if eq .ID $.Know.Picked}} class="on"{{end}}>{{.ID}}</a> <span class="muted">{{.Last}}{{with .Stage}} · {{.}}{{end}} · {{cut 60 .Title}}</span></li>{{end}}
+{{if gt .Count (len .Nodes)}}<li class="muted">the {{len .Nodes}} most recently active of {{.Count}}; narrow the filter, or <code>pw know find "…" --type {{.Type}}</code></li>{{end}}</ul>
+{{else}}<p class="muted">{{if $q}}No node passes this filter.{{else}}The town knows nothing yet.{{end}}</p>{{end}}
+</nav>
+<div class="kmain">
+{{with .Err}}<p class="sev-broken">{{.}}</p>{{end}}
+{{with .Node}}{{template "knode" .}}{{else}}<p class="muted">Pick a node on the left or in the graph. The graph shows the {{len $.Know.Graph.Nodes}} most recently active nodes{{if $q}} that pass the filter{{end}}.</p>{{end}}
+<figure class="graph">
+<canvas id="graph" width="900" height="520" data-node="{{.Picked}}" data-depth="{{.Depth}}" data-filter="{{.Filter.Query}}"></canvas>
+<figcaption id="legend" class="muted">{{if .Picked}}Links within {{.Depth}}: <a href="?node={{.Picked}}&amp;depth=1{{$q}}#knowledge">1</a> · <a href="?node={{.Picked}}&amp;depth=2{{$q}}#knowledge">2</a> · <a href="?node={{.Picked}}&amp;depth=3{{$q}}#knowledge">3</a>{{end}}</figcaption>
+</figure>
+<h3>Edges ({{len .Graph.Edges}}{{if gt (len .Graph.Edges) 500}}, the first 500{{end}})</h3>
+<ul class="lane edges">{{range $i, $e := .Graph.Edges}}{{if lt $i 500}}<li><a href="?node={{.Src}}{{$q}}#knowledge">{{.Src}}</a> <b>{{.Rel}}</b> <a href="?node={{.Dst}}{{$q}}#knowledge">{{.Dst}}</a></li>{{end}}{{else}}<li class="muted">No edges.</li>{{end}}</ul>
+</div></div>{{end}}{{end}}
+
+{{define "kentries"}}<ul class="lane">{{range .}}<li><span class="muted">{{day .At}} · by {{.By}}</span><pre class="quote">{{.Text}}</pre>{{with .Ref}}<span class="muted">ref</span> <code>{{.}}</code>{{end}}</li>{{end}}</ul>{{end}}
+
+{{define "knode"}}{{with .Node}}<h2>{{.ID}}</h2>
+<p class="muted">{{.Type}} · v{{.Version}} · updated {{day .UpdatedAt}} by {{.UpdatedBy}}</p>
+<div class="label">title:</div><pre class="quote">{{.Title}}</pre>
+{{with .State}}<div class="label">state:</div><pre class="quote">{{.}}</pre>{{end}}
+{{with .Fields}}<table class="kfields">{{range $k, $v := .}}<tr><th>{{$k}}</th><td>{{$v}}</td></tr>{{end}}</table>{{end}}{{end}}
+{{if or .Out .In}}<h3>Links</h3><ul class="lane">
+{{range $rel, $ids := .Out}}<li>→ <b>{{$rel}}</b> {{range $ids}}<a href="?node={{.}}#knowledge">{{.}}</a> {{end}}</li>{{end}}
+{{range $rel, $ids := .In}}<li>← <b>{{$rel}}</b> {{range $ids}}<a href="?node={{.}}#knowledge">{{.}}</a> {{end}}</li>{{end}}</ul>{{end}}
+{{with .Decisions}}<h3>Decisions</h3>{{template "kentries" .}}{{end}}
+{{with .Context}}<h3>Context</h3>{{template "kentries" .}}{{end}}
+{{with .Log}}<h3>Log</h3>{{template "kentries" .}}{{end}}
+<p class="label">In your session: <code>pw know describe {{.Node.ID}}</code> · <code>pw know logs {{.Node.ID}}</code></p>{{end}}
+
+{{define "part-investigations"}}<h2>Investigations <span class="muted">({{len (.Invs "waiting")}} wait on you · {{len (.Invs "running")}} running · {{len (.Invs "ended")}} ended, the last ten)</span></h2>
+<div class="list"><div class="lhead"><span>Status</span><span>What</span><span>Progress</span><span>Started by</span><span>Created</span></div>
+{{range .Investigations}}{{template "inv" .}}{{else}}<p class="muted">No investigation yet.</p>{{end}}</div>{{end}}
+
+{{/* inv: one investigation. Its goal and the Case's title are data; ids, kinds and states come from code. */}}
+{{define "inv"}}<details class="item inv" data-k="inv/{{.ID}}"{{if ne .Group "ended"}} open{{end}}>
+<summary><span><b class="badge b-{{if eq .Group "waiting"}}decide{{else if eq .Group "running"}}running{{else}}done{{end}}">{{if eq .Group "waiting"}}{{if .Proposed}}confirm plan{{else}}waits on you{{end}}{{else if eq .Group "running"}}running{{else}}{{or .Outcome "ended"}}{{end}}</b></span>
+  <span class="t">{{headline .CaseTitle}}{{with lead .Answer}}<span class="sub">{{.}}</span>{{end}}</span>
+  <span class="c">{{stepsDone .Steps}} of {{len .Steps}} steps</span>
+  <span class="c">{{.StartedBy}}{{with .Route}} · {{.}}{{end}}</span>
+  <span class="c">{{template "since" .Created}}</span></summary>
+<div class="body">
+  <div class="asked">{{with .Short}}<b class="sid">{{.}}</b> {{end}}{{.ID}} · <a href="/cases/{{.Case}}">case {{.Case}}</a> · round {{.Round}} of {{.MaxRounds}}</div>
+  <div class="label">goal, as written by {{.StartedBy}}:</div><pre class="quote">{{cut 300 .Goal}}</pre>
+  {{with .Waiting}}<div class="asked">waits on you: {{range .}}<code>{{.}}</code> {{end}}<span class="muted">(Inbox tab)</span></div>{{end}}
+  {{with .Answer}}<div class="label">result, as it was answered:</div>{{template "answer" .}}{{end}}
+  {{with .Proposed}}<div class="label">the next round the Mayor proposes, not yet confirmed (as the Mayor wrote it):</div>{{with $.ProposedWhy}}<pre class="quote">{{cut 300 .}}</pre>{{end}}
+  <ol class="plan">{{range .}}<li class="step st-proposed"><span class="mark"></span><b class="state">proposed</b> <b>{{.ID}}</b> <span class="muted">{{.Do}}</span><pre class="quote">{{.Text}}</pre></li>{{end}}</ol>{{end}}
+  <div class="label">the run, in the order it happened:</div>
+  <ol class="plan">{{range .Steps}}<li class="step{{if .Current}} current{{end}} st-{{.State}}"><span class="mark">{{if .Current}}▶{{end}}</span><b class="state">{{.State}}</b> <b>{{if eq .Do "mayor"}}Mayor{{else}}{{or .Role .Do}}{{end}}</b>{{with .Name}} {{.}}{{end}}
+    <span class="muted">{{if ne .Do "mayor"}}· step {{.ID}}{{end}}{{with took .Since .Ended}} · {{.}}{{else}}{{if and .Current (not .Since.IsZero)}} · {{template "since" .Since}}{{end}}{{end}}{{with .Model}} · {{.}}{{end}}{{with .Note}} · {{.}}{{end}}</span>
+    {{- with .Finding}}<div class="find">{{cut 220 .}}</div>{{end}}
+    {{- if and .Current .Text}}<div class="label">last command (agent's):</div><pre class="quote">{{.Text}}</pre>{{end}}
+    {{- if or .Task .Result}}<details data-k="{{$.ID}}/{{.ID}}/{{iso .Since}}"><summary>task and result</summary>
+      {{with .Task}}<div class="label">the task, as its writer wrote it:</div><pre class="quote">{{.}}</pre>{{end}}
+      {{with .Result}}<div class="label">what came back, raw:</div><pre class="quote raw">{{.}}</pre>{{end}}</details>{{end}}</li>
+  {{- else}}<li class="muted">No plan yet.</li>{{end}}</ol>
+</div></details>{{end}}
+
+{{/* answer: an answer as data, its first paragraph (the TL;DR) in bold. */}}
+{{define "answer"}}{{with lead .}}<p class="lead">{{.}}</p>{{end}}{{with rest .}}<pre class="quote raw">{{.}}</pre>{{end}}{{end}}
+
+{{define "since"}}<time datetime="{{iso .}}" data-since>{{ago .}}</time>{{end}}
+
+{{define "part-header"}}{{with .TownHall.Town}}<div class="srow"><span class="dot h-{{.Health}}"></span><b class="h-{{.Health}}">{{.Health}}</b></div>
+<div class="smeta"><span class="{{if ne .Seen .Runners}}warn{{end}}">{{.Seen}}/{{.Runners}} runners</span> · <span id="need" data-need="{{.NeedYou}}">{{.NeedYou}} need you</span> · {{.Cases}} cases</div>{{end}}{{end}}
+
+{{define "part-attention"}}
+<h2>Inbox ({{len (.Severity "blocked")}})</h2>
+{{with .Need "decide"}}<h3>Decide <span class="muted">({{len .}}) · newest first</span></h3>{{template "rows" .}}{{end}}
+{{with .Need "read"}}<h3>Read <span class="muted">({{len .}}) · newest first</span></h3>{{template "rows" .}}{{end}}
+{{if not (.Severity "blocked")}}<p class="muted">Nothing waits for you.</p>{{end}}
+<h2>Trouble ({{len (.Severity "broken" "degraded")}})</h2>
+{{with .Severity "broken" "degraded"}}{{template "rows" .}}{{else}}<p class="muted">No trouble.</p>{{end}}
+{{with .Severity "note"}}<details><summary>{{len .}} notes</summary>{{template "rows" .}}</details>{{end}}
+{{end}}
+
+{{define "rows"}}<div class="list"><div class="lhead"><span>Status</span><span>What</span><span>Effect</span><span>From</span><span>Age</span></div>
+{{range .}}{{template "row" .}}{{end}}</div>{{end}}
+
+{{define "row"}}<details class="item" data-k="at/{{.ID}}">
+<summary><span><b class="badge b-{{if eq .Key "inbox:answer"}}read{{else if eq .Severity "blocked"}}decide{{else}}{{.Severity}}{{end}}">{{if eq .Severity "blocked"}}{{word .Key}}{{else}}{{.Severity}}{{end}}</b></span>
+  <span class="t">{{if .About}}{{headline .About}}{{else}}{{.Title}}{{end}}{{if eq .Key "inbox:answer"}}{{with lead .Body}}<span class="sub">{{.}}</span>{{end}}{{end}}</span>
+  <span class="c">{{.Effect}}</span>
+  <span class="c">{{or .Asker .Author}}</span>
+  <span class="c">{{if not .Since.IsZero}}{{template "since" .Since}}{{end}}</span></summary>
+<div class="body">
+  <div class="asked">{{.Title}}{{with .Expires}} · until {{clock .}}{{end}}{{if and .OnTimeout (ne .OnTimeout "none")}}, then {{.OnTimeout}}{{end}}{{if and .Case (ne .Severity "blocked")}} · case <a href="/cases/{{.Case}}">{{.Case}}</a>{{end}}</div>
+  {{if eq .Severity "blocked"}}<div class="asked">asked by <b>{{or .Asker .Author}}</b>{{with .Investigation}} · investigation {{.}}{{end}}{{with .Case}} · case <a href="/cases/{{.}}">{{.}}</a>{{end}}</div>
+  {{with .What}}{{template "what" $}}{{end}}
+  <p class="means">{{template "means" .}}</p>{{end}}
+  {{if eq .Key "inbox:answer"}}{{with .Body}}<div class="label">the answer, as {{$.Author}} wrote it:</div>{{template "answer" (cut 3000 .)}}{{if and (gt (len .) 3000) $.Case}}<a href="/cases/{{$.Case}}">more</a>{{end}}{{end}}
+  {{else if not (and .What (eq .Key "inbox:plan"))}}{{with .Body}}<div class="label">{{if eq $.Key "inbox:approval:def/watch"}}its trial, as the core recorded it ({{$.Author}}):{{else}}{{$.Author}} wrote:{{end}}</div><pre class="quote">{{cut 600 .}}</pre>{{if and (gt (len .) 600) $.Case}}<a href="/cases/{{$.Case}}">more</a>{{end}}{{end}}{{end}}
+  {{with .Command}}<div class="label">in your session or terminal</div>
+  <div class="copybox"><code>{{.}}</code> <button class="copy" type="button">copy</button></div>{{end}}
+</div></details>{{end}}
+
+{{/* what: the thing a blocked row asks about. Names from code and town.yaml are plain; what the asker wrote is quoted and labelled. */}}
+{{define "what"}}{{$by := or .Asker .Author}}{{with .What}}<div class="what">
+  {{- if eq $.Key "inbox:plan"}}
+  {{with .Reason}}<div class="label">why another round, as {{$by}} wrote it:</div><pre class="quote">{{cut 600 .}}</pre>{{end}}
+  <div class="label">the proposed round ({{len .Steps}} steps), as {{$by}} wrote it:</div>
+  <ol class="steps">{{range .Steps}}<li><b>{{.ID}}</b> <span class="muted">{{.Do}}</span><pre class="quote">{{.Text}}</pre></li>{{end}}</ol>
+  {{- else}}
+  <div class="facts">watch <b>{{.Name}}</b> v{{.Version}}{{with .Every}} · every <b>{{.}}</b>{{end}}{{with .Output}} · output {{.}}{{end}}
+    {{- if eq $.Key "inbox:approval:def/watch"}} · uses the connections <b>{{with .Connections}}{{join . ", "}}{{else}}all of them{{end}}</b>{{end}}</div>
+  {{with .Reads}}<div class="label">the tool calls in its script, as {{$by}} wrote them:</div><pre class="quote">{{join . "\n"}}</pre>{{end}}
+  {{with .Trial}}<div class="facts">trial: {{.}}</div>{{end}}
+  {{- end}}
+</div>{{end}}{{end}}
+
+{{/* means: one fixed sentence per kind of what acting does. Only names from code and town.yaml go in it, never agent text. */}}
+{{define "means"}}{{$w := .What}}
+  {{- if eq .Key "inbox:approval:def/watch"}}Approving runs this script {{with $w}}{{with .Every}}every <b>{{.}}</b> {{end}}{{end}}on your machine, with the town's connections in its environment{{with $w}}{{with .Connections}} (it names <b>{{join . ", "}}</b>){{end}}{{end}}, until you pause it. Each finding opens or updates a Case, which may start an investigation.
+  {{- else if eq .Key "inbox:question"}}Your reply goes to the asker as text, and the work goes on with it. Nothing is unlocked.
+  {{- else if eq .Key "inbox:plan"}}{{if and $w $w.Steps}}Confirming runs these steps as the next round. Nothing is unlocked.{{else}}No plan exists yet: the plan you submit runs as the first round.{{end}}
+  {{- else if eq .Key "inbox:answer"}}Read the answer; closing the Case ends it and runs nothing. Reinvestigating asks again.
+  {{- else if eq .Key "inbox:runner"}}Starting the runner lets the waiting steps run; nothing new is allowed.
+  {{- else}}Acting runs the command shown; read the row first.{{end}}{{end}}
+
+{{define "part-agents"}}{{with .Agents}}<h3>Agents <span class="muted">({{.Running}} running · {{.Waiting}} waiting · {{.Queued}} queued)</span></h3>
+<div class="list"><div class="lhead"><span>Status</span><span>Working on</span><span>Agent</span><span>Runner</span><span>Started</span></div>
+{{range .Rows}}<details class="item" data-k="ag/{{or .Task .Investigation}}">
+<summary><span><b class="badge b-{{if not .Task}}note{{else if eq .State "parked"}}decide{{else if .Quiet}}degraded{{else}}running{{end}}">{{if not .Task}}{{.State}}{{else if eq .State "parked"}}waiting{{else if .Quiet}}quiet{{else}}running{{end}}</b></span>
+  <span class="t">{{if .Title}}{{headline .Title}}{{else}}{{or .Name .Task .Investigation}}{{end}}</span>
+  <span class="c">{{if not .Task}}between steps{{else if eq .Kind "mayor"}}Mayor{{else}}{{or .Profile .Kind}}{{with .Step}} · step {{.}}{{end}}{{end}}</span>
+  <span class="c">{{or .Runner "-"}}</span>
+  <span class="c">{{template "since" .Started}}</span></summary>
+<div class="body">
+  <div class="asked">{{with .Short}}<b class="sid">{{.}}</b> {{end}}{{with .Name}}{{.}} · {{end}}{{if .Case}}<a href="/cases/{{.Case}}">{{or .Task .Investigation}}</a>{{else}}{{or .Task .Investigation}}{{end}}{{if .Task}} · {{.Turns}} turns{{end}}{{if eq .State "parked"}} · waiting on {{or .WaitingOn "the Mayor"}}{{end}}</div>
+  {{with .Last}}<div class="label">last command (agent's):</div><pre class="quote">{{.}}</pre>{{end}}
+</div></details>
+{{else}}<p class="muted">No agent is running.</p>{{end}}</div>{{end}}{{end}}
+
+{{define "part-watches"}}{{with .Watches}}<h3>Watches <span class="muted">({{.Running}} running now · {{len .Next}} on a schedule)</span></h3>
+<p class="muted">A watch is a small script, no AI, that runs on a schedule and opens a case when it finds something.</p>
+<ul class="lane">{{range .Rows}}<li>
+  {{- with .Short}}<b class="sid">{{.}}</b> {{end}}● watch {{.Name}} {{.Run}} · {{.State}} {{template "since" .Started}}</li>
+{{else}}<li class="muted">No watch is running right now.</li>{{end}}
+</ul>
+<table class="watches"><tr><th>Id</th><th>Watch</th><th>State</th><th>Every</th><th>Last tick</th><th>Next tick, about</th></tr>
+{{range .Next}}<tr><td><b class="sid">{{.Short}}</b></td><td>{{.Name}}</td><td><span class="wstate {{.State}}">{{if eq .State "active"}}● on schedule{{else if eq .State "paused"}}❚❚ paused{{else if eq .State "waiting"}}▲ waiting on {{.WaitingOn}}{{else}}▲ backing off{{end}}</span></td>
+<td>{{.EveryMin}}m</td><td>{{with .Last}}{{clock .}}{{else}}<span class="muted">not yet</span>{{end}}</td>
+<td>{{if eq .State "paused"}}<span class="muted">not while paused</span>{{else}}{{clock .At}}{{end}}</td></tr>
+{{else}}<tr><td colspan="6" class="muted">No watch is approved yet.</td></tr>{{end}}</table>
+<h3>Runners <span class="muted">({{len .Runners}})</span></h3>
+<table class="watches"><tr><th>Runner</th><th>Where</th><th>State</th><th>Does</th><th>Up since</th><th>Last heard</th></tr>
+{{range .Runners}}<tr><td><b>{{.Name}}</b></td><td>{{if eq .Where "local"}}your machine{{else}}Docker{{end}}</td>
+<td>{{if .Attached}}<span class="wstate active">● attached</span>{{else}}<span class="wstate paused">❚❚ not attached</span>{{end}}</td>
+<td>{{join .Serves ", "}}</td><td>{{with .Started}}{{day .}}{{else}}<span class="muted">never</span>{{end}}</td>
+<td>{{with .LastSeen}}{{clock .}}{{else}}<span class="muted">never</span>{{end}}{{with .Version}} <span class="muted">· {{.}}</span>{{end}}</td></tr>
+{{end}}</table>
+<ul class="lane">
+{{range .Queues}}<li class="muted">queue {{.Name}}: {{.Waiting}} waiting · {{.Running}} running{{if .OldestS}} · oldest {{.OldestS}}s{{end}}</li>{{end}}
+</ul>{{end}}{{end}}
+
+{{define "part-cases"}}<h2>Open cases ({{len (.Work false)}}) <span class="muted">· newest first</span></h2>
+<div class="list"><div class="lhead"><span>State</span><span>What</span><span>From</span><span>Investigation</span><span>Opened</span></div>
+{{range .Work false}}{{template "caserow" .}}{{else}}<p class="muted">No case is open.</p>{{end}}</div>
+{{with .Work true}}<details data-k="standing"><summary>{{len .}} standing cases (one for each watch, and Town Health)</summary>
+<div class="list">{{range .}}{{template "caserow" .}}{{end}}</div></details>{{end}}{{end}}
+
+{{define "caserow"}}<details class="item" data-k="tp/{{.ID}}">
+<summary><span><b class="badge b-{{if eq .State "answered"}}read{{else if eq .State "waiting"}}decide{{else if eq .State "investigating"}}running{{else}}note{{end}}">{{.State}}</b></span>
+  <span class="t">{{headline .Title}}</span>
+  <span class="c">{{with .Watch}}watch {{.}}{{else}}{{if .Standing}}standing{{else}}asked{{end}}{{end}}</span>
+  <span class="c">{{or .Investigation "-"}}</span>
+  <span class="c">{{template "since" .Opened}}</span></summary>
+<div class="body">
+  <div class="label">title, as found:</div><pre class="quote">{{.Title}}</pre>
+  {{with .Summary}}<div class="label">last finding's summary:</div><pre class="quote">{{cut 400 .}}</pre>{{end}}
+  <div class="asked"><a href="/cases/{{.ID}}">Open case {{.ID}}</a> · key {{.Key}} · {{.Findings}} findings{{with .Grouped}} · {{.}} grouped{{end}}</div>
+</div></details>{{end}}
+
+{{define "part-recent"}}<h2>Just happened</h2>
+<ul class="lane">{{range .Recent}}<li><span class="muted">{{clock .At}}</span> {{.Kind}}{{with .Author}} <span class="label">by {{.}}</span>{{end}}{{with .Case}} · <a href="/cases/{{.}}">{{.}}</a>{{end}}{{with .Text}}<pre class="quote">{{cut 300 .}}</pre>{{end}}</li>
+{{else}}<li class="muted">Nothing yet.</li>{{end}}</ul>{{end}}
