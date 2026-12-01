@@ -32,7 +32,7 @@ a { color: var(--falu); text-underline-offset: 3px; }
 a:hover { color: var(--fg); }
 code { font-family: var(--mono); font-size: .84em; background: var(--raise); padding: 1px 6px; border-radius: 5px; color: var(--fg); overflow-wrap: anywhere; }
 .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
-section { padding: 150px 0; }
+section { padding: 80px 0; }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -.005em; line-height: 1.15; margin: 0; }
 h2 { font-size: clamp(26px, 3.2vw, 36px); margin-bottom: 16px; }
 h3 { font-size: 22px; }
@@ -58,7 +58,7 @@ p { margin: 0 0 12px; }
 @media (max-width: 760px) { .top nav a:not(.gh) { display: none; } }
 
 /* hero */
-.hero { position: relative; padding: 200px 0 150px; overflow: hidden; }
+.hero { position: relative; padding: 150px 0 80px; overflow: hidden; }
 .hero::before, .hero::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 0; }
 .hero::before { width: 760px; height: 760px; left: -220px; top: -260px; background: radial-gradient(closest-side, rgba(224,122,95,.05), transparent); }
 .hero::after { width: 620px; height: 620px; right: -160px; bottom: -260px; background: radial-gradient(closest-side, rgba(233,196,106,.03), transparent); }
@@ -114,7 +114,8 @@ p { margin: 0 0 12px; }
 @media (max-width: 900px) {
   .story { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .story li { border-top: 0; border-left: 1px solid var(--c); padding: 0 0 0 20px; display: grid; grid-template-columns: 44px 1fr; gap: 0 10px; }
-  .story li::before { grid-row: span 2; font-size: 24px; margin: 0; }
+  .story li::before { grid-row: 1 / span 3; grid-column: 1; font-size: 24px; margin: 0; }
+  .story li > * { grid-column: 2; justify-self: start; }
 }
 .flow-img { margin-top: 56px; }
 .gloss { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px; margin-top: 56px; }
@@ -227,8 +228,8 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 
 @media (max-width: 600px) {
   .wrap { padding: 0 16px; }
-  section { padding: 96px 0; }
-  .hero { padding: 120px 0 72px; }
+  section { padding: 52px 0; }
+  .hero { padding: 104px 0 48px; }
   body { font-size: 16px; }
   .btn.ghost { margin-left: 0; margin-top: 10px; }
 }
@@ -236,13 +237,13 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .hero figure.cabins { margin: 0; transform: none; justify-self: end; max-width: 380px; width: 100%; }
 .hero figure.cabins img { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); transform: rotate(1.5deg); }
 @media (max-width: 900px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); } .hero figure.cabins { justify-self: start; max-width: 260px; } }
-.gloss p { display: flex; gap: 14px; align-items: center; }
-.gloss img.who { width: 56px; height: 56px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px var(--line); }
-.feat { grid-template-columns: minmax(0, 1fr); max-width: 720px; padding: 40px 0; gap: 0; }
+.feat { grid-template-columns: minmax(0, 1fr); max-width: 720px; padding: 32px 0; gap: 0; }
+.feat:last-child { padding-bottom: 0; }
 .feat.has-art { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); max-width: none; gap: 48px; }
 .feat.has-art:nth-of-type(even) pre.art { order: -1; }
 pre.art { margin: 0; font: 500 13px/1.45 var(--mono); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; overflow-x: auto; min-width: 0; white-space: pre; }
-pre.art.wide { margin-top: 40px; }
+pre.art.wide { margin-top: 40px; text-align: center; }
+pre.art.wide .in { display: inline-block; text-align: left; }
 pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y { color: var(--mustard); } pre.art .f { color: var(--fg); }
 @media (max-width: 900px) { .feat.has-art { grid-template-columns: minmax(0, 1fr); gap: 20px; } .feat.has-art:nth-of-type(even) pre.art { order: 0; } pre.art { font-size: 11.5px; } }
 .hero .tagline { font-size: clamp(1.1rem, 2vw, 1.35rem); font-weight: 600; color: var(--fg); margin: 14px 0 0; }
@@ -254,8 +255,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 .story li span { font-size: 16px; display: block; }
 #how { padding-top: 40px; }
 .story li .cost { display: inline-block; font: 500 12px/1 var(--mono); font-style: normal; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); border-radius: 999px; padding: 4px 10px; margin: 8px 0 6px; }
-.gloss img.who { width: 72px; height: 72px; }
-.citizens { font-family: var(--display); font-weight: 600; font-size: clamp(22px, 2.4vw, 28px); margin: 64px 0 0; }
+.citizens { font-family: var(--display); font-weight: 600; font-size: clamp(22px, 2.4vw, 28px); margin: 48px 0 0; }
 .citizens + .gloss { margin-top: 20px; }
 </style>
 </head>
@@ -267,7 +267,6 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <nav aria-label="Sections">
       <a href="#zero">$0</a>
       <a href="#how">How it works</a><a href="#different">Keeps watch</a>
-      
       <a href="#see">See it</a>
       <a class="gh" href="https://github.com/asitha-w/pw-town">GitHub</a>
     </nav>
@@ -299,38 +298,51 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <section id="how">
   <div class="wrap">
     <h2>How it works</h2>
-    <p class="lead">Five steps. You only show up for the last one.</p>
+    <p class="lead">Five steps. You show up when it asks, and at the end.</p>
     <ol class="story">
-      <li style="--c:var(--moss)"><b>Something looks off</b><em class="cost">$0</em><span>A watch notices.</span></li>
+      <li style="--c:var(--moss)"><b>Something looks off</b><em class="cost">$0</em><span>A watch notices, or you ask.</span></li>
       <li style="--c:var(--moss)"><b>A Case opens</b><em class="cost">$0</em><span>One thing to look at.</span></li>
       <li style="--c:var(--falu)"><b>The Mayor makes a plan</b><em class="cost">paid · capped</em><span>Or reuses a playbook.</span></li>
       <li style="--c:var(--falu)"><b>Workers check things</b><em class="cost">paid · capped</em><span>Read-only, by default.</span></li>
       <li style="--c:var(--mustard)"><b>You get the answer and decide</b><em class="cost">your call</em><span>In your inbox.</span></li>
     </ol>
-    <pre class="art wide"><span class="m">  1 something looks off       2 a Case opens</span>           <span class="r">3 the Mayor plans</span>
-  <span class="m">┌──────────┐                ┌──────────┐</span>             <span class="r">┌──────────┐</span>
-  <span class="m">│ watch.py │ ── finding ──▶ │   Case   │</span> ── goal ──▶ <span class="r">│  Mayor   │</span>
-  <span class="m">└──────────┘     $0         └──────────┘</span>             <span class="r">└────┬─────┘</span>
+    <pre class="art wide"><span class="in">                               <span class="m">1 something looks off</span>                       <span class="y">or you ask</span>
+                                    <span class="m">┌──────────┐</span>                          <span class="y">┌──────────┐</span>
+                                    <span class="m">│ watch.py │</span>                          <span class="y">│  pw ask  │</span>
+                                    <span class="m">└─────┬────┘</span>                          <span class="y">└─────┬────┘</span>
+                                          └── finding, $0 ───┬── your question ─┘
+                                                             ▼
+                                                       <span class="m">┌──────────┐</span>
+                                                       <span class="m">│   Case   │</span>  <span class="m">2 a Case opens</span>
+                                                       <span class="m">└─────┬────┘</span>
+                                                             ▼ goal
+                                                       <span class="r">┌──────────┐</span>
+                                                       <span class="r">│  Mayor   │</span>  <span class="r">3 the Mayor plans</span>
+                                                       <span class="r">└─────┬────┘</span>
                                                              │ plan, or a playbook
                                               ┌──────────────┼──────────────┐
                                               ▼              ▼              ▼
                                          <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>
-                                         <span class="r">│ worker │     │ worker │     │ worker │</span>  <span class="r">4 workers check</span>
-                                         <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>    read-only
-                                             └──────────────┼──────────────┘
-                                                            ▼
-                                                  <span class="y">┌──────────────────┐</span>
-                                                  <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
-                                                  <span class="y">└──────────────────┘</span></pre>
+                      <span class="y">┌─ your reply ───▶ </span><span class="r">│ worker │     │ worker │     │ worker │</span> ◀─┐  <span class="r">4 workers check</span>
+                      <span class="y">│</span> to who asked     <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>   │    read-only
+                      <span class="y">│</span>                      └──────────────┼──────────────┘        │
+                      <span class="y">│</span>                                     ▼ results, questions    │ not yet: another round,
+  <span class="y">┌─ durable wait ────┴────┐</span>                      <span class="r">┌──────────────────┐</span>              │ or the Mayor answers a
+  <span class="y">│</span> recorded in the ledger <span class="y">│</span><span class="y"> ◀── a question it ── </span><span class="r">│ the Mayor judges │</span> ─────────────┘ worker's question itself
+  <span class="y">│</span><span class="f"> sits in your inbox     </span><span class="y">│</span>     <span class="y">cannot answer</span>    <span class="r">└─────────┬────────┘</span>
+  <span class="y">│</span> waits for you, at $0   <span class="y">│</span>                                <span class="y">▼</span> goal achieved
+  <span class="y">│</span> restart? still waiting <span class="y">│</span>                      <span class="y">┌──────────────────┐</span>
+  <span class="y">└────────────────────────┘</span>                      <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
+                                                  <span class="y">└──────────────────┘</span>     close the Case, or
+                                                                           ask for another look</span></pre>
     <h3 class="citizens">The citizens</h3>
     <div class="gloss">
-      <p><img class="who" src="img/you-letter.webp" alt="" width="56" height="56" loading="lazy"><span><b class="mustard">You:</b> the only human. Says yes or no.</span></p>
-      <p><img class="who" src="img/mayor-fox.webp" alt="" width="56" height="56" loading="lazy"><span><b class="falu">Mayor:</b> the planner. Thinks, never touches your systems itself.</span></p>
-      <p><img class="who" src="img/worker-hedgehog.webp" alt="" width="56" height="56" loading="lazy"><span><b class="falu">Worker:</b> does one step, then reports back.</span></p>
-      <p><img class="who" src="img/watch-owl.webp" alt="" width="56" height="56" loading="lazy"><span><b class="moss">Watch:</b> a small script on a timer.</span></p>
-      <p><img class="who" src="img/doctor-badger.webp" alt="" width="56" height="56" loading="lazy"><span><b class="moss">Doctor:</b> checks the town is healthy.</span></p>
-      <p><img class="who" src="img/dbos-clerk-elephant.webp" alt="" width="56" height="56" loading="lazy"><span><b class="moss">DBOS:</b> the town clerk. Writes every step in the ledger, so nothing is done twice.</span></p>
-      <p><span><b>Front desk:</b> the <code>/pw</code> skill in your Claude Code session.</span></p>
+      <p><span><b class="mustard">You:</b> the only human. Says yes or no.</span></p>
+      <p><span><b class="falu">Mayor:</b> the planner. Thinks, never touches your systems itself.</span></p>
+      <p><span><b class="falu">Worker:</b> does one step, then reports back.</span></p>
+      <p><span><b class="moss">Watch:</b> a small script on a timer.</span></p>
+      <p><span><b class="moss">Doctor:</b> checks the town is healthy.</span></p>
+      <p><span><b class="moss">DBOS:</b> the town clerk. Writes every step in the ledger, so nothing is done twice.</span></p>
     </div>
   </div>
 </section>
@@ -422,7 +434,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <span class="m">$0 · fixed commands · says it plainly</span></pre>
       </article>
       <article class="feat has-art" style="--c:var(--moss)">
-        <div><span class="n">6</span><h3>Durable execution, on DBOS</h3><p>Every investigation, step and watch run is a DBOS workflow in Postgres. A restart picks up where it stopped: nothing finished runs again, nothing paid for is paid twice, and a wait for you survives anything.</p><span class="tag">free and deterministic</span></div>
+        <div><span class="n">6</span><h3>DBOS, the town clerk</h3><p>An investigation can run for hours, then wait days for your answer, and machines restart in between. So the town keeps a clerk. Its one job is to write every step in the ledger the moment it finishes. After a restart the town reads the ledger and carries on: nothing finished runs again, nothing paid for is paid twice, and a question waiting for you is still waiting.</p><span class="tag">free and deterministic</span></div>
 <pre class="art">  investigation  <span class="f">a DBOS workflow, kept in Postgres</span>
   ─────────────────────────────────────────
   <span class="m">✓</span> <span class="r">Mayor plans</span>            <span class="m">recorded</span>
