@@ -307,21 +307,25 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
       <li style="--c:var(--falu)"><b>Workers check things</b><em class="cost">paid · capped</em><span>Read-only, by default.</span></li>
       <li style="--c:var(--mustard)"><b>You get the answer and decide</b><em class="cost">your call</em><span>In your inbox.</span></li>
     </ol>
-    <pre class="art wide"><span class="m">  1 something looks off       2 a Case opens</span>           <span class="r">3 the Mayor plans</span>
-  <span class="m">┌──────────┐                ┌──────────┐</span>             <span class="r">┌──────────┐</span>
+    <pre class="art wide">  <span class="m">1 something looks off</span>       <span class="m">2 a Case opens</span>           <span class="r">3 the Mayor plans</span>
+  <span class="m">┌──────────┐</span>                <span class="m">┌──────────┐</span>             <span class="r">┌──────────┐</span>
   <span class="m">│ watch.py │ ── finding ──▶ │   Case   │</span> ── goal ──▶ <span class="r">│  Mayor   │</span>
-  <span class="m">└──────────┘     $0         └──────────┘</span>             <span class="r">└────┬─────┘</span>
-                                                             │ plan, or a playbook
-                                              ┌──────────────┼──────────────┐
-                                              ▼              ▼              ▼
-                                         <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>
-                                         <span class="r">│ worker │     │ worker │     │ worker │</span>  <span class="r">4 workers check</span>
-                                         <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>    read-only
-                                             └──────────────┼──────────────┘
-                                                            ▼
-                                                  <span class="y">┌──────────────────┐</span>
-                                                  <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
-                                                  <span class="y">└──────────────────┘</span></pre>
+  <span class="m">└──────────┘     $0         └──────────┘</span>             <span class="r">└─────┬────┘</span>
+                                   <span class="y">▲</span>                         │ plan, or a playbook
+                                   <span class="y">│</span>          ┌──────────────┼──────────────┐
+                                   <span class="y">│</span>          ▼              ▼              ▼
+                                   <span class="y">│</span>     <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>
+                                   <span class="y">│</span>     <span class="r">│ worker │     │ worker │     │ worker │</span>  <span class="r">4 workers check</span>
+                                   <span class="y">│</span>     <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>    read-only
+                                   <span class="y">│</span>         └──────────────┼──────────────┘
+                                   <span class="y">│</span>                        ▼
+                                   <span class="y">│</span>              <span class="y">┌──────────────────┐</span>
+                                   <span class="y">│</span>              <span class="y">│ answer, in inbox │</span>  <span class="y">5</span>
+                                   <span class="y">│</span>              <span class="y">└─────────┬────────┘</span>
+                                   <span class="y">│</span>                        <span class="y">▼</span>
+                                   <span class="y">└── look again ── [ you decide ]</span> ──▶ close the Case
+                                   a new investigation on the same Case:
+                                   the Mayor plans again</pre>
     <h3 class="citizens">The citizens</h3>
     <div class="gloss">
       <p><img class="who" src="img/you-letter.webp" alt="" width="56" height="56" loading="lazy"><span><b class="mustard">You:</b> the only human. Says yes or no.</span></p>
