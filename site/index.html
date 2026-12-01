@@ -257,6 +257,16 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 .story li .cost { display: inline-block; font: 500 12px/1 var(--mono); font-style: normal; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); border-radius: 999px; padding: 4px 10px; margin: 8px 0 6px; }
 .citizens { font-family: var(--display); font-weight: 600; font-size: clamp(22px, 2.4vw, 28px); margin: 48px 0 0; }
 .citizens + .gloss { margin-top: 20px; }
+.duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 0 72px; margin-top: 56px; align-items: start; }
+.duo .citizens { margin-top: 0; }
+.duo .gloss { grid-template-columns: minmax(0, 1fr); }
+.watches { list-style: none; margin: 20px 0 0; padding: 0; }
+.watches li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+.watches .ev { font: 500 12px/1 var(--mono); margin-left: 10px; }
+.watches .out { font: 500 12px/1 var(--mono); font-style: normal; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 8%, transparent); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.watches .d { grid-column: 1 / -1; }
+.watch-note { margin: 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+@media (max-width: 900px) { .duo { grid-template-columns: minmax(0, 1fr); gap: 48px 0; } }
 </style>
 </head>
 <body>
@@ -335,14 +345,30 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   <span class="y">└────────────────────────┘</span>                      <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
                                                   <span class="y">└──────────────────┘</span>     close the Case, or
                                                                            ask for another look</span></pre>
-    <h3 class="citizens">The citizens</h3>
-    <div class="gloss">
-      <p><span><b class="mustard">You:</b> the only human. Says yes or no.</span></p>
-      <p><span><b class="falu">Mayor:</b> the planner. Thinks, never touches your systems itself.</span></p>
-      <p><span><b class="falu">Worker:</b> does one step, then reports back.</span></p>
-      <p><span><b class="moss">Watch:</b> a small script on a timer.</span></p>
-      <p><span><b class="moss">Doctor:</b> checks the town is healthy.</span></p>
-      <p><span><b class="moss">DBOS:</b> the town clerk. Writes every step in the ledger, so nothing is done twice.</span></p>
+    <div class="duo">
+      <div>
+        <h3 class="citizens">The citizens</h3>
+        <div class="gloss">
+          <p><span><b class="mustard">You:</b> the only human. Says yes or no.</span></p>
+          <p><span><b class="falu">Mayor:</b> the planner. Thinks, never touches your systems itself.</span></p>
+          <p><span><b class="falu">Worker:</b> does one step, then reports back.</span></p>
+          <p><span><b class="moss">Watch:</b> a small script on a timer.</span></p>
+          <p><span><b class="moss">Doctor:</b> checks the town is healthy.</span></p>
+          <p><span><b class="moss">DBOS:</b> the town clerk. Writes every step in the ledger, so nothing is done twice.</span></p>
+        </div>
+      </div>
+      <div>
+        <h3 class="citizens">Example watches</h3>
+        <ul class="watches">
+          <li style="--c:var(--moss)"><span class="w"><code>critical-alerts</code><span class="ev">every 2h</span></span><em class="out">tells you</em><span class="d">Critical alerts firing on any cluster.</span></li>
+          <li style="--c:var(--moss)"><span class="w"><code>disk-filling</code><span class="ev">every 6h</span></span><em class="out">tells you</em><span class="d">Volumes more than 75% full. Says so again at 90%.</span></li>
+          <li style="--c:var(--moss)"><span class="w"><code>certs-not-ready</code><span class="ev">every 12h</span></span><em class="out">tells you</em><span class="d">Certificates that are not ready, or expire within 14 days.</span></li>
+          <li style="--c:var(--falu)"><span class="w"><code>backups-late</code><span class="ev">every 6h</span></span><em class="out">a worker finds why</em><span class="d">A backup schedule with no good backup in 26 hours.</span></li>
+          <li style="--c:var(--falu)"><span class="w"><code>dlq-growth</code><span class="ev">every 15m</span></span><em class="out">a worker finds why</em><span class="d">Dead-letter queues that hold records.</span></li>
+          <li style="--c:var(--falu)"><span class="w"><code>my-prs</code><span class="ev">every 10m</span></span><em class="out">a worker takes a step</em><span class="d">Pull requests that are yours to move.</span></li>
+        </ul>
+        <p class="watch-note">A watch is a script you approve as text. <span class="moss">Tells you</span> costs $0 end to end. <span class="falu">A worker</span> is paid and capped.</p>
+      </div>
     </div>
   </div>
 </section>
