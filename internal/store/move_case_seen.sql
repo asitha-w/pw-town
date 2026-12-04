@@ -1,13 +1,9 @@
 -- One-off: moves a town made before Cases were live or gone and seen or unseen to the shape of
 -- town.cases in 0001_town.sql. A Case's state used to be set partly by hand (open, answered,
 -- closed); now where a Case is comes from its finding (gone_at) and the overseer's own mark is
--- seen (seen_at). Run it once, before the new build starts, as the database's owner:
---
---   pw down
---   psql "<the town's postgres URL>" -v ON_ERROR_STOP=1 -f scripts/move-case-seen.sql
---   pw up
---
--- A town that already has the new shape is left as it is.
+-- seen (seen_at). The core runs it at start, in one transaction, only when town.cases still has
+-- its old state column (store.MoveCaseSeen); a town of the new shape is left as it is. It is not
+-- a migration: delete it, and MoveCaseSeen, once no town of the old shape is left.
 do $$
 begin
   if not exists (select 1 from information_schema.columns

@@ -281,6 +281,18 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 		pool.Close()
 		return nil, nil, err
 	}
+	if old, err := store.OldCaseShape(ctx, pool); err != nil || old {
+		if err == nil {
+			if c.Log != nil {
+				c.Log.Info("town.cases has the old shape (state set by hand): moving it to live/gone and seen, once")
+			}
+			err = store.MoveCaseSeen(ctx, pool)
+		}
+		if err != nil {
+			pool.Close()
+			return nil, nil, err
+		}
+	}
 	if err := know.LoadBuiltins(ctx, pool); err != nil {
 		pool.Close()
 		return nil, nil, err

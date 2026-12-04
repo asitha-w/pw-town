@@ -110,7 +110,7 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 	q("cases", func() (e error) {
 		// the live ones, the ones not yet seen, and what went in the last week
 		th.Cases, e = collect[client.CaseRow](ctx, s, `select id, title, case when gone_at is null then 'live' else 'gone' end,
-			seen_at is not null, work, coalesce(watch, ''), key, coalesce(summary, ''), findings, grouped, first_seen_at,
+			seen_at is not null or standing, work, coalesce(watch, ''), key, coalesce(summary, ''), findings, grouped, first_seen_at,
 			coalesce(investigation, ''), standing from town.cases
 			where gone_at is null or seen_at is null or gone_at > now() - interval '7 days'
 			order by standing, gone_at is not null, first_seen_at desc limit 200`)

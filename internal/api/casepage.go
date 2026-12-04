@@ -15,7 +15,7 @@ import (
 func (s *Server) CasePage(ctx context.Context, id string) (client.CasePage, error) {
 	var p client.CasePage
 	t := &p.Case
-	err := s.Pool.QueryRow(ctx, `select id, title, case when gone_at is null then 'live' else 'gone' end, seen_at is not null, work,
+	err := s.Pool.QueryRow(ctx, `select id, title, case when gone_at is null then 'live' else 'gone' end, seen_at is not null or standing, work,
 		coalesce(watch, ''), key, coalesce(summary, ''), findings, grouped, first_seen_at, coalesce(investigation, ''), standing,
 		coalesce(answer, ''), coalesce(answered_by, '') from town.cases where id = $1`, id).
 		Scan(&t.ID, &t.Title, &t.State, &t.Seen, &t.Work, &t.Watch, &t.Key, &t.Summary, &t.Findings, &t.Grouped, &t.Opened, &t.Investigation, &t.Standing,

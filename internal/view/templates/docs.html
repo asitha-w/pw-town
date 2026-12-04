@@ -152,7 +152,7 @@ pw config apply</pre>
 <tr><td><b>gone</b></td><td>A run no longer printed its key. If a later run prints it again, the same Case is live again.</td></tr>
 </table>
 <p>What you do is mark a Case <b>seen</b>: you have read it, stop showing it to you. A seen Case leaves your inbox and stays seen while it is live and its finding says the same thing. It is unseen again when there is something new to read: the finding's <code>state</code> changes, the Case comes back after it was gone, or a new item for you opens under it in the inbox (an investigation's answer or question, a watch's notice). An investigation's answer stays on the Case as part of it.</p>
-<p>A Case you ask about has no watch: it stays live. Town Health is a standing Case: it is always there, holds the town's own checks, and you settle its items one by one in the inbox.</p>
+<p>A paused watch runs no more, so its Cases are gone at once; when it runs again, a key it still prints makes its Case live again. A Case you ask about has no watch: it stays live. Town Health and each watch's own Case are standing Cases: always there, always live, never in the unseen list; you settle their items one by one in the inbox.</p>
 <div class="label">in your session</div><pre class="quote">pw cases                         the live Cases and the ones you have not seen
 pw cases --state gone            the gone ones
 pw cases --unseen                only what you have not seen

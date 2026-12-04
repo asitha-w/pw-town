@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"context"
-	"os"
 	"testing"
 
 	"github.com/asitha-w/pw-town/internal/store"
@@ -23,7 +22,7 @@ alter table town.cases rename column seen_by to closed_by;
 create unique index cases_open on town.cases (key) where state <> 'closed';
 alter table town.watch_state rename column live_cases to open_cases;`
 
-// TestMoveCaseSeen: scripts/move-case-seen.sql moves a town of the old shape. Closed becomes
+// TestMoveCaseSeen: MoveCaseSeen moves a town of the old shape. Closed becomes
 // seen, answered and open unseen; a Case is live when its key is still printed, else gone; the
 // rows of one key fold into one Case with their history; a second run changes nothing.
 func TestMoveCaseSeen(t *testing.T) {
@@ -33,9 +32,8 @@ func TestMoveCaseSeen(t *testing.T) {
 	if err := store.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	move, err := os.ReadFile("../../scripts/move-case-seen.sql")
-	if err != nil {
-		t.Fatal(err)
+	if old, err := store.OldCaseShape(ctx, pool); err != nil || old {
+		t.Fatalf("a new town has the old shape: %v %v", old, err)
 	}
 	if _, err := pool.Exec(ctx, oldCases); err != nil {
 		t.Fatal(err)
@@ -64,10 +62,16 @@ func TestMoveCaseSeen(t *testing.T) {
 	  values ('rq-e1', 'ik-e1:answer', 'cs-e1', 'answer', 'session', 'inv:ik-e1', 't', 'core');`); err != nil {
 		t.Fatal(err)
 	}
+	if old, err := store.OldCaseShape(ctx, pool); err != nil || !old {
+		t.Fatalf("the old shape is not seen: %v %v", old, err)
+	}
 	for range 2 { // the second run finds the new shape and leaves it
-		if _, err := pool.Exec(ctx, string(move)); err != nil {
+		if err := store.MoveCaseSeen(ctx, pool); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if old, _ := store.OldCaseShape(ctx, pool); old {
+		t.Fatal("still the old shape after the move")
 	}
 
 	want := map[string]string{

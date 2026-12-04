@@ -510,3 +510,68 @@ func TestWatchCaseSeen(t *testing.T) {
 		t.Fatalf("%d Cases for one key", n)
 	}
 }
+
+// TestWatchPauseGone: a paused watch runs no more, so its finding Cases are gone at once; its own
+// standing Case stays. Resumed, a key it still prints makes its Case live again. A standing Case
+// is never listed as unseen: it is not seen as a whole.
+func TestWatchPauseGone(t *testing.T) {
+	l := startLiveTown(t)
+	ctx := context.Background()
+	out := filepath.Join(t.TempDir(), "out")
+	addWatch(t, l, "disks", 1, "active", fmt.Sprintf("#!/bin/sh\n# pw-watch: disks\n# every: 1m\ncat %s\n", out))
+	os.WriteFile(out, []byte(`{"key": "disk/a", "summary": "a is full"}`+"\n"), 0o644)
+	tick(t, l, flow.WatchTickIn{Name: "disks", Kind: "tick"})
+	where := func(id string) (state string, live int) {
+		t.Helper()
+		var c Case
+		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/cases/"+id, nil, &c); err != nil {
+			t.Fatal(err)
+		}
+		l.srv.Pool.QueryRow(ctx, `select live_cases from town.watch_state where name = 'disks'`).Scan(&live)
+		return c.State, live
+	}
+	var id string
+	l.srv.Pool.QueryRow(ctx, `select id from town.cases where key = 'disk/a'`).Scan(&id)
+	if s, live := where(id); s != "live" || live != 1 {
+		t.Fatalf("before the pause: %s, live_cases %d", s, live)
+	}
+
+	if err := post(ctx, l.session, "/v1/defs/watch/disks/pause", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s, live := where(id); s != "gone" || live != 0 {
+		t.Fatalf("paused: %s, live_cases %d", s, live)
+	}
+	if s, _ := where("cs-w-disks"); s != "live" {
+		t.Fatalf("the watch's own Case: %s", s)
+	}
+
+	if err := post(ctx, l.session, "/v1/defs/watch/disks/resume", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := where(id); s != "gone" {
+		t.Fatalf("resumed, before a run: %s", s)
+	}
+	tick(t, l, flow.WatchTickIn{Name: "disks", Kind: "tick"})
+	if s, live := where(id); s != "live" || live != 1 {
+		t.Fatalf("resumed and run: %s, live_cases %d", s, live)
+	}
+
+	var unseen []Case
+	if _, err := l.session.Do(ctx, http.MethodGet, "/v1/cases?seen=false", nil, &unseen); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range unseen {
+		if c.Standing {
+			t.Fatalf("a standing Case listed as unseen: %+v", c)
+		}
+	}
+	if len(unseen) != 1 || unseen[0].ID != id {
+		t.Fatalf("unseen: %+v", unseen)
+	}
+	var health Case
+	l.session.Do(ctx, http.MethodGet, "/v1/cases/cs-health", nil, &health)
+	if !health.Seen || health.State != "live" {
+		t.Fatalf("Town Health: %+v", health)
+	}
+}

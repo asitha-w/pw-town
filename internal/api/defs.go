@@ -228,6 +228,9 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 		// approved or resumed: it starts with a clean record, so an old backoff does not hold it
 		_, err = tx.Exec(ctx, `update town.watch_state set failures = 0, delay_s = 0, waiting_on = null where name = $1`, name)
 	}
+	if err == nil && kind == watch.Kind {
+		err = goneWithoutRuns(ctx, tx, name)
+	}
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
@@ -248,6 +251,20 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 		}
 	}
 	s.reply(w, r, http.StatusOK, d)
+}
+
+// goneWithoutRuns: a watch with no active version (paused, or none approved) runs no more, so no
+// run will drop the keys it printed: its finding Cases are gone now, its own standing Case stays.
+// When it runs again, a key it still prints makes its Case live again, as any key that comes back.
+func goneWithoutRuns(ctx context.Context, tx pgx.Tx, name string) error {
+	_, err := tx.Exec(ctx, `with stopped as (select not exists (select 1 from town.defs where kind = 'watch' and name = $1
+		and state = 'active') as yes)
+		update town.cases set gone_at = now() where watch = $1 and not standing and gone_at is null and (select yes from stopped)`, name)
+	if err == nil {
+		_, err = tx.Exec(ctx, `update town.watch_state set live_cases = (select count(*) from town.cases
+			where watch = $1 and not standing and gone_at is null) where name = $1`, name)
+	}
+	return err
 }
 
 // withdrawApprovals withdraws the open approval rows of a definition's versions.

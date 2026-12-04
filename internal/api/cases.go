@@ -48,7 +48,7 @@ func scanCase(r pgx.Row) (Case, error) {
 	var t Case
 	err := r.Scan(&t.ID, &t.Key, &t.Title, &t.Source, &t.Work, &t.Standing, &t.Summary, &t.Details, &t.Findings,
 		&t.FirstSeen, &t.LastSeen, &t.GoneAt, &t.SeenAt, &t.Investigation, &t.Answer)
-	t.State, t.Seen = "live", t.SeenAt != nil
+	t.State, t.Seen = "live", t.SeenAt != nil || t.Standing // a standing Case is never to be read as a whole
 	if t.GoneAt != nil {
 		t.State = "gone"
 	}
@@ -56,7 +56,8 @@ func scanCase(r pgx.Row) (Case, error) {
 }
 
 // caseList is the Cases, newest first: ?state=live or gone, ?seen=true or false. With neither,
-// the ones that still matter: live, or not yet seen.
+// the ones that still matter: live, or not yet seen. A standing Case counts as seen: its items
+// are settled one by one in the inbox.
 func (s *Server) caseList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	states, seen := []string{"live", "gone"}, q.Get("seen")
@@ -70,8 +71,8 @@ func (s *Server) caseList(w http.ResponseWriter, r *http.Request) {
 	matter := q.Get("state") == "" && seen == ""
 	rows, err := s.Pool.Query(r.Context(), `select `+caseCols+` from town.cases
 		where (case when gone_at is null then 'live' else 'gone' end) = any($1)
-		and ($2 = '' or (seen_at is not null) = ($2 = 'true'))
-		and (not $3 or gone_at is null or seen_at is null)
+		and ($2 = '' or (seen_at is not null or standing) = ($2 = 'true'))
+		and (not $3 or gone_at is null or (seen_at is null and not standing))
 		order by standing desc, last_seen_at desc limit 200`, states, seen, matter)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
