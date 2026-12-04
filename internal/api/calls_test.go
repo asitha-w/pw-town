@@ -34,7 +34,18 @@ type liveTown struct {
 
 func startLiveTown(t *testing.T, edits ...func(*town.Config)) *liveTown {
 	t.Helper()
+	return startLiveTownPool(t, 0, edits...)
+}
+
+// startLiveTownPool is startLiveTown with the core's pool capped at maxConns connections (0: the
+// core's own size).
+func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) *liveTown {
+	t.Helper()
 	dir, dbURL := testTown(t)
+	coreURL := dbURL
+	if maxConns > 0 {
+		coreURL += map[bool]string{true: "&", false: "?"}[strings.Contains(dbURL, "?")] + fmt.Sprintf("pool_max_conns=%d", maxConns)
+	}
 	bin := t.TempDir()
 	count := filepath.Join(bin, "count")
 	os.WriteFile(filepath.Join(bin, "kubectl"), []byte("#!/bin/sh\necho run >> "+count+"\necho \"kubectl $*\"\n"), 0o755)
@@ -60,7 +71,7 @@ func startLiveTown(t *testing.T, edits ...func(*town.Config)) *liveTown {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, stop, err := StartCore(ctx, CoreConfig{Dir: dir, DatabaseURL: dbURL, Version: "test", Log: slog.New(slog.DiscardHandler), Register: registerTest})
+	s, stop, err := StartCore(ctx, CoreConfig{Dir: dir, DatabaseURL: coreURL, Version: "test", Log: slog.New(slog.DiscardHandler), Register: registerTest})
 	if err != nil {
 		t.Fatal(err)
 	}

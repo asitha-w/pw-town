@@ -31,6 +31,13 @@ type fakeSteps struct {
 
 func startFakeSteps(t *testing.T, l *liveTown, script func(in flow.StepIn, n int) flow.StepOut) *fakeSteps {
 	t.Helper()
+	return startFakeStepsAs(t, l, "fake-steps", script)
+}
+
+// startFakeStepsAs is startFakeSteps as the DBOS executor id: several serve the agents queues in
+// parallel (each takes one step at a time).
+func startFakeStepsAs(t *testing.T, l *liveTown, executor string, script func(in flow.StepIn, n int) flow.StepOut) *fakeSteps {
+	t.Helper()
 	fs := &fakeSteps{runs: map[string]int{}, roles: map[string]int{}, script: script}
 	cfg, err := town.Load(l.dir)
 	if err != nil {
@@ -44,7 +51,7 @@ func startFakeSteps(t *testing.T, l *liveTown, script func(in flow.StepIn, n int
 		fs.mu.Unlock()
 		return fs.script(in, n), nil
 	}
-	f, err := flow.Launch(context.Background(), flow.Options{ExecutorID: "fake-steps", DatabaseURL: l.dbURL,
+	f, err := flow.Launch(context.Background(), flow.Options{ExecutorID: executor, DatabaseURL: l.dbURL,
 		Listen: slices.DeleteFunc(flow.QueuesOf(cfg), func(q string) bool { return !strings.HasPrefix(q, "agents") }), Town: cfg, Logger: slog.New(slog.DiscardHandler),
 		Register: func(d dbos.Context) { dbos.RegisterWorkflow(d, step, dbos.WithWorkflowName(flow.WfStep)) }})
 	if err != nil {

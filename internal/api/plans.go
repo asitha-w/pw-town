@@ -76,7 +76,7 @@ func (s *Server) planReply(ctx context.Context, inv, rq, text string) (inbox.Row
 		return inbox.Row{}, http.StatusBadRequest, errors.New("no plan is proposed: submit one (pw plan submit <inv> <file>)")
 	case text == "ok":
 	case version == 0:
-		flow.LoadPlaybooks(ctx, s.Pool, s.Town) // a plan may name a playbook written a moment ago
+		flow.LoadPlaybooks(ctx, inbox.Pgx(s.Pool), s.Town) // a plan may name a playbook written a moment ago
 		d, err := plan.Parse([]byte(text), s.Town)
 		if err != nil {
 			return inbox.Row{}, http.StatusBadRequest, err

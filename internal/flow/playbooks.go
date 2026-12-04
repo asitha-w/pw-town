@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/plan"
 	"github.com/asitha-w/pw-town/internal/town"
@@ -16,9 +17,8 @@ import (
 // LoadPlaybooks reads the playbook nodes of Town knowledge into cfg.Playbooks, which the Mayor is
 // offered by title and plans are checked against. Called when an investigation starts, when a
 // plan is submitted and when the page shows them.
-func LoadPlaybooks(ctx context.Context, q interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, cfg *town.Config) error {
+// q is the caller's transaction when it holds one, so the read never waits for a second connection.
+func LoadPlaybooks(ctx context.Context, q inbox.Q, cfg *town.Config) error {
 	rows, err := q.Query(ctx, `select id, title, coalesce(state, ''), fields
 		from knowledge.nodes where type = 'playbook' and fields->>'folded_into' is null order by updated_at desc limit 200`)
 	if err != nil {

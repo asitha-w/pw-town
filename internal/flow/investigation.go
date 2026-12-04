@@ -131,18 +131,27 @@ type resumed struct {
 func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (InvestigationOut, error) {
 	r := &inv{c: c, ctx: ctx, id: in.ID, caseID: in.Case, results: map[string]any{}, status: map[string]string{},
 		fails: map[string]string{}, attempt: map[string]int{}, parks: map[string]parked{}, cont: map[string]resumed{}, prompts: map[string]string{}, ks: map[string]int{}}
+	// The start reads are the part a burst of investigations runs together: they wait for a start
+	// slot, so a hundred at once queue here and leave the pool to the API and the rest of the town.
+	release, err := c.startSlot(ctx)
+	if err != nil {
+		return InvestigationOut{}, err
+	}
 	st, err := dbos.RunAsTransaction(ctx, c.F.DS, func(tctx context.Context, tx dbos.Tx) (invStart, error) {
 		return c.startInvestigation(tctx, tx, in)
 	}, dbos.WithStepName("start"))
 	if err != nil || st.Closed {
+		release()
 		return InvestigationOut{Outcome: "stopped", Reason: "closed"}, err
 	}
 	r.brief, r.watch, r.set = st.Brief, st.Watch, st.Settings
 	r.attrs(0)
 	// the playbook first: the Mayor plans from how the town does this job, when it knows
-	if r.brief.Playbook, err = dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
+	r.brief.Playbook, err = dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
 		return c.bestPlaybook(sctx, r.brief.Goal)
-	}, dbos.WithStepName("playbook")); err != nil {
+	}, dbos.WithStepName("playbook"))
+	release()
+	if err != nil {
 		return InvestigationOut{}, err
 	}
 	by := st.Route
@@ -265,7 +274,9 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 		return st, nil
 	}
 	st.Brief.Case, st.Brief.Key, st.Brief.Summary, st.Brief.Goal, st.Brief.Nodes = in.Case, key, summary, s.Goal, s.Nodes
-	if err := LoadPlaybooks(ctx, c.Pool, c.Town); err != nil {
+	// on the transaction, never the pool: this transaction holds a connection, and a second one
+	// from the pool can wait for ever when every connection is held by such a transaction
+	if err := LoadPlaybooks(ctx, tx, c.Town); err != nil {
 		return st, err
 	}
 	st.Brief.Town, st.Watch = plan.TownOffer(c.Town), s.Watch

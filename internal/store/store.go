@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,9 +19,21 @@ var files embed.FS
 // Role is a Postgres login role and its password (from .pw/secrets/).
 type Role struct{ Name, Password string }
 
+// PoolSize is the core's pool when its URL does not set pool_max_conns. pgx's own default is the
+// machine's CPU count (at least 4), which on a small machine leaves too few connections for DBOS,
+// the API and a burst of workflows together.
+const PoolSize = 16
+
 // Open connects to Postgres and migrates the schema.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("open store: %w", err)
+	}
+	if !strings.Contains(url, "pool_max_conns") {
+		cfg.MaxConns = max(cfg.MaxConns, PoolSize)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/asitha-w/pw-town/assets"
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -110,7 +111,7 @@ func (s *Server) roleBook(ctx context.Context) ([]client.Role, []client.Playbook
 		}
 		rows.Close()
 	}
-	if err := flow.LoadPlaybooks(ctx, s.Pool, s.Town); err != nil {
+	if err := flow.LoadPlaybooks(ctx, inbox.Pgx(s.Pool), s.Town); err != nil {
 		return nil, nil, err
 	}
 	for _, b := range s.Town.Playbooks {

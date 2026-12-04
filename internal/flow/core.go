@@ -19,6 +19,8 @@ type Core struct {
 	Town *town.Config
 	// Hook, when set, is called at named points of a workflow: tests use it to stop the core there.
 	Hook func(point string)
+
+	starts slots // investigations in their start reads (startSlot)
 }
 
 // RegisterCore registers the core's workflows.
