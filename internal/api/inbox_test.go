@@ -39,9 +39,9 @@ func registerTest(d dbos.Context, core *flow.Core) {
 	dbos.RegisterWorkflow(d, waitTest, dbos.WithWorkflowName("waitTest"))
 }
 
-func caseState(t *testing.T, s *Server, id string) string {
+func caseWork(t *testing.T, s *Server, id string) string {
 	var st string
-	s.Pool.QueryRow(context.Background(), `select state from town.cases where id = $1`, id).Scan(&st)
+	s.Pool.QueryRow(context.Background(), `select work from town.cases where id = $1`, id).Scan(&st)
 	return st
 }
 
@@ -49,7 +49,7 @@ func TestInbox(t *testing.T) {
 	l := startLiveTown(t)
 	ctx, s := context.Background(), l.srv
 	tp := "cs-wait01"
-	if _, err := s.Pool.Exec(ctx, `insert into town.cases (id, key, title, source, state) values ($1, 'k/wait', 'wait', 'overseer', 'investigating')`, tp); err != nil {
+	if _, err := s.Pool.Exec(ctx, `insert into town.cases (id, key, title, source, work) values ($1, 'k/wait', 'wait', 'overseer', 'investigating')`, tp); err != nil {
 		t.Fatal(err)
 	}
 
@@ -84,7 +84,7 @@ func TestInbox(t *testing.T) {
 		t.Fatalf("long poll: %+v after %s", rows, time.Since(start))
 	}
 	q := rows[0]
-	if st := caseState(t, s, tp); st != "waiting" {
+	if st := caseWork(t, s, tp); st != "waiting" {
 		t.Fatalf("case %s while waiting", st)
 	}
 
@@ -99,7 +99,7 @@ func TestInbox(t *testing.T) {
 	if err != nil || out.Reply != "shop" || out.TimedOut {
 		t.Fatalf("waitTest: %+v %v", out, err)
 	}
-	if st := caseState(t, s, tp); st != "investigating" {
+	if st := caseWork(t, s, tp); st != "investigating" {
 		t.Fatalf("case %s after the reply", st)
 	}
 
@@ -128,12 +128,12 @@ func TestInbox(t *testing.T) {
 		t.Fatalf("late reply: %+v %v row %s", out, err, st)
 	}
 
-	// Town Health: say, and closing it is refused
+	// Town Health: say, and seeing it as a whole is refused
 	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/cases/cs-health/say", map[string]string{"text": "hello"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/cases/cs-health/close", nil, nil); err == nil {
-		t.Fatal("Town Health closed")
+	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/cases/cs-health/seen", nil, nil); err == nil {
+		t.Fatal("Town Health seen")
 	}
 	var log []logEntry
 	l.session.Do(ctx, http.MethodGet, "/v1/cases/cs-health/log", nil, &log)

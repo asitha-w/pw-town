@@ -108,7 +108,7 @@ func TestInvestigationKnowledge(t *testing.T) {
 	}
 
 	// No nodes anywhere: the top hits of find on the goal.
-	if _, err := pool.Exec(ctx, `update town.cases set state = 'closed' where id = $1`, caseID); err != nil {
+	if _, err := pool.Exec(ctx, `update town.cases set seen_at = now() where id = $1`, caseID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `insert into knowledge.nodes (id, type, title, state, fields, updated_by) values

@@ -322,12 +322,12 @@ func (c *Core) applyWatch(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
 		if err := recordRun(tctx, tx, in, out); err != nil {
 			return out, err
 		}
-		_, err := tx.Exec(tctx, `insert into town.watch_state (name, version, last_run, last_run_at, last_ok, last_error, last_output, failures, open_cases)
+		_, err := tx.Exec(tctx, `insert into town.watch_state (name, version, last_run, last_run_at, last_ok, last_error, last_output, failures, live_cases)
 			values ($1, $2, $3, now(), $4, $5, $6, case when $4 then 0 else 1 end,
-				(select count(*) from town.cases where watch = $1 and state <> 'closed' and cleared_at is null))
+				(select count(*) from town.cases where watch = $1 and not standing and gone_at is null))
 			on conflict (name) do update set version = excluded.version, last_run = excluded.last_run, last_run_at = now(),
 				last_ok = excluded.last_ok, last_error = excluded.last_error, last_output = excluded.last_output, waiting_on = null,
-				failures = case when excluded.last_ok then 0 else town.watch_state.failures + 1 end, open_cases = excluded.open_cases`,
+				failures = case when excluded.last_ok then 0 else town.watch_state.failures + 1 end, live_cases = excluded.live_cases`,
 			in.Name, in.Version, in.Run, res.OK, nilIfEmpty(res.Error), runes.Cut(in.Out.Output, 4000, ""))
 		if err != nil {
 			return out, err
@@ -367,18 +367,19 @@ func (c *Core) applyWatch(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
 	return res, nil
 }
 
-// applyCases opens, feeds and clears the watch's Cases (watch.Plan) and creates the responder's
-// investigations for the Cases it opens.
+// applyCases opens and feeds the watch's Cases and marks gone the ones whose key the run no longer
+// printed (watch.Plan), and creates the responder's investigations for the Cases it opens. A gone
+// Case whose key is printed again is live again and loses its seen mark.
 func (c *Core) applyCases(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, findings []watch.Finding, out *ApplyOut) error {
-	rows, err := tx.Query(ctx, `select id, key, cleared_at is not null, grouped is not null from town.cases
-		where watch = $1 and state <> 'closed' and not standing`, name)
+	rows, err := tx.Query(ctx, `select id, key, gone_at is not null, grouped is not null from town.cases
+		where watch = $1 and not standing`, name)
 	if err != nil {
 		return err
 	}
-	var open []watch.OpenCase
+	var open []watch.Case
 	for rows.Next() {
-		var t watch.OpenCase
-		if err := rows.Scan(&t.ID, &t.Key, &t.Cleared, &t.Flood); err != nil {
+		var t watch.Case
+		if err := rows.Scan(&t.ID, &t.Key, &t.Gone, &t.Flood); err != nil {
 			rows.Close()
 			return err
 		}
@@ -389,7 +390,7 @@ func (c *Core) applyCases(ctx context.Context, tx dbos.Tx, name string, s *watch
 	for id, f := range ch.Feed {
 		if _, err := tx.Exec(ctx, `update town.cases set findings = findings + 1, last_seen_at = now(), summary = $2,
 			details = case when $3::jsonb is null then details else $3::jsonb || jsonb_build_object('_state', details->'_state') end,
-			cleared_at = null where id = $1`,
+			`+backLive("")+` where id = $1`,
 			id, runes.Cut(f.Summary, 300, ""), nullJSON(f.Details)); err != nil {
 			return err
 		}
@@ -398,11 +399,11 @@ func (c *Core) applyCases(ctx context.Context, tx dbos.Tx, name string, s *watch
 			return err
 		}
 	}
-	for _, id := range append(ch.Clear, ch.EndFlood) {
+	for _, id := range append(ch.Gone, ch.EndFlood) {
 		if id == "" {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `update town.cases set cleared_at = now() where id = $1`, id); err != nil {
+		if _, err := tx.Exec(ctx, `update town.cases set gone_at = now() where id = $1`, id); err != nil {
 			return err
 		}
 		out.Resolved++
@@ -433,9 +434,15 @@ func (c *Core) applyCases(ctx context.Context, tx dbos.Tx, name string, s *watch
 	return nil
 }
 
-// openCase opens a Case for a finding, or feeds the open one with its key (another source's), or
-// lands in the closed one (nothing restarts by itself). Only a Case it opens
-// gets the watch's responder.
+// backLive is the SET clause that makes a Case live, its columns read through prefix: a gone one
+// coming back also loses its seen mark (an update reads gone_at as it was before).
+func backLive(prefix string) string {
+	return strings.NewReplacer("%", prefix).Replace(`seen_at = case when %gone_at is null then %seen_at end,
+		seen_by = case when %gone_at is null then %seen_by end, gone_at = null`)
+}
+
+// openCase opens a Case for a finding, or feeds the one with its key that another source opened
+// (one Case per key). Only a Case it opens gets the watch's responder.
 func (c *Core) openCase(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, f watch.Finding, grouped int, out *ApplyOut) error {
 	nodes := f.Nodes
 	if nodes == nil {
@@ -446,19 +453,11 @@ func (c *Core) openCase(ctx context.Context, tx dbos.Tx, name string, s *watch.S
 		g = grouped
 	}
 	var id string
-	err := tx.QueryRow(ctx, `update town.cases set state = 'open', closed_at = null, closed_by = null, findings = findings + 1,
-		last_seen_at = now(), summary = $2, cleared_at = null
-		where id = (select id from town.cases where key = $1 and state = 'closed' order by last_seen_at desc limit 1)
-		and not exists (select 1 from town.cases where key = $1 and state <> 'closed') returning id`, f.Key, runes.Cut(f.Summary, 300, "")).Scan(&id)
-	if err == nil {
-		out.Refreshed++
-		return nil
-	}
 	var inserted bool
-	err = tx.QueryRow(ctx, `insert into town.cases (id, key, title, source, watch, summary, details, nodes, findings, grouped)
+	err := tx.QueryRow(ctx, `insert into town.cases (id, key, title, source, watch, summary, details, nodes, findings, grouped)
 		values ($1, $2, $3, 'watch', $4, $5, coalesce($6::jsonb, '{}'), $7, 1, $8)
-		on conflict (key) where state <> 'closed' do update set findings = town.cases.findings + 1, last_seen_at = now(),
-			summary = excluded.summary, cleared_at = null
+		on conflict (key) do update set findings = town.cases.findings + 1, last_seen_at = now(),
+			summary = excluded.summary, `+backLive("town.cases.")+`
 		returning id, (xmax = 0)`,
 		inbox.NewID("cs-"), f.Key, runes.Cut(f.Summary, 120, ""), name, runes.Cut(f.Summary, 300, ""), nullJSON(f.Details), nodes, g).Scan(&id, &inserted)
 	if err != nil {
@@ -472,9 +471,10 @@ func (c *Core) openCase(ctx context.Context, tx dbos.Tx, name string, s *watch.S
 	return c.react(ctx, tx, name, s, id, f, true, out)
 }
 
-// react is what a finding asks for beyond feeding its Case. A notice goes to the overseer, once
-// per state. The watch's responder starts for a new Case, and again when the finding's state has
-// changed since the last run, while no investigation of the Case is running and the watch's
+// react is what a finding asks for beyond feeding its Case. A new Case, or a finding whose state
+// has changed, takes the Case's seen mark away. A notice goes to the overseer, once per state.
+// The watch's responder starts for a new Case, and again when the finding's state has changed
+// since the last run, while no investigation of the Case is running and the watch's
 // passes are not used up; after the last pass the overseer is told once.
 func (c *Core) react(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, caseID string, f watch.Finding, isNew bool, out *ApplyOut) error {
 	var prev string
@@ -492,7 +492,8 @@ func (c *Core) react(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec
 	if !changed {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, `update town.cases set details = jsonb_set(details, '{_state}', to_jsonb($2::text)) where id = $1`, caseID, f.State); err != nil {
+	if _, err := tx.Exec(ctx, `update town.cases set details = jsonb_set(details, '{_state}', to_jsonb($2::text)),
+		seen_at = null, seen_by = null where id = $1`, caseID, f.State); err != nil {
 		return err
 	}
 	tell := func(key, text string) error {

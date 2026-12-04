@@ -61,7 +61,7 @@ func (h hallData) Need(group string) []client.Attention {
 	return out
 }
 
-// Work are the Cases that are open work, or the standing ones (a watch's own, Town Health).
+// Work are the Cases the page lists (live, unseen, or gone in the last week), or the standing ones.
 func (h hallData) Work(standing bool) []client.CaseRow {
 	var out []client.CaseRow
 	for _, t := range h.Cases {

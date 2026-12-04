@@ -110,9 +110,9 @@ func TestStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	var outcome, reason, task, tstate string
-	l.srv.Pool.QueryRow(ctx, `select i.outcome, i.stop_reason, (select state || ' ' || fail_reason from town.tasks where id = $2), t.state
+	l.srv.Pool.QueryRow(ctx, `select i.outcome, i.stop_reason, (select state || ' ' || fail_reason from town.tasks where id = $2), t.work
 		from town.investigations i join town.cases t on t.id = i.case_id where i.id = $1`, id, work).Scan(&outcome, &reason, &task, &tstate)
-	if outcome != "stopped" || reason != "kill-switch" || task != "failed cancelled" || tstate != "open" {
+	if outcome != "stopped" || reason != "kill-switch" || task != "failed cancelled" || tstate != "idle" {
 		t.Fatalf("after stop: %s %s, task %s, case %s", outcome, reason, task, tstate)
 	}
 	for _, wf := range []string{id, work} {

@@ -1,36 +1,36 @@
 package watch
 
-// OpenCase is a Case a watch fed that is not closed.
-type OpenCase struct {
-	ID      string
-	Key     string
-	Cleared bool // the watch stopped printing the key
-	Flood   bool
+// Case is a Case a watch fed, live or gone.
+type Case struct {
+	ID    string
+	Key   string
+	Gone  bool // the watch stopped printing the key
+	Flood bool
 }
 
 // Changes is what one run does to a watch's Cases.
 type Changes struct {
-	New   []Finding          // open a Case each (or land in the closed one with the key)
-	Feed  map[string]Finding // case id → the finding: count, last seen, summary; cleared no more
-	Clear []string           // case ids whose key the run no longer printed
+	New  []Finding          // open a Case each (or feed another source's Case with the key)
+	Feed map[string]Finding // case id → the finding: count, last seen, summary; live again if gone
+	Gone []string           // case ids whose key the run no longer printed
 	// Flood: one Case stands for a run with more new keys than cases.flood.
 	Flood     []string // the new keys a flood Case stands for (nil: none)
 	FloodCase string   // the open flood Case to refresh ("" opens one)
-	EndFlood  string   // the flood Case a good run under the limit clears
+	EndFlood  string   // the flood Case a good run under the limit makes gone
 }
 
 // Plan works out a run's changes. A failed run changes nothing.
-func Plan(open []OpenCase, findings []Finding, ok bool, flood int) Changes {
+func Plan(cases []Case, findings []Finding, ok bool, flood int) Changes {
 	var ch Changes
 	if !ok {
 		return ch
 	}
 	ch.Feed = map[string]Finding{}
-	byKey, printed := map[string]OpenCase{}, map[string]bool{}
-	var fl *OpenCase
-	for _, t := range open {
+	byKey, printed := map[string]Case{}, map[string]bool{}
+	var fl *Case
+	for _, t := range cases {
 		if t.Flood {
-			if !t.Cleared {
+			if !t.Gone {
 				fl = &t
 			}
 			continue
@@ -49,9 +49,9 @@ func Plan(open []OpenCase, findings []Finding, ok bool, flood int) Changes {
 			fresh = append(fresh, f)
 		}
 	}
-	for _, t := range open {
-		if !t.Flood && !t.Cleared && !printed[t.Key] {
-			ch.Clear = append(ch.Clear, t.ID)
+	for _, t := range cases {
+		if !t.Flood && !t.Gone && !printed[t.Key] {
+			ch.Gone = append(ch.Gone, t.ID)
 		}
 	}
 	keys := func() []string {

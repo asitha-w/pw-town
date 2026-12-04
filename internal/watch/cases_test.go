@@ -23,16 +23,16 @@ func newKeys(c Changes) []string {
 }
 
 func TestPlan(t *testing.T) {
-	open := []OpenCase{{ID: "cs-a", Key: "a"}, {ID: "cs-b", Key: "b"}, {ID: "cs-c", Key: "c", Cleared: true}}
+	open := []Case{{ID: "cs-a", Key: "a"}, {ID: "cs-b", Key: "b"}, {ID: "cs-c", Key: "c", Gone: true}}
 
 	c := Plan(open, fs("a", "c", "d", "d"), true, 10)
-	if !slices.Equal(newKeys(c), []string{"d"}) || len(c.Feed) != 2 || c.Feed["cs-c"].Key != "c" || !slices.Equal(c.Clear, []string{"cs-b"}) {
+	if !slices.Equal(newKeys(c), []string{"d"}) || len(c.Feed) != 2 || c.Feed["cs-c"].Key != "c" || !slices.Equal(c.Gone, []string{"cs-b"}) {
 		t.Fatalf("dedup/feed/clear: %+v", c)
 	}
-	if c := Plan(open, nil, false, 10); len(c.New)+len(c.Feed)+len(c.Clear) != 0 {
+	if c := Plan(open, nil, false, 10); len(c.New)+len(c.Feed)+len(c.Gone) != 0 {
 		t.Fatalf("a failed run changed %+v", c)
 	}
-	if c := Plan(open, nil, true, 10); !slices.Equal(c.Clear, []string{"cs-a", "cs-b"}) {
+	if c := Plan(open, nil, true, 10); !slices.Equal(c.Gone, []string{"cs-a", "cs-b"}) {
 		t.Fatalf("an empty good run clears every printed key: %+v", c)
 	}
 
@@ -44,7 +44,7 @@ func TestPlan(t *testing.T) {
 	if len(c.New) != 0 || len(c.Flood) != 12 || c.FloodCase != "" || c.Feed["cs-a"].Key != "a" {
 		t.Fatalf("flood opens one Case: %+v", c)
 	}
-	withFlood := append(open, OpenCase{ID: "cs-f", Key: "w/flood", Flood: true})
+	withFlood := append(open, Case{ID: "cs-f", Key: "w/flood", Flood: true})
 	c = Plan(withFlood, fs(append(many, "x")...), true, 10)
 	if len(c.New) != 0 || c.FloodCase != "cs-f" || len(c.Flood) != 13 {
 		t.Fatalf("an open flood only refreshes: %+v", c)

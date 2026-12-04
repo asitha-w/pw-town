@@ -144,9 +144,9 @@ func TestAnswerOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	var outcome, by, answer, rowState, tstate string
-	l.srv.Pool.QueryRow(ctx, `select i.outcome, i.answered_by, t.answer, t.state, (select state from town.inbox where id = $2)
+	l.srv.Pool.QueryRow(ctx, `select i.outcome, i.answered_by, t.answer, t.work, (select state from town.inbox where id = $2)
 		from town.investigations i join town.cases t on t.id = i.case_id where i.id = $1`, id, row.ID).Scan(&outcome, &by, &answer, &tstate, &rowState)
-	if outcome != "answered" || by != "session" || answer != "yes, /var is full" || tstate != "answered" || rowState != "withdrawn" {
+	if outcome != "answered" || by != "session" || answer != "yes, /var is full" || tstate != "idle" || rowState != "withdrawn" {
 		t.Fatalf("investigation %s by %s, case %s %q, plan row %s", outcome, by, tstate, answer, rowState)
 	}
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {

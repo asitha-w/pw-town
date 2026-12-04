@@ -1,11 +1,11 @@
 {{define "case"}}{{template "top" .}}{{with .P}}
 <section class="card">
-  <h1>Case {{.Case.ID}} <span class="muted">· {{.Case.State}}</span></h1>
+  <h1>Case {{.Case.ID}} <span class="muted">· {{.Case.State}} · {{if .Case.Seen}}seen{{else}}unseen{{end}}{{if ne .Case.Work "idle"}} · {{.Case.Work}}{{end}}</span></h1>
   <div class="label">title, as found:</div><pre class="quote">{{.Case.Title}}</pre>
   <p class="muted">{{with .Case.Watch}}watch {{.}} · {{end}}key {{.Case.Key}} · {{.Case.Findings}} findings{{with .Case.Grouped}} ({{.}} grouped){{end}} · opened {{template "since" .Case.Opened}} ago</p>
   {{with .Case.Summary}}<div class="label">last finding's summary:</div><pre class="quote">{{.}}</pre>{{end}}
   {{with .Answer}}<h2>Answer</h2><div class="label">{{$.P.AnsweredBy}} wrote:</div>{{template "answer" .}}{{end}}
-  <p class="label">In your session: <code>pw case show {{.Case.ID}}</code> <span class="muted">(a case is a Case in the terminal)</span> · <code>pw case close {{.Case.ID}}</code> · <code>pw case reinvestigate {{.Case.ID}}</code></p>
+  <p class="label">In your session: <code>pw case show {{.Case.ID}}</code> <span class="muted">(a case is a Case in the terminal)</span> · {{if not .Case.Seen}}<code>pw case seen {{.Case.ID}}</code> · {{end}} · <code>pw case reinvestigate {{.Case.ID}}</code></p>
 </section>
 
 {{if .Runs}}<section class="card"><h2>Runs <span class="muted">({{len .Runs}}, newest first; the newest 20 are kept)</span></h2>

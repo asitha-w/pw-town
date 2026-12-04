@@ -290,7 +290,7 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 	st.Plan, st.Route = plan.Route(s, c.Town)
 	_, err = tx.Exec(ctx, `update town.investigations set route = $2 where id = $1`, in.ID, st.Route)
 	if err == nil {
-		err = inbox.SetCaseState(ctx, tx, in.Case, "investigating")
+		err = inbox.SetCaseWork(ctx, tx, in.Case, "investigating")
 	}
 	return st, err
 }
@@ -736,15 +736,15 @@ func (r *inv) answer(text string, ev []plan.Evidence, by string, learn *plan.Lea
 		if err := abandonParked(ctx, tx, r.id); err != nil {
 			return false, err
 		}
-		if _, err := tx.Exec(ctx, `update town.cases set state = 'answered', answer = $2, answered_by = $3,
-			details = jsonb_set(details, '{evidence}', $4::jsonb) where id = $1 and state <> 'closed'`, r.caseID, text, by, evj); err != nil {
+		if _, err := tx.Exec(ctx, `update town.cases set work = 'idle', answer = $2, answered_by = $3,
+			details = jsonb_set(details, '{evidence}', $4::jsonb) where id = $1`, r.caseID, text, by, evj); err != nil {
 			return false, err
 		}
 		if r.watch != "" && len(r.doc.Steps) == 1 && r.c.Town.Roles[r.doc.Steps[0].Role].Quiet {
 			return true, nil // a quiet responder: its answer is on the Case, the watch says when you are needed
 		}
 		_, err = inbox.Open(ctx, tx, inbox.Item{WaitKey: r.id + ":answer", Case: r.caseID, Kind: "answer", Addressee: "session",
-			Subject: "inv:" + r.id, Body: runes.Cut(text, 4000, ""), Author: by, Command: "pw case close " + r.caseID})
+			Subject: "inv:" + r.id, Body: runes.Cut(text, 4000, ""), Author: by, Command: "pw case seen " + r.caseID})
 		return true, err
 	}, dbos.WithStepName("answer"))
 	if err != nil {
@@ -777,7 +777,7 @@ func (r *inv) unanswered(reason string, err error) (InvestigationOut, error) {
 	return out, err
 }
 
-// end closes the investigation without an answer; the Case goes back to open.
+// end closes the investigation without an answer; the town's work on the Case goes back to idle.
 func (r *inv) end(outcome, reason string, err error) (InvestigationOut, error) {
 	if err != nil {
 		return InvestigationOut{}, err
@@ -790,7 +790,7 @@ func (r *inv) end(outcome, reason string, err error) (InvestigationOut, error) {
 		if err := abandonParked(ctx, tx, r.id); err != nil {
 			return false, err
 		}
-		_, err := tx.Exec(ctx, `update town.cases set state = 'open' where id = $1 and state in ('investigating', 'waiting')`, r.caseID)
+		_, err := tx.Exec(ctx, `update town.cases set work = 'idle' where id = $1 and not standing`, r.caseID)
 		return true, err
 	}, dbos.WithStepName("end"))
 	return InvestigationOut{Outcome: "stopped", Reason: reason}, err
@@ -824,7 +824,7 @@ func (c *Core) StartInvestigation(ctx context.Context, tx pgx.Tx, caseID, starte
 	}
 	id := inbox.NewID("ik")[:7]
 	tag, err := tx.Exec(ctx, `insert into town.investigations (id, case_id, started_by, goal, nodes)
-		select $1, t.id, $3, coalesce(nullif($4, ''), t.title), t.nodes || $5::text[] from town.cases t where t.id = $2 and t.state <> 'closed'`,
+		select $1, t.id, $3, coalesce(nullif($4, ''), t.title), t.nodes || $5::text[] from town.cases t where t.id = $2`,
 		id, caseID, startedBy, goal, nodes)
 	if err != nil {
 		if strings.Contains(err.Error(), "investigations_one_running") {
@@ -846,7 +846,7 @@ func (c *Core) StartInvestigation(ctx context.Context, tx pgx.Tx, caseID, starte
 // Errors of StartInvestigation.
 var (
 	ErrRunning = fmt.Errorf("the case already has a running investigation")
-	ErrNoCase  = fmt.Errorf("no open case")
+	ErrNoCase  = fmt.Errorf("no such case")
 )
 
 // DeadWorkflows returns, of the given workflow ids, those DBOS will not run again, with their status.

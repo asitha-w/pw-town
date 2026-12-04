@@ -18,45 +18,61 @@ import (
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
-// Case is a row of town.cases as the routes return it.
+// Case is a row of town.cases as the routes return it. State is where its finding is, live or
+// gone, which nobody sets by hand; Seen is the overseer's mark that they have read it.
 type Case struct {
 	ID            string          `json:"id"`
 	Key           string          `json:"key"`
 	Title         string          `json:"title"`
 	Source        string          `json:"source"`
-	State         string          `json:"state"`
+	State         string          `json:"state"` // live | gone
+	Seen          bool            `json:"seen"`
+	Work          string          `json:"work"` // idle | investigating | waiting
 	Standing      bool            `json:"standing"`
 	Summary       *string         `json:"summary,omitempty"`
 	Details       json.RawMessage `json:"details"`
 	Findings      int             `json:"findings"`
 	FirstSeen     time.Time       `json:"first_seen_at"`
 	LastSeen      time.Time       `json:"last_seen_at"`
-	ClearedAt     *time.Time      `json:"cleared_at,omitempty"` // the watch stopped printing the key
+	GoneAt        *time.Time      `json:"gone_at,omitempty"` // the watch stopped printing the key
+	SeenAt        *time.Time      `json:"seen_at,omitempty"`
 	Investigation *string         `json:"investigation,omitempty"`
 	Note          string          `json:"note,omitempty"` // pw case open --ask: why the ask started nothing
 	Answer        *string         `json:"answer,omitempty"`
-	ClosedAt      *time.Time      `json:"closed_at,omitempty"`
 }
 
-const caseCols = `id, key, title, source, state, standing, summary, details, findings, first_seen_at, last_seen_at,
-	cleared_at, investigation, answer, closed_at`
+const caseCols = `id, key, title, source, work, standing, summary, details, findings, first_seen_at, last_seen_at,
+	gone_at, seen_at, investigation, answer`
 
 func scanCase(r pgx.Row) (Case, error) {
 	var t Case
-	err := r.Scan(&t.ID, &t.Key, &t.Title, &t.Source, &t.State, &t.Standing, &t.Summary, &t.Details, &t.Findings,
-		&t.FirstSeen, &t.LastSeen, &t.ClearedAt, &t.Investigation, &t.Answer, &t.ClosedAt)
+	err := r.Scan(&t.ID, &t.Key, &t.Title, &t.Source, &t.Work, &t.Standing, &t.Summary, &t.Details, &t.Findings,
+		&t.FirstSeen, &t.LastSeen, &t.GoneAt, &t.SeenAt, &t.Investigation, &t.Answer)
+	t.State, t.Seen = "live", t.SeenAt != nil
+	if t.GoneAt != nil {
+		t.State = "gone"
+	}
 	return t, err
 }
 
-var caseStates = []string{"open", "investigating", "waiting", "answered", "closed"}
-
+// caseList is the Cases, newest first: ?state=live or gone, ?seen=true or false. With neither,
+// the ones that still matter: live, or not yet seen.
 func (s *Server) caseList(w http.ResponseWriter, r *http.Request) {
-	states := caseStates[:4]
-	if q := r.URL.Query().Get("state"); q != "" {
-		states = strings.Split(q, ",")
+	q := r.URL.Query()
+	states, seen := []string{"live", "gone"}, q.Get("seen")
+	if v := q.Get("state"); v != "" {
+		states = strings.Split(v, ",")
 	}
-	rows, err := s.Pool.Query(r.Context(), `select `+caseCols+` from town.cases where state = any($1)
-		order by standing desc, last_seen_at desc limit 200`, states)
+	if seen != "" && seen != "true" && seen != "false" {
+		fail(w, http.StatusBadRequest, "seen: true or false")
+		return
+	}
+	matter := q.Get("state") == "" && seen == ""
+	rows, err := s.Pool.Query(r.Context(), `select `+caseCols+` from town.cases
+		where (case when gone_at is null then 'live' else 'gone' end) = any($1)
+		and ($2 = '' or (seen_at is not null) = ($2 = 'true'))
+		and (not $3 or gone_at is null or seen_at is null)
+		order by standing desc, last_seen_at desc limit 200`, states, seen, matter)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
@@ -143,7 +159,7 @@ func (s *Server) caseLog(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, out)
 }
 
-// caseOpen opens a Case from your session, or returns the open one with the same key. With an
+// caseOpen opens a Case from your session, or returns the one with the same key (one per key). With an
 // ask (pw ask) an investigation of it starts in the same transaction, unless one already runs.
 func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -170,11 +186,11 @@ func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 	var t Case
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `insert into town.cases (id, key, title, source, details, nodes) values ($1,$2,$3,'overseer',$4,
-			coalesce($5::text[], '{}')) on conflict (key) where state <> 'closed' do nothing`, id, in.Key, in.Title, db, in.Nodes); err != nil {
+			coalesce($5::text[], '{}')) on conflict (key) do nothing`, id, in.Key, in.Title, db, in.Nodes); err != nil {
 			return err
 		}
 		var err error
-		if t, err = scanCase(tx.QueryRow(ctx, `select `+caseCols+` from town.cases where key = $1 and state <> 'closed'`, in.Key)); err != nil {
+		if t, err = scanCase(tx.QueryRow(ctx, `select `+caseCols+` from town.cases where key = $1`, in.Key)); err != nil {
 			return err
 		}
 		var running bool
@@ -211,13 +227,13 @@ func (s *Server) caseSay(w http.ResponseWriter, r *http.Request) {
 	tag, err := s.Pool.Exec(r.Context(), `update town.cases set details = jsonb_set(details, '{said}',
 		coalesce((select jsonb_agg(e) from (select e from jsonb_array_elements(details->'said') e
 		  offset greatest(jsonb_array_length(coalesce(details->'said','[]')) - 49, 0)) x), '[]') || $2::jsonb)
-		where id = $1 and state <> 'closed'`, id, entry)
+		where id = $1`, id, entry)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		fail(w, http.StatusNotFound, "no open case "+id)
+		fail(w, http.StatusNotFound, "no case "+id)
 		return
 	}
 	t, _ := s.getCase(r.Context(), id)
@@ -273,9 +289,12 @@ func (s *Server) wakeRunnerWaits(ctx context.Context, hb client.Heartbeat) {
 	}
 }
 
-// caseClose closes a Case: its open answer row is accepted, other open rows are withdrawn, and a
-// running investigation is ended (stop reason cancelled) the way pw answer ends it.
-func (s *Server) caseClose(w http.ResponseWriter, r *http.Request) {
+// caseSeen is pw case seen (or close): the overseer has read the Case. The mark stays while the
+// Case is live and its finding's state holds; the town takes it away when there is something new
+// to read. The Case's open inbox rows that nothing waits on are read with it (an answer accepted,
+// a notice withdrawn); a question or plan an investigation waits on stays open, and a running
+// investigation goes on: seeing a Case is not stopping its work (pw answer does that).
+func (s *Server) caseSeen(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("id")
 	t, err := s.getCase(ctx, id)
 	switch {
@@ -283,36 +302,24 @@ func (s *Server) caseClose(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "no case "+id)
 		return
 	case t.Standing:
-		fail(w, http.StatusConflict, t.Title+" never closes")
-		return
-	case t.State == "closed":
-		fail(w, http.StatusConflict, id+" is already closed")
+		fail(w, http.StatusConflict, t.Title+" is never seen as a whole: answer its items in the inbox")
 		return
 	}
-	var cancel []string
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		var inv string
-		if tx.QueryRow(ctx, `update town.investigations set outcome = 'stopped', stop_reason = 'cancelled', closed_at = now()
-			where case_id = $1 and outcome is null returning id`, id).Scan(&inv) == nil {
-			var err error
-			if cancel, err = endWork(ctx, tx, inv, "the case was closed"); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.Exec(ctx, `update town.cases set state = 'closed', closed_at = now(), closed_by = 'session' where id = $1`, id); err != nil {
+		if _, err := tx.Exec(ctx, `update town.cases set seen_at = coalesce(seen_at, now()), seen_by = coalesce(seen_by, 'session')
+			where id = $1`, id); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `update town.inbox set state = case when kind = 'answer' then 'replied' else 'withdrawn' end,
-			reply = case when kind = 'answer' then 'accepted' end, replied_by = case when kind = 'answer' then 'session' end,
-			replied_at = case when kind = 'answer' then now() end
-			where case_id = $1 and state = 'open' and (wf_id is null or wf_id = any($2))`, id, cancel)
+			reply = case when kind = 'answer' then 'accepted' else 'seen' end,
+			replied_by = 'session', replied_at = now()
+			where case_id = $1 and state = 'open' and wf_id is null and addressee in ('session', 'overseer')`, id)
 		return err
 	})
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.cancelWorkflows(ctx, cancel)
 	t, _ = s.getCase(ctx, id)
 	s.reply(w, r, http.StatusOK, t)
 }

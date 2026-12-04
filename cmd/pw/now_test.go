@@ -23,7 +23,7 @@ func TestNowPrintsTheSnapshotInOrder(t *testing.T) {
 			{ID: "rq-2", Severity: "note", Title: "Advice from the Doctor", Command: "pw inbox done rq-2", Since: now}},
 		Agents: client.Agents{Running: 1, Rows: []client.AgentRow{{Task: "ik1.v1.a.1", Kind: "step", State: "running", Started: now,
 			Last: "pw x kubectl \x1b[31mred\x1b[0m"}}},
-		Cases: []client.CaseRow{{ID: "cs-health", Title: "Town Health", State: "open"}}}
+		Cases: []client.CaseRow{{ID: "cs-health", Title: "Town Health", State: "live", Work: "idle"}}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/townhall" {
 			http.NotFound(w, r)

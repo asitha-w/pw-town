@@ -131,7 +131,7 @@ type WatchState struct {
 	LastOutput *string    `json:"last_output"`
 	Failures   int        `json:"failures"`
 	DelayS     int        `json:"delay_s"`
-	OpenCases  int        `json:"open_cases"`
+	LiveCases  int        `json:"live_cases"`
 }
 
 // defGet is one definition: every version (newest first), and for a watch its state and last runs.
@@ -154,9 +154,9 @@ func (s *Server) defGet(w http.ResponseWriter, r *http.Request) {
 		Runs     []client.WatchRun `json:"runs"`
 	}{Versions: ds, Runs: []client.WatchRun{}}
 	var st WatchState
-	if s.Pool.QueryRow(ctx, `select version, last_run, last_run_at, last_ok, last_error, last_output, failures, delay_s, open_cases
+	if s.Pool.QueryRow(ctx, `select version, last_run, last_run_at, last_ok, last_error, last_output, failures, delay_s, live_cases
 		from town.watch_state where name = $1`, name).Scan(&st.Version, &st.LastRun, &st.LastRunAt, &st.LastOK, &st.LastError,
-		&st.LastOutput, &st.Failures, &st.DelayS, &st.OpenCases) == nil {
+		&st.LastOutput, &st.Failures, &st.DelayS, &st.LiveCases) == nil {
 		out.State = &st
 	}
 	if rs, err := s.watchRuns(ctx, name); err == nil && kind == watch.Kind {

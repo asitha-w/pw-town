@@ -129,8 +129,8 @@ func TestWatchRun(t *testing.T) {
 	})
 }
 
-// TestWatchCases: new keys open Cases (with the responder), the same keys only feed them, a gone
-// key clears its Case, a failed run changes nothing, a key that comes back is no longer cleared.
+// TestWatchCases: new keys open Cases (with the responder), the same keys only feed them, a key no
+// longer printed makes its Case gone, a failed run changes nothing, a key that comes back is live.
 func TestWatchCases(t *testing.T) {
 	l := startLiveTown(t, func(c *town.Config) {
 		c.Runners = append(c.Runners, town.Runner{Name: "watcher", Where: "docker", Serves: []string{"watches"}, ExecutorIDs: []string{"runner-x1"}})
@@ -145,17 +145,17 @@ func TestWatchCases(t *testing.T) {
 	}
 	type caseID struct {
 		findings int
-		cleared  bool
+		gone     bool
 		inv      string
 	}
 	cases := func() map[string]caseID {
-		rows, _ := l.srv.Pool.Query(ctx, `select key, findings, cleared_at is not null, coalesce(investigation, '') from town.cases where watch = 'crash'`)
+		rows, _ := l.srv.Pool.Query(ctx, `select key, findings, gone_at is not null, coalesce(investigation, '') from town.cases where watch = 'crash'`)
 		defer rows.Close()
 		m := map[string]caseID{}
 		for rows.Next() {
 			var k string
 			var tp caseID
-			rows.Scan(&k, &tp.findings, &tp.cleared, &tp.inv)
+			rows.Scan(&k, &tp.findings, &tp.gone, &tp.inv)
 			m[k] = tp
 		}
 		return m
@@ -172,15 +172,15 @@ func TestWatchCases(t *testing.T) {
 		t.Fatalf("same keys again: %+v", got)
 	}
 	run(a)
-	if got := cases(); !got["shop/b"].cleared || got["shop/a"].cleared {
+	if got := cases(); !got["shop/b"].gone || got["shop/a"].gone {
 		t.Fatalf("b gone: %+v", got)
 	}
 	run("not json")
-	if got := cases(); !got["shop/b"].cleared || got["shop/a"].findings != 3 {
+	if got := cases(); !got["shop/b"].gone || got["shop/a"].findings != 3 {
 		t.Fatalf("a failed run changed Cases: %+v", got)
 	}
 	run(a, b)
-	if got := cases(); got["shop/b"].cleared || got["shop/b"].findings != 3 {
+	if got := cases(); got["shop/b"].gone || got["shop/b"].findings != 3 {
 		t.Fatalf("b back: %+v", got)
 	}
 	// the watch has its own standing Case, and its page lists the five runs, the failed one too
@@ -413,5 +413,100 @@ func TestWatchStates(t *testing.T) {
 	l.srv.Pool.QueryRow(ctx, `select body, title from town.inbox where wait_key like 'notice:%:mergeable'`).Scan(&body, &title)
 	if body != "PR 1 is mergeable" || title != "Watch prs has something ready for you" {
 		t.Fatalf("the notice: %q %q", title, body)
+	}
+}
+
+// TestWatchCaseSeen: seen is the overseer's mark and the watch never undoes it by printing the
+// same thing again. A changed state takes it away; a key that stops being printed makes the Case
+// gone (still seen); the key coming back makes it live and unseen.
+func TestWatchCaseSeen(t *testing.T) {
+	l := startLiveTown(t)
+	ctx := context.Background()
+	out := filepath.Join(t.TempDir(), "out")
+	addWatch(t, l, "issues", 1, "active", fmt.Sprintf("#!/bin/sh\n# pw-watch: issues\n# every: 1m\ncat %s\n", out))
+	run := func(lines ...string) {
+		t.Helper()
+		os.WriteFile(out, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+		tick(t, l, flow.WatchTickIn{Name: "issues", Kind: "tick"})
+	}
+	issue := func(state string) string {
+		return fmt.Sprintf(`{"key": "gh/issue/7", "summary": "Issue 7 is open", "state": %q, "notify": "Issue 7: %s"}`, state, state)
+	}
+	get := func() Case {
+		t.Helper()
+		var cs []Case
+		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/cases?state=live,gone", nil, &cs); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cs {
+			if c.Key == "gh/issue/7" {
+				return c
+			}
+		}
+		t.Fatalf("no Case for gh/issue/7 in %+v", cs)
+		return Case{}
+	}
+	openNotices := func() int {
+		var n int
+		l.srv.Pool.QueryRow(ctx, `select count(*) from town.inbox where wait_key like 'notice:%' and state = 'open'`).Scan(&n)
+		return n
+	}
+
+	run(issue("open"))
+	c := get()
+	if c.State != "live" || c.Seen || openNotices() != 1 {
+		t.Fatalf("new finding: %+v, %d open notices", c, openNotices())
+	}
+	if err := post(ctx, l.session, "/v1/cases/"+c.ID+"/seen", map[string]string{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if c = get(); !c.Seen || openNotices() != 0 {
+		t.Fatalf("after seen: %+v, %d open notices", c, openNotices())
+	}
+	for range 3 { // the watch prints the same thing run after run: it stays seen
+		run(issue("open"))
+	}
+	if c = get(); c.State != "live" || !c.Seen || c.Findings != 4 || openNotices() != 0 {
+		t.Fatalf("same state again: %+v, %d open notices", c, openNotices())
+	}
+	var unseen []Case // pw cases --unseen leaves it out
+	l.session.Do(ctx, http.MethodGet, "/v1/cases?seen=false", nil, &unseen)
+	for _, u := range unseen {
+		if u.ID == c.ID {
+			t.Fatalf("a seen Case listed as unseen: %+v", u)
+		}
+	}
+
+	run(issue("commented")) // the state changed: unseen, with a new notice
+	if c = get(); c.Seen || openNotices() != 1 {
+		t.Fatalf("state changed: %+v, %d open notices", c, openNotices())
+	}
+	post(ctx, l.session, "/v1/cases/"+c.ID+"/seen", map[string]string{}, nil)
+
+	run() // closed upstream: the key is no longer printed
+	if c = get(); c.State != "gone" || !c.Seen || c.GoneAt == nil {
+		t.Fatalf("dropped out: %+v", c)
+	}
+	var matter []Case // the default list: live or unseen; a gone, seen Case is not in it
+	l.session.Do(ctx, http.MethodGet, "/v1/cases", nil, &matter)
+	for _, m := range matter {
+		if m.ID == c.ID {
+			t.Fatalf("a gone, seen Case in the default list: %+v", m)
+		}
+	}
+	var live int
+	l.srv.Pool.QueryRow(ctx, `select live_cases from town.watch_state where name = 'issues'`).Scan(&live)
+	if live != 0 {
+		t.Fatalf("live_cases %d after the key dropped out", live)
+	}
+
+	run(issue("commented")) // reopened upstream, same state: the same Case, live and unseen
+	if again := get(); again.ID != c.ID || again.State != "live" || again.Seen {
+		t.Fatalf("came back: %+v (was %s)", again, c.ID)
+	}
+	var n int
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.cases where key = 'gh/issue/7'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("%d Cases for one key", n)
 	}
 }

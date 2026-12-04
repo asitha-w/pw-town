@@ -32,7 +32,7 @@ func WaitForPerson[R any](ctx dbos.Context, c *Core, item inbox.Item, timeout ti
 	if _, err = dbos.RunAsTransaction(ctx, ds, func(tctx context.Context, tx dbos.Tx) (string, error) {
 		id, err := inbox.Open(tctx, tx, item)
 		if err == nil {
-			err = inbox.SetCaseState(tctx, tx, item.Case, "waiting")
+			err = inbox.SetCaseWork(tctx, tx, item.Case, "waiting")
 		}
 		return id, err
 	}, dbos.WithStepName("wait-open")); err != nil {
@@ -58,7 +58,7 @@ func WaitForPerson[R any](ctx dbos.Context, c *Core, item inbox.Item, timeout ti
 			}
 			tx.QueryRow(tctx, `select reply from town.inbox where wait_key = $1 and state = 'replied'`, item.WaitKey).Scan(&late)
 		}
-		return late, inbox.SetCaseState(tctx, tx, item.Case, "investigating")
+		return late, inbox.SetCaseWork(tctx, tx, item.Case, "investigating")
 	}, dbos.WithStepName("wait-close"))
 	if err != nil || late == nil {
 		return reply, timedOut, err

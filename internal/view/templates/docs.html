@@ -146,13 +146,21 @@ pw config apply</pre>
 <tr><td>A watch prints a finding with a new key</td><td>A Case opens. If the watch has a <code>respond:</code> line, an investigation starts at once.</td></tr>
 <tr><td>You ask: <code>pw ask "&lt;question&gt;"</code></td><td>A Case opens and the Mayor plans an investigation.</td></tr>
 </table>
-<p>A watch's Case is tied to the finding's key. While the finding keeps appearing the Case is refreshed, not opened again. When the finding stops appearing the Case clears by itself.</p>
-<p>Town Health is a standing Case: it is always there and holds the town's own checks.</p>
-<div class="label">in your session</div><pre class="quote">pw cases                         open Cases
+<p>A watch's Case is tied to the finding's key: one Case per key, for good. Where a Case is comes from its finding, never from you.</p>
+<table><tr><th>A Case is</th><th>When</th></tr>
+<tr><td><b>live</b></td><td>The watch's latest run printed its key. While it keeps printing it the Case is refreshed, not opened again.</td></tr>
+<tr><td><b>gone</b></td><td>A run no longer printed its key. If a later run prints it again, the same Case is live again.</td></tr>
+</table>
+<p>What you do is mark a Case <b>seen</b>: you have read it, stop showing it to you. A seen Case leaves your inbox and stays seen while it is live and its finding says the same thing. It is unseen again when there is something new to read: the finding's <code>state</code> changes, the Case comes back after it was gone, or a new item for you opens under it in the inbox (an investigation's answer or question, a watch's notice). An investigation's answer stays on the Case as part of it.</p>
+<p>A Case you ask about has no watch: it stays live. Town Health is a standing Case: it is always there, holds the town's own checks, and you settle its items one by one in the inbox.</p>
+<div class="label">in your session</div><pre class="quote">pw cases                         the live Cases and the ones you have not seen
+pw cases --state gone            the gone ones
+pw cases --unseen                only what you have not seen
 pw case show &lt;case&gt;             one Case in full
 pw case say &lt;case&gt; "&lt;words&gt;"    tell the Mayor something
-pw case close &lt;case&gt;            end it
+pw case seen &lt;case&gt;             mark it seen (pw case close does the same)
 pw case reinvestigate &lt;case&gt;    ask again: a failed investigation resumes from its record, a stopped one is replaced</pre>
+<p>Seeing a Case accepts its answer and settles its notices; a question or plan an investigation waits on stays in the inbox, and a running investigation goes on.</p>
 {{end}}
 
 {{define "doc-investigations"}}
@@ -223,7 +231,7 @@ pw role retire &lt;name&gt;</pre>
 <tr><td>approval of a watch</td><td>A new or changed watch, with its trial run.</td><td><code>pw watch approve &lt;name&gt;</code> puts it on its schedule.</td></tr>
 <tr><td>question</td><td>An agent or a plan asks you something.</td><td><code>pw reply &lt;rq&gt; "&lt;text&gt;"</code></td></tr>
 <tr><td>plan</td><td>The Mayor proposes another round, or has no valid plan.</td><td><code>pw plan ok &lt;inv&gt;</code>, <code>pw plan stop &lt;inv&gt;</code> or <code>pw plan submit</code></td></tr>
-<tr><td>answer</td><td>An investigation has answered.</td><td>Read it; <code>pw case close &lt;case&gt;</code></td></tr>
+<tr><td>answer</td><td>An investigation has answered, or a watch's finding has something for you.</td><td>Read it; <code>pw case seen &lt;case&gt;</code> or <code>pw inbox done &lt;rq&gt;</code></td></tr>
 <tr><td>advice</td><td>Something to know: a failing watch, spend near a limit.</td><td><code>pw inbox done &lt;rq&gt;</code></td></tr>
 </table>
 <p>An approval is given from your session, on your word. Nothing in a container can give one.</p>
@@ -244,8 +252,8 @@ pw role retire &lt;name&gt;</pre>
 <p>Each line the script prints is one finding, as JSON: <code>{"key": "...", "summary": "...", "details": {...}}</code>. The key is what makes a finding the same finding on the next run.</p>
 <table><tr><th>The run prints</th><th>The town does</th></tr>
 <tr><td>a key it has not seen</td><td>opens a Case; with <code>respond:</code>, starts an investigation</td></tr>
-<tr><td>a key that is still open</td><td>refreshes that Case</td></tr>
-<tr><td>no longer a key that was open</td><td>clears that Case</td></tr>
+<tr><td>a key it printed before</td><td>refreshes that Case; a gone one is live again, and unseen</td></tr>
+<tr><td>no longer a key it printed</td><td>the Case is gone</td></tr>
 <tr><td>more than 50 findings</td><td>treats the run as a flood: one Case for the run</td></tr>
 </table>
 <h3>A finding that changes: state, respond, notify</h3>
@@ -254,7 +262,7 @@ pw role retire &lt;name&gt;</pre>
 {"key": "&lt;url&gt;", "summary": "PR 12 waits for its checks", "state": "waiting", "respond": false}
 {"key": "&lt;url&gt;", "summary": "PR 12 is mergeable", "state": "mergeable", "respond": false, "notify": "PR 12 is mergeable: &lt;url&gt;"}</pre>
 <table><tr><th>Field</th><th>What the town does with it</th></tr>
-<tr><td><code>state</code></td><td>When it differs from the last run and no investigation of the Case is running, the watch's worker runs again, up to <code>passes</code> times. After the last pass you are told once that it is yours.</td></tr>
+<tr><td><code>state</code></td><td>When it differs from the last run, the Case is unseen again. If no investigation of the Case is running, the watch's worker runs again, up to <code>passes</code> times. After the last pass you are told once that it is yours. A finding that prints the same state run after run leaves a seen Case seen.</td></tr>
 <tr><td><code>respond: false</code></td><td>This state needs no worker: it waits, or it is done.</td></tr>
 <tr><td><code>notify</code></td><td>Puts one item in the Inbox, once per state. Together with a quiet role this is the only thing you hear.</td></tr>
 </table>

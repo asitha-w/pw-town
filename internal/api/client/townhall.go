@@ -27,7 +27,7 @@ type TownLine struct {
 	TodayUSD float64 `json:"today_usd"`
 	LimitUSD float64 `json:"limit_usd"`
 	NeedYou  int     `json:"need_you"`   // attention rows that are blocked or broken
-	Cases    int     `json:"cases_open"` // len(cases)
+	Cases    int     `json:"cases_live"` // the live Cases that are not standing
 }
 
 // Attention is one row of Needs you or Trouble.
@@ -84,7 +84,7 @@ type Agents struct {
 }
 
 // AgentRow is a task (State running or parked) or an investigation with no live task (State is
-// its Case's state, Task empty).
+// the town's work on its Case: idle, investigating or waiting; Task empty).
 type AgentRow struct {
 	Short         string    `json:"short,omitempty"` // the short id: A<n> of the task, I<n> of an investigation with none
 	Task          string    `json:"task,omitempty"`
@@ -164,11 +164,14 @@ type QueueRow struct {
 	OldestS int    `json:"oldest_s"`
 }
 
-// CaseRow is an open Case, Town Health first.
+// CaseRow is a Case as the page lists it: State is live or gone (where its finding is), Seen the
+// overseer's mark, Work what the town is doing on it.
 type CaseRow struct {
 	ID            string    `json:"id"`
 	Title         string    `json:"title"`
-	State         string    `json:"state"`
+	State         string    `json:"state"` // live | gone
+	Seen          bool      `json:"seen"`
+	Work          string    `json:"work"` // idle | investigating | waiting
 	Watch         string    `json:"watch,omitempty"`
 	Key           string    `json:"key"`
 	Summary       string    `json:"summary,omitempty"`
@@ -182,7 +185,7 @@ type CaseRow struct {
 // Recent is one line of Just happened.
 type Recent struct {
 	At     time.Time `json:"at"`
-	Kind   string    `json:"kind"` // finding | cleared | answered | unanswered | stopped | closed | approved
+	Kind   string    `json:"kind"` // finding | gone | answered | unanswered | stopped | seen | approved
 	Text   string    `json:"text"`
 	Author string    `json:"author,omitempty"`
 	Case   string    `json:"case,omitempty"`

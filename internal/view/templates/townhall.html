@@ -291,14 +291,14 @@ written by people, producers and agents: shown as data. */}}
 {{range .Queues}}<li class="muted">queue {{.Name}}: {{.Waiting}} waiting · {{.Running}} running{{if .OldestS}} · oldest {{.OldestS}}s{{end}}</li>{{end}}
 </ul>{{end}}{{end}}
 
-{{define "part-cases"}}<h2>Open cases ({{len (.Work false)}}) <span class="muted">· newest first</span></h2>
+{{define "part-cases"}}<h2>Cases ({{len (.Work false)}}) <span class="muted">· live first, then gone in the last week; newest first</span></h2>
 <div class="list"><div class="lhead"><span>State</span><span>What</span><span>From</span><span>Investigation</span><span>Opened</span></div>
-{{range .Work false}}{{template "caserow" .}}{{else}}<p class="muted">No case is open.</p>{{end}}</div>
+{{range .Work false}}{{template "caserow" .}}{{else}}<p class="muted">No case is live.</p>{{end}}</div>
 {{with .Work true}}<details data-k="standing"><summary>{{len .}} standing cases (one for each watch, and Town Health)</summary>
 <div class="list">{{range .}}{{template "caserow" .}}{{end}}</div></details>{{end}}{{end}}
 
 {{define "caserow"}}<details class="item" data-k="tp/{{.ID}}">
-<summary><span><b class="badge b-{{if eq .State "answered"}}read{{else if eq .State "waiting"}}decide{{else if eq .State "investigating"}}running{{else}}note{{end}}">{{.State}}</b></span>
+<summary><span><b class="badge b-{{if eq .State "gone"}}done{{else if not .Seen}}read{{else}}note{{end}}">{{.State}}</b> <span class="meta">{{if .Seen}}seen{{else}}unseen{{end}}{{if eq .Work "waiting"}} · waits on you{{else if eq .Work "investigating"}} · investigating{{end}}</span></span>
   <span class="t">{{headline .Title}}</span>
   <span class="c">{{with .Watch}}watch {{.}}{{else}}{{if .Standing}}standing{{else}}asked{{end}}{{end}}</span>
   <span class="c">{{or .Investigation "-"}}</span>

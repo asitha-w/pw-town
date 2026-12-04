@@ -70,8 +70,8 @@ func tag(short string, name ...string) string {
 
 func printNow(w io.Writer, th client.TownHall) {
 	t := th.Town
-	fmt.Fprintf(w, "%s · %s · runners %d/%d · %d need you · %d cases open · $%.2f of $%.2f today\n",
-		t.Name, t.Health, t.Seen, t.Runners, t.NeedYou, len(th.Cases), t.TodayUSD, t.LimitUSD)
+	fmt.Fprintf(w, "%s · %s · runners %d/%d · %d need you · %d cases live · $%.2f of $%.2f today\n",
+		t.Name, t.Health, t.Seen, t.Runners, t.NeedYou, t.Cases, t.TodayUSD, t.LimitUSD)
 	groups := []struct{ name, sev string }{{"Needs you", "blocked"}, {"Trouble", "broken degraded"}, {"Notes", "note"}}
 	for _, g := range groups {
 		var rows []client.Attention
@@ -144,6 +144,6 @@ func printNow(w io.Writer, th client.TownHall) {
 		if tp.Investigation != "" {
 			inv = " · " + tp.Investigation
 		}
-		fmt.Fprintf(w, "  %-10s %s · %s%s\n", tp.ID, clean(tp.Title, 80), tp.State, inv)
+		fmt.Fprintf(w, "  %-10s %s · %s%s\n", tp.ID, clean(tp.Title, 80), caseMarks(tp.State, tp.Seen, tp.Work), inv)
 	}
 }

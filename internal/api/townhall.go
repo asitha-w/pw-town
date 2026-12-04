@@ -32,7 +32,7 @@ var hallTable = map[string][3]string{
 	"inbox:approval:def/watch":   {"blocked", "pw watch approve <name>", "more reach"},
 	"inbox:question":             {"blocked", `pw reply <rq> "<text>"`, "reply"},
 	"inbox:plan":                 {"blocked", "pw plan submit <inv> <file>", "reply"},
-	"inbox:answer":               {"blocked", "pw case close <case>", "to read"},
+	"inbox:answer":               {"blocked", "pw case seen <case>", "to read"},
 	"inbox:runner":               {"blocked", "pw up", "repair"},
 	"problem:core-down":          {"broken", "pw doctor", "repair"},
 	"problem:postgres-down":      {"broken", "pw up", "repair"},
@@ -108,9 +108,12 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 	q("agents", func() (e error) { th.Agents, e = s.agents(ctx); return })
 	q("watches", func() (e error) { th.Watches, e = s.watchLane(ctx); return })
 	q("cases", func() (e error) {
-		th.Cases, e = collect[client.CaseRow](ctx, s, `select id, title, state, coalesce(watch, ''), key, coalesce(summary, ''),
-			findings, grouped, first_seen_at, coalesce(investigation, ''), standing from town.cases where state <> 'closed'
-			order by standing, first_seen_at desc limit 200`)
+		// the live ones, the ones not yet seen, and what went in the last week
+		th.Cases, e = collect[client.CaseRow](ctx, s, `select id, title, case when gone_at is null then 'live' else 'gone' end,
+			seen_at is not null, work, coalesce(watch, ''), key, coalesce(summary, ''), findings, grouped, first_seen_at,
+			coalesce(investigation, ''), standing from town.cases
+			where gone_at is null or seen_at is null or gone_at > now() - interval '7 days'
+			order by standing, gone_at is not null, first_seen_at desc limit 200`)
 		return
 	})
 	// Just happened
@@ -119,10 +122,10 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 			select t.ended_at, 'finding', left(t.result->>'finding', 300), 'work:' || t.id, coalesce(i.case_id, '') from town.tasks t
 				left join town.investigations i on i.id = t.investigation
 				where t.kind = 'step' and t.state = 'done' and t.ended_at is not null and t.result->>'finding' is not null
-			union all select cleared_at, 'cleared', title, coalesce('watch:' || watch, ''), id from town.cases where cleared_at is not null
+			union all select gone_at, 'gone', title, coalesce('watch:' || watch, ''), id from town.cases where gone_at is not null
 			union all select closed_at, coalesce(outcome, 'closed'), left(coalesce(answer, stop_reason, ''), 300), coalesce(answered_by, ''),
 				case_id from town.investigations where closed_at is not null
-			union all select closed_at, 'closed', title, coalesce(closed_by, ''), id from town.cases where closed_at is not null
+			union all select seen_at, 'seen', title, coalesce(seen_by, ''), id from town.cases where seen_at is not null
 			union all select approved_at, 'approved', kind || ' ' || name || ' v' || version, 'overseer', '' from town.defs
 				where approved_at is not null) x order by 1 desc limit 20`)
 		return
@@ -147,8 +150,8 @@ func collect[T any](ctx context.Context, s *Server, sql string, args ...any) ([]
 
 func (s *Server) townLine(ctx context.Context, th client.TownHall) (client.TownLine, error) {
 	t := client.TownLine{Health: "running"}
-	for _, tp := range th.Cases { // a standing Case (a watch's own, Town Health) is not open work
-		if !tp.Standing {
+	for _, tp := range th.Cases { // a standing Case (a watch's own, Town Health) is not a finding
+		if !tp.Standing && tp.State == "live" {
 			t.Cases++
 		}
 	}
@@ -279,7 +282,7 @@ func (s *Server) agents(ctx context.Context) (client.Agents, error) {
 		from town.tasks t left join town.investigations i on i.id = t.investigation
 		left join town.cases tp on tp.id = i.case_id
 		where t.kind = 'step' and t.state in ('running', 'parked')
-		union all select '', 'investigation', tp.state, i.id, i.case_id, '', '', '', i.created_at, '{}', '',
+		union all select '', 'investigation', tp.work, i.id, i.case_id, '', '', '', i.created_at, '{}', '',
 		coalesce((select short from town.short_ids s where s.kind = 'investigation' and s.ref = i.id), ''), '', tp.title from town.investigations i
 		join town.cases tp on tp.id = i.case_id where i.outcome is null
 		and not exists (select 1 from town.tasks t where t.investigation = i.id and t.state in ('running', 'parked'))

@@ -43,7 +43,7 @@ type watchInfo struct {
 		LastOutput *string    `json:"last_output"`
 		Failures   int        `json:"failures"`
 		DelayS     int        `json:"delay_s"`
-		OpenCases  int        `json:"open_cases"`
+		LiveCases  int        `json:"live_cases"`
 	} `json:"state"`
 	Runs []client.WatchRun `json:"runs"`
 }
@@ -147,7 +147,7 @@ func newWatch() *cobra.Command {
 				if st.LastOK != nil {
 					ok = map[bool]string{true: "ok", false: "failed"}[*st.LastOK]
 				}
-				fmt.Fprintf(out, "\nlast run: %s (v%d) %s; %d failed in a row; %d open Cases\n", when(st.LastRunAt), st.Version, ok, st.Failures, st.OpenCases)
+				fmt.Fprintf(out, "\nlast run: %s (v%d) %s; %d failed in a row; %d live Cases\n", when(st.LastRunAt), st.Version, ok, st.Failures, st.LiveCases)
 				if st.DelayS > 0 {
 					fmt.Fprintf(out, "in backoff: the next tick waits %s\n", time.Duration(st.DelayS)*time.Second)
 				}

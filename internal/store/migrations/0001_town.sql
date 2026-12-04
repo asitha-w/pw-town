@@ -62,7 +62,7 @@ create table town.watch_state (
   failures     int  not null default 0, -- in a row; 3 starts the backoff
   delay_s      int  not null default 0, -- current backoff, 0 = none
   waiting_on   text,                    -- the connection its last tick could not reach; null when it ran
-  open_cases  int  not null default 0);
+  live_cases   int  not null default 0);
 
 -- watch_runs: the history of a watch, the newest few of each kept
 create table town.watch_runs (
@@ -74,21 +74,24 @@ create table town.watch_runs (
   ok          boolean not null,
   findings    int  not null default 0,
   opened      int  not null default 0,    -- Cases opened
-  resolved    int  not null default 0,    -- Cases cleared
+  resolved    int  not null default 0,    -- Cases gone: the run no longer printed their key
   error       text,                       -- capped 2000 chars
   output      text);                      -- capped 4000 chars
 create index watch_runs_by on town.watch_runs (name, at desc);
 
--- cases: the record of one incident or question
+-- cases: the record of one incident or question, one per key. Nobody sets where a Case is: it is
+-- live while its watch's latest run prints the key and gone (gone_at) when a run no longer does;
+-- seen is the overseer's own mark, "I have read this", which the Case loses when there is
+-- something new to read.
 create table town.cases (
   id            text primary key,       -- 'cs-' + 6 base32; 'cs-health' for Town Health
-  key           text not null,          -- from the finding ('ingress/302/shop-api'), or 'ask/<id>'
+  key           text not null unique,   -- from the finding ('ingress/302/shop-api'), or 'ask/<id>'
   title         text not null,          -- capped 120 chars; from the finding's summary or the asker
   source        text not null check (source in ('watch','mayor','overseer','doctor','alert')),
   watch         text,                   -- set when source = 'watch'
-  state         text not null default 'open'
-                check (state in ('open','investigating','waiting','answered','closed')),
-  standing      boolean not null default false,   -- Town Health: never closes
+  work          text not null default 'idle'   -- what the town is doing on it
+                check (work in ('idle','investigating','waiting')),
+  standing      boolean not null default false,   -- Town Health and a watch's own Case: always live, never seen
   summary       text,                   -- the last finding's summary, capped 300 chars
   details       jsonb not null default '{}',
   nodes         text[] not null default '{}',     -- knowledge node ids
@@ -96,15 +99,15 @@ create table town.cases (
   grouped       int,                    -- null, or how many findings a flood run stood for
   first_seen_at timestamptz not null default now(),
   last_seen_at  timestamptz not null default now(),
-  cleared_at    timestamptz,            -- the watch stopped printing the key; null again if it returns
+  gone_at       timestamptz,            -- the watch stopped printing the key; null (live) again when it returns
+  seen_at       timestamptz,            -- pw case seen; null again when the finding's state changes, the Case
+                                        -- comes back after gone, or a new inbox row for a person opens under it
+  seen_by       text,
   investigation text,                   -- the running or last investigation (at most one running)
-  answer        text,
-  answered_by   text,
-  closed_at     timestamptz,
-  closed_by     text);
-create unique index cases_open on town.cases (key) where state <> 'closed';
+  answer        text,                   -- the last investigation's answer, or yours (pw answer): data, not a state
+  answered_by   text);
 create index cases_recent on town.cases (last_seen_at desc);
--- Town Health: the standing Case the Doctor writes to; never closes, never pruned
+-- Town Health: the standing Case the Doctor writes to; never gone, never seen, never pruned
 insert into town.cases (id, key, title, source, standing)
   values ('cs-health', 'town/health', 'Town Health', 'doctor', true);
 

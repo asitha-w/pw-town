@@ -227,11 +227,11 @@ func TestInvestigation(t *testing.T) {
 	}
 	var state, answer string
 	var rounds, plans, tasks int
-	s2.Pool.QueryRow(ctx, `select t.state, coalesce(t.answer,''), i.rounds, (select count(*) from town.plans where investigation = i.id),
+	s2.Pool.QueryRow(ctx, `select t.work, coalesce(t.answer,''), i.rounds, (select count(*) from town.plans where investigation = i.id),
 		(select count(*) from town.tasks where investigation = i.id)
 		from town.cases t join town.investigations i on i.case_id = t.id where i.id = $1`, id).Scan(&state, &answer, &rounds, &plans, &tasks)
 	// tasks: the plan turn, A twice, B, C, D, two judge turns (E was skipped)
-	if state != "answered" || answer != "the config map has a typo" || rounds != 2 || plans != 2 || tasks != 8 {
+	if state != "idle" || answer != "the config map has a typo" || rounds != 2 || plans != 2 || tasks != 8 {
 		t.Fatalf("case %s %q, rounds %d, plans %d, tasks %d", state, answer, rounds, plans, tasks)
 	}
 	var open int
@@ -332,7 +332,7 @@ func TestInvestigationOutOfRounds(t *testing.T) {
 	if out := awaitInvestigation(t, l.srv.Core.F.Ctx, id); out.Outcome != "asked" || out.Reason != "out-of-rounds" {
 		t.Fatalf("outcome %+v", out)
 	}
-	if st := caseState(t, l.srv, caseID); st != "open" {
+	if st := caseWork(t, l.srv, caseID); st != "idle" {
 		t.Fatalf("case state %s", st)
 	}
 }

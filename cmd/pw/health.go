@@ -69,7 +69,7 @@ func fetchStatus(ctx context.Context, c *town.Config) string {
 	var th struct {
 		Town struct {
 			NeedYou int     `json:"need_you"`
-			Cases   int     `json:"cases_open"`
+			Cases   int     `json:"cases_live"`
 			Today   float64 `json:"today_usd"`
 		} `json:"town"`
 	}
@@ -80,7 +80,7 @@ func fetchStatus(ctx context.Context, c *town.Config) string {
 	if err != nil {
 		return c.Name + " · town down"
 	}
-	return fmt.Sprintf("%s · %d need you · %d cases open · $%.2f today", c.Name, th.Town.NeedYou, th.Town.Cases, th.Town.Today)
+	return fmt.Sprintf("%s · %d need you · %d cases live · $%.2f today", c.Name, th.Town.NeedYou, th.Town.Cases, th.Town.Today)
 }
 
 func newStatus() *cobra.Command {

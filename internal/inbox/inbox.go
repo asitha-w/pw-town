@@ -1,5 +1,7 @@
 // Package inbox is the only code that writes town.inbox: one row for
-// everything that waits on a person. It also sets a Case's state, which a wait changes with it.
+// everything that waits on a person. It also sets what the town is doing on a Case (its work),
+// which a wait changes with it, and takes a Case's seen mark away when a row for a person opens
+// under it: there is something new to read.
 package inbox
 
 import (
@@ -138,6 +140,12 @@ func Open(ctx context.Context, q Q, it Item) (string, error) {
 			return "", err
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
+			if it.Addressee == "session" || it.Addressee == "overseer" {
+				if _, err := q.Exec(ctx, `update town.cases set seen_at = null, seen_by = null
+					where id = $1 and seen_at is not null`, it.Case); err != nil {
+					return "", err
+				}
+			}
 			return id, nil
 		}
 		var have string
@@ -269,9 +277,10 @@ func List(ctx context.Context, q Q, f Filter) ([]Row, error) {
 	return out, rows.Err()
 }
 
-// SetCaseState moves a Case to state; the standing Town Health never changes.
-func SetCaseState(ctx context.Context, q Q, caseID, state string) error {
-	_, err := q.Exec(ctx, `update town.cases set state = $2 where id = $1 and not standing and state <> 'closed'`, caseID, state)
+// SetCaseWork says what the town is doing on a Case: idle, investigating or waiting (on a
+// person). The standing Town Health never changes.
+func SetCaseWork(ctx context.Context, q Q, caseID, work string) error {
+	_, err := q.Exec(ctx, `update town.cases set work = $2 where id = $1 and not standing`, caseID, work)
 	return err
 }
 

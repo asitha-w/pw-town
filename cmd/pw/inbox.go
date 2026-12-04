@@ -175,7 +175,9 @@ type caseRow struct {
 	ID       string          `json:"id"`
 	Key      string          `json:"key"`
 	Title    string          `json:"title"`
-	State    string          `json:"state"`
+	State    string          `json:"state"` // live | gone
+	Seen     bool            `json:"seen"`
+	Work     string          `json:"work"` // idle | investigating | waiting
 	Standing bool            `json:"standing"`
 	Findings int             `json:"findings"`
 	LastSeen time.Time       `json:"last_seen_at"`
@@ -186,16 +188,35 @@ type caseRow struct {
 	Note          string  `json:"note"`
 }
 
+// caseMarks is how a Case reads in a list: live or gone, seen or unseen, and the town's work on it.
+func caseMarks(state string, seen bool, work string) string {
+	s := state + " · unseen"
+	if seen {
+		s = state + " · seen"
+	}
+	if work != "" && work != "idle" {
+		s += " · " + work
+	}
+	return s
+}
+
 func newCases() *cobra.Command {
 	var state string
-	var asJSON bool
+	var unseen, asJSON bool
 	cmd := &cobra.Command{
-		Use: "cases [--state open,closed]", Short: "The Cases: incidents and questions the town works on", Args: cobra.NoArgs,
+		Use: "cases [--state live|gone] [--unseen]", Short: "The Cases: incidents and questions the town works on", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var ts []caseRow
-			path := "/v1/cases"
+			q := url.Values{}
 			if state != "" {
-				path += "?state=" + url.QueryEscape(state)
+				q.Set("state", state)
+			}
+			if unseen {
+				q.Set("seen", "false")
+			}
+			path := "/v1/cases"
+			if len(q) > 0 {
+				path += "?" + q.Encode()
 			}
 			if err := do(cmd, http.MethodGet, path, nil, &ts); err != nil {
 				return err
@@ -207,24 +228,25 @@ func newCases() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "No Cases.")
 			}
 			for _, t := range ts {
-				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-13s %4s  %s  (%s)\n", t.ID, t.State, age(t.LastSeen), t.Title, t.Key)
+				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-28s %4s  %s  (%s)\n", t.ID, caseMarks(t.State, t.Seen, t.Work), age(t.LastSeen), t.Title, t.Key)
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&state, "state", "", "states, comma-separated (default: all but closed)")
+	cmd.Flags().StringVar(&state, "state", "", "live or gone, comma-separated (default: the live ones and the ones not yet seen)")
+	cmd.Flags().BoolVar(&unseen, "unseen", false, "only the Cases you have not seen")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	return cmd
 }
 
 func newCase() *cobra.Command {
-	caseID := &cobra.Command{Use: "case", Short: "One Case: show, say something to the Mayor in it, close, open"}
+	caseID := &cobra.Command{Use: "case", Short: "One Case: show, say something to the Mayor in it, mark it seen, open"}
 	postCase := func(cmd *cobra.Command, path string, body any) error {
 		var t caseRow
 		if err := do(cmd, http.MethodPost, path, body, &t); err != nil {
 			return err
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s\n", t.ID, t.State, t.Title)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s\n", t.ID, caseMarks(t.State, t.Seen, t.Work), t.Title)
 		if t.Note != "" {
 			fmt.Fprintln(cmd.OutOrStdout(), t.Note)
 		}
@@ -232,7 +254,7 @@ func newCase() *cobra.Command {
 	}
 	var key, ask string
 	open := &cobra.Command{
-		Use: "open \"<title>\" [--key k] [--ask \"...\"]", Short: "Open a Case (or get the open one with the same key)", Args: cobra.ExactArgs(1),
+		Use: "open \"<title>\" [--key k] [--ask \"...\"]", Short: "Open a Case (or get the one with the same key)", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return postCase(cmd, "/v1/cases", map[string]string{"title": args[0], "key": key, "ask": ask})
 		},
@@ -260,7 +282,7 @@ func newCase() *cobra.Command {
 			}
 			c.Do(ctx, http.MethodGet, "/v1/cases/"+id+"/log", nil, &log)
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "%s  %s  %s\nkey %s · %d findings · last seen %s ago\n", t.ID, t.State, t.Title, t.Key, t.Findings, age(t.LastSeen))
+			fmt.Fprintf(w, "%s  %s  %s\nkey %s · %d findings · last found %s ago\n", t.ID, caseMarks(t.State, t.Seen, t.Work), t.Title, t.Key, t.Findings, age(t.LastSeen))
 			if t.Answer != nil {
 				fmt.Fprintf(w, "\nAnswer:\n%s\n", *t.Answer)
 			}
@@ -275,9 +297,10 @@ func newCase() *cobra.Command {
 			return postCase(cmd, "/v1/cases/"+url.PathEscape(args[0])+"/say", map[string]string{"text": args[1]})
 		},
 	}, &cobra.Command{
-		Use: "close <case>", Short: "Close a Case (accepts its answer)", Args: cobra.ExactArgs(1),
+		Use: "seen <case>", Aliases: []string{"close"}, Args: cobra.ExactArgs(1),
+		Short: "Mark a Case seen: out of your inbox until its finding changes or comes back (accepts its answer)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return postCase(cmd, "/v1/cases/"+url.PathEscape(args[0])+"/close", nil)
+			return postCase(cmd, "/v1/cases/"+url.PathEscape(args[0])+"/seen", nil)
 		},
 	}, &cobra.Command{
 		Use: "reinvestigate <case>", Short: "Start a new investigation on a Case", Args: cobra.ExactArgs(1),

@@ -81,7 +81,7 @@ func TestTownHallSnapshot(t *testing.T) {
 			'` + body + `', 'work:ik1.v1.a.1', now() - interval '` + created + `')`
 	}
 	sqlExec(t, s,
-		`insert into town.cases (id, key, title, source, summary, state) values ('cs-a', 'k/a', 'pods in shop', 'watch', '`+hostile2+`', 'investigating')`,
+		`insert into town.cases (id, key, title, source, summary, work) values ('cs-a', 'k/a', 'pods in shop', 'watch', '`+hostile2+`', 'investigating')`,
 		`insert into town.investigations (id, case_id, started_by, goal) values ('ik1', 'cs-a', 'watch:w', 'why')`,
 		inboxRow("rq-note", "advice", "session", "town", hostile1, "2 days"), // older than every approval: still below them
 		inboxRow("rq-watch", "approval", "overseer", "def:watch/w@2", hostile1, "2 minutes"),
@@ -148,7 +148,7 @@ func TestTownHallSnapshot(t *testing.T) {
 		}
 	}
 	cmds := map[string]string{"rq-watch": "pw watch approve w", "rq-ques": `pw reply rq-ques "<text>"`, "rq-plan": "pw plan submit ik1 <file>",
-		"rq-answ": "pw case close cs-health", "rq-runr": "pw up", "rq-note": "pw inbox done rq-note", "rq-exp1": "",
+		"rq-answ": "pw case seen cs-health", "rq-runr": "pw up", "rq-note": "pw inbox done rq-note", "rq-exp1": "",
 		"watch-failing:watch:w": "pw watch show w", "town-stopped:town": "pw start"}
 	for id, cmd := range cmds {
 		if got[id].Command != cmd {
@@ -367,8 +367,8 @@ func TestInvestigationsTab(t *testing.T) {
 			id + `', 'step', '` + inv + `', '` + step + `', 'worker', 'agents', '` + token + `', '` + state + `', ` + progress + `, now() + interval '1 hour', now())`
 	}
 	sqlExec(t, s,
-		`insert into town.cases (id, key, title, source, state) values ('cs-a', 'k/a', '`+hostile1+`', 'watch', 'investigating'),
-		   ('cs-b', 'k/b', 'b', 'watch', 'investigating'), ('cs-c', 'k/c', 'c', 'watch', 'answered'), ('cs-d', 'k/d', 'd', 'watch', 'investigating')`,
+		`insert into town.cases (id, key, title, source, work) values ('cs-a', 'k/a', '`+hostile1+`', 'watch', 'investigating'),
+		   ('cs-b', 'k/b', 'b', 'watch', 'investigating'), ('cs-c', 'k/c', 'c', 'watch', 'idle'), ('cs-d', 'k/d', 'd', 'watch', 'investigating')`,
 		`insert into town.investigations (id, case_id, started_by, goal, route, rounds, created_at) values
 		   ('ik1', 'cs-a', 'watch:w', '`+hostile2+`', 'mayor', 1, now() - interval '4 minutes'),
 		   ('ik2', 'cs-b', 'mayor', 'g2', 'responder', 0, now() - interval '3 minutes'),
@@ -448,7 +448,7 @@ func TestInvestigationsTab(t *testing.T) {
 func TestShortIDs(t *testing.T) {
 	s, c := hallServer(t)
 	sqlExec(t, s,
-		`insert into town.cases (id, key, title, source, state) values ('cs-a', 'k/a', 'pods', 'watch', 'investigating')`,
+		`insert into town.cases (id, key, title, source, work) values ('cs-a', 'k/a', 'pods', 'watch', 'investigating')`,
 		`insert into town.investigations (id, case_id, started_by, goal) values ('ik1', 'cs-a', 'watch:w', 'why')`,
 		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, expires_at) values
 		   ('ik1.v1.a.1', 'step', 'ik1', 'a', 'worker', 'agents', 'x', 'running', now() + interval '1 hour')`,

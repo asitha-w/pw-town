@@ -55,7 +55,7 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			cancel = append(cancel, ids...)
-			if _, err := tx.Exec(ctx, `update town.cases set state = 'open' where id = $1 and state in ('investigating', 'waiting')`, x.caseID); err != nil {
+			if _, err := tx.Exec(ctx, `update town.cases set work = 'idle' where id = $1 and not standing`, x.caseID); err != nil {
 				return err
 			}
 		}
@@ -123,7 +123,7 @@ func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
 			}
 			out[q[0]] = tag.RowsAffected()
 		}
-		if _, err := tx.Exec(ctx, `update town.cases set state = 'open', answer = null where `+keep); err != nil {
+		if _, err := tx.Exec(ctx, `update town.cases set work = 'idle', answer = null, gone_at = null, seen_at = null, seen_by = null where `+keep); err != nil {
 			return err
 		}
 		if !in.Yes {

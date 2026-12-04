@@ -55,24 +55,25 @@ func TestNormalDay(t *testing.T) {
 		t.Fatalf("outcome %+v", o)
 	}
 	var state, answer string
-	pool.QueryRow(ctx, `select state, coalesce(answer, '') from town.cases where id = $1`, caseID).Scan(&state, &answer)
+	pool.QueryRow(ctx, `select work, coalesce(answer, '') from town.cases where id = $1`, caseID).Scan(&state, &answer)
 	es, _ := know.Entries(ctx, pool, "system/shop", "log", 0)
-	if state != "answered" || answer != found || len(es) != 1 || es[0].By != flow.Producer || !strings.Contains(es[0].Text, found) {
+	if state != "idle" || answer != found || len(es) != 1 || es[0].By != flow.Producer || !strings.Contains(es[0].Text, found) {
 		t.Fatalf("case %s %q; system/shop log %+v", state, answer, es)
 	}
 	os.WriteFile(out, nil, 0o644) // you fixed the config map
 	tick(t, l, flow.WatchTickIn{Name: "crashloops", Kind: "tick"})
 	var cleared bool
-	pool.QueryRow(ctx, `select cleared_at is not null from town.cases where id = $1`, caseID).Scan(&cleared)
+	pool.QueryRow(ctx, `select gone_at is not null from town.cases where id = $1`, caseID).Scan(&cleared)
 	if !cleared {
 		t.Fatal("the signal did not clear")
 	}
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/close", map[string]string{}, nil); err != nil {
+	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/seen", map[string]string{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	pool.QueryRow(ctx, `select state from town.cases where id = $1`, caseID).Scan(&state)
-	if state != "closed" {
-		t.Fatalf("case %s after close", state)
+	var seen bool
+	pool.QueryRow(ctx, `select seen_at is not null from town.cases where id = $1`, caseID).Scan(&seen)
+	if !seen {
+		t.Fatal("the case is not seen after pw case seen")
 	}
 }
 

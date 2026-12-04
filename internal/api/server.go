@@ -74,7 +74,7 @@ var routes = []route{
 	{"POST /v1/cases", []string{Session}, (*Server).caseOpen},
 	{"POST /v1/cases/{id}/say", []string{Session}, (*Server).caseSay},
 	{"POST /v1/cases/{id}/reinvestigate", []string{Session}, (*Server).caseReinvestigate},
-	{"POST /v1/cases/{id}/close", []string{Session}, (*Server).caseClose},
+	{"POST /v1/cases/{id}/seen", []string{Session}, (*Server).caseSeen},
 	{"POST /v1/defs", []string{Session}, (*Server).defPropose},
 	{"GET /v1/defs", []string{Session, View}, (*Server).defList},
 	{"GET /v1/defs/{kind}/{name}", []string{Session, View}, (*Server).defGet},
