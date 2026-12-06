@@ -86,7 +86,7 @@ Each step is built on its own branch, passes `make check`, is verified, is merge
 running on a live town before the next one starts. Each leaves behind what the next one reads, so
 nothing is built twice.
 
-- [ ] **1. Names, units, the record.** No behaviour change.
+- [x] **1. Names, units, the record.** No behaviour change.
   - The seven names replace the old ones; nothing answers to an old name.
   - `investigation` and `applyWatch` are cut into units behind the one wrapper. The order of work,
     the DBOS step names a replay depends on within a run, the plan language and every prompt stay
@@ -97,7 +97,7 @@ nothing is built twice.
   - Proof: `TestInvestigation` and `TestRunnerDiesMidStep` pass with no change to what they
     assert; a new test shows a run that is killed and replayed leaves exactly one record per unit;
     a watch tick end to end leaves the records of its chain.
-- [ ] **2. One front door.**
+- [x] **2. One front door.**
   - `intake` is the only way work starts: `pw ask`, `pw case reinvestigate`, an alert, a job's
     schedule, a probe's findings and the Mayor's later look all hand it a signal. One Case, one
     running `work`, stays the database's rule. The alert signal has no caller yet: a way in from
@@ -115,7 +115,7 @@ nothing is built twice.
     `done:` rule, and a cheaper close for a responder is left until the trends show what those turns cost.
   - Proof: each kind of signal reaches `work` through `intake` and no other way (a test fails if
     `work` is started from anywhere else); a later look survives a core restart and fires once.
-- [ ] **3. See it and steer it.** Read-only first, then controls.
+- [x] **3. See it and steer it.** Read-only first, then controls.
   - The run trace on the Case page: the tree of workflows for the Case and the recorded steps
     inside each, with status, duration, cost and what it waits on. A Case older than DBOS's history
     falls back to the town's record without engine timing.
@@ -123,17 +123,46 @@ nothing is built twice.
   - The Engine tab in the Town Hall: the seven workflows (queued, running, waiting on a person,
     failed in the last day), queues, schedules with last and next fire, recent failures linking to
     their trace.
-  - Controls on those rows: cancel with children, resume, fire a schedule now, pause a schedule,
-    and rewind a run from a chosen step so what came before is neither run nor paid for again.
-  - Proof: the trace of a finished and of a running Case matches DBOS and the town's tables; a
-    rewind from step N reruns N and after, and nothing before it.
-- [ ] **4. Trends.**
+  - The controls are `pw` commands: `pw work stop <inv>` (a running investigation ends stopped,
+    its workflow cancelled with its children; on an ended one, the later look it waits on is
+    cancelled), `pw case reinvestigate <case>`, `pw watch fire|pause|resume <name>` and
+    `pw job fire|pause|resume <name>`. The trace and Engine rows show the command that applies to
+    a row in its state; the page has no buttons and only reads. Each control leaves a
+    town.telemetry record of kind `control`.
+  - Rewind from a chosen step was not built: DBOS 1.8.0 cannot keep the town's record consistent
+    for it (the town's writes after the step are applied again, and finished agents are reused,
+    not rerun). What exists is reviving a failed run from its failed step: `pw case reinvestigate`
+    on a failed investigation runs it again from the step that failed, and every step it recorded
+    before stands.
+  - Proof: the trace of a finished and of a running Case matches DBOS and the town's tables; each
+    command is shown only where it applies, and a failed run revived reruns its failed step and
+    nothing before it.
+- [x] **4. Trends.**
   - A Trends tab over `town.telemetry`, by day and week: cost per answered Case and by role, model
     and watch; time from signal to answer, queue wait, agent run time; asks per Case and time
     parked on a person; Mayor turns and rounds per answer; findings per probe and the share closed
     by rule; first-round answers with and without a playbook; failures, deadlines and retries by
     role, connection and runner; late or missed schedule fires.
-  - `upkeep` rolls old records into daily totals.
+  - Built as 23 figures, by day for the last 14 days and by week for the last 12 (UTC), each with
+    the one SQL statement that gives it under it.
+  - Not shown, as the tab lists them, with why and the record each would need:
+    - Time from signal to answer: no record holds it; a day's totals keep no Case, so pairing
+      intake's record with the answer's would change at a roll-up. Needs a measure on the answer
+      record: the time since the signal that started the work.
+    - Refused plans: a plan the checks refuse leaves the judge record's outcome at plan. Needs an
+      outcome (refused) on the judge record, or a unit for the plan check.
+    - Failures, deadlines and retries by connection: no record names the connection a step used
+      (the later record counts them only). Needs a connection label on the agent record.
+    - Missed schedule fires: a fire leaves a record only when it fires. Needs the schedule's cron
+      and when it was active (approved, paused, resumed, the town stopped) as records.
+    - Cases opened by an alert, the overseer, the Mayor or the Doctor: an alert's intake record
+      does not say whether it opened the Case or fed it; the others open Cases outside a unit.
+      Needs a label on intake's record and a record when a Case opens.
+    - Asks per Case: shown per investigation ended, as a count of distinct Cases does not survive
+      a day's totals. Needs nothing more if per investigation will do.
+  - `upkeep` rolls records older than `limits.telemetry_days` into daily totals (kind `day`); the
+    figures read raw and day records the same way, so they do not change at a roll-up.
+  - Engine and Trends are read when their tab is shown, not with the whole page.
   - Proof: each figure on the tab equals a query a reader can run on the table.
 
 Left out on purpose: an export to an outside collector. The table is the foundation; an export is a
@@ -144,8 +173,8 @@ second reader of it when someone needs one.
 - Step 1 fixes the names, the attributes, the wrapper and the record. Everything later reads them.
 - Step 2 adds paths, not machinery: each new path runs through the same wrapper, so it appears in
   the trace and the trends without either knowing about it.
-- Step 3 only reads (DBOS and the town's tables) until its controls, which call what `pw` already
-  calls, plus rewind.
+- Step 3 only reads (DBOS and the town's tables); its controls are `pw` commands the page shows
+  and never runs.
 - Step 4 reads a table that has been filling since step 1, so the tab opens with history.
 
 ## Moving a live town
