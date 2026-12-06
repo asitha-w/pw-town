@@ -76,24 +76,62 @@ select (select count(*) from gone), (select count(*) from put)`
 
 // Prune deletes finished top-level workflows that completed before t, each with its children, and
 // returns how many top-level workflows it deleted. A workflow with a parent goes with its parent,
-// so a running investigation keeps the record of its steps.
+// and DBOS deletes a tree whatever state its members are in; work is a child of a short-lived
+// intake and a later look a delayed child of an ended work, so a tree with anything unfinished
+// under it is left whole until a later run.
 func (c *Core) Prune(before time.Time) (int, error) {
-	n := 0
+	n, kept := 0, 0
 	for range 100 { // at most 50 000 a run; the next day takes the rest
+		live, err := c.liveRoots()
+		if err != nil {
+			return n, err
+		}
+		// oldest first: what this pass keeps stays ahead of what it has not seen
 		ws, err := dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterStatus(dbos.WorkflowStatusSuccess, dbos.WorkflowStatusError,
 			dbos.WorkflowStatusCancelled, dbos.WorkflowStatusMaxRecoveryAttemptsExceeded), dbos.WithFilterCompletedBefore(before),
-			dbos.WithFilterHasParent(false), dbos.WithFilterLimit(500), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+			dbos.WithFilterHasParent(false), dbos.WithFilterLimit(500), dbos.WithFilterOffset(kept), dbos.WithFilterLoadInput(false),
+			dbos.WithFilterLoadOutput(false))
 		if err != nil || len(ws) == 0 {
 			return n, err
 		}
-		ids := make([]string, len(ws))
-		for i, w := range ws {
-			ids[i] = w.ID
+		var ids []string
+		for _, w := range ws {
+			if live[w.ID] {
+				kept++
+			} else {
+				ids = append(ids, w.ID)
+			}
 		}
-		if err := dbos.DeleteWorkflows(c.F.Ctx, ids, dbos.WithDeleteChildren()); err != nil {
-			return n, err
+		if len(ids) > 0 {
+			if err := dbos.DeleteWorkflows(c.F.Ctx, ids, dbos.WithDeleteChildren()); err != nil {
+				return n, err
+			}
 		}
 		n += len(ids)
 	}
 	return n, nil
+}
+
+// liveRoots is the top-level workflow of every workflow that is not finished (pending, queued or
+// delayed), found by walking parents up.
+func (c *Core) liveRoots() (map[string]bool, error) {
+	ws, err := dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterStatus(dbos.WorkflowStatusPending, dbos.WorkflowStatusEnqueued,
+		dbos.WorkflowStatusDelayed), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+	roots, seen := map[string]bool{}, map[string]bool{}
+	for len(ws) > 0 && err == nil {
+		var up []string
+		for _, w := range ws {
+			if w.ParentWorkflowID == "" {
+				roots[w.ID] = true
+			} else if !seen[w.ParentWorkflowID] {
+				seen[w.ParentWorkflowID] = true
+				up = append(up, w.ParentWorkflowID)
+			}
+		}
+		ws = nil
+		if len(up) > 0 {
+			ws, err = dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterWorkflowIDs(up...), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+		}
+	}
+	return roots, err
 }
