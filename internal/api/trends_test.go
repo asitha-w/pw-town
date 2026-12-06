@@ -114,10 +114,16 @@ func sameAsStatements(t *testing.T, s *Server, pool *pgxpool.Pool) map[string]ma
 
 // TestTrends: on a town with known records, each figure on the Trends tab equals its statement, a
 // few by value; upkeep's roll-up leaves the old records as day records and every figure unchanged.
+// town.telemetry has only the indexes its readers use: by kind and name (Trends, Engine), by
+// time (upkeep) and by run (the trace).
 func TestTrends(t *testing.T) {
 	ctx := context.Background()
 	pool := dbPool(t)
 	s := &Server{Pool: pool}
+	var idx string
+	if pool.QueryRow(ctx, `select string_agg(indexname, ' ' order by indexname) from pg_indexes where schemaname = 'town' and tablename = 'telemetry'`).Scan(&idx); idx != "telemetry_at telemetry_by telemetry_pkey telemetry_run" {
+		t.Fatalf("town.telemetry's indexes: %s", idx)
+	}
 	add := func(kind, name, ago, labels, measures string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `insert into town.telemetry (kind, name, at, run, case_id, labels, measures)

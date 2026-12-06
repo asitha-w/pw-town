@@ -228,7 +228,6 @@ create table town.telemetry (
   measures jsonb not null default '{}');        -- numbers: waited_ms, ran_ms, cost_usd, tokens_in, tokens_out, attempt, round
 create index telemetry_by on town.telemetry (kind, name, at);
 create index telemetry_at on town.telemetry (at);
-create index telemetry_case on town.telemetry (case_id, at) where case_id is not null;
 create index telemetry_run on town.telemetry (run);
 
 -- inbox: what waits on a person, every row under a Case
