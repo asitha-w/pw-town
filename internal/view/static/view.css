@@ -162,3 +162,7 @@ details.run { margin: .2em 0; }
 .item .t .sub { display: block; font-weight: 400; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .health th, .health td { text-align: left; vertical-align: top; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .health { margin: 6px 0 16px; } .report > summary { padding: 4px 0; cursor: pointer; }
+/* the run trace: a workflow's depth in the tree */
+details.trace.d1 { margin-left: 1.5em; } details.trace.d2 { margin-left: 3em; } details.trace.d3 { margin-left: 4.5em; }
+details.trace.d4 { margin-left: 6em; } details.trace.d5 { margin-left: 7.5em; } details.trace.d6 { margin-left: 9em; }
+details.trace table { margin: .2em 0 .4em 1em; }

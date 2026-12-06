@@ -141,7 +141,10 @@ var funcs = template.FuncMap{
 		}
 		return n
 	},
-	"add":        func(a, b int) int { return a + b },
+	"add": func(a, b int) int { return a + b },
+	"ms": func(ms int64) string {
+		return (time.Duration(ms) * time.Millisecond).Round(time.Millisecond * 100).String()
+	},
 	"join":       strings.Join,
 	"slug":       func(s string) string { return strings.ReplaceAll(s, " ", "-") },
 	"day":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },

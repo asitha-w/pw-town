@@ -1,0 +1,204 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
+)
+
+// MaxTrace caps the workflows a trace reads; a Case with more shows its oldest.
+const MaxTrace = 300
+
+// trace is the run trace of a Case, read from DBOS through its client and from town.telemetry:
+// the workflows whose case attribute is the Case, the ancestors that led there from another Case
+// (on a finding's Case: the watch's intake, probe and fire), and under each its recorded steps,
+// grouped by the unit whose record spans them. Per load: one ListWorkflows by attribute, one per
+// level of ancestors (at most three), one GetWorkflowSteps per workflow, and two queries on the
+// town's tables (the unit records, the open inbox rows that wait on a person).
+func (s *Server) trace(ctx context.Context, caseID string) (client.Trace, error) {
+	tr := client.Trace{Rows: []client.TraceRow{}}
+	if s.Core == nil || s.Core.F == nil {
+		return tr, nil
+	}
+	d := s.Core.F.Ctx
+	opt := []dbos.ListWorkflowsOption{dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false)}
+	ws, err := dbos.ListWorkflows(d, append(opt, dbos.WithFilterAttributes(map[string]any{"case": caseID}), dbos.WithFilterLimit(MaxTrace))...)
+	if err != nil {
+		return tr, err
+	}
+	by := map[string]dbos.WorkflowStatus{}
+	for _, w := range ws {
+		by[w.ID] = w
+	}
+	for range 3 { // the ancestors in another Case
+		var up []string
+		for _, w := range by {
+			if p := w.ParentWorkflowID; p != "" && by[p].ID == "" && !slices.Contains(up, p) {
+				up = append(up, p)
+			}
+		}
+		if len(up) == 0 {
+			break
+		}
+		ps, err := dbos.ListWorkflows(d, append(opt, dbos.WithFilterWorkflowIDs(up...))...)
+		if err != nil {
+			return tr, err
+		}
+		for _, p := range ps {
+			by[p.ID] = p
+		}
+	}
+	if len(by) == 0 {
+		err = s.Pool.QueryRow(ctx, `select exists (select 1 from town.investigations where case_id = $1)`, caseID).Scan(&tr.Old)
+		return tr, err
+	}
+	ids := make([]string, 0, len(by))
+	for id := range by {
+		ids = append(ids, id)
+	}
+	recs, err := s.unitRecords(ctx, ids)
+	if err != nil {
+		return tr, err
+	}
+	asks := map[string]string{} // workflow id → the kind of the open row it waits on a person for
+	rows, err := s.Pool.Query(ctx, `select split_part(wait_key, ':', 1), kind from town.inbox where state = 'open' and kind in ('question','plan')
+		and split_part(wait_key, ':', 1) = any($1)`, ids)
+	if err != nil {
+		return tr, err
+	}
+	for rows.Next() {
+		var id, kind string
+		if rows.Scan(&id, &kind) == nil {
+			asks[id] = kind
+		}
+	}
+	rows.Close()
+	kids := map[string][]dbos.WorkflowStatus{}
+	for _, w := range by {
+		p := w.ParentWorkflowID
+		if by[p].ID == "" {
+			p = ""
+		}
+		kids[p] = append(kids[p], w)
+	}
+	var walk func(parent string, depth int) error
+	walk = func(parent string, depth int) error {
+		ch := kids[parent]
+		slices.SortFunc(ch, func(a, b dbos.WorkflowStatus) int { return a.CreatedAt.Compare(b.CreatedAt) })
+		for _, w := range ch {
+			row, err := traceRow(d, w, recs[w.ID], kids[w.ID], asks[w.ID])
+			if err != nil {
+				return err
+			}
+			row.Depth = depth
+			tr.Rows = append(tr.Rows, row)
+			if err := walk(w.ID, depth+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return tr, walk("", 0)
+}
+
+// unitRec is one unit's town.telemetry record as the trace reads it.
+type unitRec struct {
+	name     string
+	from, to int
+	labels   map[string]any
+	measures map[string]float64
+}
+
+func (s *Server) unitRecords(ctx context.Context, runs []string) (map[string][]unitRec, error) {
+	rows, err := s.Pool.Query(ctx, `select run, name, labels, measures from town.telemetry where kind = $1 and run = any($2) order by id`, flow.TelemetryUnit, runs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]unitRec{}
+	for rows.Next() {
+		var run string
+		var r unitRec
+		var lj, mj []byte
+		if err := rows.Scan(&run, &r.name, &lj, &mj); err != nil {
+			return nil, err
+		}
+		json.Unmarshal(lj, &r.labels)
+		json.Unmarshal(mj, &r.measures)
+		r.from, r.to = int(r.measures["steps_from"]), int(r.measures["steps_to"])
+		out[run] = append(out[run], r)
+	}
+	return out, rows.Err()
+}
+
+// traceRow is one workflow with its steps under its units, and what it waits on.
+func traceRow(d dbos.Context, w dbos.WorkflowStatus, recs []unitRec, kids []dbos.WorkflowStatus, ask string) (client.TraceRow, error) {
+	row := client.TraceRow{ID: w.ID, Name: w.Name, Status: strings.ToLower(string(w.Status)), Queue: w.QueueName, Runner: w.ExecutorID,
+		Start: cmp.Or(w.StartedAt, w.CreatedAt)}
+	end := w.CompletedAt
+	if end.IsZero() {
+		end = time.Now()
+	}
+	row.Ms = max(end.Sub(row.Start), 0).Milliseconds()
+	switch w.Status {
+	case dbos.WorkflowStatusDelayed:
+		at := w.DelayUntil
+		row.FiresAt, row.Waiting, row.Ms = &at, "its time", 0
+	case dbos.WorkflowStatusEnqueued:
+		row.Waiting, row.Ms = "a place on queue "+w.QueueName, 0
+	case dbos.WorkflowStatusPending:
+		switch {
+		case ask != "":
+			row.Waiting = "a person (" + ask + ")"
+		default:
+			for _, k := range kids {
+				if k.Status == dbos.WorkflowStatusPending || k.Status == dbos.WorkflowStatusEnqueued || k.Status == dbos.WorkflowStatusDelayed {
+					row.Waiting = k.Name + " " + k.ID
+				}
+			}
+		}
+	}
+	steps, err := dbos.GetWorkflowSteps(d, w.ID, dbos.WithStepsLoadOutput(false))
+	if err != nil {
+		return row, err
+	}
+	unit := func(r unitRec) client.TraceUnit {
+		u := client.TraceUnit{Name: r.name, USD: r.measures["cost_usd"], Ms: int64(r.measures["ran_ms"] + r.measures["waited_ms"])}
+		for k, dst := range map[string]*string{"outcome": &u.Outcome, "role": &u.Role, "profile": &u.Profile} {
+			*dst, _ = r.labels[k].(string)
+		}
+		return u
+	}
+	// in step order: a unit where its first step is, the steps outside any unit in groups of their own
+	var units []client.TraceUnit
+	at := map[int]int{} // record → its place in units
+	for _, st := range steps {
+		x := client.TraceStep{ID: st.StepID, Name: st.StepName, Start: st.StartedAt, Error: st.Error != nil}
+		if !st.CompletedAt.IsZero() && !st.StartedAt.IsZero() {
+			x.Ms = st.CompletedAt.Sub(st.StartedAt).Milliseconds()
+		}
+		i := slices.IndexFunc(recs, func(r unitRec) bool { // the unit's steps, and the step that wrote its record
+			return st.StepID >= r.from && (st.StepID <= r.to || st.StepID == r.to+1 && strings.HasPrefix(st.StepName, "telemetry:"))
+		})
+		j, ok := at[i]
+		switch {
+		case i >= 0 && !ok:
+			units, at[i], j = append(units, unit(recs[i])), len(units), len(units)
+		case i < 0 && (len(units) == 0 || units[len(units)-1].Name != ""): // a unit's name is never ""
+			units, j = append(units, client.TraceUnit{}), len(units)
+		case i < 0:
+			j = len(units) - 1
+		}
+		units[j].Steps = append(units[j].Steps, x)
+	}
+	row.Units = units
+	return row, nil
+}

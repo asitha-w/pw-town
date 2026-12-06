@@ -200,6 +200,53 @@ type CasePage struct {
 	Investigations []WorkLog   `json:"investigations"`
 	Inbox          []InboxLine `json:"inbox"`
 	Runs           []WatchRun  `json:"runs,omitempty"` // a watch's own Case: the runs its history keeps
+	Trace          Trace       `json:"trace"`
+}
+
+// Trace is the run trace of a Case: the workflows the engine ran for it and those that led there,
+// as a tree in Rows (each with its depth), oldest first. Old is set when the Case has
+// investigations but DBOS's history no longer holds their workflows: the page then shows only the
+// town's record.
+type Trace struct {
+	Rows []TraceRow `json:"rows"`
+	Old  bool       `json:"old,omitempty"`
+}
+
+// TraceRow is one workflow of a trace. Waiting says what a workflow that has not ended waits on;
+// FiresAt is when a delayed one (a later look) starts.
+type TraceRow struct {
+	Depth   int         `json:"depth"`
+	ID      string      `json:"id"`
+	Name    string      `json:"name"`
+	Status  string      `json:"status"`
+	Queue   string      `json:"queue,omitempty"`
+	Runner  string      `json:"runner,omitempty"`
+	Start   time.Time   `json:"start"`
+	Ms      int64       `json:"ms"` // its run, or so far while it runs
+	Waiting string      `json:"waiting,omitempty"`
+	FiresAt *time.Time  `json:"fires_at,omitempty"`
+	Units   []TraceUnit `json:"units,omitempty"`
+}
+
+// TraceUnit is one unit run of a workflow (its town.telemetry record) and the recorded steps it
+// spans; Name "" holds the steps outside any unit, and the steps of a unit still under way.
+type TraceUnit struct {
+	Name    string      `json:"name"`
+	Outcome string      `json:"outcome,omitempty"`
+	Role    string      `json:"role,omitempty"`
+	Profile string      `json:"profile,omitempty"`
+	USD     float64     `json:"usd,omitempty"`
+	Ms      int64       `json:"ms"`
+	Steps   []TraceStep `json:"steps"`
+}
+
+// TraceStep is one step DBOS recorded.
+type TraceStep struct {
+	ID    int       `json:"id"`
+	Name  string    `json:"name"`
+	Start time.Time `json:"start"`
+	Ms    int64     `json:"ms"`
+	Error bool      `json:"error,omitempty"`
 }
 
 // WatchRun is one run of a watch: Output and Error are what the script printed, as data.

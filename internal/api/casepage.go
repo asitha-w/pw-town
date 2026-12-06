@@ -10,8 +10,8 @@ import (
 	"github.com/asitha-w/pw-town/internal/inbox"
 )
 
-// CasePage is what the View's Case page shows: the Case, the work logs of its last five
-// investigations (newest first), its inbox rows and, for a watch's own Case, its runs.
+// CasePage is what the View's Case page shows: the Case, its run trace, the work logs of its last
+// five investigations (newest first), its inbox rows and, for a watch's own Case, its runs.
 func (s *Server) CasePage(ctx context.Context, id string) (client.CasePage, error) {
 	var p client.CasePage
 	t := &p.Case
@@ -38,6 +38,9 @@ func (s *Server) CasePage(ctx context.Context, id string) (client.CasePage, erro
 		if p.Runs, err = s.watchRuns(ctx, name); err != nil {
 			return p, err
 		}
+	}
+	if p.Trace, err = s.trace(ctx, id); err != nil {
+		return p, err
 	}
 	rows, err := inbox.List(ctx, inbox.Pgx(s.Pool), inbox.Filter{All: true, Case: id})
 	for _, r := range rows {
