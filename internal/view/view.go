@@ -30,6 +30,7 @@ type Source interface {
 	Health(context.Context) (client.HealthPage, error)
 	Reference(context.Context) (client.Reference, error)
 	Engine(context.Context) (client.Engine, error)
+	Trends(context.Context) (client.Trends, error)
 }
 
 // View serves the pages.

@@ -119,6 +119,7 @@ func (f fakeSource) Connections(context.Context) ([]client.Connection, error) { 
 func (f fakeSource) Health(context.Context) (client.HealthPage, error) { return f.hp, nil }
 
 func (f fakeSource) Engine(context.Context) (client.Engine, error)       { return client.Engine{}, nil }
+func (f fakeSource) Trends(context.Context) (client.Trends, error)       { return client.Trends{}, nil }
 func (f fakeSource) Reference(context.Context) (client.Reference, error) { return f.ref, nil }
 
 func (f fakeSource) CasePage(_ context.Context, id string) (client.CasePage, error) {

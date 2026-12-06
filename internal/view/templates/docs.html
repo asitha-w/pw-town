@@ -56,7 +56,7 @@ pw stop      halt every agent at once (the kill switch); pw start lets them run 
 <tr><td><code>intake</code></td><td>core</td><td>The one front door: a probe's findings, <code>pw ask</code>, <code>pw case reinvestigate</code>, an alert, a job's run and the Mayor's later look all come here. In one transaction it opens, refreshes and clears Cases and creates the investigations they call for; then it starts them. Nothing else starts <code>work</code>.</td><td>nothing</td></tr>
 <tr><td><code>work</code></td><td>core</td><td>An investigation: acts on a plan, round after round, until it answers or stops.</td><td><b>the plan</b>: which steps, how many, in what order</td></tr>
 <tr><td><code>agent</code></td><td>a runner</td><td>One Claude run: a worker step or a Mayor turn.</td><td>the prompt</td></tr>
-<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>.</td><td>nothing</td></tr>
+<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>, and leaves town.telemetry's records older than <code>limits.telemetry_days</code> as their day's totals.</td><td>nothing</td></tr>
 </table>
 <h3>The dynamic core: one workflow that acts on a plan</h3>
 <p>An investigation is one <code>work</code> workflow with fixed code, but the code fixes the rules, not the steps:</p>
@@ -131,6 +131,7 @@ loop:
 <tr><td><code>limits.watch_day_usd</code></td><td>The most the investigations started by one watch may spend in a day.</td></tr>
 <tr><td><code>limits.town_day_usd</code></td><td>The most the whole town may spend in a day. Over it, no new agent starts.</td></tr>
 <tr><td><code>limits.history_days</code></td><td>How long DBOS keeps its record of finished work (14 by default). A daily run at 03:30 UTC deletes what is older; what people need is in the town's own tables already.</td></tr>
+<tr><td><code>limits.telemetry_days</code></td><td>How long town.telemetry keeps each record (90 by default). The same daily run leaves older records as one record per day, name and grouping labels with their count and sums, so the Trends tab shows the same figures.</td></tr>
 <tr><td><code>hitl</code></td><td>How long a worker's question waits for you, what happens then, and how many a step may ask.</td></tr>
 <tr><td><code>agents</code></td><td>The agent profiles: model, turns and spend per run.</td></tr>
 <tr><td><code>cases.flood</code></td><td>More new findings than this in one watch run open one Case for the run, not one each.</td></tr>

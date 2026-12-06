@@ -133,7 +133,17 @@ type Limits struct {
 	MaxRounds        int     `yaml:"max_rounds"`
 	InvestigationUSD float64 `yaml:"investigation_usd"`
 	TownDayUSD       float64 `yaml:"town_day_usd"`
-	HistoryDays      int     `yaml:"history_days,omitempty"` // DBOS's record of finished work is kept this long
+	HistoryDays      int     `yaml:"history_days,omitempty"`   // DBOS's record of finished work is kept this long
+	TelemetryDays    int     `yaml:"telemetry_days,omitempty"` // town.telemetry's own records are kept this long, then their day's totals
+}
+
+// TelemetryKeep is how many days town.telemetry keeps each record before upkeep leaves only its
+// day's totals: limits.telemetry_days, 90 by default.
+func (l Limits) TelemetryKeep() int {
+	if l.TelemetryDays <= 0 {
+		return 90
+	}
+	return l.TelemetryDays
 }
 
 // History is how long DBOS keeps the record of finished work: limits.history_days, 14 by default.

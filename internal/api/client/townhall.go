@@ -375,3 +375,34 @@ func ReinvestigateControl(caseID string) Control {
 func DefControl(verb, kind, name string) Control {
 	return Control{verb, "pw " + kind + " " + verb + " " + name, "/v1/defs/" + kind + "/" + url.PathEscape(name) + "/" + verb}
 }
+
+// Trends is the Trends tab: figures from town.telemetry by day and by week, each with the one SQL
+// statement that gives it, and the figures the records cannot give.
+type Trends struct {
+	Figures []TrendFigure `json:"figures"`
+	Left    []TrendLeft   `json:"left"`
+}
+
+// TrendFigure is one figure: its columns (one, named for the number, when it has no groups), a row
+// per day and per week, newest first, "-" where there is no number.
+type TrendFigure struct {
+	Key   string     `json:"key"`
+	Title string     `json:"title"`
+	About string     `json:"about"`
+	SQL   string     `json:"sql"`
+	Cols  []string   `json:"cols"`
+	Days  []TrendRow `json:"days"`
+	Weeks []TrendRow `json:"weeks"`
+}
+
+// TrendRow is one period: the day or the week's Monday it starts on, and a cell per column.
+type TrendRow struct {
+	From  string   `json:"from"`
+	Cells []string `json:"cells"`
+}
+
+// TrendLeft is a figure left out and what record or label it would need.
+type TrendLeft struct {
+	Figure string `json:"figure"`
+	Needs  string `json:"needs"`
+}

@@ -10,6 +10,7 @@
 <section class="card tab" id="playbooks"><div id="p-playbooks">{{template "part-playbooks" .}}</div></section>
 <section class="card tab" id="connections"><div id="p-connections">{{template "part-connections" .}}</div></section>
 <section class="card tab" id="engine"><div id="p-engine">{{template "part-engine" .}}</div></section>
+<section class="card tab" id="trends"><div id="p-trends">{{template "part-trends" .}}</div></section>
 <section class="card tab" id="health"><div id="p-health">{{template "part-health" .}}</div></section>
 <section class="card tab" id="config"><div id="p-config">{{template "part-config" .}}</div></section>
 <section class="card tab" id="docs"><div id="p-docs">{{template "part-docs" .}}</div></section>
@@ -22,7 +23,8 @@ you act on. Without the script these are anchors and every section shows, one un
 <a href="#needs" data-tab="needs" data-n="{{$n}}"{{if $n}} class="hot"{{end}}>Inbox<b class="badge">{{$n}}</b></a>
 <a href="#running" data-tab="running">Activity<b class="badge">{{add .Agents.Running .Watches.Running}}</b></a>
 <a href="#cases" data-tab="cases" data-n="{{len (.Work false)}}">Cases<b class="badge">{{len (.Work false)}}</b></a>
-<a href="#engine" data-tab="engine">Engine</a></div>
+<a href="#engine" data-tab="engine">Engine</a>
+<a href="#trends" data-tab="trends">Trends</a></div>
 <div class="ngroup"><div class="nlabel">Context</div>
 <a href="#knowledge" data-tab="knowledge">Knowledge</a>
 <a href="#playbooks" data-tab="playbooks">Playbooks</a>
@@ -56,6 +58,20 @@ loads), the schedules and the last failures. Read-only. */}}
 {{range .Engine.Failures}}<tr><td>{{day .At}}</td><td><b>{{.Name}}</b> <span class="muted">{{.ID}}</span></td>
 <td>{{with .Case}}<a href="/cases/{{.}}#trace">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</td><td>{{.Error}}</td></tr>
 {{else}}<tr><td colspan="4" class="muted">No workflow has failed.</td></tr>{{end}}</table>{{end}}
+
+{{/* the Trends tab: figures from town.telemetry alone, each a table by day and by week with the
+one SQL statement that gives it. Read-only. */}}
+{{define "part-trends"}}<h2>Trends</h2>
+<p class="muted">Figures from the town's records of itself (town.telemetry): by day for the last 14 days and by week (from Monday) for the last 12, UTC. Each comes from the one statement under it; run it on the table and the numbers are the same. Records older than <code>limits.telemetry_days</code> are kept as their day's totals, which give the same figures. <code>-</code>: no number.</p>
+{{range .Trends.Figures}}<h3>{{.Title}}</h3><p class="muted">{{.About}}</p>
+<table class="watches" id="trend-{{.Key}}"><tr><th>Day</th>{{range .Cols}}<th>{{.}}</th>{{end}}</tr>
+{{range .Days}}<tr><td>{{.From}}</td>{{range .Cells}}<td>{{.}}</td>{{end}}</tr>{{end}}
+<tr><th>Week from</th>{{range .Cols}}<th>{{.}}</th>{{end}}</tr>
+{{range .Weeks}}<tr><td>{{.From}}</td>{{range .Cells}}<td>{{.}}</td>{{end}}</tr>{{end}}</table>
+<details><summary>The statement</summary><pre>{{.SQL}}</pre></details>{{end}}
+<h3>Not shown ({{len .Trends.Left}})</h3>
+<table class="watches"><tr><th>Figure</th><th>Why, and what record would give it</th></tr>
+{{range .Trends.Left}}<tr><td><b>{{.Figure}}</b></td><td>{{.Needs}}</td></tr>{{end}}</table>{{end}}
 
 {{/* the Config tab: what steers the town's cost and judgement. Who runs on which model, what each
 model was used for today, the Mayor's instructions (the overseer's own, then the built-in ones) and

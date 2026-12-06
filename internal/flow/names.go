@@ -58,6 +58,7 @@ const (
 	UnitPrune    = "prune"    // delete DBOS's record of old finished work
 	UnitLater    = "later"    // start the Mayor's later look: intake, delayed, back on the same Case
 	UnitFire     = "fire"     // a schedule fires: start its target (probe or job) and record how late it was
+	UnitRollUp   = "rollup"   // leave old town.telemetry records as their day's totals
 )
 
 // TelemetryUnit is the kind of a town.telemetry record that one unit run left.
@@ -66,6 +67,10 @@ const TelemetryUnit = "unit"
 // TelemetryControl is the kind of the record a control from the overseer left (pw work stop, pw
 // watch fire, ...): its name the control, its labels the target workflow and the outcome.
 const TelemetryControl = "control"
+
+// TelemetryDay is the kind of the record upkeep leaves for a day's records once they are old: per
+// name and kept labels, the count (n) and the sums of the measures (TelemetryFacts).
+const TelemetryDay = "day"
 
 // Messages (DBOS calls the channel of Send/Recv a "topic"; it is not a town Case).
 const (

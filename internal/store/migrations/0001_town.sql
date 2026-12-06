@@ -214,11 +214,13 @@ create index usage_watch on town.usage (watch, at) where watch is not null;
 -- telemetry: the town measuring itself. One row per unit a workflow ran (kind 'unit'), written by
 -- the core once, in the same transaction as DBOS's record of it, so a replay never writes it twice.
 -- Few columns; what to group by and what to add up are documents, so a new measure needs no new
--- column. Names, timings and costs only: never a prompt, an answer, a finding or a secret.
+-- column. Names, timings and costs only: never a prompt, an answer, a finding or a secret. After
+-- limits.telemetry_days upkeep leaves a day's records as day records: per name and the labels the
+-- Trends group by, the count (n) and the sums of the measures.
 create table town.telemetry (
   id       bigint generated always as identity primary key,
   at       timestamptz not null default now(),  -- when the thing ended
-  kind     text not null,                       -- 'unit', or 'control' (a command that steered it)
+  kind     text not null,                       -- 'unit', 'control' (a command that steered it), or 'day' (a day's totals)
   name     text not null,                       -- which unit, workflow or schedule
   case_id  text,
   run      text not null,                       -- the DBOS workflow id it happened in; a control's: what it addressed

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
+
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
@@ -33,5 +35,19 @@ func TestPrune(t *testing.T) {
 	}
 	if len(left) != 2 || left[0] != "iknew" || left[1] != "ikrun" {
 		t.Fatalf("left %v", left)
+	}
+	// upkeep, as its schedule starts it: the prune, then the roll-up leaves an old record as its day's
+	if _, err := db.Exec(ctx, `insert into town.telemetry (kind, name, at, run, measures) values ('unit', 'agent', now() - interval '200 days', 'old', '{"cost_usd":1}')`); err != nil {
+		t.Fatal(err)
+	}
+	h, err := dbos.TriggerSchedule[any](l.srv.Core.F.Ctx, flow.ScheduleUpkeep)
+	if err == nil {
+		_, err = h.GetResult()
+	}
+	var day, units int
+	db.QueryRow(ctx, `select count(*) filter (where kind = 'day' and name = 'agent' and measures = '{"n": 1, "cost_usd": 1}'),
+		count(*) filter (where kind = 'unit' and name in ('prune', 'rollup') and labels->>'workflow' = 'upkeep') from town.telemetry`).Scan(&day, &units)
+	if err != nil || day != 1 || units != 2 {
+		t.Fatalf("upkeep: %d day records, %d unit records, %v", day, units, err)
 	}
 }

@@ -8,9 +8,9 @@
   // each tab and the parts it shows; header and tabs are on every tab
   const tabs = {
     needs: ["attention"], running: ["agents", "watches"],
-    cases: ["cases", "investigations", "recent"], knowledge: ["knowledge"], roles: ["roles"], playbooks: ["playbooks"], connections: ["connections"], health: ["health"], engine: ["engine"], config: ["config"], docs: ["docs"],
+    cases: ["cases", "investigations", "recent"], knowledge: ["knowledge"], roles: ["roles"], playbooks: ["playbooks"], connections: ["connections"], health: ["health"], engine: ["engine"], trends: ["trends"], config: ["config"], docs: ["docs"],
   };
-  const still = ["knowledge", "roles", "playbooks", "connections", "health", "engine", "config", "docs"]; // fetched when their tab is shown, not on every tick
+  const still = ["knowledge", "roles", "playbooks", "connections", "health", "engine", "trends", "config", "docs"]; // fetched when their tab is shown, not on every tick
   const always = ["header", "tabs"];
   const down = document.getElementById("down");
   const base = document.title.replace(/^\(\d+\) /, "");
