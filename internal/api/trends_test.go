@@ -6,11 +6,14 @@ import (
 	"html"
 	"net/http/httptest"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/view"
 )
@@ -150,6 +153,9 @@ func TestTrends(t *testing.T) {
 		add("control", "stop", ago, `{"target":"work","outcome":"done"}`, `{}`)
 	}
 	before := sameAsStatements(t, s, pool)
+	if tr, err := s.Trends(ctx); err != nil || !slices.ContainsFunc(tr.Left, func(l client.TrendLeft) bool { return strings.HasPrefix(l.Figure, "Workflow errors") }) {
+		t.Fatalf("Not shown does not say failures are agent outcomes: %v", err)
+	}
 	today := "day|" + time.Now().UTC().Format(time.DateOnly) + "|"
 	if time.Now().UTC().Hour() == 0 && time.Now().UTC().Minute() < 2 {
 		t.Skip("a record of a minute ago may be yesterday's")

@@ -90,6 +90,7 @@ var trendsLeft = []client.TrendLeft{
 	{Figure: "Missed schedule fires", Needs: "A fire leaves a record only when it fires. Needs the schedule's cron and when it was active (approved, paused, resumed, the town stopped) as records."},
 	{Figure: "Cases opened by an alert, the overseer, the Mayor or the Doctor", Needs: "An alert's intake record does not say whether it opened the Case or fed it; the others open Cases outside a unit. Needs a label on intake's record and a record when a Case opens."},
 	{Figure: "Asks per Case", Needs: "Shown per investigation ended: a count of distinct Cases does not survive a day's totals. Needs nothing more if per investigation will do."},
+	{Figure: "Workflow errors by role and runner", Needs: "Failures by role and by runner count agent runs whose outcome is failed, not workflows that ended in an error: DBOS and the Engine tab hold those. Needs a record when a workflow ends in an error."},
 }
 
 // SQL is the figure's one statement: by, the period's start, the column and the number.

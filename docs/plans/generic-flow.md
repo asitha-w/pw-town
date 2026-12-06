@@ -160,6 +160,9 @@ nothing is built twice.
       Needs a label on intake's record and a record when a Case opens.
     - Asks per Case: shown per investigation ended, as a count of distinct Cases does not survive
       a day's totals. Needs nothing more if per investigation will do.
+    - Workflow errors by role and runner: failures by role and by runner count agent outcomes,
+      not workflow errors; DBOS and the Engine tab hold those. Needs a record when a workflow
+      ends in an error.
   - `upkeep` rolls records older than `limits.telemetry_days` into daily totals (kind `day`); the
     figures read raw and day records the same way, so they do not change at a roll-up.
   - Engine and Trends are read when their tab is shown, not with the whole page.
