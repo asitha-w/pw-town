@@ -129,7 +129,7 @@ func TestTrends(t *testing.T) {
 		add("unit", "agent", ago, `{"workflow":"work","role":"worker","profile":"sre","outcome":"result","model":"m1","watch":"w1","runner":"r1","step":"s1"}`,
 			`{"cost_usd":0.5,"ran_ms":2000,"waited_ms":500,"attempt":1,"round":0,"steps_from":3,"steps_to":5}`)
 		add("unit", "agent", ago, `{"workflow":"work","role":"worker","profile":"sre","outcome":"parked","model":"m1","runner":"r1"}`,
-			`{"cost_usd":0.2,"ran_ms":1000,"waited_ms":100,"attempt":1}`)
+			`{"cost_usd":0.25,"ran_ms":1000,"waited_ms":100,"attempt":1}`)
 		add("unit", "agent", ago, `{"workflow":"work","role":"mayor","profile":"mayor","outcome":"failed","reason":"deadline","model":"m2","runner":"r2"}`,
 			`{"cost_usd":0.25,"ran_ms":9000,"waited_ms":0,"attempt":2,"round":1}`)
 		add("unit", "answer", ago, `{"workflow":"work","outcome":"answered","by":"rule","playbook":"yes"}`, `{"round":0,"turns":1}`)
@@ -148,7 +148,8 @@ func TestTrends(t *testing.T) {
 		t.Skip("a record of a minute ago may be yesterday's")
 	}
 	for fig, want := range map[string]map[string]string{
-		"cost-answer": {"USD": "$0.38"}, "cost-model": {"m1": "$0.50", "m2": "$0.25"}, "queue-wait": {"agent": "200ms", "script": "100ms"},
+		"cost-answer": {"USD": "$0.50"}, "cost-model": {"m1": "$0.75", "m2": "$0.25"},
+		"cost-profile": {"sre": "$0.75", "mayor": "$0.25"}, "cost-watch": {"w1": "$0.50", "no watch": "$0.50"}, "queue-wait": {"agent": "200ms", "script": "100ms"},
 		"asks": {"asks": "0.33"}, "turns": {"turns": "2.00"}, "closed-by": {"rule": "50%", "judge": "50%"}, "first-round": {"yes": "100%", "no": "0%"},
 		"retry-profile": {"mayor": "1", "sre": "0"}, "fail-runner": {"r1": "1", "r2": "1"}, "late": {"late": "1"}, "controls": {"stop": "1"},
 	} {

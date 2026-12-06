@@ -35,20 +35,19 @@ func lbl(k string) string   { return "(f.labels->>'" + k + "')" }
 
 const (
 	unitIs      = "f.labels->>'kind' = 'unit' and "
-	notParked   = "(f.labels->>'outcome') is distinct from 'parked'"
 	answered    = "f.name = 'answer' and (f.labels->>'outcome') = 'answered'"
 	perPeriodOf = " over (partition by p.by, p.s)"
 )
 
 var trends = []trend{
-	{"cost-answer", "Cost per answered Case", "The cost of every agent run in the period (Mayor turns too, a parked run's once, when it ends) over the investigations answered in it.",
-		"USD", "''", "coalesce(" + sumOf("cost_usd") + " filter (where f.name = 'agent' and " + notParked + "), 0) / nullif(" + sumOf("n") + " filter (where " + answered + "), 0)",
+	{"cost-answer", "Cost per answered Case", "The cost of every agent run in the period (Mayor turns, and runs that parked on a question: a continuation is a run of its own) over the investigations answered in it.",
+		"USD", "''", "coalesce(" + sumOf("cost_usd") + " filter (where f.name = 'agent'), 0) / nullif(" + sumOf("n") + " filter (where " + answered + "), 0)",
 		unitIs + "f.name in ('agent', 'answer')", "usd"},
-	{"cost-profile", "Cost by role", "Agent cost by the profile (role) it ran under.", "", "coalesce(" + lbl("profile") + ", '-')", sumOf("cost_usd"),
-		unitIs + "f.name = 'agent' and " + notParked, "usd"},
-	{"cost-model", "Cost by model", "Agent cost by model.", "", "coalesce(" + lbl("model") + ", '-')", sumOf("cost_usd"), unitIs + "f.name = 'agent' and " + notParked, "usd"},
-	{"cost-watch", "Cost by watch", "Agent cost by the watch the work was for.", "", "coalesce(" + lbl("watch") + ", 'no watch')", sumOf("cost_usd"),
-		unitIs + "f.name = 'agent' and " + notParked, "usd"},
+	{"cost-profile", "Cost by role", "The cost of every agent run, parked ones too, by the profile (role) it ran under.", "", "coalesce(" + lbl("profile") + ", '-')", sumOf("cost_usd"),
+		unitIs + "f.name = 'agent'", "usd"},
+	{"cost-model", "Cost by model", "The cost of every agent run, parked ones too, by model.", "", "coalesce(" + lbl("model") + ", '-')", sumOf("cost_usd"), unitIs + "f.name = 'agent'", "usd"},
+	{"cost-watch", "Cost by watch", "The cost of every agent run, parked ones too, by the watch the work was for.", "", "coalesce(" + lbl("watch") + ", 'no watch')", sumOf("cost_usd"),
+		unitIs + "f.name = 'agent'", "usd"},
 	{"queue-wait", "Queue wait", "Mean time an agent run or a watch script waited on its queue (waited_ms).", "", "f.name", sumOf("waited_ms") + " / nullif(" + sumOf("n") + ", 0)",
 		unitIs + "f.name in ('agent', 'script')", "ms"},
 	{"run-profile", "Agent run time by role", "Mean time an agent ran (ran_ms), by profile.", "", "coalesce(" + lbl("profile") + ", '-')", sumOf("ran_ms") + " / nullif(" + sumOf("n") + ", 0)",
