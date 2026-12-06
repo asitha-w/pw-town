@@ -28,6 +28,7 @@ type hallData struct {
 	Engine              client.Engine
 	Trends              client.Trends
 	Doc                 string // the page of the manual that is open
+	Full                bool   // the whole page: the Engine and Trends tabs are read when shown
 }
 
 // Conns are the connections in one state: active or revoked.
@@ -130,12 +131,14 @@ func (v *View) hall(r *http.Request, part string) (hallData, error) {
 	if err == nil && (part == "" || part == "health" || part == "header") {
 		d.Health, err = v.Src.Health(r.Context())
 	}
-	if err == nil && (part == "" || part == "engine") {
+	// Engine and Trends cost queries a full page need not pay: each is read when its tab is shown
+	if err == nil && part == "engine" {
 		d.Engine, err = v.Src.Engine(r.Context())
 	}
-	if err == nil && (part == "" || part == "trends") {
+	if err == nil && part == "trends" {
 		d.Trends, err = v.Src.Trends(r.Context())
 	}
+	d.Full = part == ""
 	if d.Doc = r.URL.Query().Get("doc"); v.pages.Lookup("doc-"+d.Doc) == nil {
 		d.Doc = "overview"
 	}

@@ -100,12 +100,13 @@ func checkPage(t *testing.T, name, body string) {
 }
 
 type fakeSource struct {
-	th  client.TownHall
-	tp  client.CasePage
-	kp  client.KnowPage
-	cs  []client.Connection
-	hp  client.HealthPage
-	ref client.Reference
+	th    client.TownHall
+	tp    client.CasePage
+	kp    client.KnowPage
+	cs    []client.Connection
+	hp    client.HealthPage
+	ref   client.Reference
+	calls map[string]int // reads of the tabs read only when shown, when set
 }
 
 func (f fakeSource) KnowledgePage(context.Context, string, int, client.KnowFilter) (client.KnowPage, error) {
@@ -118,8 +119,19 @@ func (f fakeSource) Connections(context.Context) ([]client.Connection, error) { 
 
 func (f fakeSource) Health(context.Context) (client.HealthPage, error) { return f.hp, nil }
 
-func (f fakeSource) Engine(context.Context) (client.Engine, error)       { return client.Engine{}, nil }
-func (f fakeSource) Trends(context.Context) (client.Trends, error)       { return client.Trends{}, nil }
+func (f fakeSource) Engine(context.Context) (client.Engine, error) {
+	if f.calls != nil {
+		f.calls["engine"]++
+	}
+	return client.Engine{}, nil
+}
+
+func (f fakeSource) Trends(context.Context) (client.Trends, error) {
+	if f.calls != nil {
+		f.calls["trends"]++
+	}
+	return client.Trends{}, nil
+}
 func (f fakeSource) Reference(context.Context) (client.Reference, error) { return f.ref, nil }
 
 func (f fakeSource) CasePage(_ context.Context, id string) (client.CasePage, error) {
@@ -346,5 +358,31 @@ func TestDocs(t *testing.T) {
 	var b strings.Builder
 	if err := v.pages.ExecuteTemplate(&b, "part-tabs", hallData{}); err != nil || !strings.HasSuffix(strings.TrimSpace(b.String()), `data-tab="docs">Documentation</a></div>`) {
 		t.Errorf("the tabs do not end with Documentation: %v\n%s", err, b.String())
+	}
+}
+
+// TestShownTabsReadWhenShown: the whole page reads neither the Engine nor the Trends; each tab's
+// part reads its own once.
+func TestShownTabsReadWhenShown(t *testing.T) {
+	f := fakeSource{calls: map[string]int{}}
+	get := func(path string) string {
+		w := httptest.NewRecorder()
+		New(f, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1"+path, nil))
+		if w.Code != 200 {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		return w.Body.String()
+	}
+	if b := get("/"); len(f.calls) != 0 || !strings.Contains(b, `href="/townhall/part/trends"`) || !strings.Contains(b, `href="/townhall/part/engine"`) {
+		t.Fatalf("the whole page read %v", f.calls)
+	}
+	for _, tab := range []string{"trends", "engine"} {
+		get("/townhall/part/" + tab)
+		if f.calls[tab] != 1 {
+			t.Fatalf("the %s part read it %d times", tab, f.calls[tab])
+		}
+	}
+	if len(f.calls) != 2 {
+		t.Fatalf("reads %v", f.calls)
 	}
 }

@@ -37,7 +37,7 @@ you act on. Without the script these are anchors and every section shows, one un
 
 {{/* the Engine tab: what DBOS holds for the seven workflows, the queues (the Activity tab's own
 loads), the schedules and the last failures. Read-only. */}}
-{{define "part-engine"}}{{$w := .Watches}}<h2>Engine</h2>
+{{define "part-engine"}}{{if .Full}}<h2>Engine</h2><p class="muted">Read when the tab is shown: <a href="/townhall/part/engine">the Engine</a>.</p>{{else}}{{$w := .Watches}}<h2>Engine</h2>
 <p class="muted">Every run of the town is one of seven workflows, kept by DBOS in the town's Postgres. Counts are as DBOS has them now; failed is the last day. Work waiting on a person is also running: the columns are not a sum.</p>
 <table class="watches" id="engine-workflows"><tr><th>Workflow</th><th>Queued</th><th>Running</th><th>Waiting on a person</th><th>Failed</th></tr>
 {{range .Engine.Workflows}}<tr><td><b>{{.Name}}</b></td><td>{{.Queued}}</td><td>{{.Running}}</td><td>{{.Person}}</td><td>{{.Failed}}</td></tr>{{end}}</table>
@@ -57,11 +57,11 @@ loads), the schedules and the last failures. Read-only. */}}
 <table class="watches"><tr><th>When</th><th>Workflow</th><th>Case</th><th>Error</th></tr>
 {{range .Engine.Failures}}<tr><td>{{day .At}}</td><td><b>{{.Name}}</b> <span class="muted">{{.ID}}</span></td>
 <td>{{with .Case}}<a href="/cases/{{.}}#trace">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</td><td>{{.Error}}</td></tr>
-{{else}}<tr><td colspan="4" class="muted">No workflow has failed.</td></tr>{{end}}</table>{{end}}
+{{else}}<tr><td colspan="4" class="muted">No workflow has failed.</td></tr>{{end}}</table>{{end}}{{end}}
 
 {{/* the Trends tab: figures from town.telemetry alone, each a table by day and by week with the
 one SQL statement that gives it. Read-only. */}}
-{{define "part-trends"}}<h2>Trends</h2>
+{{define "part-trends"}}<h2>Trends</h2>{{if .Full}}<p class="muted">Read when the tab is shown: <a href="/townhall/part/trends">the figures</a>.</p>{{else}}
 <p class="muted">Figures from the town's records of itself (town.telemetry): by day for the last 14 days and by week (from Monday) for the last 12, UTC. Each comes from the one statement under it; run it on the table and the numbers are the same. Records older than <code>limits.telemetry_days</code> are kept as their day's totals, which give the same figures. <code>-</code>: no number.</p>
 {{range .Trends.Figures}}<h3>{{.Title}}</h3><p class="muted">{{.About}}</p>
 <table class="watches" id="trend-{{.Key}}"><tr><th>Day</th>{{range .Cols}}<th>{{.}}</th>{{end}}</tr>
@@ -71,7 +71,7 @@ one SQL statement that gives it. Read-only. */}}
 <details><summary>The statement</summary><pre>{{.SQL}}</pre></details>{{end}}
 <h3>Not shown ({{len .Trends.Left}})</h3>
 <table class="watches"><tr><th>Figure</th><th>Why, and what record would give it</th></tr>
-{{range .Trends.Left}}<tr><td><b>{{.Figure}}</b></td><td>{{.Needs}}</td></tr>{{end}}</table>{{end}}
+{{range .Trends.Left}}<tr><td><b>{{.Figure}}</b></td><td>{{.Needs}}</td></tr>{{end}}</table>{{end}}{{end}}
 
 {{/* the Config tab: what steers the town's cost and judgement. Who runs on which model, what each
 model was used for today, the Mayor's instructions (the overseer's own, then the built-in ones) and
