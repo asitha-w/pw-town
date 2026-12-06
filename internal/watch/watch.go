@@ -51,10 +51,10 @@ type Spec struct {
 	Script      string        `json:"-"`
 }
 
-// Parse reads a watch script and checks its header against the guards. Every problem is named.
 // ValidName says whether n may name a watch.
 func ValidName(n string) bool { return nameRe.MatchString(n) }
 
+// Parse reads a watch script and checks its header against the guards. Every problem is named.
 func Parse(script string) (*Spec, error) {
 	if len(script) > MaxScriptSize {
 		return nil, fmt.Errorf("the script is %d bytes; a watch is at most %d", len(script), MaxScriptSize)
