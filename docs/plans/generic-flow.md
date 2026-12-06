@@ -1,0 +1,165 @@
+# One path for all work
+
+Every piece of work enters the town the same way, runs on seven workflows with generic names, and
+leaves the same record behind. What the town does stays the Mayor's decision; what the engine does
+becomes the same for every trigger.
+
+```
+schedule ─► probe ─► script          a script looks
+    │          │
+    │          ▼
+    └──────► intake ◄── a person (pw ask), an alert, the Mayor's "look again later"
+                │
+                ▼
+              work ─► agent          the Mayor's flow; agents do the legwork
+```
+
+An agent never runs outside `work`. Nothing reaches `work` except through `intake`.
+
+## The seven workflows
+
+| Name | Runs on | What it does | Was |
+|---|---|---|---|
+| `schedule` | core | Fires on a cron, or once at a set time. Its target is a probe, or a job for an agent. | `watchTick` |
+| `probe` | core | One check: sends a script to a runner, waits, passes the output to `intake`. | `watchStart` |
+| `script` | runner | Runs a script on the host and returns its raw output. | `watchRun` |
+| `intake` | core | The one front door. Takes a signal (findings, a question, an alert, a scheduled job, a follow-up), opens, feeds or closes the Case, and starts `work` when work is due. | `applyWatch`, and the start logic in the API |
+| `work` | core | The Mayor's flow on a Case: plan, run agents, judge, answer, learn. The only workflow whose steps are decided at run time, from the playbook and the Mayor's plan. | `investigation` |
+| `agent` | runner | One Claude run with a role, connections and limits. Workers and Mayor turns both use it. | `step` |
+| `upkeep` | core | Daily housekeeping of DBOS history and of the town's own records. | `retention` |
+
+These are the engine's names, in `flow/names.go` and nowhere else. The town's words for what a
+person works with (watch, Case, investigation, playbook, Mayor) do not change in this plan.
+
+**Open before step 1 is deployed:** `work` is already the product's word for one step's id (`pw work
+log`, "the work id"). The overseer decides whether the workflow keeps the name `work` or takes
+another; until then it is one constant.
+
+## What stays in the engine, whoever wrote the plan
+
+The spend gates, the kill switch, the rounds cap, the step deadline and each connection's agreement
+and never list are checked by the engine before work starts. No plan, playbook or schedule can
+leave them out. A step may narrow what it uses; nothing in this plan widens what a connection may do.
+
+## Units
+
+A unit is one named piece of a workflow's work with an input, an output and one way of being run:
+`route`, `playbook`, `judge` (a Mayor turn), `rounds` (run the plan's ready steps, judge, repeat),
+`agent`, `ask` (wait for a person), `know` (load or write knowledge), `answer`, `learn`, `cases`
+(turn findings into Cases), `record` (a run's history).
+
+Units are Go functions and they stay big. A new order of existing units is a small new workflow; new
+logic is a new unit. There is no flow language and no interpreter: the plan language stays the one
+place where steps are data.
+
+Every unit runs through one wrapper. The wrapper is where the engine's gates are checked, where the
+unit's DBOS step name and attributes are set, and where its telemetry record is written. Steps 3 and
+4 read only what the wrapper leaves behind.
+
+## Telemetry: one stable table
+
+`town.telemetry` is the town measuring itself. Few hard columns, the rest as documents, so new
+measures need no schema change:
+
+| Column | What |
+|---|---|
+| `id` | identity |
+| `at` | when the thing ended |
+| `kind` | what sort of record: `unit` from step 1; later kinds are added as rows, not columns |
+| `name` | which unit, workflow or schedule |
+| `case_id` | the Case it belongs to, when it has one |
+| `run` | the DBOS workflow id it happened in |
+| `labels` | jsonb of words to group by: workflow, role, model, queue, runner, outcome, reason, watch, playbook |
+| `measures` | jsonb of numbers to add up: waited_ms, ran_ms, cost_usd, tokens_in, tokens_out, attempt, round |
+
+Rules of the table:
+
+- One record per unit run, written once: a replay after a crash writes nothing twice.
+- Names, timings and costs only. Never a prompt, an answer, a finding or a secret.
+- The core writes it. A runner has no rights on the town's tables and gets none.
+- The run trace, the trends and any later export read these records and DBOS; none keeps a second
+  story of what happened.
+- `upkeep` keeps raw records `limits.telemetry_days` (90) and leaves daily totals behind as records
+  of kind `day`.
+
+## Steps, one at a time
+
+Each step is built on its own branch, passes `make check`, is verified, is merged to `main`, and is
+running on a live town before the next one starts. Each leaves behind what the next one reads, so
+nothing is built twice.
+
+- [ ] **1. Names, units, the record.** No behaviour change.
+  - The seven names replace the old ones; nothing answers to an old name.
+  - `investigation` and `applyWatch` are cut into units behind the one wrapper. The order of work,
+    the DBOS step names a replay depends on within a run, the plan language and every prompt stay
+    as they are.
+  - Every workflow carries `kind` and, when it has one, `case` as DBOS attributes: `schedule`,
+    `probe`, `script` and `intake` as `work` and `agent` do today.
+  - `town.telemetry` exists and the wrapper writes it.
+  - Proof: `TestInvestigation` and `TestRunnerDiesMidStep` pass with no change to what they
+    assert; a new test shows a run that is killed and replayed leaves exactly one record per unit;
+    a watch tick end to end leaves the records of its chain.
+- [ ] **2. One front door.**
+  - `intake` is the only way work starts: `pw ask`, `pw case reinvestigate`, an alert and a
+    probe's findings all hand it a signal. One Case, one running `work`, stays the database's rule.
+  - A schedule's target is a probe or a job: a goal and a role, with no script. A job goes through
+    `intake` onto a Case like any other signal. A new standing schedule is new reach and waits for
+    the overseer's approval as a new watch does.
+  - The Mayor's judge turn may ask for a later look: a one-off delayed start that comes back
+    through `intake` onto the same Case, with the connections that Case's work already had. It
+    counts against the rounds cap and the spend limits.
+  - An agent's result goes to a Mayor turn. A role marked `routine` may close by rule without one,
+    which is what a watch's quiet responder does today, made explicit.
+  - Proof: each kind of signal reaches `work` through `intake` and no other way (a test fails if
+    `work` is started from anywhere else); a later look survives a core restart and fires once.
+- [ ] **3. See it and steer it.** Read-only first, then controls.
+  - The run trace on the Case page: the tree of workflows for the Case and the recorded steps
+    inside each, with status, duration, cost and what it waits on. A Case older than DBOS's history
+    falls back to the town's record without engine timing.
+  - The Engine tab in the Town Hall: the seven workflows (queued, running, waiting on a person,
+    failed in the last day), queues, schedules with last and next fire, recent failures linking to
+    their trace.
+  - Controls on those rows: cancel with children, resume, fire a schedule now, pause a schedule,
+    and rewind a run from a chosen step so what came before is neither run nor paid for again.
+  - Proof: the trace of a finished and of a running Case matches DBOS and the town's tables; a
+    rewind from step N reruns N and after, and nothing before it.
+- [ ] **4. Trends.**
+  - A Trends tab over `town.telemetry`, by day and week: cost per answered Case and by role, model
+    and watch; time from signal to answer, queue wait, agent run time; asks per Case and time
+    parked on a person; Mayor turns and rounds per answer; findings per probe and the share closed
+    by rule; first-round answers with and without a playbook; failures, deadlines and retries by
+    role, connection and runner; late or missed schedule fires.
+  - `upkeep` rolls old records into daily totals.
+  - Proof: each figure on the tab equals a query a reader can run on the table.
+
+Left out on purpose: an export to an outside collector. The table is the foundation; an export is a
+second reader of it when someone needs one.
+
+## Why this order has no rework
+
+- Step 1 fixes the names, the attributes, the wrapper and the record. Everything later reads them.
+- Step 2 adds paths, not machinery: each new path runs through the same wrapper, so it appears in
+  the trace and the trends without either knowing about it.
+- Step 3 only reads (DBOS and the town's tables) until its controls, which call what `pw` already
+  calls, plus rewind.
+- Step 4 reads a table that has been filling since step 1, so the tab opens with history.
+
+## Moving a live town
+
+DBOS finds a workflow by its name, so the rename needs a town with nothing unfinished.
+
+1. Kill switch on; every open investigation ends or is stopped; no run is left pending or queued.
+2. A one-off script outside this repository copies every table the step changes into a
+   `town_keep_<step>` schema in the same database, then applies the step's schema change in place.
+3. Build the binary and the image from `main`; `pw down`, `pw up`. At start the core re-applies
+   every schedule under the new names.
+4. `pw doctor`; one read-only watch resumed and followed end to end; then the rest, one at a time.
+5. The `town_keep_<step>` schema is dropped once the next step is running.
+
+## What each step is checked against before the next starts
+
+- `make check` passes on the branch and again on `main` after the merge.
+- The diff does what its step says and nothing from a later step.
+- The step's proof tests exist and fail when the thing they prove is broken.
+- On the live town: `pw doctor` is clean, a watch tick runs end to end, its telemetry records are
+  there, and the row counts of the kept tables match the live ones.
