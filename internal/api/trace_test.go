@@ -82,6 +82,9 @@ func TestTraceFinished(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := l.srv.Core.F.Ctx
+	if err := dbos.PauseSchedule(d, flow.ScheduleName("zoo")); err != nil { // only the test's triggers fire
+		t.Fatal(err)
+	}
 	h, err := dbos.TriggerSchedule[string](d, flow.ScheduleName("zoo"))
 	if err != nil {
 		t.Fatal(err)
@@ -127,15 +130,21 @@ func TestTraceFinished(t *testing.T) {
 	for _, r := range p.Trace.Rows {
 		shown[r.ID] = true
 	}
+	// the newest maxTrace of the Case are shown; an ancestor shown to reach them may be older than
+	// a hidden workflow (a sibling cut off by the cap), never one of the newest
 	hidden := 0
 	for _, h := range all {
+		newer := 0
 		for _, w := range all {
-			if !shown[h.ID] && shown[w.ID] && h.CreatedAt.After(w.CreatedAt) {
-				t.Fatalf("%s is not shown, though newer than %s", h.ID, w.ID)
+			if shown[w.ID] && w.CreatedAt.After(h.CreatedAt) {
+				newer++
 			}
 		}
 		if !shown[h.ID] {
 			hidden++
+			if newer < maxTrace {
+				t.Fatalf("%s is not shown, though among the newest %d of %s", h.ID, maxTrace, own)
+			}
 		}
 	}
 	if hidden == 0 || p.Trace.Older != hidden {
