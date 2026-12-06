@@ -126,7 +126,7 @@ create table town.investigations (
   uses        text[],                   -- a later look: the only connections its steps may use
   created_at  timestamptz not null default now(),
   outcome     text check (outcome in ('answered','unanswered','stopped')),
-  stop_reason text,                     -- 'no-plan' | 'kill-switch' | 'spend-limit' | 'cancelled'
+  stop_reason text,                     -- 'no-plan' | 'kill-switch' | 'spend-limit' | 'cancelled' | 'later' (a later look follows)
   answer      text,
   answered_by text,
   closed_at   timestamptz);

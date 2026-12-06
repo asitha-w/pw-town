@@ -100,14 +100,15 @@ nothing is built twice.
 - [ ] **2. One front door.**
   - `intake` is the only way work starts: `pw ask`, `pw case reinvestigate`, an alert and a
     probe's findings all hand it a signal. One Case, one running `work`, stays the database's rule.
+    The alert signal has no caller yet: a way in from outside is new reach and the owner's decision.
   - A schedule's target is a probe or a job: a goal and a role, with no script. A job goes through
     `intake` onto a Case like any other signal. A new standing schedule is new reach and waits for
     the overseer's approval as a new watch does.
   - The Mayor's judge turn may ask for a later look: a one-off delayed start that comes back
     through `intake` onto the same Case, with the connections that Case's work already had. It
     counts against the rounds cap and the spend limits.
-  - An agent's result goes to a Mayor turn. A role marked `routine` may close by rule without one,
-    which is what a watch's quiet responder does today, made explicit.
+  - An agent's result goes to a Mayor turn; a plan closes without one only by the Mayor's own
+    `done:` rule, and a cheaper close for a responder is left until the trends show what those turns cost.
   - Proof: each kind of signal reaches `work` through `intake` and no other way (a test fails if
     `work` is started from anywhere else); a later look survives a core restart and fires once.
 - [ ] **3. See it and steer it.** Read-only first, then controls.
