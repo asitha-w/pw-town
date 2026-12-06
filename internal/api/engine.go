@@ -106,6 +106,19 @@ func (s *Server) schedules(ctx context.Context) ([]client.ScheduleRow, error) {
 	}); err != nil {
 		return nil, err
 	}
+	defs := map[string]string{}
+	q, err := s.Pool.Query(ctx, `select kind || ':' || name, state from town.defs where kind in ('watch','job') and state in ('active','paused')`)
+	if err != nil {
+		return nil, err
+	}
+	var sched, state string
+	if _, err := pgx.ForEachRow(q, []any{&sched, &state}, func() error {
+		defs[sched] = state
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	stopped, _ := s.stopFlag(ctx)
 	parse := cron.NewParser(cron.Second | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 	out := []client.ScheduleRow{}
 	for _, sc := range all {
@@ -125,6 +138,7 @@ func (s *Server) schedules(ctx context.Context) ([]client.ScheduleRow, error) {
 			next := p.Next(time.Now())
 			r.Next = &next
 		}
+		r.Controls = scheduleControls(sc.ScheduleName, defs, stopped)
 		if f := last[sc.ScheduleName]; f != nil {
 			r.Last, r.LateMs = &f.at, &f.ms
 		}

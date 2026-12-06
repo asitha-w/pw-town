@@ -20,6 +20,7 @@
 {{else}}{{range .Trace.Rows}}<details class="run trace d{{.Depth}}" data-k="t/{{.ID}}"><summary><b>{{.Name}}</b> · <b class="{{if eq .Status "error"}}sev-broken{{else}}muted{{end}}">{{.Status}}</b>
   · {{clock .Start}} · {{ms .Ms}}{{with .Waiting}} · waiting on {{.}}{{end}}{{with .FiresAt}} · fires {{day .}}{{end}}{{with .Runner}} · {{.}}{{end}}
   · <code>{{.ID}}</code>{{if eq .Name "agent"}} · <a href="/v1/tasks/{{.ID}}/transcript">transcript</a>{{end}}</summary>
+  {{range .Controls}}<p class="label">To {{.Name}} it, in your session: <code>{{.Cmd}}</code></p>{{end}}
   {{if .Units}}<table><tr><th>Unit</th><th>Outcome</th><th>Who</th><th>Took</th><th>Cost</th><th>Steps (start, took)</th></tr>
   {{range .Units}}<tr><td>{{or .Name "outside a unit"}}</td><td>{{.Outcome}}</td><td>{{.Role}}{{with .Profile}} · {{.}}{{end}}</td><td>{{if .Name}}{{ms .Ms}}{{end}}</td>
     <td>{{if .USD}}${{printf "%.2f" .USD}}{{end}}</td><td class="muted">{{range .Steps}}<span{{if .Error}} class="sev-broken"{{end}}>{{.ID}} {{.Name}} {{clock .Start}} {{ms .Ms}}</span><br>{{end}}</td></tr>{{end}}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
@@ -122,7 +123,35 @@ func (s *Server) trace(ctx context.Context, caseID string) (client.Trace, error)
 		}
 		return nil
 	}
-	return tr, walk("", 0)
+	if err := walk("", 0); err != nil {
+		return tr, err
+	}
+	return tr, s.steer(ctx, tr.Rows)
+}
+
+// steer sets each row's controls from its investigation's state (one query).
+func (s *Server) steer(ctx context.Context, rows []client.TraceRow) error {
+	var ids []string
+	for _, r := range rows {
+		ids = append(ids, r.ID, strings.TrimSuffix(r.ID, ".later"))
+	}
+	invs := map[string]invState{}
+	q, err := s.Pool.Query(ctx, `select id, case_id, outcome is null, coalesce(stop_reason, '') from town.investigations where id = any($1)`, ids)
+	if err != nil {
+		return err
+	}
+	var id string
+	var x invState
+	if _, err := pgx.ForEachRow(q, []any{&id, &x.Case, &x.Open, &x.Reason}, func() error {
+		invs[id] = x
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i := range rows {
+		rows[i].Controls = traceControls(rows[i], invs)
+	}
+	return nil
 }
 
 // unitRec is one unit's town.telemetry record as the trace reads it.

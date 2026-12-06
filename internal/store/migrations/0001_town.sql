@@ -218,10 +218,10 @@ create index usage_watch on town.usage (watch, at) where watch is not null;
 create table town.telemetry (
   id       bigint generated always as identity primary key,
   at       timestamptz not null default now(),  -- when the thing ended
-  kind     text not null,                       -- 'unit'
+  kind     text not null,                       -- 'unit', or 'control' (a command that steered it)
   name     text not null,                       -- which unit, workflow or schedule
   case_id  text,
-  run      text not null,                       -- the DBOS workflow id it happened in
+  run      text not null,                       -- the DBOS workflow id it happened in; a control's: what it addressed
   labels   jsonb not null default '{}',         -- words: workflow, role, model, queue, runner, outcome, reason, watch
   measures jsonb not null default '{}');        -- numbers: waited_ms, ran_ms, cost_usd, tokens_in, tokens_out, attempt, round
 create index telemetry_by on town.telemetry (kind, name, at);

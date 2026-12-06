@@ -49,6 +49,7 @@ type Signal struct {
 	Job     string   `json:"job,omitempty"`     // job: its name
 	Follows string   `json:"follows,omitempty"` // later: the first investigation of the chain it continues
 	Uses    []string `json:"uses,omitempty"`    // later: the connections the Case's work had, all it may use
+	After   string   `json:"after,omitempty"`   // later: the investigation whose look it is (pw work stop cancels it)
 	Run     *ApplyIn `json:"run,omitempty"`     // findings: the run and its output
 }
 
@@ -174,6 +175,17 @@ func (c *Core) signalTx(ctx context.Context, tx dbos.Tx, sig Signal, open openWo
 	}
 	if err != nil {
 		return res, err
+	}
+	if sig.Kind == SigLater && sig.After != "" { // a look cancelled (pw work stop) starts nothing
+		var still bool
+		err := tx.QueryRow(ctx, `select stop_reason = 'later' from town.investigations where id = $1 for update`, sig.After).Scan(&still)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !still {
+			res.Outcome = "cancelled"
+			return res, nil
+		}
+		if err != nil {
+			return res, err
+		}
 	}
 	switch open.Status {
 	case "":

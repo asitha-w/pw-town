@@ -31,7 +31,7 @@ func runnerWork(ctx dbos.Context, env *runner.Env) {
 }
 
 func newWork() *cobra.Command {
-	w := &cobra.Command{Use: "work", Short: "The record of an investigation's work"}
+	w := &cobra.Command{Use: "work", Short: "The record of an investigation's work, and stopping it"}
 	var asJSON bool
 	var transcript string
 	logCmd := &cobra.Command{
@@ -78,6 +78,22 @@ func newWork() *cobra.Command {
 	}
 	logCmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	logCmd.Flags().StringVar(&transcript, "transcript", "", "print this step's transcript")
-	w.AddCommand(logCmd)
+	w.AddCommand(logCmd, &cobra.Command{
+		Use:   "stop <inv>",
+		Short: "Stop an investigation now: it ends stopped, its steps are killed, its Case is free; or cancel the later look an ended one waits on",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var out struct{ Stopped string }
+			if err := do(cmd, http.MethodPost, client.StopControl(args[0]).Path, nil, &out); err != nil {
+				return err
+			}
+			if out.Stopped == "intake" {
+				fmt.Fprintf(cmd.OutOrStdout(), "the later look of %s is cancelled\n", args[0])
+				return nil
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "stopped: %s\n", args[0])
+			return nil
+		},
+	})
 	return w
 }

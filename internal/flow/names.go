@@ -63,6 +63,10 @@ const (
 // TelemetryUnit is the kind of a town.telemetry record that one unit run left.
 const TelemetryUnit = "unit"
 
+// TelemetryControl is the kind of the record a control from the overseer left (pw work stop, pw
+// watch fire, ...): its name the control, its labels the target workflow and the outcome.
+const TelemetryControl = "control"
+
 // Messages (DBOS calls the channel of Send/Recv a "topic"; it is not a town Case).
 const (
 	MsgPlan    = "plan"

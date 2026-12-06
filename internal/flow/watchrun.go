@@ -108,7 +108,7 @@ type ApplyOut struct {
 	// a signal resumed.
 	Investigations []Investigation `json:"investigations,omitempty"`
 	Case           string          `json:"case,omitempty"`    // a signal's Case
-	Outcome        string          `json:"outcome,omitempty"` // a signal's: started, running, resumed or no-case
+	Outcome        string          `json:"outcome,omitempty"` // a signal's: started, running, resumed, no-case or cancelled
 }
 
 type watchDef struct {

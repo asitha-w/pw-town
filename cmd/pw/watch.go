@@ -49,7 +49,7 @@ type watchInfo struct {
 }
 
 func newWatch() *cobra.Command {
-	w := &cobra.Command{Use: "watch", Short: "Watches: propose, try, approve, pause, resume, look"}
+	w := &cobra.Command{Use: "watch", Short: "Watches: propose, try, approve, fire, pause, resume, look"}
 	get := func(cmd *cobra.Command, name string) (watchInfo, error) {
 		var wi watchInfo
 		c, err := coreClient()
@@ -170,7 +170,7 @@ func newWatch() *cobra.Command {
 
 // newJob is pw job: standing work with no script, approved as a watch is.
 func newJob() *cobra.Command {
-	j := &cobra.Command{Use: "job", Short: "Jobs (a goal and a role on a schedule): propose, approve, pause, resume, list"}
+	j := &cobra.Command{Use: "job", Short: "Jobs (a goal and a role on a schedule): propose, approve, fire, pause, resume, list"}
 	j.AddCommand(&cobra.Command{
 		Use: "propose <file>", Short: "Propose a job (a new version if the name exists): the overseer approves it", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -246,7 +246,19 @@ func defVerbs(kind string) []*cobra.Command {
 			return nil
 		},
 	}
-	return []*cobra.Command{approve, state("pause"), state("resume"), state("reject")}
+	fire := &cobra.Command{
+		Use: "fire <name>", Short: "Fire the " + kind + "'s schedule now, as at a tick (it must be active, the town running)",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var out struct{ Run string }
+			if err := do(cmd, http.MethodPost, client.DefControl("fire", kind, args[0]).Path, nil, &out); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "fired %s: run %s\n", args[0], out.Run)
+			return nil
+		},
+	}
+	return []*cobra.Command{approve, fire, state("pause"), state("resume"), state("reject")}
 }
 
 func when(t *time.Time) string {

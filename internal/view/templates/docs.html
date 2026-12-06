@@ -104,7 +104,7 @@ loop:
 <li><b>Each step is started once.</b> A step's id is fixed, so a crash between starting it and waiting for it never starts it twice.</li>
 <li><b>One place for queues and schedules.</b> One run at a time per watch, one agent at a time per runner, each watch tick started once by whichever process fires it first.</li>
 <li><b>A dead runner does not hang an investigation.</b> A step past its deadline (2 h from the moment a runner took it) fails and is retried once.</li>
-<li><b>A failed investigation resumes.</b> <code>pw case reinvestigate</code> on it carries on from its record.</li>
+<li><b>A failed investigation resumes.</b> <code>pw case reinvestigate</code> on it runs it again from the step that failed; every step it recorded before stands.</li>
 </ul>
 <h3>What running it costs</h3>
 <table><tr><th>Responsibility</th><th>Why</th></tr>
@@ -161,7 +161,7 @@ pw cases --unseen                only what you have not seen
 pw case show &lt;case&gt;             one Case in full
 pw case say &lt;case&gt; "&lt;words&gt;"    tell the Mayor something
 pw case seen &lt;case&gt;             mark it seen (pw case close does the same)
-pw case reinvestigate &lt;case&gt;    ask again: a failed investigation resumes from its record, a stopped one is replaced</pre>
+pw case reinvestigate &lt;case&gt;    ask again: a failed investigation runs again from the step that failed, a stopped one is replaced</pre>
 <p>Seeing a Case accepts its answer and settles its notices; a question or plan an investigation waits on stays in the inbox, and a running investigation goes on.</p>
 {{end}}
 
@@ -182,7 +182,8 @@ pw case reinvestigate &lt;case&gt;    ask again: a failed investigation resumes 
 </table>
 <div class="label">in your session</div><pre class="quote">pw work log &lt;inv&gt;      everything the investigation did
 pw plan ok &lt;inv&gt;       confirm the round the Mayor proposes
-pw plan stop &lt;inv&gt;     stop it
+pw plan stop &lt;inv&gt;     stop it while it waits for a plan or your ok
+pw work stop &lt;inv&gt;     stop it now, whatever it is doing; on an ended one, cancel the later look it waits on
 pw plan submit &lt;inv&gt; &lt;file&gt;   run your own plan</pre>
 <p>A short id works in place of the long one: <code>pw plan stop I4</code>.</p>
 {{end}}
@@ -281,6 +282,7 @@ pw role retire &lt;name&gt;</pre>
 pw watch propose &lt;file&gt;      trial it and ask for approval
 pw watch approve &lt;name&gt;      on your word
 pw watch pause &lt;name&gt;        pw watch resume &lt;name&gt;
+pw watch fire &lt;name&gt;         run it now, as at a tick (pw job fire for a job)
 pw watch runs &lt;name&gt;         what each run found and printed</pre>
 {{end}}
 

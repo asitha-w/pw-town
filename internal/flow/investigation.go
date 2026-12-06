@@ -360,7 +360,7 @@ func (r *inv) later(t *plan.Turn) (InvestigationOut, error) {
 		}
 	}
 	slices.Sort(uses)
-	sig := Signal{Kind: SigLater, Case: r.caseID, By: "mayor", Follows: cmp.Or(r.follows, r.id), Uses: uses}
+	sig := Signal{Kind: SigLater, Case: r.caseID, By: "mayor", Follows: cmp.Or(r.follows, r.id), Uses: uses, After: r.id}
 	out, err := r.end("unanswered", "later", nil)
 	if err != nil {
 		return out, err

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
 )
 
 // runPw runs pw against a fake core that answers each request with h.
@@ -65,5 +67,22 @@ func TestNoCasesSaysSo(t *testing.T) {
 	out, err := runPw(t, answer(http.StatusOK, `[]`), "cases")
 	if err != nil || out != "No Cases.\n" {
 		t.Fatalf("%q %v", out, err)
+	}
+}
+
+// Every command the page shows calls the route its Control names (the API test runs those routes).
+func TestControlCommandsCallTheirRoute(t *testing.T) {
+	for _, c := range []client.Control{client.StopControl("ik1abcd"), client.ReinvestigateControl("cs-x"),
+		client.DefControl("fire", "watch", "zoo"), client.DefControl("pause", "watch", "zoo"), client.DefControl("resume", "watch", "zoo"),
+		client.DefControl("fire", "job", "budget"), client.DefControl("pause", "job", "budget"), client.DefControl("resume", "job", "budget")} {
+		var got string
+		args := strings.Fields(c.Cmd)
+		_, err := runPw(t, func(w http.ResponseWriter, r *http.Request) {
+			got = r.Method + " " + r.URL.EscapedPath()
+			w.Write([]byte(`{"investigation": "ik1abcd"}`))
+		}, args[1:]...)
+		if err != nil || args[0] != "pw" || got != "POST "+c.Path {
+			t.Errorf("%s: %v, called %q, want POST %s", c.Cmd, err, got, c.Path)
+		}
 	}
 }

@@ -243,7 +243,7 @@ func engineFire(t *testing.T, l *liveTown, name string) {
 	}
 	w := httptest.NewRecorder()
 	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/engine", nil))
-	cell := regexp.MustCompile(`(?s)<b>` + regexp.QuoteMeta(flow.ScheduleName(name)) + `</b>.*?<td>([^<]*)</td></tr>`).FindStringSubmatch(w.Body.String())
+	cell := regexp.MustCompile(`(?s)<b>` + regexp.QuoteMeta(flow.ScheduleName(name)) + `</b>.*?<td>([^<]*)</td>\s*<td>(?:<code>|<span class="muted">none)`).FindStringSubmatch(w.Body.String())
 	if b := w.Body.String(); strings.Contains(b, "%!") || cell == nil || regexp.MustCompile(`^[0-9.]+(ms|s|m[0-9.]*s?)$`).FindString(cell[1]) == "" {
 		t.Fatalf("late cell %q; engine part: %s", cell, b)
 	}

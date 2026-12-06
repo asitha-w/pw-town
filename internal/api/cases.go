@@ -253,6 +253,15 @@ func (s *Server) caseSay(w http.ResponseWriter, r *http.Request) {
 
 // caseReinvestigate hands intake a signal to start a new investigation on a Case; one may run at a time.
 func (s *Server) caseReinvestigate(w http.ResponseWriter, r *http.Request) {
+	s.steered(w, r, "reinvestigate", r.PathValue("id"), func(w http.ResponseWriter) string {
+		s.reinvestigate(w, r)
+		return flow.WfWork
+	})
+}
+
+// reinvestigate sends the signal and waits for intake: a new investigation, or the failed one
+// resumed from its record.
+func (s *Server) reinvestigate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Goal string `json:"goal"`
 	}

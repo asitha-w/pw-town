@@ -1,6 +1,9 @@
 package client
 
-import "time"
+import (
+	"net/url"
+	"time"
+)
 
 // TownHall is GET /v1/townhall: what needs the overseer and what runs now. Title,
 // Command and Kind fields are written by the core's code; Body, Last, ArgvHead, Summary, Title of a
@@ -216,17 +219,18 @@ type Trace struct {
 // TraceRow is one workflow of a trace. Waiting says what a workflow that has not ended waits on;
 // FiresAt is when a delayed one (a later look) starts.
 type TraceRow struct {
-	Depth   int         `json:"depth"`
-	ID      string      `json:"id"`
-	Name    string      `json:"name"`
-	Status  string      `json:"status"`
-	Queue   string      `json:"queue,omitempty"`
-	Runner  string      `json:"runner,omitempty"`
-	Start   time.Time   `json:"start"`
-	Ms      int64       `json:"ms"` // its run, or so far while it runs
-	Waiting string      `json:"waiting,omitempty"`
-	FiresAt *time.Time  `json:"fires_at,omitempty"`
-	Units   []TraceUnit `json:"units,omitempty"`
+	Depth    int         `json:"depth"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Status   string      `json:"status"`
+	Queue    string      `json:"queue,omitempty"`
+	Runner   string      `json:"runner,omitempty"`
+	Start    time.Time   `json:"start"`
+	Ms       int64       `json:"ms"` // its run, or so far while it runs
+	Waiting  string      `json:"waiting,omitempty"`
+	FiresAt  *time.Time  `json:"fires_at,omitempty"`
+	Controls []Control   `json:"controls,omitempty"` // the commands that steer it now
+	Units    []TraceUnit `json:"units,omitempty"`
 }
 
 // TraceUnit is one unit run of a workflow (its town.telemetry record) and the recorded steps it
@@ -340,10 +344,34 @@ type ScheduleRow struct {
 	Name, Target, State string
 	Last, Next          *time.Time
 	LateMs              *int64
+	Controls            []Control // the commands that steer it now
 }
 
 // FailureRow is a workflow that ended in an error, with the Case whose trace shows it.
 type FailureRow struct {
 	ID, Name, Case, Error string
 	At                    time.Time
+}
+
+// Control is a command that steers a run or a schedule in its current state, as the page shows it:
+// the pw command (the session's token; the page itself only reads) and the API call it makes.
+type Control struct {
+	Name string `json:"name"` // stop | reinvestigate | fire | pause | resume
+	Cmd  string `json:"cmd"`
+	Path string `json:"path"` // POST
+}
+
+// StopControl ends a running investigation, or cancels the later look an ended one waits on.
+func StopControl(inv string) Control {
+	return Control{"stop", "pw work stop " + inv, "/v1/investigations/" + url.PathEscape(inv) + "/stop"}
+}
+
+// ReinvestigateControl, on a Case whose investigation failed, resumes it from its record.
+func ReinvestigateControl(caseID string) Control {
+	return Control{"reinvestigate", "pw case reinvestigate " + caseID, "/v1/cases/" + url.PathEscape(caseID) + "/reinvestigate"}
+}
+
+// DefControl is fire, pause or resume of a watch's or a job's schedule.
+func DefControl(verb, kind, name string) Control {
+	return Control{verb, "pw " + kind + " " + verb + " " + name, "/v1/defs/" + kind + "/" + url.PathEscape(name) + "/" + verb}
 }
