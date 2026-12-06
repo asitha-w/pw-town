@@ -62,6 +62,30 @@ func TestReinvestigateResumesFailed(t *testing.T) {
 	}
 }
 
+// An investigation that ends between intake's look at the Case and its transaction does not hold
+// the Case: the signal starts new work.
+func TestIntakeSeesWorkEndInBetween(t *testing.T) {
+	l := startLiveTown(t)
+	ctx := context.Background()
+	db := l.srv.Pool
+	if _, err := db.Exec(ctx, `insert into town.cases (id, key, title, source) values ('cs-race', 'shop/race', 't', 'overseer');
+		insert into town.investigations (id, case_id, started_by, goal) values ('ikrace1', 'cs-race', 'overseer', 'g')`); err != nil {
+		t.Fatal(err)
+	}
+	var once atomic.Bool
+	l.srv.Core.Hook = func(p string) {
+		if p == "opened" && once.CompareAndSwap(false, true) {
+			if _, err := db.Exec(ctx, `update town.investigations set outcome = 'answered', closed_at = now() where id = 'ikrace1'`); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	var out map[string]string
+	if err := post(ctx, l.session, "/v1/cases/cs-race/reinvestigate", map[string]string{}, &out); err != nil || out["investigation"] == "" || out["investigation"] == "ikrace1" {
+		t.Fatalf("reinvestigate after the work ended: %v %v", err, out)
+	}
+}
+
 // A work run that really failed (the core fell over inside it) is run again by reinvestigate from
 // the step that failed: it answers, no agent ran twice and no unit record is written twice.
 func TestReinvestigateRevivesFailedRun(t *testing.T) {

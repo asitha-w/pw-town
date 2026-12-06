@@ -74,6 +74,9 @@ func (c *Core) intake(ctx dbos.Context, sig Signal) (ApplyOut, error) {
 	if err != nil {
 		return ApplyOut{}, err
 	}
+	if c.Hook != nil {
+		c.Hook("opened")
+	}
 	var res ApplyOut
 	err = w.unit(Unit{Name: UnitCases}, func(rec *Rec) error {
 		var err error
@@ -190,7 +193,16 @@ func (c *Core) signalTx(ctx context.Context, tx dbos.Tx, sig Signal, open openWo
 	}
 	switch open.Status {
 	case "":
-		if open.ID != "" {
+		if open.ID == "" {
+			break
+		}
+		// open read it outside this transaction: it may have ended since, so look again under its lock
+		var running bool
+		err := tx.QueryRow(ctx, `select outcome is null from town.investigations where id = $1 for update`, open.ID).Scan(&running)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return res, err
+		}
+		if running {
 			res.Outcome = "running"
 			return res, nil
 		}
