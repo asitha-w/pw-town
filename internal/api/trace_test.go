@@ -222,13 +222,18 @@ func TestTraceRunning(t *testing.T) {
 }
 
 // engineFire: a watch's schedule shows its newest fire record as its last fire, the late_ms as a
-// duration, and the rendered tab formats no value with a wrong verb.
+// duration, and the rendered tab formats no value with a wrong verb. A fire record older than two
+// days is not read, even when it is the newest row.
 func engineFire(t *testing.T, l *liveTown, name string) {
 	t.Helper()
 	var at time.Time
 	var late int64
 	if err := l.srv.Pool.QueryRow(context.Background(), `select at, (measures->>'late_ms')::bigint from town.telemetry where name = $1 and labels->>'watch' = $2
-		order by id desc limit 1`, flow.UnitFire, name).Scan(&at, &late); err != nil {
+		and run <> 'old' order by id desc limit 1`, flow.UnitFire, name).Scan(&at, &late); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.srv.Pool.Exec(context.Background(), `insert into town.telemetry (kind, name, at, run, labels, measures) values ($1, $2,
+		now() - interval '3 days', 'old', jsonb_build_object('watch', $3::text), '{"late_ms": 7}')`, flow.TelemetryUnit, flow.UnitFire, name); err != nil {
 		t.Fatal(err)
 	}
 	e, err := l.srv.Engine(context.Background())
