@@ -29,7 +29,7 @@ const (
 // what DBOS records and lists. Each is used through its constant only, never spelled out.
 const (
 	WfSchedule = "schedule" // fires on a cron: starts its target, a watch's probe or a job's intake
-	WfProbe    = "probe"    // one check started by hand or as a trial: a script on a runner, its output to intake
+	WfProbe    = "probe"    // one check, started by its schedule, by hand or as a trial: a script on a runner, its output to intake
 	WfScript   = "script"   // on a runner: runs a watch script and returns its raw output
 	WfIntake   = "intake"   // the one front door: takes a signal, opens, feeds and closes Cases, starts work
 	WfWork     = "work"     // the Mayor's flow on a Case: plan, agents, judge, answer, learn
