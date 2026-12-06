@@ -41,6 +41,15 @@ func (s *Server) steered(w http.ResponseWriter, r *http.Request, name, run strin
 	}
 }
 
+// controlRun is what a pw watch|job control addressed, as its record's run: kind:name when both
+// pass a definition's checks, else a fixed word, so no request writes its path into the record.
+func controlRun(kind, name string) string {
+	if kind == watch.Kind && watch.ValidName(name) || kind == town.JobKind && town.ValidJobName(name) {
+		return kind + ":" + name
+	}
+	return "invalid"
+}
+
 // investigationStop is POST /v1/investigations/{id}/stop: pw work stop. A running investigation
 // ends stopped (cancelled) as the kill switch ends each: its tasks fail, its open rows are
 // withdrawn, its Case goes idle, and after commit its workflow is cancelled with its children. An
@@ -109,7 +118,7 @@ func (s *Server) lookWaits(id string) bool {
 // watch or job is active and the town runs: a tick would skip.
 func (s *Server) defFire(w http.ResponseWriter, r *http.Request) {
 	ctx, kind, name := r.Context(), r.PathValue("kind"), r.PathValue("name")
-	s.steered(w, r, "fire", kind+":"+name, func(w http.ResponseWriter) string {
+	s.steered(w, r, "fire", controlRun(kind, name), func(w http.ResponseWriter) string {
 		if kind != watch.Kind && kind != town.JobKind {
 			fail(w, http.StatusBadRequest, "only a watch or a job has a schedule")
 			return flow.WfSchedule

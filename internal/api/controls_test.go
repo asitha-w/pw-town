@@ -255,6 +255,15 @@ func TestControls(t *testing.T) {
 		t.Fatalf("fire with the town stopped: %d", code)
 	}
 
+	// a control's run is what it addressed when that is a definition's name, a fixed word when not
+	steer(t, l, client.Control{Path: "/v1/defs/watch/Zoo%3B%20x/fire"}, nil)
+	var runs string
+	l.srv.Pool.QueryRow(ctx, `select string_agg(distinct run, ' ' order by run) from town.telemetry where kind = $1 and name in ('fire', 'pause')`,
+		flow.TelemetryControl).Scan(&runs)
+	if runs != "invalid job:budget watch:zoo" {
+		t.Fatalf("the controls' runs: %s", runs)
+	}
+
 	// the records: one per control call, words only
 	rows, err := l.srv.Pool.Query(ctx, `select name, labels from town.telemetry where kind = $1 order by id`, flow.TelemetryControl)
 	if err != nil {
@@ -276,7 +285,7 @@ func TestControls(t *testing.T) {
 	for range 2 {
 		want = append(want, "fire/schedule/done", "pause/schedule/done", "fire/schedule/refused", "resume/schedule/done")
 	}
-	want = append(want, "fire/schedule/refused")
+	want = append(want, "fire/schedule/refused", "fire/schedule/refused")
 	if b, _ := json.Marshal(got); !slices.Equal(got, want) {
 		t.Fatalf("control records %s\nwant %v", b, want)
 	}

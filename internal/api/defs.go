@@ -198,14 +198,14 @@ func (s *Server) defActivate(w http.ResponseWriter, r *http.Request) {
 
 // defPause, defResume, defReject: state changes that give the town no more reach.
 func (s *Server) defPause(w http.ResponseWriter, r *http.Request) {
-	s.steered(w, r, "pause", r.PathValue("kind")+":"+r.PathValue("name"), func(w http.ResponseWriter) string {
+	s.steered(w, r, "pause", controlRun(r.PathValue("kind"), r.PathValue("name")), func(w http.ResponseWriter) string {
 		s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), 0, []string{"active"}, "paused", false)
 		return flow.WfSchedule
 	})
 }
 
 func (s *Server) defResume(w http.ResponseWriter, r *http.Request) {
-	s.steered(w, r, "resume", r.PathValue("kind")+":"+r.PathValue("name"), func(w http.ResponseWriter) string {
+	s.steered(w, r, "resume", controlRun(r.PathValue("kind"), r.PathValue("name")), func(w http.ResponseWriter) string {
 		s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), 0, []string{"paused"}, "active", false)
 		return flow.WfSchedule
 	})

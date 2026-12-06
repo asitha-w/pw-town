@@ -36,6 +36,9 @@ type Playbook struct {
 
 var reRole = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 
+// ValidJobName says whether n may name a job: as a role's name.
+func ValidJobName(n string) bool { return reRole.MatchString(n) }
+
 // ParseRole reads a role file: header lines `# pw-role: <name>`, `# about: <one line>`, and
 // optionally `# connections: a, b` and `# model: opus`, then the instructions.
 func ParseRole(text string, c *Config) (Role, error) {

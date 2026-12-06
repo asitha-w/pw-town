@@ -52,6 +52,9 @@ type Spec struct {
 }
 
 // Parse reads a watch script and checks its header against the guards. Every problem is named.
+// ValidName says whether n may name a watch.
+func ValidName(n string) bool { return nameRe.MatchString(n) }
+
 func Parse(script string) (*Spec, error) {
 	if len(script) > MaxScriptSize {
 		return nil, fmt.Errorf("the script is %d bytes; a watch is at most %d", len(script), MaxScriptSize)
@@ -120,7 +123,7 @@ func Parse(script string) (*Spec, error) {
 			bad("%s: not a header key (pw-watch, every, timeout, output, max_output, nodes, respond, role, passes, connections)", k)
 		}
 	}
-	if !nameRe.MatchString(s.Name) {
+	if !ValidName(s.Name) {
 		bad("pw-watch: a name of lowercase letters, digits and dashes, at most 40")
 	}
 	if s.Every != 0 && (s.Every < MinEvery || s.Every > MaxEvery) {

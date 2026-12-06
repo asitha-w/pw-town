@@ -58,7 +58,7 @@ func ParseJob(text string, c *Config) (Job, error) {
 		_, role = c.Roles[j.Role]
 	}
 	switch {
-	case !reRole.MatchString(j.Name):
+	case !ValidJobName(j.Name):
 		return j, fmt.Errorf("the first line is `# pw-job: <name>`, a name of lower-case letters, digits and dashes")
 	case j.Every < JobMinEvery || j.Every > JobMaxEvery:
 		return j, fmt.Errorf("`# every:` is %s to %s", JobMinEvery, JobMaxEvery)
