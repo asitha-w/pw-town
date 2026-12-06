@@ -317,3 +317,32 @@ type InvRow struct {
 	Proposed    []InvStep  `json:"proposed,omitempty"`
 	ProposedWhy string     `json:"proposed_why,omitempty"`
 }
+
+// Engine is the Engine tab: the seven workflows, the schedules and the last failures (the queues
+// and runners are the Town Hall's own, WatchLane).
+type Engine struct {
+	Workflows []EngineRow   `json:"workflows"`
+	Schedules []ScheduleRow `json:"schedules"`
+	Failures  []FailureRow  `json:"failures"`
+}
+
+// EngineRow is one workflow name: queued (or delayed), running, of those running the ones waiting
+// on a person, and failed (ended in an error) in the last day.
+type EngineRow struct {
+	Name                            string
+	Queued, Running, Person, Failed int
+}
+
+// ScheduleRow is one DBOS schedule: its target (probe, job or upkeep), state, last and next fire,
+// and how late its last fire started (its fire record).
+type ScheduleRow struct {
+	Name, Target, State string
+	Last, Next          *time.Time
+	LateMs              *float64
+}
+
+// FailureRow is a workflow that ended in an error, with the Case whose trace shows it.
+type FailureRow struct {
+	ID, Name, Case, Error string
+	At                    time.Time
+}

@@ -29,6 +29,7 @@ type Source interface {
 	Connections(context.Context) ([]client.Connection, error)
 	Health(context.Context) (client.HealthPage, error)
 	Reference(context.Context) (client.Reference, error)
+	Engine(context.Context) (client.Engine, error)
 }
 
 // View serves the pages.

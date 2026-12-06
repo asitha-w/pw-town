@@ -12,7 +12,7 @@ import (
 )
 
 // parts are the fragments of the Town Hall the script fetches on a stream event.
-var parts = []string{"header", "tabs", "attention", "agents", "watches", "investigations", "cases", "recent", "knowledge", "roles", "playbooks", "connections", "health", "config", "docs"}
+var parts = []string{"header", "tabs", "attention", "agents", "watches", "investigations", "cases", "recent", "knowledge", "roles", "playbooks", "connections", "health", "engine", "config", "docs"}
 
 // still are the parts that do not read the Town Hall snapshot: each reads its own data.
 var still = []string{"knowledge", "roles", "playbooks", "connections", "health", "config", "docs"}
@@ -25,6 +25,7 @@ type hallData struct {
 	Connections         []client.Connection
 	Health              client.HealthPage
 	Ref                 client.Reference
+	Engine              client.Engine
 	Doc                 string // the page of the manual that is open
 }
 
@@ -127,6 +128,9 @@ func (v *View) hall(r *http.Request, part string) (hallData, error) {
 	}
 	if err == nil && (part == "" || part == "health" || part == "header") {
 		d.Health, err = v.Src.Health(r.Context())
+	}
+	if err == nil && (part == "" || part == "engine") {
+		d.Engine, err = v.Src.Engine(r.Context())
 	}
 	if d.Doc = r.URL.Query().Get("doc"); v.pages.Lookup("doc-"+d.Doc) == nil {
 		d.Doc = "overview"

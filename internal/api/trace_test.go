@@ -161,6 +161,45 @@ func TestTraceRunning(t *testing.T) {
 	if look.Status != "delayed" || look.FiresAt == nil || look.FiresAt.Sub(time.Now()) < 50*time.Minute || look.Waiting != "its time" {
 		t.Fatalf("the pending later look: %+v", look)
 	}
+	engineMatches(t, l)
+}
+
+// engineMatches: the Engine tab's counts equal what DBOS lists workflow by workflow, the work that
+// waits on a person is counted, the later look is queued, and the tab renders.
+func engineMatches(t *testing.T, l *liveTown) {
+	t.Helper()
+	d := l.srv.Core.F.Ctx
+	e, err := l.srv.Engine(context.Background())
+	if err != nil || len(e.Workflows) != 7 {
+		t.Fatalf("engine: %v %+v", err, e.Workflows)
+	}
+	count := func(name string, opts ...dbos.ListWorkflowsOption) int {
+		ws, err := dbos.ListWorkflows(d, append(opts, dbos.WithFilterName(name), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(ws)
+	}
+	for _, r := range e.Workflows {
+		queued := count(r.Name, dbos.WithFilterStatus(dbos.WorkflowStatusEnqueued, dbos.WorkflowStatusDelayed))
+		running := count(r.Name, dbos.WithFilterStatus(dbos.WorkflowStatusPending))
+		failed := count(r.Name, dbos.WithFilterStatus(dbos.WorkflowStatusError, dbos.WorkflowStatusMaxRecoveryAttemptsExceeded), dbos.WithFilterCompletedAfter(time.Now().Add(-24*time.Hour)))
+		if r.Queued != queued || r.Running != running || r.Failed != failed {
+			t.Fatalf("%s: queued %d running %d failed %d; DBOS lists %d %d %d", r.Name, r.Queued, r.Running, r.Failed, queued, running, failed)
+		}
+		if r.Name == flow.WfWork && r.Person != 1 || r.Name == flow.WfIntake && r.Queued < 1 {
+			t.Fatalf("%s: %+v; want the asking work waiting on a person, the later look queued", r.Name, r)
+		}
+	}
+	var upkeep bool
+	for _, s := range e.Schedules {
+		upkeep = upkeep || s.Name == flow.ScheduleUpkeep && s.Target == flow.WfUpkeep && s.Next != nil && s.Next.After(time.Now())
+	}
+	w := httptest.NewRecorder()
+	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/engine", nil))
+	if b := w.Body.String(); !upkeep || w.Code != 200 || !strings.Contains(b, "Waiting on a person") || !strings.Contains(b, flow.ScheduleUpkeep) {
+		t.Fatalf("schedules %+v; engine part %d: %s", e.Schedules, w.Code, b)
+	}
 }
 
 // TestTraceOld: a Case whose investigations DBOS's history no longer holds says so, and its page
