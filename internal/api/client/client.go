@@ -152,7 +152,7 @@ func (c *Client) Raw(ctx context.Context, path string) ([]byte, error) {
 type WorkEntry struct {
 	At   time.Time `json:"at"`
 	Kind string    `json:"kind"` // start | plan | step | call | inbox | reply | end
-	Ref  string    `json:"ref"`  // the investigation, plan version, work id, call id or inbox id
+	Ref  string    `json:"ref"`  // the investigation, plan version, task id, call id or inbox id
 	By   string    `json:"by"`   // who wrote it; text written by an agent is labelled with it
 	Text string    `json:"text"`
 	USD  float64   `json:"cost_usd,omitempty"`

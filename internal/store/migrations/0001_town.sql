@@ -141,7 +141,7 @@ create table town.plans (
 
 -- tasks: every token the core hands to something that runs on a runner
 create table town.tasks (
-  id            text primary key,       -- step: the work id; watch run: its workflow id
+  id            text primary key,       -- step: the task id; watch run: its workflow id
   kind          text not null check (kind in ('step','watch')),
   name          text,                   -- step: <domain>-<goal>, as people read it; a label, not a key
   investigation text references town.investigations,
@@ -232,11 +232,11 @@ create table town.inbox (
   wait_key    text not null unique,      -- idempotency: '<workflow id>:<purpose>[:<n>]'
   case_id       text not null references town.cases,
   kind        text not null check (kind in ('plan','answer','question','runner','approval','advice','tell')),
-  addressee   text not null,             -- 'session' | 'overseer' | 'task:<work id>'
-  subject     text not null,             -- 'inv:<id>' | 'work:<work id>' | 'def:<kind>/<name>@<version>' | 'town'
+  addressee   text not null,             -- 'session' | 'overseer' | 'task:<task id>'
+  subject     text not null,             -- 'inv:<id>' | 'task:<task id>' | 'def:<kind>/<name>@<version>' | 'town'
   title       text not null,             -- from a code template, never agent text; <= 120 chars
   body        text not null default '',  -- may hold agent text; capped at 4000 chars
-  author      text not null,             -- who wrote the body: 'core' | 'work:<id>' | 'mayor' | 'doctor' | 'session'
+  author      text not null,             -- who wrote the body: 'core' | 'task:<id>' | 'mayor' | 'doctor' | 'session'
   options     jsonb,                     -- optional ["A","B"] for a question
   command     text,                      -- the exact command that answers it
   wf_id       text,                      -- the workflow the reply is sent to; null when nothing waits

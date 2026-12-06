@@ -20,7 +20,7 @@ import (
 )
 
 // fakeSteps is a runner process serving agents and agents:staff whose agent workflow answers from
-// a script instead of running claude. It counts runs per work id.
+// a script instead of running claude. It counts runs per task id.
 type fakeSteps struct {
 	mu     sync.Mutex
 	runs   map[string]int
@@ -82,7 +82,7 @@ func promptKind(p string) string {
 	return ""
 }
 
-// twice reports the work ids that ran more than once.
+// twice reports the task ids that ran more than once.
 func (fs *fakeSteps) twice() []string {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()

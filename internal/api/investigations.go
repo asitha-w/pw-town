@@ -26,7 +26,7 @@ func (s *Server) investigations(ctx context.Context) ([]client.InvRow, error) {
 		coalesce(i.outcome, ''), coalesce(i.answer, ''), i.rounds, i.created_at, i.closed_at,
 		coalesce((select sum(cost_usd) from town.usage u where u.investigation = i.id), 0)::float8,
 		coalesce((select array_agg(b.id || ' ' || b.kind order by b.created_at) from town.inbox b where b.state = 'open'
-			and b.addressee in ('session', 'overseer') and (b.subject = 'inv:' || i.id or b.subject like 'work:' || i.id || '.%')), '{}'),
+			and b.addressee in ('session', 'overseer') and (b.subject = 'inv:' || i.id or b.subject like 'task:' || i.id || '.%')), '{}'),
 		coalesce((select body from town.plans p where p.investigation = i.id order by version desc limit 1), '{}'),
 		exists (select 1 from town.inbox b where b.kind = 'plan' and b.state = 'open' and b.subject = 'inv:' || i.id
 			and b.body like $1 || '%'),

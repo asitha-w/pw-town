@@ -42,7 +42,7 @@ type InvestigationOut struct {
 // StepIn is the agent workflow's input. The task token is not in it: the runner
 // claims it with POST /v1/tasks/<id>/claim.
 type StepIn struct {
-	Task     string     `json:"task"` // the work id: workflow id and tasks.id
+	Task     string     `json:"task"` // the task id: workflow id and tasks.id
 	Role     string     `json:"role"` // worker | mayor
 	Prompt   string     `json:"prompt"`
 	Profile  string     `json:"profile"`
@@ -116,7 +116,7 @@ type inv struct {
 // parked is a step whose worker asked a question (pw question) and ended.
 type parked struct {
 	plan.Park
-	Work string
+	Task string // its task id
 }
 
 // resumed is the next run of a parked step: its continuation number and prompt.
@@ -441,13 +441,13 @@ func (r *inv) mayorTurn(prompt string, round int) (*plan.Turn, error) {
 		var t *plan.Turn
 		err := r.unit(Unit{Name: UnitJudge, Gated: true}, func(rec *Rec) error {
 			r.turns++
-			work := fmt.Sprintf("%s.mayor.%d", r.id, r.turns)
-			h, err := r.startStep(work, StepIn{Task: work, Role: "mayor", Prompt: prompt, Profile: "mayor",
+			task := fmt.Sprintf("%s.mayor.%d", r.id, r.turns)
+			h, err := r.startStep(task, StepIn{Task: task, Role: "mayor", Prompt: prompt, Profile: "mayor",
 				Settings: r.c.capped(r.c.Town.AgentSettings("mayor"))}, QueueStaff, "mayor", 1, r.name(fmt.Sprintf("mayor-turn-%d", r.turns), "", nil))
 			if err != nil {
 				return err
 			}
-			out, err := r.agent(work, "mayor", h, 1, round, true)
+			out, err := r.agent(task, "mayor", h, 1, round, true)
 			if err != nil {
 				return err
 			}
@@ -469,14 +469,14 @@ func (r *inv) mayorTurn(prompt string, round int) (*plan.Turn, error) {
 // agent waits for an agent workflow and writes its end to its task row (round: the judge round a
 // Mayor turn counts for, 0 for a worker), as the unit agent. A parked worker's row is parked
 // already: it is written when the step ends for good, unless always.
-func (r *inv) agent(work, role string, h dbos.WorkflowHandle[StepOut], attempt, round int, always bool) (StepOut, error) {
+func (r *inv) agent(task, role string, h dbos.WorkflowHandle[StepOut], attempt, round int, always bool) (StepOut, error) {
 	var out StepOut
 	err := r.unit(Unit{Name: UnitAgent}, func(rec *Rec) error {
 		var err error
 		if out, err = stepResult(h); err != nil {
 			return err
 		}
-		rec.Child, rec.Task = work, work
+		rec.Child, rec.Task = task, task
 		rec.Labels["role"], rec.Labels["outcome"] = role, out.Outcome
 		if out.Reason != "" {
 			rec.Labels["reason"] = out.Reason
@@ -485,7 +485,7 @@ func (r *inv) agent(work, role string, h dbos.WorkflowHandle[StepOut], attempt, 
 		if out.Outcome == "parked" && !always {
 			return nil
 		}
-		return r.record(work, out, round)
+		return r.record(task, out, round)
 	})
 	return out, err
 }
@@ -508,24 +508,24 @@ func stepResult(h dbos.WorkflowHandle[StepOut]) (StepOut, error) {
 }
 
 // startStep creates the step's task row (unclaimed) and enqueues its agent workflow.
-func (r *inv) startStep(work string, in StepIn, queue, step string, attempt int, name string) (dbos.WorkflowHandle[StepOut], error) {
+func (r *inv) startStep(task string, in StepIn, queue, step string, attempt int, name string) (dbos.WorkflowHandle[StepOut], error) {
 	_, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) (bool, error) {
 		scope, _ := json.Marshal(map[string]any{"connections": in.Uses})
 		_, err := r.c.Pool.Exec(ctx, `insert into town.tasks (id, kind, investigation, plan_version, step, attempt, continuation, queue, profile,
 			token_hash, scope, expires_at, name) values ($1, 'step', $2, $3, $4, $5, $9, $6, $7, '', $8, now() + make_interval(secs => $11), $10)
-			on conflict (id) do nothing`, work, r.id, r.version, step, attempt, queue, in.Profile, scope, r.cont[step].K, name, StepDeadline.Seconds())
+			on conflict (id) do nothing`, task, r.id, r.version, step, attempt, queue, in.Profile, scope, r.cont[step].K, name, StepDeadline.Seconds())
 		return true, err
-	}, dbos.WithStepName("task:"+work))
+	}, dbos.WithStepName("task:"+task))
 	if err != nil {
 		return nil, err
 	}
-	return dbos.Enqueue[StepOut](r.ctx, queue, WfAgent, in, dbos.WithEnqueueWorkflowID(work), dbos.WithEnqueueTimeout(StepDeadline),
+	return dbos.Enqueue[StepOut](r.ctx, queue, WfAgent, in, dbos.WithEnqueueWorkflowID(task), dbos.WithEnqueueTimeout(StepDeadline),
 		dbos.WithEnqueueAttributes(attrs(WfAgent, r.caseID, map[string]any{"investigation": r.id, "step": step,
 			"attempt": attempt, "name": name, "profile": in.Profile})))
 }
 
 // record writes a step's end to its task row (a no-op when the result route already did).
-func (r *inv) record(work string, out StepOut, round int) error {
+func (r *inv) record(task string, out StepOut, round int) error {
 	_, err := dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
 		state := "done"
 		if out.Outcome != "result" {
@@ -536,15 +536,15 @@ func (r *inv) record(work string, out StepOut, round int) error {
 			res = string(out.Result)
 		}
 		_, err := tx.Exec(ctx, `update town.tasks set state = $2, result = coalesce(result, $3::jsonb), fail_reason = $4,
-			ended_at = coalesce(ended_at, now()) where id = $1 and state in ('running', 'parked')`, work, state, res, nilIfEmpty(out.Reason))
+			ended_at = coalesce(ended_at, now()) where id = $1 and state in ('running', 'parked')`, task, state, res, nilIfEmpty(out.Reason))
 		if err == nil {
-			err = inbox.ExpireTells(ctx, tx, "task:"+work) // messages it never read
+			err = inbox.ExpireTells(ctx, tx, "task:"+task) // messages it never read
 		}
 		if err == nil && round > 0 {
 			_, err = tx.Exec(ctx, `update town.investigations set rounds = greatest(rounds, $2) where id = $1`, r.id, round)
 		}
 		return true, err
-	}, dbos.WithStepName("end:"+work))
+	}, dbos.WithStepName("end:"+task))
 	return err
 }
 
@@ -586,7 +586,7 @@ func (r *inv) runSteps() (string, error) {
 func (r *inv) batch(run []plan.Step) error {
 	type started struct {
 		s       plan.Step
-		work    string
+		task    string
 		profile string
 		step    dbos.WorkflowHandle[StepOut]
 	}
@@ -597,11 +597,11 @@ func (r *inv) batch(run []plan.Step) error {
 			r.attempt[s.ID]++
 			r.ks[s.ID] = 0
 		}
-		work := fmt.Sprintf("%s.%s.%d", r.id, s.ID, r.attempt[s.ID])
+		task := fmt.Sprintf("%s.%s.%d", r.id, s.ID, r.attempt[s.ID])
 		if resume { // a park is not a retry: same attempt, the next continuation
-			work += fmt.Sprintf(".c%d", c.K)
+			task += fmt.Sprintf(".c%d", c.K)
 		}
-		h := started{s: s, work: work}
+		h := started{s: s, task: task}
 		var err error
 		switch s.Do {
 		case plan.DoAgent:
@@ -629,7 +629,7 @@ func (r *inv) batch(run []plan.Step) error {
 				r.prompts[s.ID] = prompt
 			}
 			h.profile = profile
-			h.step, err = r.startStep(work, StepIn{Task: work, Role: "worker", Prompt: prompt,
+			h.step, err = r.startStep(task, StepIn{Task: task, Role: "worker", Prompt: prompt,
 				Profile: profile, Settings: set, Uses: s.Uses}, s.Queue, s.ID, r.attempt[s.ID], s.Name)
 			delete(r.cont, s.ID)
 		}
@@ -655,13 +655,13 @@ func (r *inv) batch(run []plan.Step) error {
 		}
 	}
 	for _, h := range hs {
-		out, err := r.agent(h.work, h.profile, h.step, r.attempt[h.s.ID], 0, false)
+		out, err := r.agent(h.task, h.profile, h.step, r.attempt[h.s.ID], 0, false)
 		if err != nil {
 			return err
 		}
 		if out.Outcome == "parked" { // the task row is parked already (pw question); the judge sees it
 			r.status[h.s.ID] = plan.Parked
-			r.parks[h.s.ID] = parked{Park: plan.Park{Question: out.Question, Notes: out.Notes, Options: out.Options}, Work: h.work}
+			r.parks[h.s.ID] = parked{Park: plan.Park{Question: out.Question, Notes: out.Notes, Options: out.Options}, Task: h.task}
 			continue
 		}
 		var res map[string]any

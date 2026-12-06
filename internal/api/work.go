@@ -195,17 +195,17 @@ func (s *Server) taskUsage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-var workIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
+var taskIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
 
 func (s *Server) transcriptPath(id, file string) (string, error) {
-	if !workIDRe.MatchString(id) || (file != "stream" && file != "stderr") {
+	if !taskIDRe.MatchString(id) || (file != "stream" && file != "stderr") {
 		return "", fmt.Errorf("bad task id or file (stream | stderr)")
 	}
 	return filepath.Join(s.Dir, ".pw", "state", "tasks", id, file+".gz"), nil
 }
 
 // taskTranscript is PUT /v1/tasks/{id}/transcript?file=stream|stderr (runner): the gzipped file,
-// kept under .pw/state/tasks/<work id>/.
+// kept under .pw/state/tasks/<task id>/.
 func (s *Server) taskTranscript(w http.ResponseWriter, r *http.Request) {
 	path, err := s.transcriptPath(r.PathValue("id"), r.URL.Query().Get("file"))
 	if err != nil {

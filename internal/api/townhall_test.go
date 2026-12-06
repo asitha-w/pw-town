@@ -78,20 +78,20 @@ func TestTownHallSnapshot(t *testing.T) {
 	inboxRow := func(id, kind, addressee, subject, body, created string) string {
 		return `insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, body, author, created_at)
 			values ('` + id + `', '` + id + `', 'cs-health', '` + kind + `', '` + addressee + `', '` + subject + `', 'code title ` + id + `',
-			'` + body + `', 'work:ik1.v1.a.1', now() - interval '` + created + `')`
+			'` + body + `', 'task:ik1.v1.a.1', now() - interval '` + created + `')`
 	}
 	sqlExec(t, s,
 		`insert into town.cases (id, key, title, source, summary, work) values ('cs-a', 'k/a', 'pods in shop', 'watch', '`+hostile2+`', 'investigating')`,
 		`insert into town.investigations (id, case_id, started_by, goal) values ('ik1', 'cs-a', 'watch:w', 'why')`,
 		inboxRow("rq-note", "advice", "session", "town", hostile1, "2 days"), // older than every approval: still below them
 		inboxRow("rq-watch", "approval", "overseer", "def:watch/w@2", hostile1, "2 minutes"),
-		inboxRow("rq-ques", "question", "session", "work:ik1.v1.a.1", hostile1, "5 minutes"),
+		inboxRow("rq-ques", "question", "session", "task:ik1.v1.a.1", hostile1, "5 minutes"),
 		inboxRow("rq-plan", "plan", "session", "inv:ik1", "The Mayor wants another round: see the steps", "6 minutes"),
 		inboxRow("rq-answ", "answer", "session", "inv:ik1", "", "7 minutes"),
 		inboxRow("rq-runr", "runner", "session", "inv:ik1", "", "8 minutes"),
 		inboxRow("rq-wadv", "advice", "session", "def:w", "", "9 minutes"),                // folded into watch-failing
 		inboxRow("rq-ladv", "advice", "session", "limits:town_day_usd", "", "10 minutes"), // folded into spend-over
-		inboxRow("rq-tell", "tell", "task:ik1.v1.a.1", "work:ik1.v1.a.1", "", "1 minute"), // not for a person
+		inboxRow("rq-tell", "tell", "task:ik1.v1.a.1", "task:ik1.v1.a.1", "", "1 minute"), // not for a person
 		inboxRow("rq-exp1", "question", "session", "inv:ik1", "", "3 hours"),
 		inboxRow("rq-exp2", "question", "session", "inv:ik1", "", "3 days"),
 		`update town.inbox set state = 'expired', expires_at = created_at + interval '1 hour' where id like 'rq-exp%'`,
@@ -164,7 +164,7 @@ func TestTownHallSnapshot(t *testing.T) {
 	// what each row is, who asked and what acting does
 	for id, w := range map[string][4]string{ // kind, subject, investigation, effect
 		"rq-watch": {"approval", "def:watch/w@2", "", "more reach"},
-		"rq-ques":  {"question", "work:ik1.v1.a.1", "ik1", "reply"}, "rq-plan": {"plan", "inv:ik1", "ik1", "reply"},
+		"rq-ques":  {"question", "task:ik1.v1.a.1", "ik1", "reply"}, "rq-plan": {"plan", "inv:ik1", "ik1", "reply"},
 		"rq-answ": {"answer", "inv:ik1", "ik1", "to read"}, "rq-runr": {"runner", "inv:ik1", "ik1", "repair"},
 		"rq-exp1":                       {"expired", "inv:ik1", "", "to read"},
 		"runner-missing:runner:workers": {"problem", "", "", "repair"}, "claude-auth:claude": {"problem", "", "", "more reach"},

@@ -31,9 +31,7 @@ An agent never runs outside `work`. Nothing reaches `work` except through `intak
 These are the engine's names, in `flow/names.go` and nowhere else. The town's words for what a
 person works with (watch, Case, investigation, playbook, Mayor) do not change in this plan.
 
-**Open before step 1 is deployed:** `work` is already the product's word for one step's id (`pw work
-log`, "the work id"). The overseer decides whether the workflow keeps the name `work` or takes
-another; until then it is one constant.
+**Decided:** the workflow is `work`; one step's id, which the product called the work id, is a task id (`town.tasks`, `task:<id>`).
 
 ## What stays in the engine, whoever wrote the plan
 

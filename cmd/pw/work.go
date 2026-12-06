@@ -35,10 +35,10 @@ func newWork() *cobra.Command {
 	var asJSON bool
 	var transcript string
 	logCmd := &cobra.Command{
-		Use:   "log <inv> [--json] [--transcript <work id>]",
+		Use:   "log <inv> [--json] [--transcript <task id>]",
 		Short: "An investigation in time order: its plans, steps with findings, tool calls, inbox rows and who replied, costs",
 		Long: "Text written by agents (findings, questions) is shown as data, labelled with who wrote it.\n" +
-			"--transcript <work id> prints one step's transcript (claude's stream-json) instead.",
+			"--transcript <task id> prints one step's transcript (claude's stream-json) instead.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := coreClient()

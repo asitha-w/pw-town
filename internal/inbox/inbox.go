@@ -66,14 +66,14 @@ var titles = map[string]string{
 	"plan inv":        "Investigation %s needs a plan",
 	"answer inv":      "Investigation %s has an answer",
 	"question inv":    "Investigation %s asks you a question",
-	"question work":   "Worker %s asks a question",
+	"question task":   "Worker %s asks a question",
 	"runner inv":      "Investigation %s waits for a runner",
 	"approval call":   "Refused call %s: %s on %s, rule %s",
 	"approval def":    "Approve %s",
 	"approval config": "Power change #%s waits for your approval",
 	"advice town":     "Advice from the Doctor",
 	"advice def":      "Watch %s needs a look",
-	"tell work":       "A message for worker %s",
+	"tell task":       "A message for worker %s",
 	"advice limits":   "Spend limit %s reached",
 	"answer notice":   "Watch %s has something ready for you",
 }
@@ -197,7 +197,7 @@ type Tell struct {
 	Text string
 }
 
-// TakeTells marks the open tell rows of an addressee ('task:<work id>') delivered and returns
+// TakeTells marks the open tell rows of an addressee ('task:<task id>') delivered and returns
 // them, oldest first: each is delivered once.
 func TakeTells(ctx context.Context, q Q, addressee string) ([]Tell, error) {
 	rows, err := q.Query(ctx, `update town.inbox set state = 'replied', reply = 'delivered', replied_by = 'task', replied_at = now()

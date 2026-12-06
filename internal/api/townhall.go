@@ -119,7 +119,7 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 	// Just happened
 	q("recent", func() (e error) {
 		th.Recent, e = collect[client.Recent](ctx, s, `select * from (
-			select t.ended_at, 'finding', left(t.result->>'finding', 300), 'work:' || t.id, coalesce(i.case_id, '') from town.tasks t
+			select t.ended_at, 'finding', left(t.result->>'finding', 300), 'task:' || t.id, coalesce(i.case_id, '') from town.tasks t
 				left join town.investigations i on i.id = t.investigation
 				where t.kind = 'step' and t.state = 'done' and t.ended_at is not null and t.result->>'finding' is not null
 			union all select gone_at, 'gone', title, coalesce('watch:' || watch, ''), id from town.cases where gone_at is not null
@@ -276,7 +276,7 @@ func (s *Server) agents(ctx context.Context) (client.Agents, error) {
 	a := client.Agents{Rows: []client.AgentRow{}}
 	rows, err := s.Pool.Query(ctx, `select t.id, case when t.profile = 'mayor' then 'mayor' else t.kind end, t.state,
 		coalesce(t.investigation, ''), coalesce(i.case_id, ''), coalesce(t.step, ''), coalesce(t.profile, ''), '',
-		t.started_at, coalesce(t.progress, '{}'), coalesce((select b.id from town.inbox b where b.subject = 'work:' || t.id
+		t.started_at, coalesce(t.progress, '{}'), coalesce((select b.id from town.inbox b where b.subject = 'task:' || t.id
 		and b.state = 'open' and b.addressee in ('session', 'overseer') order by b.created_at desc limit 1), ''),
 		coalesce((select short from town.short_ids s where s.kind = 'agent' and s.ref = t.id), ''), coalesce(t.name, ''), coalesce(tp.title, '')
 		from town.tasks t left join town.investigations i on i.id = t.investigation

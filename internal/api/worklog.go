@@ -119,7 +119,7 @@ func (s *Server) workLog(ctx context.Context, id string) (WorkLog, error) {
 	}
 	if err == nil {
 		err = q(`select id, kind, title, author, state, created_at, reply, replied_by, replied_at from town.inbox where subject = 'inv:' || $1
-			or subject like 'work:' || $1 || '.%' or wait_key like $1 || ':%'`, func(scan func(...any) error) error {
+			or subject like 'task:' || $1 || '.%' or wait_key like $1 || ':%'`, func(scan func(...any) error) error {
 			var e WorkEntry
 			var kind, state string
 			var reply, by *string

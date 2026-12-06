@@ -46,7 +46,7 @@ type Attention struct {
 	Expires    *time.Time `json:"expires,omitempty"`
 	OnTimeout  string     `json:"on_timeout,omitempty"`
 	// Kind is the inbox row's kind, or problem or expired; Subject is the inbox row's subject
-	// (call:<id>, def:watch/<name>@<v>, inv:<id>, work:<task>, config:<n>, town).
+	// (call:<id>, def:watch/<name>@<v>, inv:<id>, task:<id>, config:<n>, town).
 	Kind          string `json:"kind"`
 	Subject       string `json:"subject,omitempty"`
 	Investigation string `json:"investigation,omitempty"`

@@ -41,9 +41,9 @@ func (r *inv) answerParked(t *plan.Turn) (bool, error) {
 			if t.Question != "" {
 				body += "\n\nThe Mayor adds: " + t.Question
 			}
-			key := p.Work + ":q"
+			key := p.Task + ":q"
 			reply, timedOut, err := r.ask(inbox.Item{WaitKey: key, Case: r.caseID, Kind: "question",
-				Addressee: "session", Subject: "work:" + p.Work, Body: runes.Cut(body, 4000, ""), Author: "work:" + p.Work, Options: p.Options,
+				Addressee: "session", Subject: "task:" + p.Task, Body: runes.Cut(body, 4000, ""), Author: "task:" + p.Task, Options: p.Options,
 				Command: `pw reply {id} "<text>"`, Message: MsgReply + key, OnTimeout: c.OnQuestionTimeout}, c.QuestionTimeout)
 			if err != nil {
 				return false, err
@@ -79,15 +79,15 @@ func (r *inv) resume(id, from, reply string) error {
 	}
 	tk, err := dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (took, error) {
 		out := took{At: time.Now().UTC()}
-		if _, err := tx.Exec(ctx, `update town.tasks set state = 'done', ended_at = coalesce(ended_at, now()) where id = $1 and state = 'parked'`, p.Work); err != nil {
+		if _, err := tx.Exec(ctx, `update town.tasks set state = 'done', ended_at = coalesce(ended_at, now()) where id = $1 and state = 'parked'`, p.Task); err != nil {
 			return out, err
 		}
-		tells, err := inbox.TakeTells(ctx, tx, "task:"+p.Work)
+		tells, err := inbox.TakeTells(ctx, tx, "task:"+p.Task)
 		for _, t := range tells {
 			out.Tells = append(out.Tells, t.Text)
 		}
 		return out, err
-	}, dbos.WithStepName("resume:"+p.Work))
+	}, dbos.WithStepName("resume:"+p.Task))
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func (r *inv) resume(id, from, reply string) error {
 func (r *inv) failParked(id, why string) error {
 	p := r.parks[id]
 	delete(r.parks, id)
-	if err := r.record(p.Work, StepOut{Outcome: "failed", Reason: why}, 0); err != nil {
+	if err := r.record(p.Task, StepOut{Outcome: "failed", Reason: why}, 0); err != nil {
 		return err
 	}
 	if r.attempt[id] < 2 {

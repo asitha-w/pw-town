@@ -70,7 +70,7 @@ func TestQuestionParks(t *testing.T) {
 	caseID, id := askCase(t, l, "why is checkout slow")
 	row := waitRow(t, l, caseID, "question")
 	a := id + ".A.1"
-	if row.Subject != "work:"+a || !strings.Contains(row.Body, "Which namespace runs checkout?") || len(row.Options) != 2 {
+	if row.Subject != "task:"+a || !strings.Contains(row.Body, "Which namespace runs checkout?") || len(row.Options) != 2 {
 		t.Fatalf("question row %+v", row)
 	}
 	var aState, bState string

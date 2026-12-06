@@ -21,7 +21,7 @@ import (
 func (s *Server) what(ctx context.Context, a *client.Attention) {
 	sk, sid, _ := strings.Cut(a.Subject, ":")
 	a.Asker = asker(a.Author)
-	if sk == "inv" || sk == "work" {
+	if sk == "inv" || sk == "task" {
 		a.Investigation, _, _ = strings.Cut(sid, ".")
 	}
 	w := &client.What{}
@@ -58,7 +58,7 @@ func (s *Server) what(ctx context.Context, a *client.Attention) {
 			w.Trial = fmt.Sprintf("ok %v, %d findings %s", t.OK, t.Findings, runes.Cut(t.Error, 300, "…"))
 		}
 	case "inbox:question":
-		if sk == "work" {
+		if sk == "task" {
 			a.Asker += ", through the Mayor"
 		}
 	case "inbox:plan":
@@ -105,9 +105,9 @@ func stepText(st plan.Step) string {
 func asker(by string) string {
 	k, v, _ := strings.Cut(by, ":")
 	switch {
-	case k == "work" && strings.Contains(v, ".mayor."):
+	case k == "task" && strings.Contains(v, ".mayor."):
 		return "the Mayor (" + v + ")"
-	case k == "work":
+	case k == "task":
 		return "worker step " + v
 	case k == "watch":
 		return "watch " + v
