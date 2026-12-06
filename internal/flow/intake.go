@@ -155,8 +155,9 @@ func (c *Core) openWork(ctx context.Context, sig Signal) (openWork, error) {
 // signalTx is a signal's transaction: the Case (an alert's opened or fed, a job's made once), then
 // a new investigation unless one runs. An open one whose workflow DBOS will not run again would
 // hold the Case for good (pw doctor names it: investigation-dead): one that failed is resumed
-// from its record, so nothing it already did or paid for is done again; one that was cancelled
-// ends here and a new one starts. Outcome: started, running, resumed or no-case.
+// from its record by pw case reinvestigate, so nothing it already did or paid for is done again,
+// and holds the Case as running for every other signal; one that was cancelled ends here and a
+// new one starts. Outcome: started, running, resumed or no-case.
 func (c *Core) signalTx(ctx context.Context, tx dbos.Tx, sig Signal, open openWork) (ApplyOut, error) {
 	res := ApplyOut{OK: true, Case: sig.Case}
 	nodes := sig.Nodes
@@ -199,6 +200,10 @@ func (c *Core) signalTx(ctx context.Context, tx dbos.Tx, sig Signal, open openWo
 			return res, err
 		}
 	default:
+		if sig.Kind != SigReinvestigate { // only the overseer revives a failed run; for the rest it holds the Case
+			res.Outcome = "running"
+			return res, nil
+		}
 		res.Outcome, res.Investigations = "resumed", []Investigation{{ID: open.ID, Case: res.Case}}
 		return res, nil
 	}

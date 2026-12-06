@@ -2,17 +2,20 @@ package api
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
 // Asking again on a Case whose investigation failed resumes that investigation; on one whose
-// investigation was cancelled, it ends it and starts a new one.
+// investigation was cancelled, it ends it and starts a new one. Any other signal (a job's tick,
+// an alert, a later look) on the failed one finds it running and revives nothing.
 func TestReinvestigateResumesFailed(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
@@ -25,6 +28,21 @@ func TestReinvestigateResumesFailed(t *testing.T) {
 	} {
 		if _, err := db.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for _, sig := range []flow.Signal{{Kind: flow.SigJob, Case: "cs-fail", Job: "j"}, {Kind: flow.SigAlert, Key: "shop/fail", Title: "t"},
+		{Kind: flow.SigLater, Case: "cs-fail"}} {
+		var sent string
+		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) (err error) { sent, err = l.srv.Core.Send(tx, sig); return err }); err != nil {
+			t.Fatal(err)
+		}
+		inv, err := l.srv.Core.Await(sent)
+		var status string
+		var invs int
+		db.QueryRow(ctx, `select status, (select count(*) from town.investigations where case_id = 'cs-fail') from dbos.workflow_status
+			where workflow_uuid = 'ikfail1'`).Scan(&status, &invs)
+		if !errors.Is(err, flow.ErrRunning) || status != "ERROR" || invs != 1 {
+			t.Fatalf("%s on a failed run: %q %v; the run %s, %d investigations", sig.Kind, inv, err, status, invs)
 		}
 	}
 	for caseID, same := range map[string]bool{"cs-fail": true, "cs-cncl": false} {
