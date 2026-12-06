@@ -13,14 +13,18 @@ import (
 // The town reads DBOS's state through DBOS's client, never by SQL on its tables, so a DBOS upgrade
 // that changes its schema changes nothing here.
 
-// queueLoads is the work on each DBOS queue, oldest waiting first in time, from DBOS's aggregates.
-func queueLoads(d dbos.Context) ([]client.QueueRow, error) {
+// queueLoads is the work on each DBOS queue, oldest waiting first in time, from DBOS's aggregates,
+// with every known queue listed, idle or not.
+func queueLoads(d dbos.Context, known ...string) ([]client.QueueRow, error) {
 	rows, err := dbos.GetWorkflowAggregates(d, dbos.GetWorkflowAggregatesInput{GroupByQueueName: true, GroupByStatus: true,
 		SelectCount: true, SelectMinCreatedAt: true, Status: []dbos.WorkflowStatusType{dbos.WorkflowStatusEnqueued, dbos.WorkflowStatusPending}})
 	if err != nil {
 		return nil, err
 	}
 	by := map[string]*client.QueueRow{}
+	for _, q := range known { // idle ones too
+		by[q] = &client.QueueRow{Name: q}
+	}
 	for _, r := range rows {
 		q, st := r.Group["queue_name"], r.Group["status"]
 		if q == nil || st == nil || r.Count == nil {

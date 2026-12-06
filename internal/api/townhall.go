@@ -428,7 +428,7 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 	if err != nil {
 		return d, err
 	}
-	d.Queues, err = queueLoads(s.Core.F.Ctx)
+	d.Queues, err = queueLoads(s.Core.F.Ctx, flow.QueuesOf(s.Town)...)
 	return d, err
 }
 

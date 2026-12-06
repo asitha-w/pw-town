@@ -334,12 +334,12 @@ type EngineRow struct {
 	Queued, Running, Person, Failed int
 }
 
-// ScheduleRow is one DBOS schedule: its target (probe, job or upkeep), state, last and next fire,
-// and how late its last fire started (its fire record).
+// ScheduleRow is one DBOS schedule: its target (probe, job or upkeep), state, next fire, and its
+// last fire and how late that started (its newest fire record; DBOS's last fire without one).
 type ScheduleRow struct {
 	Name, Target, State string
 	Last, Next          *time.Time
-	LateMs              *float64
+	LateMs              *int64
 }
 
 // FailureRow is a workflow that ended in an error, with the Case whose trace shows it.

@@ -75,26 +75,32 @@ func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
 	return e, err
 }
 
-// schedules are DBOS's schedules with their target, the next point of their cron and the late_ms of
-// their last fire record (upkeep has none).
+// schedules are DBOS's schedules with their target, the next point of their cron, and their last
+// fire and its late_ms from their newest fire record (DBOS's last fire resets when the core
+// re-applies the schedules at start; upkeep has no record).
 func (s *Server) schedules(ctx context.Context) ([]client.ScheduleRow, error) {
 	all, err := dbos.ListSchedules(s.Core.F.Ctx)
 	if err != nil {
 		return nil, err
 	}
-	late := map[string]float64{}
+	type fire struct {
+		at time.Time
+		ms int64
+	}
+	last := map[string]*fire{}
 	rows, err := s.Pool.Query(ctx, `select distinct on (labels->>'job', labels->>'watch') coalesce(labels->>'job', ''), coalesce(labels->>'watch', ''),
-		(measures->>'late_ms')::float8 from town.telemetry where kind = $1 and name = $2 order by labels->>'job', labels->>'watch', id desc`, flow.TelemetryUnit, flow.UnitFire)
+		at, (measures->>'late_ms')::bigint from town.telemetry where kind = $1 and name = $2 order by labels->>'job', labels->>'watch', id desc`, flow.TelemetryUnit, flow.UnitFire)
 	if err != nil {
 		return nil, err
 	}
 	var job, w string
-	var ms float64
-	if _, err := pgx.ForEachRow(rows, []any{&job, &w, &ms}, func() error {
+	var f fire
+	if _, err := pgx.ForEachRow(rows, []any{&job, &w, &f.at, &f.ms}, func() error {
+		x := f
 		if job != "" {
-			late[flow.JobSchedule(job)] = ms
+			last[flow.JobSchedule(job)] = &x
 		} else {
-			late[flow.ScheduleName(w)] = ms
+			last[flow.ScheduleName(w)] = &x
 		}
 		return nil
 	}); err != nil {
@@ -119,8 +125,8 @@ func (s *Server) schedules(ctx context.Context) ([]client.ScheduleRow, error) {
 			next := p.Next(time.Now())
 			r.Next = &next
 		}
-		if l, ok := late[sc.ScheduleName]; ok {
-			r.LateMs = &l
+		if f := last[sc.ScheduleName]; f != nil {
+			r.Last, r.LateMs = &f.at, &f.ms
 		}
 		out = append(out, r)
 	}

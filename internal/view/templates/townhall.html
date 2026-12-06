@@ -42,13 +42,13 @@ loads), the schedules and the last failures. Read-only. */}}
 <h3>Queues ({{len $w.Queues}})</h3>
 <table class="watches"><tr><th>Queue</th><th>Waiting</th><th>Running</th><th>Oldest wait</th><th>Served by</th></tr>
 {{range $q := $w.Queues}}<tr><td><b>{{.Name}}</b></td><td>{{.Waiting}}</td><td>{{.Running}}</td><td>{{if .OldestS}}{{.OldestS}}s{{else}}<span class="muted">none</span>{{end}}</td>
-<td>{{range $r := $w.Runners}}{{range .Serves}}{{if eq . $q.Name}}{{$r.Name}} {{end}}{{end}}{{end}}</td></tr>
+<td>{{if eq $q.Name "core"}}the core {{end}}{{range $r := $w.Runners}}{{range .Serves}}{{if eq . $q.Name}}{{$r.Name}} {{end}}{{end}}{{end}}</td></tr>
 {{else}}<tr><td colspan="5" class="muted">No queue.</td></tr>{{end}}</table>
 <h3>Schedules ({{len .Engine.Schedules}})</h3>
 <table class="watches"><tr><th>Schedule</th><th>Starts</th><th>State</th><th>Last fire</th><th>Next fire</th><th>Late</th></tr>
 {{range .Engine.Schedules}}<tr><td><b>{{.Name}}</b></td><td>{{.Target}}</td><td>{{.State}}</td>
 <td>{{with .Last}}{{day .}}{{else}}<span class="muted">not yet</span>{{end}}</td><td>{{with .Next}}{{day .}}{{else}}<span class="muted">not while paused</span>{{end}}</td>
-<td>{{with .LateMs}}{{printf "%.0f" .}} ms{{else}}<span class="muted">no record</span>{{end}}</td></tr>
+<td>{{with .LateMs}}{{ms .}}{{else}}<span class="muted">no record</span>{{end}}</td></tr>
 {{else}}<tr><td colspan="6" class="muted">No schedule.</td></tr>{{end}}</table>
 <h3>Last failures ({{len .Engine.Failures}})</h3>
 <table class="watches"><tr><th>When</th><th>Workflow</th><th>Case</th><th>Error</th></tr>

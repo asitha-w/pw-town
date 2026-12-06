@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +110,11 @@ func TestTraceFinished(t *testing.T) {
 	if r := p.Trace.Rows; r[0].Name != flow.WfSchedule || r[1].Name != flow.WfProbe || r[2].Name != flow.WfIntake || r[3].Name != flow.WfWork {
 		t.Fatalf("the chain reads %v", r[:4])
 	}
+	engineFire(t, l, "zoo")
+	if err := l.srv.Core.SyncSchedules(ctx); err != nil {
+		t.Fatal(err)
+	}
+	engineFire(t, l, "zoo")
 
 	// the watch's own Case gains workflows every tick: past the cap, the newest show, the rest are counted
 	for range 2 {
@@ -214,6 +221,34 @@ func TestTraceRunning(t *testing.T) {
 	engineMatches(t, l)
 }
 
+// engineFire: a watch's schedule shows its newest fire record as its last fire, the late_ms as a
+// duration, and the rendered tab formats no value with a wrong verb.
+func engineFire(t *testing.T, l *liveTown, name string) {
+	t.Helper()
+	var at time.Time
+	var late int64
+	if err := l.srv.Pool.QueryRow(context.Background(), `select at, (measures->>'late_ms')::bigint from town.telemetry where name = $1 and labels->>'watch' = $2
+		order by id desc limit 1`, flow.UnitFire, name).Scan(&at, &late); err != nil {
+		t.Fatal(err)
+	}
+	e, err := l.srv.Engine(context.Background())
+	var row client.ScheduleRow
+	for _, s := range e.Schedules {
+		if s.Name == flow.ScheduleName(name) {
+			row = s
+		}
+	}
+	if err != nil || row.Last == nil || !row.Last.Equal(at) || row.LateMs == nil || *row.LateMs != late {
+		t.Fatalf("schedule %+v (%v); want last fire %s, late %d ms", row, err, at, late)
+	}
+	w := httptest.NewRecorder()
+	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/engine", nil))
+	cell := regexp.MustCompile(`(?s)<b>` + regexp.QuoteMeta(flow.ScheduleName(name)) + `</b>.*?<td>([^<]*)</td></tr>`).FindStringSubmatch(w.Body.String())
+	if b := w.Body.String(); strings.Contains(b, "%!") || cell == nil || regexp.MustCompile(`^[0-9.]+(ms|s|m[0-9.]*s?)$`).FindString(cell[1]) == "" {
+		t.Fatalf("late cell %q; engine part: %s", cell, b)
+	}
+}
+
 // engineMatches: the Engine tab's counts equal what DBOS lists workflow by workflow, the work that
 // waits on a person is counted, the later look is queued, and the tab renders.
 func engineMatches(t *testing.T, l *liveTown) {
@@ -269,5 +304,29 @@ func TestTraceOld(t *testing.T) {
 	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/cases/cs-old", nil))
 	if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, "Older than DBOS's history") || !strings.Contains(b, "Investigation ikold01") {
 		t.Fatalf("old case page %d: %s", w.Code, b)
+	}
+
+	// an idle town lists every registered queue, with zeros and the runners that serve it
+	h, err := l.srv.TownHall(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]client.QueueRow{}
+	for _, q := range h.Watches.Queues {
+		listed[q.Name] = q
+	}
+	w = httptest.NewRecorder()
+	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/engine", nil))
+	for _, q := range flow.QueuesOf(l.srv.Town) {
+		served := "the core"
+		for _, r := range l.srv.Town.Runners {
+			if slices.Contains(r.Serves, q) {
+				served = r.Name
+			}
+		}
+		row := regexp.MustCompile(`(?s)<b>` + regexp.QuoteMeta(q) + `</b></td><td>0</td><td>0</td>.*?<td>[^<]*` + regexp.QuoteMeta(served))
+		if x, ok := listed[q]; !ok || x != (client.QueueRow{Name: q}) || !row.MatchString(w.Body.String()) {
+			t.Fatalf("queue %s (%+v, served by %s) on an idle town: %s", q, x, served, w.Body.String())
+		}
 	}
 }
