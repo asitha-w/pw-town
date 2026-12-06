@@ -447,7 +447,7 @@ func (r *inv) mayorTurn(prompt string, round int) (*plan.Turn, error) {
 			if err != nil {
 				return err
 			}
-			out, err := r.agent(task, "mayor", h, 1, round, true)
+			out, err := r.agent(task, "mayor", "mayor", "", h, 1, round, true)
 			if err != nil {
 				return err
 			}
@@ -455,7 +455,7 @@ func (r *inv) mayorTurn(prompt string, round int) (*plan.Turn, error) {
 			rec.Labels["turn"], rec.Labels["outcome"], rec.Labels["playbook"] = map[bool]string{true: "plan", false: "judge"}[round == 0], "no-turn", r.playbook()
 			rec.Measures["round"] = float64(round)
 			if out.Outcome == "result" && json.Unmarshal(out.Result, &turn) == nil {
-				t, rec.Labels["outcome"] = &turn, cmp.Or(turn.Verdict, "plan")
+				t, rec.Labels["outcome"] = &turn, verdictLabel(cmp.Or(turn.Verdict, "plan"))
 			}
 			return nil
 		})
@@ -466,10 +466,21 @@ func (r *inv) mayorTurn(prompt string, round int) (*plan.Turn, error) {
 	return nil, nil
 }
 
+// verdictLabel is a Mayor verdict as a record's label: only the words the workflow acts on, so a
+// model's free text never reaches a label.
+func verdictLabel(v string) string {
+	switch v {
+	case "plan", "answer", "more", "ask":
+		return v
+	}
+	return "other"
+}
+
 // agent waits for an agent workflow and writes its end to its task row (round: the judge round a
-// Mayor turn counts for, 0 for a worker), as the unit agent. A parked worker's row is parked
-// already: it is written when the step ends for good, unless always.
-func (r *inv) agent(task, role string, h dbos.WorkflowHandle[StepOut], attempt, round int, always bool) (StepOut, error) {
+// Mayor turn counts for, 0 for a worker), as the unit agent. role is worker or mayor, profile the
+// town profile or role it ran under, step the plan step's id (a worker's only). A parked worker's
+// row is parked already: it is written when the step ends for good, unless always.
+func (r *inv) agent(task, role, profile, step string, h dbos.WorkflowHandle[StepOut], attempt, round int, always bool) (StepOut, error) {
 	var out StepOut
 	err := r.unit(Unit{Name: UnitAgent}, func(rec *Rec) error {
 		var err error
@@ -477,7 +488,10 @@ func (r *inv) agent(task, role string, h dbos.WorkflowHandle[StepOut], attempt, 
 			return err
 		}
 		rec.Child, rec.Task = task, task
-		rec.Labels["role"], rec.Labels["outcome"] = role, out.Outcome
+		rec.Labels["role"], rec.Labels["profile"], rec.Labels["outcome"] = role, profile, out.Outcome
+		if step != "" {
+			rec.Labels["step"] = step
+		}
 		if out.Reason != "" {
 			rec.Labels["reason"] = out.Reason
 		}
@@ -655,7 +669,7 @@ func (r *inv) batch(run []plan.Step) error {
 		}
 	}
 	for _, h := range hs {
-		out, err := r.agent(h.task, h.profile, h.step, r.attempt[h.s.ID], 0, false)
+		out, err := r.agent(h.task, "worker", h.profile, h.s.ID, h.step, r.attempt[h.s.ID], 0, false)
 		if err != nil {
 			return err
 		}

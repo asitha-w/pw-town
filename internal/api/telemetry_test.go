@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/town"
 )
 
 // unitRecords counts a run's town.telemetry records by unit, and fails on two records of one unit
@@ -57,12 +58,12 @@ func sameCounts(t *testing.T, what string, got, want map[string]int) {
 // round's record; a new core replays the investigation, and every unit, those finished before the
 // death too, leaves exactly one record.
 func TestTelemetryReplay(t *testing.T) {
-	l := startLiveTown(t)
+	l := startLiveTown(t, func(c *town.Config) { c.Agents["reader"] = town.Agent{Model: "haiku"} })
 	ctx := context.Background()
 	fs := startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
 		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
-			return flow.StepOut{Outcome: "result", Result: json.RawMessage(`{"plan": {"goal": "g", "steps": [{"id": "A", "do": "agent", "prompt": "look"}]}}`)}
+			return flow.StepOut{Outcome: "result", Result: json.RawMessage(`{"plan": {"goal": "g", "steps": [{"id": "A", "do": "agent", "agent": "reader", "prompt": "look"}]}}`)}
 		case in.Role == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "found it", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
@@ -100,11 +101,17 @@ func TestTelemetryReplay(t *testing.T) {
 	sameCounts(t, "investigation", unitRecords(t, s2.Pool, id, caseID, flow.WfWork), map[string]int{flow.UnitRoute: 1, flow.UnitPlaybook: 1,
 		flow.UnitJudge: 2, flow.UnitAgent: 3, flow.UnitRecord: 1, flow.UnitKnow: 2, flow.UnitRounds: 1, flow.UnitAnswer: 1})
 	var waited, ran *float64
-	var runner, role string
-	s2.Pool.QueryRow(ctx, `select (measures->>'waited_ms')::float8, (measures->>'ran_ms')::float8, labels->>'runner', labels->>'role'
-		from town.telemetry where run = $1 and name = $2 and measures->>'round' = '0' and labels->>'role' <> 'mayor'`, id, flow.UnitAgent).Scan(&waited, &ran, &runner, &role)
-	if waited == nil || ran == nil || runner != "fake-steps" || role != "worker" {
-		t.Fatalf("A's record: waited %v, ran %v, runner %q, role %q", waited, ran, runner, role)
+	var runner, role, profile, step string
+	s2.Pool.QueryRow(ctx, `select (measures->>'waited_ms')::float8, (measures->>'ran_ms')::float8, labels->>'runner', labels->>'role',
+		labels->>'profile', labels->>'step' from town.telemetry where run = $1 and name = $2 and labels->>'role' = 'worker'`, id, flow.UnitAgent).Scan(&waited, &ran, &runner, &role, &profile, &step)
+	if waited == nil || ran == nil || runner != "fake-steps" || role != "worker" || profile != "reader" || step != "A" {
+		t.Fatalf("A's record: waited %v, ran %v, runner %q, role %q, profile %q, step %q", waited, ran, runner, role, profile, step)
+	}
+	var mayorProfile, mayorStep *string
+	s2.Pool.QueryRow(ctx, `select labels->>'profile', labels->>'step' from town.telemetry where run = $1 and name = $2 and labels->>'role' = 'mayor' limit 1`,
+		id, flow.UnitAgent).Scan(&mayorProfile, &mayorStep)
+	if mayorProfile == nil || *mayorProfile != "mayor" || mayorStep != nil {
+		t.Fatalf("a Mayor turn's agent record: profile %v, step %v", mayorProfile, mayorStep)
 	}
 }
 
