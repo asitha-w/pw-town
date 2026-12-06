@@ -63,6 +63,9 @@ func (c *Core) intake(ctx dbos.Context, sig Signal) (ApplyOut, error) {
 		}
 		return c.intakeRun(ctx, *sig.Run)
 	}
+	if c.Hook != nil {
+		c.Hook("intake")
+	}
 	w := &run{c: c, ctx: ctx, wf: WfIntake, caseID: sig.Case}
 	open, err := dbos.RunAsStep(ctx, func(sctx context.Context) (openWork, error) {
 		return c.openWork(sctx, sig)
@@ -200,15 +203,21 @@ func (c *Core) Send(tx pgx.Tx, sig Signal) (string, error) {
 	return id, err
 }
 
+// AwaitIntake is how long Await waits for intake on the core queue.
+var AwaitIntake = time.Minute
+
 // Await waits for an intake Send started and returns the investigation it started or resumed:
-// ErrRunning when the Case has one running, ErrNoCase when there is no such Case.
+// ErrRunning when the Case has one running, ErrNoCase when there is no such Case, ErrQueued when
+// intake has not run within AwaitIntake (the signal is committed: the work starts when it does).
 func (c *Core) Await(id string) (string, error) {
 	h, err := dbos.RetrieveWorkflow[ApplyOut](c.F.Ctx, id)
 	if err != nil {
 		return "", err
 	}
-	out, err := h.GetResult(dbos.WithHandleTimeout(time.Minute))
+	out, err := h.GetResult(dbos.WithHandleTimeout(AwaitIntake))
 	switch {
+	case errors.Is(err, dbos.ErrTimeout):
+		return "", ErrQueued
 	case err != nil:
 		return "", err
 	case out.Outcome == "running":
@@ -223,6 +232,7 @@ func (c *Core) Await(id string) (string, error) {
 var (
 	ErrRunning = fmt.Errorf("the case already has a running investigation")
 	ErrNoCase  = fmt.Errorf("no such case")
+	ErrQueued  = fmt.Errorf("queued: the core starts the investigation when it takes the signal")
 )
 
 // intakeRun is intake for a probe's run: it parses the output and records it. A trial only

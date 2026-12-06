@@ -129,11 +129,11 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 	return nil
 }
 
-// schedule is what a watch's or a job's schedule starts (its id is set by DBOS): it starts its
-// target as a child, a watch's probe or, for a job, intake with the job's goal. A schedule starts
-// it with no attributes, so it sets its own. Each process of the town fires the same tick; DBOS
-// starts one workflow per tick (its id is the schedule and the scheduled time), so the others end
-// before they get here.
+// schedule is what a watch's or a job's schedule starts (its id is set by DBOS): as the unit fire,
+// it starts its target as a child, a watch's probe or, for a job, intake with the job's goal, and
+// records how late the fire was. A schedule starts it with no attributes, so it sets its own. Each
+// process of the town fires the same tick; DBOS starts one workflow per tick (its id is the
+// schedule and the scheduled time), so the others end before they get here.
 func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, error) {
 	sc, err := dbos.DecodeScheduleContext[schedCtx](in)
 	if err != nil || sc.Name == "" {
@@ -143,31 +143,51 @@ func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, 
 	if err != nil {
 		return nil, err
 	}
-	q := dbos.WithQueue(c.F.Queues[QueueCore])
-	if sc.Kind != town.JobKind {
-		w := &run{c: c, ctx: ctx, wf: WfSchedule, caseID: WatchCase(sc.Name)}
-		more := map[string]any{"watch": sc.Name, "run": "tick"}
-		if err := w.tag(more); err != nil {
-			return nil, err
-		}
-		h, err := dbos.RunWorkflow(ctx, c.probe, WatchTickIn{Name: sc.Name, Kind: "tick"}, dbos.WithWorkflowID(id+".probe"), q,
-			dbos.WithWorkflowAttributes(attrs(WfProbe, w.caseID, more)))
-		if err != nil {
-			return nil, err
-		}
-		return h.GetResult()
+	w := &run{c: c, ctx: ctx, wf: WfSchedule, caseID: WatchCase(sc.Name), watch: sc.Name}
+	more := map[string]any{"watch": sc.Name, "run": "tick"}
+	if sc.Kind == town.JobKind {
+		w.caseID, w.watch, more = JobCase(sc.Name), "", map[string]any{"job": sc.Name, "signal": SigJob}
 	}
-	w := &run{c: c, ctx: ctx, wf: WfSchedule, caseID: JobCase(sc.Name)}
-	more := map[string]any{"job": sc.Name, "signal": SigJob}
 	if err := w.tag(more); err != nil {
 		return nil, err
 	}
+	var out any
+	err = w.unit(Unit{Name: UnitFire}, func(rec *Rec) error {
+		late, err := dbos.RunAsStep(ctx, func(context.Context) (time.Duration, error) {
+			return time.Since(in.ScheduledTime), nil
+		}, dbos.WithStepName("late"))
+		rec.Measures["late_ms"] = float64(max(late, 0).Milliseconds())
+		rec.Labels["target"], rec.Labels["outcome"] = WfProbe, "started"
+		if err != nil {
+			return err
+		}
+		if sc.Kind == town.JobKind {
+			rec.Labels["target"], rec.Labels["job"] = SigJob, sc.Name
+			out, err = c.fireJob(ctx, w, id, sc.Name, more)
+			if out == nil && err == nil {
+				rec.Labels["outcome"] = "skipped"
+			}
+			return err
+		}
+		h, err := dbos.RunWorkflow(ctx, c.probe, WatchTickIn{Name: sc.Name, Kind: "tick"}, dbos.WithWorkflowID(id+".probe"),
+			dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfProbe, w.caseID, more)))
+		if err == nil {
+			out, err = h.GetResult()
+		}
+		return err
+	})
+	return out, err
+}
+
+// fireJob starts a job's intake with its goal and waits for it; nil when the job is retired or
+// paused since the tick was scheduled, or the town is stopped (pw stop).
+func (c *Core) fireJob(ctx dbos.Context, w *run, id, name string, more map[string]any) (any, error) {
 	goal, err := dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
 		var body string
 		var stopped bool
 		err := c.Pool.QueryRow(sctx, `select body, exists (select 1 from town.settings where key = 'stopped') from town.defs
-			where kind = 'job' and name = $1 and state = 'active'`, sc.Name).Scan(&body, &stopped)
-		if err != nil || stopped { // retired or paused since the tick was scheduled, or the town is stopped (pw stop)
+			where kind = 'job' and name = $1 and state = 'active'`, name).Scan(&body, &stopped)
+		if err != nil || stopped {
 			return "", nil
 		}
 		j, err := town.ParseJob(body, nil)
@@ -176,8 +196,8 @@ func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, 
 	if err != nil || goal == "" {
 		return nil, err
 	}
-	h, err := dbos.RunWorkflow(ctx, c.intake, Signal{Kind: SigJob, Case: w.caseID, Job: sc.Name, By: "job:" + sc.Name, Goal: goal},
-		dbos.WithWorkflowID(id+".intake"), q, dbos.WithWorkflowAttributes(attrs(WfIntake, w.caseID, more)))
+	h, err := dbos.RunWorkflow(ctx, c.intake, Signal{Kind: SigJob, Case: w.caseID, Job: name, By: "job:" + name, Goal: goal},
+		dbos.WithWorkflowID(id+".intake"), dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfIntake, w.caseID, more)))
 	if err != nil {
 		return nil, err
 	}

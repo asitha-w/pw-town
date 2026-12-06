@@ -305,9 +305,16 @@ func newCase() *cobra.Command {
 	}, &cobra.Command{
 		Use: "reinvestigate <case>", Short: "Start a new investigation on a Case", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var out struct{ Investigation string }
+			var out struct {
+				Investigation string
+				Queued        bool
+			}
 			if err := do(cmd, http.MethodPost, "/v1/cases/"+url.PathEscape(args[0])+"/reinvestigate", nil, &out); err != nil {
 				return err
+			}
+			if out.Queued {
+				fmt.Fprintf(cmd.OutOrStdout(), "queued: the investigation starts when the core takes it; follow it: pw case show %s\n", args[0])
+				return nil
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s\ncase %s; follow it: pw work log %s\n", out.Investigation, args[0], out.Investigation)
 			return nil

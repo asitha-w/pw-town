@@ -98,15 +98,19 @@ nothing is built twice.
     assert; a new test shows a run that is killed and replayed leaves exactly one record per unit;
     a watch tick end to end leaves the records of its chain.
 - [ ] **2. One front door.**
-  - `intake` is the only way work starts: `pw ask`, `pw case reinvestigate`, an alert and a
-    probe's findings all hand it a signal. One Case, one running `work`, stays the database's rule.
-    The alert signal has no caller yet: a way in from outside is new reach and the owner's decision.
-  - A schedule's target is a probe or a job: a goal and a role, with no script. A job goes through
-    `intake` onto a Case like any other signal. A new standing schedule is new reach and waits for
-    the overseer's approval as a new watch does.
-  - The Mayor's judge turn may ask for a later look: a one-off delayed start that comes back
-    through `intake` onto the same Case, with the connections that Case's work already had. It
-    counts against the rounds cap and the spend limits.
+  - `intake` is the only way work starts: `pw ask`, `pw case reinvestigate`, an alert, a job's
+    schedule, a probe's findings and the Mayor's later look all hand it a signal. One Case, one
+    running `work`, stays the database's rule. The alert signal has no caller yet: a way in from
+    outside is new reach and the owner's decision.
+  - A schedule's target is a probe or a job, started as a child; each fire leaves a `fire` record
+    (target, name, how late it fired). A job is a goal and a role with no script, run every 1h to
+    24h. It has no trial; it waits for the overseer's approval as a new watch does, and each run
+    goes through `intake` onto the job's Case, where its result goes to a Mayor turn.
+  - The Mayor's judge turn may ask for a later look, waiting 1m to 7d. The investigation ends
+    unanswered (reason `later`); after the wait `intake` starts a new investigation on the same
+    Case that follows the first. Its steps may use only the connections the first one's steps
+    used, its rounds and spend count against the first one's limits, and it drops itself if other
+    work is running on the Case when it fires.
   - An agent's result goes to a Mayor turn; a plan closes without one only by the Mayor's own
     `done:` rule, and a cheaper close for a responder is left until the trends show what those turns cost.
   - Proof: each kind of signal reaches `work` through `intake` and no other way (a test fails if
@@ -115,6 +119,7 @@ nothing is built twice.
   - The run trace on the Case page: the tree of workflows for the Case and the recorded steps
     inside each, with status, duration, cost and what it waits on. A Case older than DBOS's history
     falls back to the town's record without engine timing.
+  - The trace shows a pending later look with the time it fires.
   - The Engine tab in the Town Hall: the seven workflows (queued, running, waiting on a person,
     failed in the last day), queues, schedules with last and next fire, recent failures linking to
     their trace.

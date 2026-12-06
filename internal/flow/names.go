@@ -57,6 +57,7 @@ const (
 	UnitScript   = "script"   // send a script to a runner, wait for it and record its end
 	UnitPrune    = "prune"    // delete DBOS's record of old finished work
 	UnitLater    = "later"    // start the Mayor's later look: intake, delayed, back on the same Case
+	UnitFire     = "fire"     // a schedule fires: start its target (probe or job) and record how late it was
 )
 
 // TelemetryUnit is the kind of a town.telemetry record that one unit run left.

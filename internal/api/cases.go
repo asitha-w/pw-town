@@ -209,8 +209,12 @@ func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 	})
 	if err == nil && sent != "" {
 		var inv string
-		inv, err = s.Core.Await(sent)
-		t.Investigation = &inv
+		switch inv, err = s.Core.Await(sent); {
+		case errors.Is(err, flow.ErrQueued): // committed: the investigation starts when the core takes it
+			err, t.Note = nil, "The ask is queued; its investigation starts when the core takes it. Follow it: pw case show "+t.ID
+		case err == nil:
+			t.Investigation = &inv
+		}
 	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
@@ -262,6 +266,8 @@ func (s *Server) caseReinvestigate(w http.ResponseWriter, r *http.Request) {
 		id, err = s.Core.Await(id)
 	}
 	switch {
+	case errors.Is(err, flow.ErrQueued): // committed: the investigation starts when the core takes it
+		s.reply(w, r, http.StatusAccepted, map[string]any{"queued": true})
 	case errors.Is(err, flow.ErrRunning), errors.Is(err, flow.ErrNoCase):
 		fail(w, http.StatusConflict, err.Error())
 	case err != nil:

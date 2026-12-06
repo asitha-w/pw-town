@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -96,6 +97,12 @@ func TestFrontDoor(t *testing.T) {
 	var route string
 	if err != nil || l.srv.Pool.QueryRow(ctx, `select id, route from town.investigations where case_id = $1`, flow.JobCase("budget")).Scan(&inv, &route) != nil || route != plan.RouteResponder {
 		t.Fatalf("job tick: %v, route %q", err, route)
+	}
+	var target, job string
+	l.srv.Pool.QueryRow(ctx, `select labels->>'target', labels->>'job' from town.telemetry where run = $1 and name = $2`,
+		h.GetWorkflowID(), flow.UnitFire).Scan(&target, &job)
+	if target != flow.SigJob || job != "budget" {
+		t.Fatalf("the job's fire record: target %q, job %q", target, job)
 	}
 	invs = append(invs, inv)
 
@@ -206,5 +213,98 @@ func TestLaterLook(t *testing.T) {
 	defer mu.Unlock()
 	if len(offers) != 2 || !strings.Contains(offers[0], "gh") || strings.Contains(offers[1], "gh") || !strings.Contains(offers[1], "kube") {
 		t.Fatalf("connections offered to the plans: %q", offers)
+	}
+}
+
+// TestSignalQueued: when intake has not run within flow.AwaitIntake (a busy core queue), the
+// committed signal is not an error: pw ask returns its Case with no investigation yet and says
+// it is queued, pw case reinvestigate answers 202 queued; both investigations start once intake
+// runs.
+func TestSignalQueued(t *testing.T) {
+	old := flow.AwaitIntake
+	flow.AwaitIntake = time.Second
+	t.Cleanup(func() { flow.AwaitIntake = old })
+	l := startLiveTown(t)
+	ctx := context.Background()
+	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
+		switch {
+		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look"}}}})
+		case in.Role == "mayor":
+			return result(map[string]any{"verdict": "answer", "answer": "found it", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
+		}
+		return finding("seen", 0.9)
+	})
+	hold := make(chan struct{})
+	l.srv.Core.Hook = func(p string) {
+		if p == "intake" {
+			<-hold // the core queue is busy
+		}
+	}
+	var asked Case
+	if err := post(ctx, l.session, "/v1/cases", map[string]any{"title": "why is shop slow", "ask": "why is shop slow"}, &asked); err != nil ||
+		asked.Investigation != nil || !strings.Contains(asked.Note, "queued") {
+		t.Fatalf("ask on a busy queue: %v %+v", err, asked)
+	}
+	caseID := "cs-shopqueued"
+	if _, err := l.srv.Pool.Exec(ctx, `insert into town.cases (id, key, title, source) values ($1, 'shop/queued', 'why', 'overseer')`, caseID); err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	code, err := l.session.Do(ctx, "POST", "/v1/cases/"+caseID+"/reinvestigate", map[string]string{}, &out)
+	if err != nil || code != 202 || out["queued"] != true {
+		t.Fatalf("reinvestigate on a busy queue: %d %v %v", code, out, err)
+	}
+	close(hold)
+	for _, c := range []string{asked.ID, caseID} {
+		var inv string
+		for deadline := time.Now().Add(60 * time.Second); inv == "" && time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+			l.srv.Pool.QueryRow(ctx, `select id from town.investigations where case_id = $1`, c).Scan(&inv)
+		}
+		if inv == "" {
+			t.Fatalf("the queued signal for %s started nothing", c)
+		}
+		if o := awaitInvestigation(t, l.srv.Core.F.Ctx, inv); o.Outcome != "answered" {
+			t.Fatalf("%s: %+v", inv, o)
+		}
+	}
+}
+
+// TestLaterLookRefusesOtherConnections: a later look's plan check reads the town as the look sees
+// it: a plan naming a connection the first investigation's steps did not use is refused with the
+// refusal a plan naming an unknown connection gets, and the overseer is asked for a plan.
+func TestLaterLookRefusesOtherConnections(t *testing.T) {
+	old := plan.LaterMin
+	plan.LaterMin = time.Second
+	t.Cleanup(func() { plan.LaterMin = old })
+	l := startLiveTown(t)
+	ctx := context.Background()
+	var plans, judged atomic.Int32
+	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
+		switch {
+		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+			uses := map[int32]string{1: "kube"}[plans.Add(1)]
+			uses = cmp.Or(uses, "gh") // the look's plan reaches for a connection the first never used
+			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look", "uses": []string{uses}}}}})
+		case in.Role == "mayor" && judged.Add(1) == 1:
+			return result(map[string]any{"verdict": "later", "after": "2s", "why": "the rollout is still going"})
+		case in.Role == "mayor":
+			return result(map[string]any{"verdict": "answer", "answer": "rolled out", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
+		}
+		return finding("seen", 0.9)
+	})
+	caseID, first := openCase(t, l, "shop/narrow")
+	row := waitRow(t, l, caseID, "plan")
+	var second string
+	l.srv.Pool.QueryRow(ctx, `select id from town.investigations where case_id = $1 and id <> $2`, caseID, first).Scan(&second)
+	unknown := (&plan.Doc{Goal: "g", Steps: []plan.Step{{ID: "A", Do: plan.DoAgent, Prompt: "look", Uses: []string{"nope"}}}}).Validate(l.srv.Town)
+	if second == "" || unknown == nil || !strings.Contains(row.Body, `no connection "gh"`) || !strings.Contains(unknown.Error(), `no connection "nope"`) {
+		t.Fatalf("the look (%q) was not refused as an unknown connection is (%v): %s", second, unknown, row.Body)
+	}
+	if err := post(ctx, l.session, "/v1/investigations/"+second+"/plan", map[string]string{"text": `{"goal": "g", "steps": [{"id": "A", "do": "agent", "prompt": "look", "uses": ["kube"]}]}`}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if o := awaitInvestigation(t, l.srv.Core.F.Ctx, second); o.Outcome != "answered" {
+		t.Fatalf("the look: %+v", o)
 	}
 }

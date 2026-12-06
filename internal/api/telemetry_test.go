@@ -168,7 +168,14 @@ func TestTelemetryWatchTick(t *testing.T) {
 		}
 	}
 
-	sameCounts(t, "schedule", unitRecords(t, l.srv.Pool, h.GetWorkflowID(), own, flow.WfSchedule), map[string]int{})
+	sameCounts(t, "schedule", unitRecords(t, l.srv.Pool, h.GetWorkflowID(), own, flow.WfSchedule), map[string]int{flow.UnitFire: 1})
+	var target, fired string
+	var late *float64
+	l.srv.Pool.QueryRow(ctx, `select labels->>'target', labels->>'watch', (measures->>'late_ms')::float8 from town.telemetry where run = $1`,
+		h.GetWorkflowID()).Scan(&target, &fired, &late)
+	if target != flow.WfProbe || fired != "zoo" || late == nil {
+		t.Fatalf("fire record: target %q, watch %q, late %v", target, fired, late)
+	}
 	sameCounts(t, "probe", unitRecords(t, l.srv.Pool, probe, own, flow.WfProbe), map[string]int{flow.UnitScript: 1})
 	sameCounts(t, "intake", unitRecords(t, l.srv.Pool, intake, own, flow.WfIntake), map[string]int{flow.UnitCases: 1})
 	sameCounts(t, "work", unitRecords(t, l.srv.Pool, inv, caseID, flow.WfWork), map[string]int{flow.UnitRoute: 1, flow.UnitPlaybook: 1,
