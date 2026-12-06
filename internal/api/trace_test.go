@@ -105,6 +105,47 @@ func TestTraceFinished(t *testing.T) {
 	if r := p.Trace.Rows; r[0].Name != flow.WfSchedule || r[1].Name != flow.WfProbe || r[2].Name != flow.WfIntake || r[3].Name != flow.WfWork {
 		t.Fatalf("the chain reads %v", r[:4])
 	}
+
+	// the watch's own Case gains workflows every tick: past the cap, the newest show, the rest are counted
+	for range 2 {
+		h, err := dbos.TriggerSchedule[string](d, flow.ScheduleName("zoo"))
+		if err == nil {
+			_, err = h.GetResult(dbos.WithHandleTimeout(90 * time.Second))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func(n int) { maxTrace = n }(maxTrace)
+	maxTrace = 2
+	own := flow.WatchCase("zoo")
+	all, _ := dbos.ListWorkflows(d, dbos.WithFilterAttributes(map[string]any{"case": own}), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+	if p, err = l.srv.CasePage(ctx, own); err != nil {
+		t.Fatal(err)
+	}
+	shown := map[string]bool{}
+	for _, r := range p.Trace.Rows {
+		shown[r.ID] = true
+	}
+	hidden := 0
+	for _, h := range all {
+		for _, w := range all {
+			if !shown[h.ID] && shown[w.ID] && h.CreatedAt.After(w.CreatedAt) {
+				t.Fatalf("%s is not shown, though newer than %s", h.ID, w.ID)
+			}
+		}
+		if !shown[h.ID] {
+			hidden++
+		}
+	}
+	if hidden == 0 || p.Trace.Older != hidden {
+		t.Fatalf("%d workflows on %s, %d not shown; the trace says %d older: %+v", len(all), own, hidden, p.Trace.Older, p.Trace.Rows)
+	}
+	w := httptest.NewRecorder()
+	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/cases/"+own, nil))
+	if b := w.Body.String(); !strings.Contains(b, fmt.Sprintf("%d older workflows of this Case", hidden)) {
+		t.Fatalf("watch case page %d: %s", w.Code, b)
+	}
 }
 
 // TestTraceRunning: a running Case. Its work waits on a person (the plan's ask step); then a

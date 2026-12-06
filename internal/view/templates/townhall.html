@@ -36,7 +36,7 @@ you act on. Without the script these are anchors and every section shows, one un
 {{/* the Engine tab: what DBOS holds for the seven workflows, the queues (the Activity tab's own
 loads), the schedules and the last failures. Read-only. */}}
 {{define "part-engine"}}{{$w := .Watches}}<h2>Engine</h2>
-<p class="muted">Every run of the town is one of seven workflows, kept by DBOS in the town's Postgres. Counts are as DBOS has them now; failed is the last day.</p>
+<p class="muted">Every run of the town is one of seven workflows, kept by DBOS in the town's Postgres. Counts are as DBOS has them now; failed is the last day. Work waiting on a person is also running: the columns are not a sum.</p>
 <table class="watches" id="engine-workflows"><tr><th>Workflow</th><th>Queued</th><th>Running</th><th>Waiting on a person</th><th>Failed</th></tr>
 {{range .Engine.Workflows}}<tr><td><b>{{.Name}}</b></td><td>{{.Queued}}</td><td>{{.Running}}</td><td>{{.Person}}</td><td>{{.Failed}}</td></tr>{{end}}</table>
 <h3>Queues ({{len $w.Queues}})</h3>

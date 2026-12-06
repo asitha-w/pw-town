@@ -208,8 +208,9 @@ type CasePage struct {
 // investigations but DBOS's history no longer holds their workflows: the page then shows only the
 // town's record.
 type Trace struct {
-	Rows []TraceRow `json:"rows"`
-	Old  bool       `json:"old,omitempty"`
+	Rows  []TraceRow `json:"rows"`
+	Old   bool       `json:"old,omitempty"`
+	Older int        `json:"older,omitempty"` // the Case's workflows older than the newest shown, not read
 }
 
 // TraceRow is one workflow of a trace. Waiting says what a workflow that has not ended waits on;

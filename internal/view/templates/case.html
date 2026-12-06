@@ -15,6 +15,7 @@
 {{end}}<p class="label">In your session: <code>pw watch runs {{slice .Case.Key 6}}</code></p></section>{{end}}
 
 <section class="card" id="trace"><h2>Run trace <span class="muted">(what the engine ran for this Case and what led to it, oldest first)</span></h2>
+{{with .Trace.Older}}<p class="muted" id="older">{{.}} older workflows of this Case, within DBOS's history, are not shown: the trace shows the newest.</p>{{end}}
 {{if .Trace.Old}}<p class="muted">Older than DBOS's history: the investigations below are the town's record, without engine timing.</p>
 {{else}}{{range .Trace.Rows}}<details class="run trace d{{.Depth}}" data-k="t/{{.ID}}"><summary><b>{{.Name}}</b> · <b class="{{if eq .Status "error"}}sev-broken{{else}}muted{{end}}">{{.Status}}</b>
   · {{clock .Start}} · {{ms .Ms}}{{with .Waiting}} · waiting on {{.}}{{end}}{{with .FiresAt}} · fires {{day .}}{{end}}{{with .Runner}} · {{.}}{{end}}

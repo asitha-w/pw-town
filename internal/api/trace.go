@@ -14,13 +14,15 @@ import (
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
-// MaxTrace caps the workflows a trace reads; a Case with more shows its oldest.
-const MaxTrace = 300
+// maxTrace caps the workflows of the Case a trace reads in full: its newest. A watch's or job's own
+// Case gains some every tick; the older ones are counted, not shown.
+var maxTrace = 40
 
 // trace is the run trace of a Case, read from DBOS through its client and from town.telemetry:
 // the workflows whose case attribute is the Case, the ancestors that led there from another Case
 // (on a finding's Case: the watch's intake, probe and fire), and under each its recorded steps,
-// grouped by the unit whose record spans them. Per load: one ListWorkflows by attribute, one per
+// grouped by the unit whose record spans them. Per load: one ListWorkflows by attribute (the
+// newest maxTrace; one count of the Case's workflows when there are that many), one per
 // level of ancestors (at most three), one GetWorkflowSteps per workflow, and two queries on the
 // town's tables (the unit records, the open inbox rows that wait on a person).
 func (s *Server) trace(ctx context.Context, caseID string) (client.Trace, error) {
@@ -30,9 +32,18 @@ func (s *Server) trace(ctx context.Context, caseID string) (client.Trace, error)
 	}
 	d := s.Core.F.Ctx
 	opt := []dbos.ListWorkflowsOption{dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false)}
-	ws, err := dbos.ListWorkflows(d, append(opt, dbos.WithFilterAttributes(map[string]any{"case": caseID}), dbos.WithFilterLimit(MaxTrace))...)
+	ws, err := dbos.ListWorkflows(d, append(opt, dbos.WithFilterAttributes(map[string]any{"case": caseID}), dbos.WithFilterSortDesc(), dbos.WithFilterLimit(maxTrace))...)
 	if err != nil {
 		return tr, err
+	}
+	if len(ws) == maxTrace {
+		n, err := dbos.GetWorkflowAggregates(d, dbos.GetWorkflowAggregatesInput{GroupByStatus: true, SelectCount: true, Attributes: map[string]any{"case": caseID}})
+		if err != nil {
+			return tr, err
+		}
+		for _, a := range n {
+			tr.Older += int(*cmp.Or(a.Count, new(int64)))
+		}
 	}
 	by := map[string]dbos.WorkflowStatus{}
 	for _, w := range ws {
@@ -54,6 +65,11 @@ func (s *Server) trace(ctx context.Context, caseID string) (client.Trace, error)
 		}
 		for _, p := range ps {
 			by[p.ID] = p
+		}
+	}
+	for _, w := range by { // an ancestor may be of the Case too: shown, so not older
+		if tr.Older > 0 && w.Attributes["case"] == caseID {
+			tr.Older--
 		}
 	}
 	if len(by) == 0 {
