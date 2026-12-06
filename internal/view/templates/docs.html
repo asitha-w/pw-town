@@ -50,10 +50,10 @@ pw stop      halt every agent at once (the kill switch); pw start lets them run 
 {{define "doc-workflows"}}
 <p>Everything the town does runs as one of seven workflows on DBOS. DBOS records every move a workflow makes and its result in Postgres, and after a restart it replays that record: the workflow takes the same path to where it stopped, and only then does real work again.</p>
 <table><tr><th>Workflow</th><th>Runs on</th><th>What it does</th><th>What is dynamic</th></tr>
-<tr><td><code>schedule</code></td><td>core</td><td>Fires on a cron: a watch's tick. Loads the watch and queues its script on the <code>watches</code> queue, one run at a time per watch.</td><td>nothing</td></tr>
-<tr><td><code>probe</code></td><td>core</td><td>The same for a run started by hand or a trial.</td><td>nothing</td></tr>
+<tr><td><code>schedule</code></td><td>core</td><td>Fires on a cron and starts its target: a watch's <code>probe</code>, or <code>intake</code> with a job's goal. A job (<code>pw job</code>) is a goal and a role with no script; like a watch, it runs only once you approve it.</td><td>nothing</td></tr>
+<tr><td><code>probe</code></td><td>core</td><td>One run of a watch, on its schedule, by hand or as a trial: loads the watch and queues its script on the <code>watches</code> queue, one run at a time per watch.</td><td>nothing</td></tr>
 <tr><td><code>script</code></td><td>local runner</td><td>Runs the watch's script once, with the connections its header names.</td><td><b>the code</b>: the watch's own script</td></tr>
-<tr><td><code>intake</code></td><td>core</td><td>In one transaction: opens, refreshes and clears Cases, and creates the investigations their findings call for; then starts them.</td><td>nothing</td></tr>
+<tr><td><code>intake</code></td><td>core</td><td>The one front door: a probe's findings, <code>pw ask</code>, <code>pw case reinvestigate</code>, an alert, a job's run and the Mayor's later look all come here. In one transaction it opens, refreshes and clears Cases and creates the investigations they call for; then it starts them. Nothing else starts <code>work</code>.</td><td>nothing</td></tr>
 <tr><td><code>work</code></td><td>core</td><td>An investigation: acts on a plan, round after round, until it answers or stops.</td><td><b>the plan</b>: which steps, how many, in what order</td></tr>
 <tr><td><code>agent</code></td><td>a runner</td><td>One Claude run: a worker step or a Mayor turn.</td><td>the prompt</td></tr>
 <tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>.</td><td>nothing</td></tr>
@@ -67,12 +67,14 @@ loop:
         answer  write it and stop
         ask     wait for you
         more    add its steps to the plan, go round again
+        later   stop; after the wait, intake starts a new investigation on the Case
+                with only the connections this one used, within the same limits
     a worker that asked you something is resumed with your reply</pre>
 <p>The same loop runs for every Case. What differs is the data it meets: the plan, what each worker found, each verdict of the Mayor, your replies. Each takes the loop down a different branch, so every Case leaves a different record. The Mayor and you decide; the workflow carries it out; DBOS keeps the score.</p>
 <p>A replay works because everything that can differ comes back from the record: a Mayor turn or a worker step is a child workflow whose result is recorded, and a step's id is fixed (<code>&lt;investigation&gt;.&lt;step&gt;.&lt;attempt&gt;</code>), so a crash between starting a step and waiting for it never starts it twice.</p>
 <h3>From a finding to an answer</h3>
 <ol>
-<li>A watch's <code>schedule</code> ticks and queues the run.</li>
+<li>A watch's <code>schedule</code> ticks and starts its <code>probe</code>, which queues the run.</li>
 <li>The local runner takes the <code>script</code> and runs it. Each line it prints is a finding.</li>
 <li><code>intake</code> opens a Case for a new key. If the watch has a <code>respond:</code> line, the same transaction creates an investigation and starts it.</li>
 <li>The investigation (<code>work</code>) builds its plan: the responder's one step, a playbook, or a Mayor turn.</li>

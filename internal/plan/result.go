@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/asitha-w/pw-town/internal/town"
 )
@@ -82,7 +83,7 @@ func (c Cited) check(ev []Evidence) error {
 // Turn is what a Mayor turn returns: a plan, or a verdict on a round.
 type Turn struct {
 	Plan     *Doc       `json:"plan,omitempty"`
-	Verdict  string     `json:"verdict,omitempty"` // answer | more | ask
+	Verdict  string     `json:"verdict,omitempty"` // answer | more | ask | later
 	Answer   string     `json:"answer,omitempty"`
 	Evidence []Evidence `json:"evidence,omitempty"`
 	Steps    []Step     `json:"steps,omitempty"`
@@ -92,6 +93,8 @@ type Turn struct {
 	Replies map[string]string `json:"replies,omitempty"`
 	// For is the parked step an ask is on behalf of: its question goes to the overseer.
 	For string `json:"for,omitempty"`
+	// After is how long a later verdict waits before the Case is looked at again (a Go duration).
+	After string `json:"after,omitempty"`
 	// Learn is what an answer says about a playbook: the one used and whether it held, or one the
 	// Mayor writes or changes from what the investigation found.
 	Learn *Learn `json:"playbook,omitempty"`
@@ -116,7 +119,7 @@ type Learn struct {
 func CheckTurn(raw []byte, cfg *town.Config, c Cited) (*Turn, error) {
 	var t Turn
 	if err := strictJSON(raw, &t); err != nil {
-		return nil, fmt.Errorf("a turn is {\"plan\": ...} or {\"verdict\": \"answer\"|\"more\"|\"ask\", ...}: %w", err)
+		return nil, fmt.Errorf("a turn is {\"plan\": ...} or {\"verdict\": \"answer\"|\"more\"|\"ask\"|\"later\", ...}: %w", err)
 	}
 	if t.Plan != nil {
 		if t.Verdict != "" {
@@ -157,10 +160,29 @@ func CheckTurn(raw []byte, cfg *town.Config, c Cited) (*Turn, error) {
 		if (strings.TrimSpace(t.Question) == "" && t.For == "") || strings.TrimSpace(t.Why) == "" {
 			return nil, errors.New("ask needs why, and a question or for: the parked step whose question goes to the overseer")
 		}
+	case "later":
+		if _, err := LaterAfter(t.After); err != nil || strings.TrimSpace(t.Why) == "" {
+			return nil, fmt.Errorf("later needs why, and after: how long to wait, %s to %s (like 30m or 6h)", LaterMin, LaterMax)
+		}
 	default:
-		return nil, fmt.Errorf("verdict must be answer, more or ask, not %q", t.Verdict)
+		return nil, fmt.Errorf("verdict must be answer, more, ask or later, not %q", t.Verdict)
 	}
 	return &t, nil
+}
+
+// The wait a later verdict may ask for.
+var (
+	LaterMin = time.Minute
+	LaterMax = 7 * 24 * time.Hour
+)
+
+// LaterAfter is a later verdict's wait, refused outside LaterMin to LaterMax.
+func LaterAfter(after string) (time.Duration, error) {
+	d, err := town.ParseDuration(after)
+	if err == nil && (d < LaterMin || d > LaterMax) {
+		err = fmt.Errorf("after %s is not between %s and %s", d, LaterMin, LaterMax)
+	}
+	return d, err
 }
 
 func strictJSON(raw []byte, v any) error {

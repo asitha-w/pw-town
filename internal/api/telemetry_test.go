@@ -115,7 +115,7 @@ func TestTelemetryReplay(t *testing.T) {
 	}
 }
 
-// TestTelemetryWatchTick: a watch's schedule fires; its tick runs the script, intake opens a Case
+// TestTelemetryWatchTick: a watch's schedule fires and starts its probe, which runs the script; intake opens a Case
 // and starts the responder, which answers. Every workflow of the chain carries its kind and Case,
 // and each leaves its records, none with a word of the finding or the prompt.
 func TestTelemetryWatchTick(t *testing.T) {
@@ -152,12 +152,12 @@ func TestTelemetryWatchTick(t *testing.T) {
 	}
 
 	own := flow.WatchCase("zoo")
-	intake := script + ".apply"
+	intake, probe := script+".apply", h.GetWorkflowID()+".probe"
 	agents, err := dbos.ListWorkflows(d, dbos.WithFilterParentWorkflowID(inv), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 	if err != nil || len(agents) != 2 { // the responder's step and the judge's turn
 		t.Fatalf("agents of %s: %d %v", inv, len(agents), err)
 	}
-	for id, want := range map[string][2]string{h.GetWorkflowID(): {flow.WfSchedule, own}, script: {flow.WfScript, own},
+	for id, want := range map[string][2]string{h.GetWorkflowID(): {flow.WfSchedule, own}, probe: {flow.WfProbe, own}, script: {flow.WfScript, own},
 		intake: {flow.WfIntake, own}, inv: {flow.WfWork, caseID}, agents[0].ID: {flow.WfAgent, caseID}, agents[1].ID: {flow.WfAgent, caseID}} {
 		ws, err := dbos.ListWorkflows(d, dbos.WithFilterWorkflowIDs(id), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 		if err != nil || len(ws) != 1 {
@@ -168,14 +168,15 @@ func TestTelemetryWatchTick(t *testing.T) {
 		}
 	}
 
-	sameCounts(t, "schedule", unitRecords(t, l.srv.Pool, h.GetWorkflowID(), own, flow.WfSchedule), map[string]int{flow.UnitScript: 1})
+	sameCounts(t, "schedule", unitRecords(t, l.srv.Pool, h.GetWorkflowID(), own, flow.WfSchedule), map[string]int{})
+	sameCounts(t, "probe", unitRecords(t, l.srv.Pool, probe, own, flow.WfProbe), map[string]int{flow.UnitScript: 1})
 	sameCounts(t, "intake", unitRecords(t, l.srv.Pool, intake, own, flow.WfIntake), map[string]int{flow.UnitCases: 1})
 	sameCounts(t, "work", unitRecords(t, l.srv.Pool, inv, caseID, flow.WfWork), map[string]int{flow.UnitRoute: 1, flow.UnitPlaybook: 1,
 		flow.UnitRecord: 1, flow.UnitKnow: 2, flow.UnitRounds: 1, flow.UnitAgent: 2, flow.UnitJudge: 1, flow.UnitAnswer: 1})
 	var outcome, runner, watchLabel string
 	var opened float64
 	l.srv.Pool.QueryRow(ctx, `select s.labels->>'outcome', s.labels->>'runner', s.labels->>'watch', (c.measures->>'new')::float8
-		from town.telemetry s, town.telemetry c where s.run = $1 and c.run = $2`, h.GetWorkflowID(), intake).Scan(&outcome, &runner, &watchLabel, &opened)
+		from town.telemetry s, town.telemetry c where s.run = $1 and c.run = $2`, probe, intake).Scan(&outcome, &runner, &watchLabel, &opened)
 	if outcome != "ok" || runner != "runner-l1" || watchLabel != "zoo" || opened != 1 {
 		t.Fatalf("script record: outcome %q, runner %q, watch %q; cases record: %v opened", outcome, runner, watchLabel, opened)
 	}

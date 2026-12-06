@@ -28,10 +28,10 @@ const (
 // own words (watch, Case, investigation, playbook, Mayor) are what a person works with; these are
 // what DBOS records and lists. Each is used through its constant only, never spelled out.
 const (
-	WfSchedule = "schedule" // fires on a cron: a watch's tick runs the probe's body
+	WfSchedule = "schedule" // fires on a cron: starts its target, a watch's probe or a job's intake
 	WfProbe    = "probe"    // one check started by hand or as a trial: a script on a runner, its output to intake
 	WfScript   = "script"   // on a runner: runs a watch script and returns its raw output
-	WfIntake   = "intake"   // takes a script's output: opens, feeds and closes Cases, starts work
+	WfIntake   = "intake"   // the one front door: takes a signal, opens, feeds and closes Cases, starts work
 	WfWork     = "work"     // the Mayor's flow on a Case: plan, agents, judge, answer, learn
 	WfAgent    = "agent"    // on a runner: one Claude run, a worker step or a Mayor turn
 	WfUpkeep   = "upkeep"   // daily housekeeping of DBOS's history
@@ -56,6 +56,7 @@ const (
 	UnitRecord   = "record"   // a run's history: a plan's next version
 	UnitScript   = "script"   // send a script to a runner, wait for it and record its end
 	UnitPrune    = "prune"    // delete DBOS's record of old finished work
+	UnitLater    = "later"    // start the Mayor's later look: intake, delayed, back on the same Case
 )
 
 // TelemetryUnit is the kind of a town.telemetry record that one unit run left.

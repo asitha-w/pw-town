@@ -36,11 +36,11 @@ create unique index connections_one_active on town.connections (name) where stat
 
 -- defs: versioned watches and roles
 create table town.defs (
-  kind        text not null check (kind in ('watch','role')),
+  kind        text not null check (kind in ('watch','role','job')),
   name        text not null check (name ~ '^[a-z][a-z0-9-]{0,39}$'),
   version     int  not null,
-  body        text not null,            -- the watch's script, or the role's instructions
-  header      jsonb not null,           -- watch: the parsed header; role: {about, connections, model, quiet}
+  body        text not null,            -- the watch's script, the role's instructions, or the job's file
+  header      jsonb not null,           -- watch, job: the parsed header; role: {about, connections, model, quiet}
   state       text not null check (state in ('proposed','active','paused','retired','rejected')),
   trial       jsonb,                    -- watch: {"run": "<workflow id>", "ok": true, "findings": 0,
                                         --         "output": "<capped>", "error": null, "at": "..."}
@@ -87,11 +87,11 @@ create table town.cases (
   id            text primary key,       -- 'cs-' + 6 base32; 'cs-health' for Town Health
   key           text not null unique,   -- from the finding ('ingress/302/shop-api'), or 'ask/<id>'
   title         text not null,          -- capped 120 chars; from the finding's summary or the asker
-  source        text not null check (source in ('watch','mayor','overseer','doctor','alert')),
+  source        text not null check (source in ('watch','mayor','overseer','doctor','alert','job')),
   watch         text,                   -- set when source = 'watch'
   work          text not null default 'idle'   -- what the town is doing on it
                 check (work in ('idle','investigating','waiting')),
-  standing      boolean not null default false,   -- Town Health and a watch's own Case: always live, never seen
+  standing      boolean not null default false,   -- Town Health, a watch's own Case, a job's Case: always live, never seen
   summary       text,                   -- the last finding's summary, capped 300 chars
   details       jsonb not null default '{}',
   nodes         text[] not null default '{}',     -- knowledge node ids
@@ -115,12 +115,15 @@ insert into town.cases (id, key, title, source, standing)
 create table town.investigations (
   id          text primary key,         -- 'ik' + 5 base32
   case_id       text not null references town.cases,
-  started_by  text not null,            -- 'watch:<name>' | 'mayor' | 'overseer'
+  started_by  text not null,            -- 'watch:<name>' | 'job:<name>' | 'mayor' (a later look) | 'overseer' | 'alert'
   goal        text not null,
   labels      jsonb not null default '{}',
   nodes       text[] not null default '{}',
   route       text check (route in ('responder','mayor')),
   rounds      int  not null default 0,  -- judge rounds used (limits.max_rounds)
+  follows     text references town.investigations, -- a later look: the first investigation of its chain, whose
+                                        -- rounds and spend it counts against
+  uses        text[],                   -- a later look: the only connections its steps may use
   created_at  timestamptz not null default now(),
   outcome     text check (outcome in ('answered','unanswered','stopped')),
   stop_reason text,                     -- 'no-plan' | 'kill-switch' | 'spend-limit' | 'cancelled'

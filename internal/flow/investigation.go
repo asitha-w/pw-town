@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
-	"github.com/jackc/pgx/v5"
 	"gopkg.in/yaml.v3"
 
 	"github.com/asitha-w/pw-town/internal/inbox"
@@ -70,6 +69,8 @@ type invStart struct {
 	Route    string
 	Watch    string
 	Settings invSettings
+	Follows  string   // a later look: the first investigation of its chain
+	Uses     []string // a later look: the only connections its steps may use; nil: no such bound
 }
 
 // invSettings are the settings of town.yaml that steer the investigation's control flow, as they
@@ -81,6 +82,9 @@ type invSettings struct {
 	InvestigationUSD  float64
 	QuestionTimeout   time.Duration
 	OnQuestionTimeout string
+	// A later look counts against its chain's limits: the rounds and spend of those before it.
+	UsedRounds int
+	SpentUSD   float64
 }
 
 // checked is a plan, or why it was refused, as a saved step: the checks read town.yaml.
@@ -111,6 +115,8 @@ type inv struct {
 	ks      map[string]int     // continuations of each step's current attempt
 	known   string             // describe text of the investigation's nodes, for worker prompts
 	set     invSettings        // the settings it started with
+	cfg     *town.Config       // the town as its plans see it: a later look's has only its connections
+	follows string             // a later look: the first investigation of its chain
 }
 
 // parked is a step whose worker asked a question (pw question) and ended.
@@ -148,7 +154,7 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 		release()
 		return InvestigationOut{Outcome: "stopped", Reason: "closed"}, err
 	}
-	r.brief, r.set = st.Brief, st.Settings
+	r.brief, r.set, r.cfg, r.follows = st.Brief, st.Settings, c.narrow(st.Uses), st.Follows
 	r.attrs(0)
 	// the playbook first: the Mayor plans from how the town does this job, when it knows
 	err = r.unit(Unit{Name: UnitPlaybook}, func(rec *Rec) error {
@@ -189,7 +195,7 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 		return InvestigationOut{}, err
 	}
 	r.brief.Nodes, r.brief.Known, r.known = k.Nodes, k.Text, k.Text
-	limit := r.set.MaxRounds
+	limit := r.set.MaxRounds - r.set.UsedRounds
 	for round := 0; ; {
 		if stopped, err := r.runSteps(); err != nil || stopped != "" {
 			return r.stop(stopped, err)
@@ -229,6 +235,8 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 			r.note = "the last judge turn failed; judge again"
 		case t.Verdict == "answer":
 			return r.answer(t.Answer, t.Evidence, "judge", t.Learn)
+		case t.Verdict == "later":
+			return r.later(t)
 		case t.Verdict == "more" && len(t.Steps) == 0: // only replies to parked workers
 		case t.Verdict == "ask" && askedFor: // the parked worker's question went to you
 		case t.Verdict == "more":
@@ -239,7 +247,7 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 			added, err := r.check(fmt.Sprintf("steps-check:%d", round), func() (*plan.Doc, error) {
 				d := *r.doc
 				d.Steps = slices.Clone(r.doc.Steps)
-				return &d, d.Add(slices.Clone(steps), c.Town)
+				return &d, d.Add(slices.Clone(steps), r.cfg)
 			})
 			if err != nil {
 				return InvestigationOut{}, err
@@ -277,9 +285,9 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 	var key, summary, details string
 	err := tx.QueryRow(ctx, `select i.outcome, i.route, i.goal, i.nodes, t.key, t.title, coalesce(t.summary,''),
 		t.source, coalesce(t.watch,''), coalesce((select array_agg(e->>'text') from jsonb_array_elements(t.details->'said') e), '{}'),
-		coalesce(t.details::text, '{}')
+		coalesce(t.details::text, '{}'), coalesce(i.follows, ''), i.uses
 		from town.investigations i join town.cases t on t.id = i.case_id where i.id = $1`, in.ID).
-		Scan(&outcome, &route, &s.Goal, &s.Nodes, &key, &st.Brief.Title, &summary, &s.Source, &s.Watch, &st.Brief.Said, &details)
+		Scan(&outcome, &route, &s.Goal, &s.Nodes, &key, &st.Brief.Title, &summary, &s.Source, &s.Watch, &st.Brief.Said, &details, &st.Follows, &st.Uses)
 	if err != nil {
 		return st, fmt.Errorf("investigation %s: %w", in.ID, err)
 	}
@@ -293,9 +301,25 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 	if err := LoadPlaybooks(ctx, tx, c.Town); err != nil {
 		return st, err
 	}
-	st.Brief.Town, st.Watch = plan.TownOffer(c.Town), s.Watch
+	st.Brief.Town, st.Watch = plan.TownOffer(c.narrow(st.Uses)), s.Watch
 	st.Settings = invSettings{Autonomy: c.Town.Autonomy, MaxRounds: c.Town.Limits.MaxRounds, InvestigationUSD: c.Town.Limits.InvestigationUSD,
 		QuestionTimeout: c.Town.HITL.QuestionTimeout.D(), OnQuestionTimeout: c.Town.HITL.OnQuestionTimeout}
+	if st.Follows != "" {
+		if err := tx.QueryRow(ctx, `select coalesce(sum(rounds), 0), coalesce((select sum(cost_usd) from town.usage where investigation in
+			(select id from town.investigations where (id = $1 or follows = $1) and id <> $2)), 0)::float8
+			from town.investigations where (id = $1 or follows = $1) and id <> $2`, st.Follows, in.ID).Scan(&st.Settings.UsedRounds, &st.Settings.SpentUSD); err != nil {
+			return st, err
+		}
+	}
+	if route != nil && *route == plan.RouteResponder && s.Source == "job" {
+		var body string
+		if tx.QueryRow(ctx, `select body from town.defs where kind = 'job' and name = $1 and state in ('active','paused')`,
+			strings.TrimPrefix(key, "job/")).Scan(&body) == nil {
+			if j, err := town.ParseJob(body, nil); err == nil {
+				s.Respond, s.Role = s.Goal, j.Role // the job's goal is its one step, worked as its role
+			}
+		}
+	}
 	s.Source = subjectSource(s.Source)
 	if route != nil && *route == plan.RouteResponder && s.Watch != "" {
 		s.Respond = s.Goal
@@ -318,6 +342,56 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 		err = inbox.SetCaseWork(ctx, tx, in.Case, "investigating")
 	}
 	return st, err
+}
+
+// later ends the investigation with a later look: intake, started as a child and delayed by the
+// turn's after, starts a new investigation on the same Case. That one may use only the connections
+// this one's steps used, and counts against the rounds and spend of the chain it continues. The
+// end comes first, so the look never finds its Case still held by this one. The delayed child is
+// DBOS's: it survives a restart and fires once (its id is this one's).
+func (r *inv) later(t *plan.Turn) (InvestigationOut, error) {
+	after, _ := plan.LaterAfter(t.After) // checked with the turn (plan.CheckTurn)
+	uses := []string{}                   // not nil: a look whose steps used no connection may use none
+	for _, s := range r.doc.Steps {
+		for _, u := range s.Uses {
+			if !slices.Contains(uses, u) {
+				uses = append(uses, u)
+			}
+		}
+	}
+	slices.Sort(uses)
+	sig := Signal{Kind: SigLater, Case: r.caseID, By: "mayor", Follows: cmp.Or(r.follows, r.id), Uses: uses}
+	out, err := r.end("unanswered", "later", nil)
+	if err != nil {
+		return out, err
+	}
+	if err := r.unit(Unit{Name: UnitLater}, func(rec *Rec) error {
+		rec.Measures["after_s"], rec.Measures["connections"] = after.Seconds(), float64(len(uses))
+		_, err := dbos.RunWorkflow(r.ctx, r.c.intake, sig, dbos.WithWorkflowID(r.id+".later"), dbos.WithQueue(r.c.F.Queues[QueueCore]),
+			dbos.WithDelay(after), dbos.WithWorkflowAttributes(attrs(WfIntake, r.caseID, map[string]any{"signal": SigLater})))
+		return err
+	}); err != nil {
+		return InvestigationOut{}, err
+	}
+	if r.c.Hook != nil {
+		r.c.Hook("later")
+	}
+	return out, nil
+}
+
+// narrow is the town as a later look's plans see it: only the connections in uses (nil: all).
+func (c *Core) narrow(uses []string) *town.Config {
+	if uses == nil {
+		return c.Town
+	}
+	n := *c.Town
+	n.Connections = map[string]town.Connection{}
+	for _, u := range uses {
+		if k, ok := c.Town.Connections[u]; ok {
+			n.Connections[u] = k
+		}
+	}
+	return &n
 }
 
 // subjectSource is a Case's source as routing sees it: event, alert or question.
@@ -376,7 +450,7 @@ func (r *inv) mayorPlan() (*plan.Doc, error) {
 	}
 	why := "The Mayor's planning turn failed."
 	if t != nil && t.Plan != nil {
-		v, err := r.check("plan-check", func() (*plan.Doc, error) { return t.Plan, t.Plan.Validate(r.c.Town) })
+		v, err := r.check("plan-check", func() (*plan.Doc, error) { return t.Plan, t.Plan.Validate(r.cfg) })
 		if err != nil {
 			return nil, err
 		}
@@ -390,7 +464,7 @@ func (r *inv) mayorPlan() (*plan.Doc, error) {
 		if err != nil || timedOut || strings.TrimSpace(reply) == "stop" {
 			return nil, err
 		}
-		p, err := r.check(fmt.Sprintf("plan-parse:%d", i), func() (*plan.Doc, error) { return plan.Parse([]byte(reply), r.c.Town) })
+		p, err := r.check(fmt.Sprintf("plan-parse:%d", i), func() (*plan.Doc, error) { return plan.Parse([]byte(reply), r.cfg) })
 		if err != nil || p.Err == "" {
 			return p.Doc, err
 		}
@@ -470,7 +544,7 @@ func (r *inv) mayorTurn(prompt string, round int) (*plan.Turn, error) {
 // model's free text never reaches a label.
 func verdictLabel(v string) string {
 	switch v {
-	case "plan", "answer", "more", "ask":
+	case "plan", "answer", "more", "ask", "later":
 		return v
 	}
 	return "other"
@@ -636,7 +710,7 @@ func (r *inv) batch(run []plan.Step) error {
 					set.Model = role.Model
 				}
 			}
-			prompt := plan.WorkerPrompt(r.doc.Goal, s, inputs, r.known, r.caseID, r.c.Town)
+			prompt := plan.WorkerPrompt(r.doc.Goal, s, inputs, r.known, r.caseID, r.cfg)
 			if resume {
 				prompt = c.Prompt
 			} else {
@@ -784,7 +858,7 @@ func (r *inv) outOfRounds(round, limit int) string {
 		err := r.c.Pool.QueryRow(ctx, `select coalesce(sum(cost_usd), 0)::float8 from town.usage where investigation = $1`, r.id).Scan(&usd)
 		return usd, err
 	}, dbos.WithStepName(fmt.Sprintf("spent:%d", round)))
-	if err == nil && spent >= r.set.InvestigationUSD {
+	if err == nil && spent+r.set.SpentUSD >= r.set.InvestigationUSD {
 		return "spend-limit"
 	}
 	return ""
@@ -915,59 +989,6 @@ func (r *inv) endTx(outcome, reason string) error {
 	}, dbos.WithStepName("end"))
 	return err
 }
-
-// StartInvestigation opens an investigation on a Case and enqueues its workflow, in the caller's
-// transaction (pw case reinvestigate, pw ask): either both exist after commit or neither, so a
-// crash never leaves a running row with no workflow, which would block the Case for good. A Case
-// has at most one running investigation: ErrRunning (the transaction is then aborted).
-func (c *Core) StartInvestigation(ctx context.Context, tx pgx.Tx, caseID, startedBy, goal string, nodes []string) (string, error) {
-	// An open investigation whose workflow DBOS will not run again would hold the Case for good (pw
-	// doctor names it: investigation-dead). One that failed is resumed from its record, so nothing it
-	// already did or paid for is done again; one that was cancelled ends here and a new one starts.
-	var open string
-	if err := tx.QueryRow(ctx, `select id from town.investigations where case_id = $1 and outcome is null`, caseID).Scan(&open); err == nil {
-		dead, err := DeadWorkflows(c.F.Ctx, []string{open})
-		if err != nil {
-			return "", err
-		}
-		switch dead[open] {
-		case "":
-		case string(dbos.WorkflowStatusCancelled):
-			if _, err := tx.Exec(ctx, `update town.investigations set outcome = 'stopped', stop_reason = 'cancelled', closed_at = now()
-				where id = $1`, open); err != nil {
-				return "", err
-			}
-		default:
-			_, err := dbos.ResumeWorkflow[InvestigationOut](c.F.Ctx, open, dbos.WithResumeQueue(QueueCore))
-			return open, err
-		}
-	}
-	id := inbox.NewID("ik")[:7]
-	tag, err := tx.Exec(ctx, `insert into town.investigations (id, case_id, started_by, goal, nodes)
-		select $1, t.id, $3, coalesce(nullif($4, ''), t.title), t.nodes || $5::text[] from town.cases t where t.id = $2`,
-		id, caseID, startedBy, goal, nodes)
-	if err != nil {
-		if strings.Contains(err.Error(), "investigations_one_running") {
-			return "", ErrRunning
-		}
-		return "", err
-	}
-	if tag.RowsAffected() == 0 {
-		return "", ErrNoCase
-	}
-	if _, err := tx.Exec(ctx, `update town.cases set investigation = $2 where id = $1`, caseID, id); err != nil {
-		return "", err
-	}
-	_, err = dbos.Enqueue[InvestigationOut](c.F.Ctx, QueueCore, WfWork, InvestigationIn{ID: id, Case: caseID},
-		dbos.WithEnqueueWorkflowID(id), dbos.WithEnqueueTransaction(tx), dbos.WithEnqueueAttributes(attrs(WfWork, caseID, nil)))
-	return id, err
-}
-
-// Errors of StartInvestigation.
-var (
-	ErrRunning = fmt.Errorf("the case already has a running investigation")
-	ErrNoCase  = fmt.Errorf("no such case")
-)
 
 // DeadWorkflows returns, of the given workflow ids, those DBOS will not run again, with their status.
 func DeadWorkflows(d dbos.Context, ids []string) (map[string]string, error) {

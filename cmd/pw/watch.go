@@ -61,21 +61,6 @@ func newWatch() *cobra.Command {
 		}
 		return wi, nil
 	}
-	state := func(verb string) *cobra.Command {
-		return &cobra.Command{
-			Use: verb + " <name>", Short: map[string]string{"pause": "Pause a watch: its schedule fires no ticks",
-				"resume": "Resume a paused watch", "reject": "Reject the proposed version (its approval is withdrawn)"}[verb],
-			Args: cobra.ExactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				var d defRow
-				if err := do(cmd, http.MethodPost, "/v1/defs/watch/"+args[0]+"/"+verb, nil, &d); err != nil {
-					return err
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s v%d: %s\n", d.Name, d.Version, d.State)
-				return nil
-			},
-		}
-	}
 	w.AddCommand(&cobra.Command{
 		Use: "propose <file>", Short: "Propose a watch (a new version if the name exists) and try it once", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -94,30 +79,6 @@ func newWatch() *cobra.Command {
 		Use: "trial <name>", Short: "Try the proposed version once and print what it found", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return trial(cmd, args[0]) },
 	}, &cobra.Command{
-		Use: "approve <name>", Short: "Approve the proposed version: it then runs on its schedule",
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			wi, err := get(cmd, args[0])
-			if err != nil {
-				return err
-			}
-			var d *defRow
-			for i := range wi.Versions {
-				if wi.Versions[i].State == "proposed" {
-					d = &wi.Versions[i]
-					break
-				}
-			}
-			if d == nil {
-				return exitErr(ExitError, "no proposed version of %s", args[0])
-			}
-			if err := do(cmd, http.MethodPost, "/v1/defs/watch/"+d.Name+"/activate", map[string]any{"version": d.Version}, nil); err != nil {
-				return exitErr(ExitStopped, "%v", err)
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s v%d is active; it runs on its schedule\n", d.Name, d.Version)
-			return nil
-		},
-	}, state("pause"), state("resume"), state("reject"), &cobra.Command{
 		Use: "list", Short: "The watches: live or newest version of each", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var ds []defRow
@@ -203,7 +164,89 @@ func newWatch() *cobra.Command {
 			return nil
 		},
 	})
+	w.AddCommand(defVerbs("watch")...)
 	return w
+}
+
+// newJob is pw job: standing work with no script, approved as a watch is.
+func newJob() *cobra.Command {
+	j := &cobra.Command{Use: "job", Short: "Jobs (a goal and a role on a schedule): propose, approve, pause, resume, list"}
+	j.AddCommand(&cobra.Command{
+		Use: "propose <file>", Short: "Propose a job (a new version if the name exists): the overseer approves it", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			body, err := os.ReadFile(args[0])
+			if err != nil {
+				return err
+			}
+			var d defRow
+			if err := do(cmd, http.MethodPost, "/v1/defs", map[string]string{"kind": "job", "body": string(body)}, &d); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "proposed %s v%d; approval asked: the overseer runs pw job approve %s\n", d.Name, d.Version, d.Name)
+			return nil
+		},
+	}, &cobra.Command{
+		Use: "list", Short: "The jobs: live or newest version of each", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var ds []defRow
+			if err := do(cmd, http.MethodGet, "/v1/defs", nil, &ds); err != nil {
+				return err
+			}
+			for _, d := range ds {
+				if d.Kind == "job" {
+					fmt.Fprintf(cmd.OutOrStdout(), "%-24s v%-3d %s\n", d.Name, d.Version, d.State)
+				}
+			}
+			return nil
+		},
+	})
+	j.AddCommand(defVerbs("job")...)
+	return j
+}
+
+// defVerbs are a definition's state changes: approve the proposed version, pause, resume, reject.
+func defVerbs(kind string) []*cobra.Command {
+	state := func(verb string) *cobra.Command {
+		return &cobra.Command{
+			Use: verb + " <name>", Short: map[string]string{"pause": "Pause a " + kind + ": its schedule fires no ticks",
+				"resume": "Resume a paused " + kind, "reject": "Reject the proposed version (its approval is withdrawn)"}[verb],
+			Args: cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				var d defRow
+				if err := do(cmd, http.MethodPost, "/v1/defs/"+kind+"/"+args[0]+"/"+verb, nil, &d); err != nil {
+					return err
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "%s v%d: %s\n", d.Name, d.Version, d.State)
+				return nil
+			},
+		}
+	}
+	approve := &cobra.Command{
+		Use: "approve <name>", Short: "Approve the proposed version: it then runs on its schedule",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var wi watchInfo
+			if err := do(cmd, http.MethodGet, "/v1/defs/"+kind+"/"+args[0], nil, &wi); err != nil {
+				return err
+			}
+			var d *defRow
+			for i := range wi.Versions {
+				if wi.Versions[i].State == "proposed" {
+					d = &wi.Versions[i]
+					break
+				}
+			}
+			if d == nil {
+				return exitErr(ExitError, "no proposed version of %s", args[0])
+			}
+			if err := do(cmd, http.MethodPost, "/v1/defs/"+kind+"/"+d.Name+"/activate", map[string]any{"version": d.Version}, nil); err != nil {
+				return exitErr(ExitStopped, "%v", err)
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s v%d is active; it runs on its schedule\n", d.Name, d.Version)
+			return nil
+		},
+	}
+	return []*cobra.Command{approve, state("pause"), state("resume"), state("reject")}
 }
 
 func when(t *time.Time) string {

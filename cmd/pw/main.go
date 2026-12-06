@@ -46,7 +46,7 @@ func newRoot() *cobra.Command {
 		// see it
 		newStatus(), newNow(), newView(), newInbox(), newCases(), newCase(), newWork(), newKnow(), newID(), newRole(),
 		// work it
-		newAsk(), newReply(), newPlan(), newAnswer(), newX(), newWatch(),
+		newAsk(), newReply(), newPlan(), newAnswer(), newX(), newWatch(), newJob(),
 		// what agents and the town's own processes run
 		newResult(), newQuestion(), newGuardBash(), newCore(), newRunner(), newVersion())
 	return root

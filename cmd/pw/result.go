@@ -15,7 +15,7 @@ import (
 )
 
 func newResult() *cobra.Command {
-	var finding, raw, planArg, verdict, answer, steps, question, why, forStep, playbook string
+	var finding, raw, planArg, verdict, answer, steps, question, why, forStep, playbook, after string
 	var evidence, replies []string
 	var confidence float64
 	cmd := &cobra.Command{
@@ -38,6 +38,7 @@ A Mayor turn submits a plan or a verdict:
       --playbook '<YAML: the playbook used and whether it held, or one to write or change; or none: <why>>'
   pw result --verdict more --steps '<steps as YAML or JSON>' --why "<text>"
   pw result --verdict ask --question "<text>" --why "<text>"
+  pw result --verdict later --after 6h --why "<what may have changed by then>"
 
 A parked worker's question (shown in the judge prompt) is answered with --reply <step>="<text>"
 on a more verdict (with or without --steps), or sent to the overseer with --verdict ask
@@ -53,6 +54,8 @@ longer works.`,
 			switch verdict {
 			case "answer", "more", "ask":
 				body, err = verdictBody(verdict, answer, steps, question, why, forStep, playbook, evidence, replies)
+			case "later":
+				body, err = json.Marshal(map[string]string{"verdict": verdict, "after": after, "why": why})
 			default:
 				body, err = resultBody(finding, evidence, confidence, raw, planArg, verdict, cmd.Flags().Changed("confidence"))
 			}
@@ -75,11 +78,12 @@ longer works.`,
 	f.Float64Var(&confidence, "confidence", 0, "0 to 1")
 	f.StringVar(&raw, "json", "", "the whole result as a JSON object")
 	f.StringVar(&planArg, "plan", "", "a Mayor turn: the plan (YAML or JSON), or a file holding it")
-	f.StringVar(&verdict, "verdict", "", "a Mayor turn: answer, more or ask (or the whole verdict as JSON, or a file)")
+	f.StringVar(&verdict, "verdict", "", "a Mayor turn: answer, more, ask or later (or the whole verdict as JSON, or a file)")
 	f.StringVar(&answer, "answer", "", "with --verdict answer: the answer")
 	f.StringVar(&steps, "steps", "", "with --verdict more: the new steps (YAML or JSON list, or {steps: [...]})")
 	f.StringVar(&question, "question", "", "with --verdict ask: your question to the overseer")
-	f.StringVar(&why, "why", "", "with --verdict more or ask: why")
+	f.StringVar(&why, "why", "", "with --verdict more, ask or later: why")
+	f.StringVar(&after, "after", "", "with --verdict later: how long to wait before the Case is looked at again (30m, 6h, 2d)")
 	f.StringArrayVar(&replies, "reply", nil, "with --verdict more: <parked step>=<reply to its worker>; repeat for each")
 	f.StringVar(&forStep, "for", "", "with --verdict ask: the parked step whose question goes to the overseer")
 	f.StringVar(&playbook, "playbook", "", "with --verdict answer: what you learned about a playbook, as YAML (id, worked, note; title, summary, when, goal, steps, limits to write or change one)")

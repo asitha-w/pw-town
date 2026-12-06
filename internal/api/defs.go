@@ -13,6 +13,8 @@ import (
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/inbox"
+	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/asitha-w/pw-town/internal/watch"
 )
 
@@ -39,27 +41,38 @@ func scanDef(row pgx.Row) (Def, error) {
 	return d, err
 }
 
-// defPropose stores a watch as the next version of its name, in state proposed. An older proposal
-// still waiting is retired: only the newest proposal can be approved. Its approval row opens after
-// its trial.
+// defPropose stores a watch or a job as the next version of its name, in state proposed. An older
+// proposal still waiting is retired: only the newest proposal can be approved. A watch's approval
+// row opens after its trial; a job has no script to try, so its row opens now.
 func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Kind string `json:"kind"`
 		Body string `json:"body"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil || in.Body == "" {
-		fail(w, http.StatusBadRequest, `body: {"body": "<the watch script>"}`)
+		fail(w, http.StatusBadRequest, `body: {"kind"?: "watch" | "job", "body": "<the watch script or the job file>"}`)
 		return
 	}
-	in.Kind = watch.Kind
-	ws, err := watch.Parse(in.Body)
+	var spec any
+	var name, ask string
+	var err error
+	if in.Kind == town.JobKind {
+		var j town.Job
+		j, err = town.ParseJob(in.Body, s.Town)
+		spec, name = j, j.Name
+		ask = fmt.Sprintf("A job: every %s a worker of role %s works on this goal, on its own Case (cs-j-%s).\n%s", j.Every, j.Role, j.Name, j.Goal)
+	} else {
+		in.Kind = watch.Kind
+		var ws *watch.Spec
+		if ws, err = watch.Parse(in.Body); err == nil {
+			spec, name = ws, ws.Name
+		}
+	}
 	if err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	header, _ := json.Marshal(ws)
-	name := ws.Name
-	spec := struct{ Name string }{name}
+	header, _ := json.Marshal(spec)
 	ctx := r.Context()
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
@@ -67,30 +80,35 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext('defs:' || $1 || '/' || $2))`, in.Kind, spec.Name); err != nil {
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext('defs:' || $1 || '/' || $2))`, in.Kind, name); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	var same bool // the same body as the newest version: nothing new to approve
 	_ = tx.QueryRow(ctx, `select body = $3 and state <> 'rejected' from town.defs where kind = $1 and name = $2 order by version desc limit 1`,
-		in.Kind, spec.Name, in.Body).Scan(&same)
+		in.Kind, name, in.Body).Scan(&same)
 	if !same {
-		if _, err := tx.Exec(ctx, `update town.defs set state = 'retired' where kind = $1 and name = $2 and state = 'proposed'`, in.Kind, spec.Name); err != nil {
+		if _, err := tx.Exec(ctx, `update town.defs set state = 'retired' where kind = $1 and name = $2 and state = 'proposed'`, in.Kind, name); err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if err := withdrawApprovals(ctx, tx, in.Kind, spec.Name); err != nil {
+		if err := withdrawApprovals(ctx, tx, in.Kind, name); err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		if _, err := tx.Exec(ctx, `insert into town.defs (kind, name, version, body, header, state, proposed_by)
 			values ($1, $2, coalesce((select max(version) from town.defs where kind = $1 and name = $2), 0) + 1, $3, $4, 'proposed', $5)`,
-			in.Kind, spec.Name, in.Body, header, Who(r).Role); err != nil {
+			in.Kind, name, in.Body, header, Who(r).Role); err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 	}
-	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs where kind = $1 and name = $2 order by version desc limit 1`, in.Kind, spec.Name))
+	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs where kind = $1 and name = $2 order by version desc limit 1`, in.Kind, name))
+	if err == nil && ask != "" && !same {
+		subject := fmt.Sprintf("def:%s/%s@%d", d.Kind, d.Name, d.Version)
+		_, err = inbox.Open(ctx, inbox.Pgx(tx), inbox.Item{WaitKey: subject, Case: "cs-health", Kind: "approval", Addressee: "overseer",
+			Subject: subject, Body: ask, Author: "core", Command: "pw job approve " + d.Name})
+	}
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
@@ -239,13 +257,15 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 		return
 	}
 	d.State = state
-	if kind == watch.Kind && (state == "active" || state == "paused") {
-		if err := s.mirror(d); err != nil && s.Log != nil {
-			s.Log.Warn("watch mirror", "name", name, "err", err) // the database is the truth; the mirror is for reading
+	if (kind == watch.Kind || kind == town.JobKind) && (state == "active" || state == "paused") {
+		if kind == watch.Kind {
+			if err := s.mirror(d); err != nil && s.Log != nil {
+				s.Log.Warn("watch mirror", "name", name, "err", err) // the database is the truth; the mirror is for reading
+			}
 		}
 		if s.Core != nil {
 			if err := s.Core.SyncSchedules(ctx); err != nil {
-				fail(w, http.StatusInternalServerError, "the watch is "+state+" but its schedule did not follow: "+err.Error()+" (it is retried at the core's start)")
+				fail(w, http.StatusInternalServerError, "the "+kind+" is "+state+" but its schedule did not follow: "+err.Error()+" (it is retried at the core's start)")
 				return
 			}
 		}

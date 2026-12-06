@@ -9,14 +9,18 @@ import (
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/asitha-w/pw-town/internal/watch"
 )
 
-// ScheduleName is a watch's DBOS schedule.
+// ScheduleName is a watch's DBOS schedule; JobSchedule a job's.
 func ScheduleName(watchName string) string { return "watch:" + watchName }
+func JobSchedule(job string) string        { return "job:" + job }
 
+// schedCtx is a schedule's target: a watch (its probe), or a job (intake, with the job's goal).
 type schedCtx struct {
 	Name string `json:"name"`
+	Kind string `json:"kind,omitempty"` // "" a watch, town.JobKind a job
 }
 
 // Cron is the wall-clock schedule for a watch's every:, and the period it really keeps. Every process
@@ -52,26 +56,31 @@ func NextTick(every time.Duration, t time.Time) time.Time {
 	return t.UTC().Truncate(d).Add(d)
 }
 
-// SyncSchedules makes the DBOS schedules match the watches: one per active or paused watch, at its
-// version's every:, paused when the watch is, and the daily upkeep; any other watch or town
-// schedule is deleted. Called by the
+// SyncSchedules makes the DBOS schedules match the watches and jobs: one per active or paused
+// one, at its version's every:, paused when it is, and the daily upkeep; any other watch, job or
+// town schedule is deleted. Called by the
 // API after a watch changes state and at start (ApplySchedules is refused inside a workflow).
 // Missed ticks are not replayed.
 func (c *Core) SyncSchedules(ctx context.Context) error {
-	rows, err := c.Pool.Query(ctx, `select name, body, state from town.defs where kind = 'watch' and state in ('active','paused')`)
+	rows, err := c.Pool.Query(ctx, `select kind, name, body, state from town.defs where kind in ('watch','job') and state in ('active','paused')`)
 	if err != nil {
 		return err
 	}
 	type live struct {
-		name, state string
-		every       time.Duration
+		kind, name, state, sched string
+		every                    time.Duration
 	}
 	var ws []live
 	var l live
 	var body string
-	if _, err := pgx.ForEachRow(rows, []any{&l.name, &body, &l.state}, func() error {
-		if s, err := watch.Parse(body); err == nil {
-			l.every = s.Every
+	if _, err := pgx.ForEachRow(rows, []any{&l.kind, &l.name, &body, &l.state}, func() error {
+		if l.kind == town.JobKind {
+			if j, err := town.ParseJob(body, nil); err == nil {
+				l.every, l.sched = j.Every, JobSchedule(l.name)
+				ws = append(ws, l)
+			}
+		} else if s, err := watch.Parse(body); err == nil {
+			l.every, l.sched, l.kind = s.Every, ScheduleName(l.name), ""
 			ws = append(ws, l)
 		}
 		return nil
@@ -81,10 +90,10 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 	want := map[string]bool{}
 	var specs []dbos.ScheduleSpec
 	for _, w := range ws {
-		want[ScheduleName(w.name)] = true
+		want[w.sched] = true
 		spec, _ := Cron(w.every)
-		specs = append(specs, dbos.ScheduleSpec{ScheduleName: ScheduleName(w.name), Schedule: spec,
-			Workflow: c.schedule, Context: schedCtx{Name: w.name}, QueueName: QueueCore})
+		specs = append(specs, dbos.ScheduleSpec{ScheduleName: w.sched, Schedule: spec,
+			Workflow: c.schedule, Context: schedCtx{Name: w.name, Kind: w.kind}, QueueName: QueueCore})
 	}
 	want[ScheduleUpkeep] = true
 	specs = append(specs, dbos.ScheduleSpec{ScheduleName: ScheduleUpkeep, Schedule: "CRON_TZ=UTC 0 30 3 * * *",
@@ -99,7 +108,7 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 		if w.state == "paused" {
 			set = dbos.PauseSchedule
 		}
-		if err := set(c.F.Ctx, ScheduleName(w.name)); err != nil {
+		if err := set(c.F.Ctx, w.sched); err != nil {
 			return err
 		}
 	}
@@ -110,7 +119,8 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 	for _, s := range all {
 		// the town's own schedules too: one under a name the town no longer uses would start a
 		// workflow nothing answers to
-		if (strings.HasPrefix(s.ScheduleName, "watch:") || strings.HasPrefix(s.ScheduleName, "town:")) && !want[s.ScheduleName] {
+		if (strings.HasPrefix(s.ScheduleName, "watch:") || strings.HasPrefix(s.ScheduleName, "job:") ||
+			strings.HasPrefix(s.ScheduleName, "town:")) && !want[s.ScheduleName] {
 			if err := dbos.DeleteSchedule(c.F.Ctx, s.ScheduleName); err != nil {
 				return err
 			}
@@ -119,21 +129,59 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 	return nil
 }
 
-// schedule is what a watch's schedule starts (its id is set by DBOS): one tick of the active
-// version, the probe's body run in this workflow. A schedule starts it with no attributes, so it
-// sets its own.
+// schedule is what a watch's or a job's schedule starts (its id is set by DBOS): it starts its
+// target as a child, a watch's probe or, for a job, intake with the job's goal. A schedule starts
+// it with no attributes, so it sets its own. Each process of the town fires the same tick; DBOS
+// starts one workflow per tick (its id is the schedule and the scheduled time), so the others end
+// before they get here.
 func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, error) {
 	sc, err := dbos.DecodeScheduleContext[schedCtx](in)
 	if err != nil || sc.Name == "" {
 		return nil, err
 	}
-	// Each process of the town fires the same tick; DBOS starts one workflow per tick (its id is the
-	// schedule and the scheduled time), so the others end before they get here.
-	w := &run{c: c, ctx: ctx, wf: WfSchedule, caseID: WatchCase(sc.Name), watch: sc.Name}
-	if err := w.tag(map[string]any{"watch": sc.Name, "run": "tick"}); err != nil {
+	id, err := dbos.GetWorkflowID(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return c.runWatch(w, WatchTickIn{Name: sc.Name, Kind: "tick"})
+	q := dbos.WithQueue(c.F.Queues[QueueCore])
+	if sc.Kind != town.JobKind {
+		w := &run{c: c, ctx: ctx, wf: WfSchedule, caseID: WatchCase(sc.Name)}
+		more := map[string]any{"watch": sc.Name, "run": "tick"}
+		if err := w.tag(more); err != nil {
+			return nil, err
+		}
+		h, err := dbos.RunWorkflow(ctx, c.probe, WatchTickIn{Name: sc.Name, Kind: "tick"}, dbos.WithWorkflowID(id+".probe"), q,
+			dbos.WithWorkflowAttributes(attrs(WfProbe, w.caseID, more)))
+		if err != nil {
+			return nil, err
+		}
+		return h.GetResult()
+	}
+	w := &run{c: c, ctx: ctx, wf: WfSchedule, caseID: JobCase(sc.Name)}
+	more := map[string]any{"job": sc.Name, "signal": SigJob}
+	if err := w.tag(more); err != nil {
+		return nil, err
+	}
+	goal, err := dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
+		var body string
+		var stopped bool
+		err := c.Pool.QueryRow(sctx, `select body, exists (select 1 from town.settings where key = 'stopped') from town.defs
+			where kind = 'job' and name = $1 and state = 'active'`, sc.Name).Scan(&body, &stopped)
+		if err != nil || stopped { // retired or paused since the tick was scheduled, or the town is stopped (pw stop)
+			return "", nil
+		}
+		j, err := town.ParseJob(body, nil)
+		return j.Goal, err
+	}, dbos.WithStepName("load"))
+	if err != nil || goal == "" {
+		return nil, err
+	}
+	h, err := dbos.RunWorkflow(ctx, c.intake, Signal{Kind: SigJob, Case: w.caseID, Job: sc.Name, By: "job:" + sc.Name, Goal: goal},
+		dbos.WithWorkflowID(id+".intake"), q, dbos.WithWorkflowAttributes(attrs(WfIntake, w.caseID, more)))
+	if err != nil {
+		return nil, err
+	}
+	return h.GetResult()
 }
 
 // Backoff is the delay before the next tick after failures in a row: none under 3, then twice

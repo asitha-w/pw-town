@@ -121,6 +121,10 @@ Read each step's result (finding, evidence, confidence) and failure, and submit 
   With the town's autonomy at `extension` the overseer confirms each new round first.
 - **ask** when only a person knows (a decision, a fact no command shows):
   `pw result --verdict ask --question "<one clear question>" --why "<why you cannot go on>"`
+- **later** when only time will tell (a rollout still running, a fix waiting to show):
+  `pw result --verdict later --after 6h --why "<what should have changed by then>"`
+  This investigation ends; after the wait a new one starts on the same Case, with only the
+  connections this one's steps used, and its rounds and spend count against this one's limits.
 
 With a playbook, its `then` lines are your decisions: read the outcome of the step that ran and
 add the step the playbook names for it. Leave the playbook when the results say it does not fit,

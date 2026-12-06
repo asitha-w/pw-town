@@ -10,11 +10,8 @@ import (
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
-	"github.com/jackc/pgx/v5"
 
-	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/inbox"
-	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/runes"
 	"github.com/asitha-w/pw-town/internal/watch"
 )
@@ -54,7 +51,7 @@ type WatchRunOut struct {
 	Waiting  string `json:"waiting,omitempty"`
 }
 
-// ApplyIn is intake's input: the run and its output.
+// ApplyIn is a probe's run and its output, as a findings signal carries it to intake.
 type ApplyIn struct {
 	Name    string      `json:"name"`
 	Version int         `json:"version"`
@@ -107,8 +104,11 @@ type ApplyOut struct {
 	Refreshed int    `json:"refreshed"`
 	Resolved  int    `json:"resolved"`
 	Asked     bool   `json:"asked,omitempty"` // an inbox row was opened (approval or advice)
-	// Investigations are the responder runs the transaction created, started after it.
+	// Investigations are the runs of work the transaction created, started after it, or the one
+	// a signal resumed.
 	Investigations []Investigation `json:"investigations,omitempty"`
+	Case           string          `json:"case,omitempty"`    // a signal's Case
+	Outcome        string          `json:"outcome,omitempty"` // a signal's: started, running, resumed or no-case
 }
 
 type watchDef struct {
@@ -198,8 +198,8 @@ func (c *Core) runWatch(w *run, in WatchTickIn) (string, error) {
 	if err != nil {
 		return id, err
 	}
-	ah, err := dbos.RunWorkflow(ctx, c.intake, ApplyIn{Name: in.Name, Version: def.Version, Kind: in.Kind, Run: id,
-		Body: def.Body, Out: out}, dbos.WithWorkflowID(id+".apply"), dbos.WithQueue(c.F.Queues[QueueCore]),
+	ah, err := dbos.RunWorkflow(ctx, c.intake, Signal{Kind: SigFindings, Run: &ApplyIn{Name: in.Name, Version: def.Version, Kind: in.Kind,
+		Run: id, Body: def.Body, Out: out}}, dbos.WithWorkflowID(id+".apply"), dbos.WithQueue(c.F.Queues[QueueCore]),
 		dbos.WithWorkflowAttributes(attrs(WfIntake, WatchCase(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
 	if err != nil {
 		return id, err
@@ -269,81 +269,6 @@ func (c *Core) watchConnections(s watch.Spec) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// intake parses a run's output and records it. A trial only reports to its defs row. A tick
-// writes watch_state and the watch's Cases in one transaction, which also creates the responder's
-// investigations rows; they start right after as child workflows with those ids, so a crash between
-// the two replays the recorded transaction and starts each exactly once (enqueueing inside the
-// transaction is refused inside a workflow). A failed run changes no Case.
-func (c *Core) intake(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
-	w := &run{c: c, ctx: ctx, wf: WfIntake, caseID: WatchCase(in.Name), watch: in.Name}
-	var res ApplyOut
-	var findings []watch.Finding
-	var lines []client.KnowLine
-	s, err := watch.Parse(in.Body)
-	if err == nil {
-		switch {
-		case in.Out.Error != "":
-			err = errors.New(in.Out.Error)
-		case s.Output == "knowledge":
-			lines, err = s.KnowLines([]byte(in.Out.Output), in.Out.ExitCode)
-		default:
-			findings, err = s.Findings([]byte(in.Out.Output), in.Out.ExitCode)
-		}
-	}
-	res.OK, res.Findings = err == nil, len(findings)+len(lines)
-	if err == nil && len(lines) > 0 && in.Kind != "trial" {
-		// output: knowledge: the run's lines in one transaction of their own, before the
-		// apply below records the run; a refused line fails the run and writes nothing of it.
-		var why string
-		if serr := w.unit(Unit{Name: UnitKnow}, func(rec *Rec) error {
-			var err error
-			why, err = dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
-				err := pgx.BeginFunc(sctx, c.Pool, func(tx pgx.Tx) error { return know.Apply(sctx, tx, "producer:"+in.Name, in.Run, lines) })
-				if err != nil {
-					return err.Error(), nil
-				}
-				return "", nil
-			}, dbos.WithStepName("knowledge"))
-			rec.Labels["know"], rec.Labels["outcome"], rec.Measures["lines"] = "write", map[bool]string{true: "ok", false: "refused"}[why == ""], float64(len(lines))
-			return err
-		}); serr != nil {
-			return res, serr
-		}
-		if why != "" {
-			res.OK, err = false, errors.New("knowledge: "+why)
-		}
-	}
-	if err != nil {
-		res.Error = runes.Cut(err.Error()+tail(in.Out.Stderr), 2000, "")
-	}
-	err = w.unit(Unit{Name: UnitCases}, func(rec *Rec) error {
-		var err error
-		res, err = c.applyTx(ctx, in, s, findings, res)
-		rec.Labels["run"], rec.Labels["outcome"] = in.Kind, map[bool]string{true: "ok", false: "failed"}[res.OK]
-		if in.Out.Waiting != "" {
-			rec.Labels["outcome"] = "waiting"
-		}
-		for k, v := range map[string]int{"findings": res.Findings, "new": res.New, "refreshed": res.Refreshed, "resolved": res.Resolved,
-			"investigations": len(res.Investigations)} {
-			rec.Measures[k] = float64(v)
-		}
-		return err
-	})
-	if err != nil {
-		return res, err
-	}
-	if c.Hook != nil {
-		c.Hook("applied")
-	}
-	for _, inv := range res.Investigations {
-		if _, err := dbos.RunWorkflow(ctx, c.investigation, InvestigationIn{ID: inv.ID, Case: inv.Case}, dbos.WithWorkflowID(inv.ID),
-			dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfWork, inv.Case, nil))); err != nil {
-			return res, err
-		}
-	}
-	return res, nil
 }
 
 // applyTx records a run in one transaction: a trial on its defs row; a tick in watch_state and the

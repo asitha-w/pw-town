@@ -161,7 +161,8 @@ func (s *Server) caseLog(w http.ResponseWriter, r *http.Request) {
 }
 
 // caseOpen opens a Case from your session, or returns the one with the same key (one per key). With an
-// ask (pw ask) an investigation of it starts in the same transaction, unless one already runs.
+// ask (pw ask) the Case and the ask's signal to intake commit together, unless an investigation
+// already runs; the reply waits for the investigation intake starts.
 func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Key   string   `json:"key"`
@@ -185,6 +186,7 @@ func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 	db, _ := json.Marshal(details)
 	ctx := r.Context()
 	var t Case
+	var sent string
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `insert into town.cases (id, key, title, source, details, nodes) values ($1,$2,$3,'overseer',$4,
 			coalesce($5::text[], '{}')) on conflict (key) do nothing`, id, in.Key, in.Title, db, in.Nodes); err != nil {
@@ -202,10 +204,14 @@ func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 		if in.Ask == "" || running {
 			return nil
 		}
-		inv, err := s.Core.StartInvestigation(ctx, tx, t.ID, "overseer", runes.Cut(in.Ask, 4000, ""), nil)
-		t.Investigation = &inv
+		sent, err = s.Core.Send(tx, flow.Signal{Kind: flow.SigAsk, Case: t.ID, By: "overseer", Goal: in.Ask})
 		return err
 	})
+	if err == nil && sent != "" {
+		var inv string
+		inv, err = s.Core.Await(sent)
+		t.Investigation = &inv
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
@@ -241,7 +247,7 @@ func (s *Server) caseSay(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, t)
 }
 
-// caseReinvestigate starts a new investigation on a Case; one may run at a time.
+// caseReinvestigate hands intake a signal to start a new investigation on a Case; one may run at a time.
 func (s *Server) caseReinvestigate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Goal string `json:"goal"`
@@ -249,9 +255,12 @@ func (s *Server) caseReinvestigate(w http.ResponseWriter, r *http.Request) {
 	json.NewDecoder(r.Body).Decode(&in)
 	var id string
 	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) (err error) {
-		id, err = s.Core.StartInvestigation(r.Context(), tx, r.PathValue("id"), "overseer", runes.Cut(in.Goal, 4000, ""), nil)
+		id, err = s.Core.Send(tx, flow.Signal{Kind: flow.SigReinvestigate, Case: r.PathValue("id"), By: "overseer", Goal: in.Goal})
 		return err
 	})
+	if err == nil {
+		id, err = s.Core.Await(id)
+	}
 	switch {
 	case errors.Is(err, flow.ErrRunning), errors.Is(err, flow.ErrNoCase):
 		fail(w, http.StatusConflict, err.Error())

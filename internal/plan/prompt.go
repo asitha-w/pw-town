@@ -149,7 +149,7 @@ type Park struct {
 // JudgePrompt asks the Mayor for a verdict on the rounds so far.
 func JudgePrompt(br Brief, d *Doc, results map[string]any, status map[string]string, fails map[string]string, qa []Exchange, note string, parks map[string]Park) string {
 	var b strings.Builder
-	b.WriteString("Judge this investigation and submit a verdict with pw result --verdict: answer, more (new steps) or ask.\n\n")
+	b.WriteString("Judge this investigation and submit a verdict with pw result --verdict: answer, more (new steps), ask, or later (look at this Case again after a wait).\n\n")
 	br.write(&b)
 	pl, _ := json.MarshalIndent(d, "", "  ")
 	fmt.Fprintf(&b, "\nThe plan so far:\n%s\n\nSteps:\n", pl)
