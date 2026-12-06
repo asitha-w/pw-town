@@ -15,7 +15,7 @@ import (
 var parts = []string{"header", "tabs", "attention", "agents", "watches", "investigations", "cases", "recent", "knowledge", "roles", "playbooks", "connections", "health", "engine", "trends", "config", "docs"}
 
 // still are the parts that do not read the Town Hall snapshot: each reads its own data.
-var still = []string{"knowledge", "roles", "playbooks", "connections", "health", "trends", "config", "docs"}
+var still = []string{"knowledge", "roles", "playbooks", "connections", "health", "engine", "trends", "config", "docs"}
 
 // hallData is the snapshot as the templates read it.
 type hallData struct {

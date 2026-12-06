@@ -323,10 +323,12 @@ type InvRow struct {
 	ProposedWhy string     `json:"proposed_why,omitempty"`
 }
 
-// Engine is the Engine tab: the seven workflows, the schedules and the last failures (the queues
-// and runners are the Town Hall's own, WatchLane).
+// Engine is the Engine tab: the seven workflows, the queues and the runners of town.yaml that
+// serve them, the schedules and the last failures.
 type Engine struct {
 	Workflows []EngineRow   `json:"workflows"`
+	Queues    []QueueRow    `json:"queues"`
+	Runners   []RunnerRow   `json:"runners"` // name, where and serves only
 	Schedules []ScheduleRow `json:"schedules"`
 	Failures  []FailureRow  `json:"failures"`
 }

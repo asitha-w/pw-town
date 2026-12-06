@@ -14,8 +14,8 @@ import (
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
-// Engine is the Engine tab, from DBOS's aggregates, schedules and failed workflows (its client),
-// the fire records of town.telemetry and the inbox rows a workflow waits on a person for.
+// Engine is the Engine tab, from DBOS's aggregates, queues, schedules and failed workflows (its
+// client), town.yaml's runners, the fire records of town.telemetry and the inbox rows a workflow waits on a person for.
 func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
 	e := client.Engine{Workflows: []client.EngineRow{}, Schedules: []client.ScheduleRow{}, Failures: []client.FailureRow{}}
 	if s.Core == nil || s.Core.F == nil {
@@ -61,6 +61,14 @@ func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
 	}
 	if e.Schedules, err = s.schedules(ctx); err != nil {
 		return e, err
+	}
+	if e.Queues, err = queueLoads(d, flow.QueuesOf(s.Town)...); err != nil {
+		return e, err
+	}
+	if s.Town != nil {
+		for _, r := range s.Town.Runners {
+			e.Runners = append(e.Runners, client.RunnerRow{Name: r.Name, Where: r.Where, Serves: r.Serves})
+		}
 	}
 	ws, err := dbos.ListWorkflows(d, dbos.WithFilterStatus(dbos.WorkflowStatusError, dbos.WorkflowStatusMaxRecoveryAttemptsExceeded),
 		dbos.WithFilterSortDesc(), dbos.WithFilterLimit(10), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
