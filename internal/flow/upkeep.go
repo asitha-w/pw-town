@@ -60,7 +60,7 @@ func factsOf(from string) string {
 // other record since (an SQL expression) through factsOf. A figure summed over it is the same
 // before and after upkeep rolls a day up.
 func TelemetryFacts(since string) string {
-	return `select at as day, name, labels, measures from town.telemetry where kind = 'day' and at >= ` + since + `
+	return `select at as day, name, labels, measures from town.telemetry where kind = '` + TelemetryDay + `' and at >= ` + since + `
 	union all ` + factsOf(`town.telemetry where kind in ('unit', 'control') and at >= `+since)
 }
 
@@ -70,7 +70,7 @@ func TelemetryFacts(since string) string {
 var RollUpSQL = `with gone as (delete from town.telemetry where kind in ('unit', 'control')
 	and at < date_trunc('day', now() - make_interval(days => $1), 'UTC') returning *),
 put as (insert into town.telemetry (kind, at, name, run, labels, measures)
-	select 'day', day, name, $2, labels, jsonb_object_agg(k, v) from (select f.day, f.name, f.labels, m.key as k, sum(m.value::float8) as v
+	select '` + TelemetryDay + `', day, name, $2, labels, jsonb_object_agg(k, v) from (select f.day, f.name, f.labels, m.key as k, sum(m.value::float8) as v
 	from (` + factsOf("gone") + `) f, jsonb_each_text(f.measures) m group by 1, 2, 3, 4) t group by day, name, labels returning 1)
 select (select count(*) from gone), (select count(*) from put)`
 
