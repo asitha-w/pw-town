@@ -84,6 +84,11 @@ func TestIntakeSeesWorkEndInBetween(t *testing.T) {
 	if err := post(ctx, l.session, "/v1/cases/cs-race/reinvestigate", map[string]string{}, &out); err != nil || out["investigation"] == "" || out["investigation"] == "ikrace1" {
 		t.Fatalf("reinvestigate after the work ended: %v %v", err, out)
 	}
+	var signal int
+	db.QueryRow(ctx, `select count(*) from town.telemetry where case_id = 'cs-race' and name = $1 and labels->>'signal' = 'reinvestigate'`, flow.UnitSignal).Scan(&signal)
+	if signal != 1 {
+		t.Fatalf("%d records of the signal's unit", signal)
+	}
 }
 
 // A work run that really failed (the core fell over inside it) is run again by reinvestigate from

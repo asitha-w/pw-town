@@ -53,6 +53,7 @@ const (
 	UnitAnswer   = "answer"   // close the investigation: answered, unanswered or stopped
 	UnitLearn    = "learn"    // what the Mayor learned, into its playbook
 	UnitCases    = "cases"    // turn a script's output into Cases, with the run's history
+	UnitSignal   = "signal"   // any other signal's transaction: open, feed or close its Case, and its work
 	UnitRecord   = "record"   // a run's history: a plan's next version
 	UnitScript   = "script"   // send a script to a runner, wait for it and record its end
 	UnitPrune    = "prune"    // delete DBOS's record of old finished work

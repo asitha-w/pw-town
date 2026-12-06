@@ -78,7 +78,7 @@ func (c *Core) intake(ctx dbos.Context, sig Signal) (ApplyOut, error) {
 		c.Hook("opened")
 	}
 	var res ApplyOut
-	err = w.unit(Unit{Name: UnitCases}, func(rec *Rec) error {
+	err = w.unit(Unit{Name: UnitSignal}, func(rec *Rec) error {
 		var err error
 		res, err = dbos.RunAsTransaction(ctx, c.F.DS, func(tctx context.Context, tx dbos.Tx) (ApplyOut, error) {
 			return c.signalTx(tctx, tx, sig, open)

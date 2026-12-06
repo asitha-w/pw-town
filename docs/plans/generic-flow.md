@@ -44,7 +44,7 @@ leave them out. A step may narrow what it uses; nothing in this plan widens what
 A unit is one named piece of a workflow's work with an input, an output and one way of being run:
 `route`, `playbook`, `judge` (a Mayor turn), `rounds` (run the plan's ready steps, judge, repeat),
 `agent`, `ask` (wait for a person), `know` (load or write knowledge), `answer`, `learn`, `cases`
-(turn findings into Cases), `record` (a run's history).
+(turn findings into Cases), `signal` (any other signal's transaction), `record` (a run's history).
 
 Units are Go functions and they stay big. A new order of existing units is a small new workflow; new
 logic is a new unit. There is no flow language and no interpreter: the plan language stays the one

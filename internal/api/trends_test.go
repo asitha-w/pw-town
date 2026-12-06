@@ -143,6 +143,7 @@ func TestTrends(t *testing.T) {
 		add("unit", "answer", ago, `{"workflow":"work","outcome":"unanswered","reason":"out of rounds","playbook":"no"}`, `{"round":3,"turns":4}`)
 		add("unit", "ask", ago, `{"workflow":"work","ask":"question","outcome":"replied"}`, `{"waited_ms":60000}`)
 		add("unit", "cases", ago, `{"workflow":"intake","run":"tick","outcome":"ok","watch":"w1"}`, `{"findings":3,"new":1,"refreshed":2}`)
+		add("unit", "signal", ago, `{"workflow":"intake","signal":"ask","outcome":"started"}`, `{"investigations":1}`)
 		add("unit", "script", ago, `{"workflow":"probe","run":"tick","outcome":"failed","runner":"r1","queue":"watches"}`, `{"waited_ms":100,"ran_ms":50}`)
 		add("unit", "fire", ago, `{"workflow":"schedule","target":"probe","outcome":"started","watch":"w1"}`, `{"late_ms":120000}`)
 		add("unit", "fire", ago, `{"workflow":"schedule","target":"job","job":"j1","outcome":"skipped"}`, `{"late_ms":10}`)
@@ -172,7 +173,7 @@ func TestTrends(t *testing.T) {
 	}
 	var raw, days int
 	pool.QueryRow(ctx, `select count(*) filter (where kind <> 'day'), count(*) filter (where kind = 'day') from town.telemetry`).Scan(&raw, &days)
-	if gone != 4*12 || raw != 12 || put != days || days == 0 {
+	if gone != 4*13 || raw != 13 || put != days || days == 0 {
 		t.Fatalf("roll-up: %d records gone, %d day records written; %d records and %d day records left", gone, put, raw, days)
 	}
 	after := sameAsStatements(t, s, pool)
