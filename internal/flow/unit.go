@@ -158,11 +158,8 @@ func (w *run) timing(u Unit, rec *Rec, wf string, first, last int) (map[string]a
 	}
 	took := time.Duration(0)
 	if last > first {
-		steps, _ := dbos.GetWorkflowSteps(w.c.F.Ctx, wf, dbos.WithStepsLoadOutput(false))
-		for _, s := range steps {
-			if s.StepID == first+1 && !s.StartedAt.IsZero() {
-				took = time.Since(s.StartedAt)
-			}
+		if at := stepStart(w.c.F.Ctx, wf, first+1); !at.IsZero() {
+			took = time.Since(at)
 		}
 	}
 	key := "ran_ms"
@@ -172,6 +169,26 @@ func (w *run) timing(u Unit, rec *Rec, wf string, first, last int) (map[string]a
 	measures[key] = ms(took)
 	return labels, measures
 }
+
+// stepStart is when the workflow's step id started, zero when it has no such step. DBOS reads
+// steps by offset, and ids have gaps (a Recv that found its message waiting skips its timeout's
+// step), so step id is at offset id or before it: the steps just before it are read, and all of
+// them only when more than stepGaps ids before it were skipped.
+func stepStart(d dbos.Context, wf string, id int) time.Time {
+	from := max(id-stepGaps, 0)
+	steps, err := dbos.GetWorkflowSteps(d, wf, dbos.WithStepsLoadOutput(false), dbos.WithStepsOffset(from), dbos.WithStepsLimit(id-from+1))
+	if err == nil && from > 0 && (len(steps) == 0 || steps[0].StepID > id) {
+		steps, err = dbos.GetWorkflowSteps(d, wf, dbos.WithStepsLoadOutput(false))
+	}
+	for _, s := range steps {
+		if err == nil && s.StepID == id {
+			return s.StartedAt
+		}
+	}
+	return time.Time{}
+}
+
+var stepGaps = 64
 
 // tag sets the workflow's own DBOS attributes from inside it, a recorded step: for a workflow a
 // schedule starts, which takes none at its start.
