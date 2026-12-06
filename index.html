@@ -318,31 +318,32 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     </ol>
     <pre class="art wide"><span class="in">                               <span class="m">1 something looks off</span>                       <span class="y">or you ask</span>
                                     <span class="m">┌──────────┐</span>                          <span class="y">┌──────────┐</span>
-                                    <span class="m">│ watch.py │</span>                          <span class="y">│  pw ask  │</span>
+         <span class="f">schedule → probe → script</span>  <span class="m">│ watch.py │</span>                          <span class="y">│  pw ask  │</span>
                                     <span class="m">└─────┬────┘</span>                          <span class="y">└─────┬────┘</span>
                                           └── finding, $0 ───┬── your question ─┘
-                                                             ▼
-                                                       <span class="m">┌──────────┐</span>
-                                                       <span class="m">│   Case   │</span>  <span class="m">2 a Case opens</span>
-                                                       <span class="m">└─────┬────┘</span>
-                                                             ▼ goal
-                                                       <span class="r">┌──────────┐</span>
-                                                       <span class="r">│  Mayor   │</span>  <span class="r">3 the Mayor plans</span>
-                                                       <span class="r">└─────┬────┘</span>
-                                                             │ plan, or a playbook
-                                              ┌──────────────┼──────────────┐
-                                              ▼              ▼              ▼
-                                         <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>
-                      <span class="y">┌─ your reply ───▶ </span><span class="r">│ worker │     │ worker │     │ worker │</span> ◀─┐  <span class="r">4 workers check</span>
-                      <span class="y">│</span> to who asked     <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>   │    read-only
-                      <span class="y">│</span>                      └──────────────┼──────────────┘        │
-                      <span class="y">│</span>                                     ▼ results, questions    │ not yet: another round,
-  <span class="y">┌─ durable wait ────┴────┐</span>                      <span class="r">┌──────────────────┐</span>              │ or the Mayor answers a
-  <span class="y">│</span> recorded in the ledger <span class="y">│</span><span class="y"> ◀── a question it ── </span><span class="r">│ the Mayor judges │</span> ─────────────┘ worker's question itself
-  <span class="y">│</span><span class="f"> sits in your inbox     </span><span class="y">│</span>     <span class="y">cannot answer</span>    <span class="r">└─────────┬────────┘</span>
-  <span class="y">│</span> waits for you, at $0   <span class="y">│</span>                                <span class="y">▼</span> goal achieved
-  <span class="y">│</span> restart? still waiting <span class="y">│</span>                      <span class="y">┌──────────────────┐</span>
-  <span class="y">└────────────────────────┘</span>                      <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
+                                                             ▼ <span class="f">intake</span> <span class="r">◀── the later look ─────────────────────────┐</span>
+                                                       <span class="m">┌──────────┐</span>                                               <span class="r">│</span>
+                                                       <span class="m">│   Case   │</span>  <span class="m">2 a Case opens</span>            a durable wait of  <span class="r">│</span>
+                                                       <span class="m">└─────┬────┘</span>                          a minute to a week,  <span class="r">│</span>
+                                                             ▼ goal                           $0 while it waits;  <span class="r">│</span>
+                                                       <span class="r">┌──────────┐</span>                      restart? still waiting.  <span class="r">│</span>
+                                               <span class="f">work</span>    <span class="r">│  Mayor   │</span>  <span class="r">3 the Mayor plans</span>        Then a new look on  <span class="r">│</span>
+                                                       <span class="r">└─────┬────┘</span>                          the same Case, with  <span class="r">│</span>
+                                                             │ plan, or a playbook          only the connections  <span class="r">│</span>
+                                              ┌──────────────┼──────────────┐                the first one used,  <span class="r">│</span>
+                                              ▼              ▼              ▼                  inside its limits  <span class="r">│</span>
+                                         <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>  <span class="f">agent</span>                          <span class="r">│</span>
+                      <span class="y">┌─ your reply ───▶ </span><span class="r">│ worker │     │ worker │     │ worker │</span> ◀─┐  <span class="r">4 workers check</span>            <span class="r">│</span>
+                      <span class="y">│</span> to who asked     <span class="r">└───┬────┘     └───┬────┘     └───┬────┘</span>   │    read-only                <span class="r">│</span>
+                      <span class="y">│</span>                      └──────────────┼──────────────┘        │                             <span class="r">│</span>
+                      <span class="y">│</span>                                     ▼ results, questions    │ not yet: another round,     <span class="r">│</span>
+  <span class="y">┌─ durable wait ────┴────┐</span>                      <span class="r">┌──────────────────┐</span>              │ or the Mayor answers a      <span class="r">│</span>
+  <span class="y">│</span> recorded in the ledger <span class="y">│ ◀── a question it ── </span><span class="r">│ the Mayor judges │</span> ─────────────┘ worker's question itself    <span class="r">│</span>
+  <span class="y">│</span><span class="f"> sits in your inbox     </span><span class="y">│</span>     <span class="y">cannot answer</span>    <span class="r">│                  │</span> <span class="r">── it can look again later ────────────────┘</span>
+  <span class="y">│</span> waits for you, at $0   <span class="y">│</span>                      <span class="r">└─────────┬────────┘</span>
+  <span class="y">│</span> restart? still waiting <span class="y">│</span>                                <span class="y">▼</span> goal achieved
+  <span class="y">└────────────────────────┘</span>                      <span class="y">┌──────────────────┐</span>
+                                                  <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
                                                   <span class="y">└──────────────────┘</span>     close the Case, or
                                                                            ask for another look</span></pre>
     <div class="duo">
@@ -367,7 +368,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
           <li style="--c:var(--falu)"><span class="w"><code>dlq-growth</code><span class="ev">every 15m</span></span><em class="out">a worker finds why</em><span class="d">Dead-letter queues that hold records.</span></li>
           <li style="--c:var(--falu)"><span class="w"><code>my-prs</code><span class="ev">every 10m</span></span><em class="out">a worker takes a step</em><span class="d">Pull requests that are yours to move.</span></li>
         </ul>
-        <p class="watch-note">A watch is a script you approve as text. <span class="moss">Tells you</span> costs $0 end to end. <span class="falu">A worker</span> is paid and capped.</p>
+        <p class="watch-note">A watch is a script you approve as text. <span class="moss">Tells you</span> costs $0 end to end. <span class="falu">A worker</span> is paid and capped. A job is a goal and a role on a schedule, every hour to once a day, with no script. You approve it as you approve a watch, and each run pays for a worker.</p>
       </div>
     </div>
   </div>
@@ -461,7 +462,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
       </article>
       <article class="feat has-art" style="--c:var(--moss)">
         <div><span class="n">6</span><h3>DBOS, the town clerk</h3><p>An investigation can run for hours, then wait days for your answer, and machines restart in between. So the town keeps a clerk. Its one job is to write every step in the ledger the moment it finishes. After a restart the town reads the ledger and carries on: nothing finished runs again, nothing paid for is paid twice, and a question waiting for you is still waiting.</p><span class="tag">free and deterministic</span></div>
-<pre class="art">  investigation  <span class="f">a DBOS workflow, kept in Postgres</span>
+<pre class="art">  investigation  <span class="f">workflow work, kept in Postgres</span>
   ─────────────────────────────────────────
   <span class="m">✓</span> <span class="r">Mayor plans</span>            <span class="m">recorded</span>
   <span class="m">✓</span> <span class="r">worker step 1</span>          <span class="m">recorded</span>
@@ -491,17 +492,19 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
           <li><span>An investigation</span><b>resumes at the same move</b></li>
           <li><span>A finished step</span><b>never paid for twice</b></li>
           <li><span>A step cut off mid-run</span><b>reruns once, at most</b></li>
+          <li><span>A failed run, reinvestigated</span><b>goes on from the step that failed</b></li>
+          <li><span>A later look</span><b>waits through a restart, fires once</b></li>
         </ul>
       </div>
       <table aria-label="The seven workflows">
         <tbody>
-          <tr><td class="wf">watchTick</td><td class="d">Time to run a watch</td></tr>
-          <tr><td class="wf">runWatch</td><td class="d">Queue the watch's run</td></tr>
-          <tr><td class="wf">watchRun</td><td class="d">Run the script once</td></tr>
-          <tr><td class="wf">applyWatch</td><td class="d">Open or clear Cases</td></tr>
-          <tr class="hl"><td class="wf">investigation</td><td class="d">Carry out the Mayor's plan</td></tr>
-          <tr><td class="wf">step</td><td class="d">One Claude run</td></tr>
-          <tr><td class="wf">retention</td><td class="d">Prune old history, daily</td></tr>
+          <tr><td class="wf">schedule</td><td class="d">Time to run a watch or a job</td></tr>
+          <tr><td class="wf">probe</td><td class="d">One check: a watch's script, its findings to intake</td></tr>
+          <tr><td class="wf">script</td><td class="d">Run the script on a runner, return its output</td></tr>
+          <tr><td class="wf">intake</td><td class="d">The one front door: open or clear Cases, start work</td></tr>
+          <tr class="hl"><td class="wf">work</td><td class="d">Carry out the Mayor's plan</td></tr>
+          <tr><td class="wf">agent</td><td class="d">One Claude run</td></tr>
+          <tr><td class="wf">upkeep</td><td class="d">Prune old history and total old records, daily</td></tr>
         </tbody>
       </table>
     </div>
@@ -523,7 +526,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
             <div class="m">runners 2/2 · 3 need you · 12 open Cases</div>
           </div>
           <div class="th-nav">
-            <div class="ng"><div class="nl">Runtime</div><span class="on">Inbox <em>3</em></span><span>Activity</span><span>Cases</span></div>
+            <div class="ng"><div class="nl">Runtime</div><span class="on">Inbox <em>3</em></span><span>Activity</span><span>Cases</span><span>Engine</span><span>Trends</span></div>
             <div class="ng ng-gap"><div class="nl">Context</div><span>Knowledge</span><span>Playbooks</span><span>Roles</span></div>
             <div class="ng ng-gap"><div class="nl">Configuration</div><span>Connections</span><span>Health</span><span>Config</span><span>Documentation</span></div>
           </div>
@@ -534,7 +537,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
               <h4>Inbox (3)</h4>
               <h5>Decide <span>(3) · newest first</span></h5>
               <div class="rq"><div class="k">question<span>12m</span></div><div class="t">Worker ikkjqvc.A.1 asks a question</div><code>pw reply rq-a85a3w "&lt;text&gt;"</code></div>
-              <div class="rq"><div class="k">answer<span>41m</span></div><div class="t">Investigation ikkv6fx has an answer</div><code>pw case close cs-p1pper</code></div>
+              <div class="rq"><div class="k">answer<span>41m</span></div><div class="t">Investigation ikkv6fx has an answer</div><code>pw case seen cs-p1pper</code></div>
               <div class="rq"><div class="k">answer<span>1h05m</span></div><div class="t">Watch my-prs has something ready for you</div><code>pw inbox done rq-rqwe0b</code></div>
             </div>
             <div class="th-card">
@@ -554,6 +557,25 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
       </div>
     </figure>
     <p class="caption"><b>Town Hall.</b> What needs you, then what runs now.</p>
+
+    <figure class="shot term" aria-label="A Case's run trace, recreated">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · Case cs-p1pper</span></div>
+<pre><span class="b">Run trace</span> <span class="mu">(what the engine ran for this Case and what led to it, oldest first)</span>
+
+<span class="b">schedule</span> · <span class="mu">success</span> · 14:00:00 · 100ms
+<span class="b">probe</span>    · <span class="mu">success</span> · 14:00:00 · 8.2s
+<span class="b">script</span>   · <span class="mu">success</span> · 14:00:00 · 7.9s
+<span class="b">intake</span>   · <span class="mu">success</span> · 14:00:08 · 100ms
+<span class="b">work</span>     · <span class="mu">success</span> · 14:00:08 · 6m12.4s
+<span class="b">agent</span>    · <span class="mu">success</span> · 14:00:09 · 38.2s
+<span class="b">agent</span>    · <span class="mu">success</span> · 14:00:50 · 4m2.3s
+<span class="b">agent</span>    · <span class="mu">success</span> · 14:05:50 · 29.6s
+<span class="b">intake</span>   · <span class="dg">delayed</span> · 14:06:20 · 0s · waiting on its time · fires 2026-12-06 20:06
+         <span class="mu">To stop it, in your session:</span> <span class="p">pw work stop ik7q2m9</span></pre>
+    </figure>
+    <p class="caption"><b>The run trace</b> on every Case page: what ran, in what order, how long, what it cost and what it waits on. Here the Mayor chose to look again in six hours.</p>
+    <p class="caption"><b>Engine and Trends.</b> The Engine tab shows the seven workflows (queued, running, waiting on a person, failed), the queues, and each schedule with its last and next fire. The Trends tab shows 23 figures by day and by week, each with the SQL statement that gives it. They read one table where the town measures itself: names, timings and costs, never a prompt, an answer or a finding.</p>
+    <p class="caption"><b>Steering.</b> The page shows the command on the row it applies to: <code>pw work stop</code>, <code>pw case reinvestigate</code>, <code>pw watch fire|pause|resume</code> and <code>pw job fire|pause|resume</code>. A failed run, reinvestigated, goes on from the step that failed; nothing before it is run or paid for again.</p>
 
     <figure class="shot term" aria-label="pw doctor output, recreated">
       <div class="chrome"><i></i><i></i><i></i><span class="url">~/acme-town</span></div>
