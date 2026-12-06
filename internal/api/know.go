@@ -65,7 +65,7 @@ func (s *Server) knowEntries(w http.ResponseWriter, r *http.Request) {
 }
 
 // The write routes take only the session's token, whose writer is human; producers
-// write through internal/know inside the core (applyWatch) as producer:<watch>.
+// write through internal/know inside the core (intake) as producer:<watch>.
 
 func (s *Server) knowNew(w http.ResponseWriter, r *http.Request) {
 	s.knowDo(w, r, func(ctx context.Context) (any, error) {

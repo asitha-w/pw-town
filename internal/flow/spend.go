@@ -1,13 +1,11 @@
 package flow
 
-// Spend limits and the kill switch as the core checks them before new agent work starts:
-// the investigation before each round of steps and each Mayor turn.
+// Spend limits and the kill switch as the core checks them before new agent work starts: the
+// wrapper (run.gate) before each round of steps and each Mayor turn.
 
 import (
 	"context"
 	"fmt"
-
-	"github.com/dbos-inc/dbos-transact-golang/dbos"
 
 	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/town"
@@ -50,16 +48,6 @@ func (c *Core) Halt(ctx context.Context, q inbox.Q, watch string) (string, error
 	_, err = inbox.Open(ctx, q, inbox.Item{WaitKey: "spend:" + name + ":" + day, Case: "cs-health", Kind: "advice", Addressee: "session",
 		Subject: "limits:" + name, Body: body, Author: "core", Command: "pw config set limits." + name + " <usd>"})
 	return HaltSpend, err
-}
-
-// gate is Halt as a saved step of the investigation.
-func (r *inv) gate() (string, error) {
-	r.gates++
-	why, err := dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (string, error) {
-		return r.c.Halt(ctx, tx, r.watch)
-	}, dbos.WithStepName(fmt.Sprintf("gate:%d", r.gates)))
-	r.halt = why
-	return why, err
 }
 
 // capped is an agent's settings with its per-run spend at most limits.run_usd.

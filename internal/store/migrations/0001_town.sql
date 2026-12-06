@@ -208,6 +208,24 @@ create table town.usage (
 create index usage_day on town.usage (at);
 create index usage_watch on town.usage (watch, at) where watch is not null;
 
+-- telemetry: the town measuring itself. One row per unit a workflow ran (kind 'unit'), written by
+-- the core once, in the same transaction as DBOS's record of it, so a replay never writes it twice.
+-- Few columns; what to group by and what to add up are documents, so a new measure needs no new
+-- column. Names, timings and costs only: never a prompt, an answer, a finding or a secret.
+create table town.telemetry (
+  id       bigint generated always as identity primary key,
+  at       timestamptz not null default now(),  -- when the thing ended
+  kind     text not null,                       -- 'unit'
+  name     text not null,                       -- which unit, workflow or schedule
+  case_id  text,
+  run      text not null,                       -- the DBOS workflow id it happened in
+  labels   jsonb not null default '{}',         -- words: workflow, role, model, queue, runner, outcome, reason, watch
+  measures jsonb not null default '{}');        -- numbers: waited_ms, ran_ms, cost_usd, tokens_in, tokens_out, attempt, round
+create index telemetry_by on town.telemetry (kind, name, at);
+create index telemetry_at on town.telemetry (at);
+create index telemetry_case on town.telemetry (case_id, at) where case_id is not null;
+create index telemetry_run on town.telemetry (run);
+
 -- inbox: what waits on a person, every row under a Case
 create table town.inbox (
   id          text primary key,          -- 'rq-' + 6 chars of Crockford base32: short enough to type

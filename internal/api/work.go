@@ -26,7 +26,7 @@ import (
 )
 
 // result is POST /v1/tasks/self/result (a step's task token): the body is the worker's result
-// or the Mayor's plan or verdict. It is checked; then, in one transaction, the task is done (its token stops working) and the outcome is sent to the step workflow.
+// or the Mayor's plan or verdict. It is checked; then, in one transaction, the task is done (its token stops working) and the outcome is sent to the agent workflow.
 func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 	p, ctx := Who(r), r.Context()
 	if p.Kind != "step" {

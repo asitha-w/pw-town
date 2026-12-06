@@ -208,7 +208,7 @@ func TestWatchCases(t *testing.T) {
 	}
 }
 
-// TestApplyRecovery: the core stops right after applyWatch's transaction commits; a new core
+// TestApplyRecovery: the core stops right after intake's transaction commits; a new core
 // recovers it and exactly one responder runs per new Case.
 func TestApplyRecovery(t *testing.T) {
 	l := startLiveTown(t, func(c *town.Config) {
@@ -230,11 +230,11 @@ func TestApplyRecovery(t *testing.T) {
 	select {
 	case <-reached:
 	case <-time.After(60 * time.Second):
-		t.Fatal("applyWatch never committed")
+		t.Fatal("intake never committed")
 	}
 	l.stop()
 	var started int
-	l.srv.Pool.QueryRow(ctx, `select count(*) from dbos.workflow_status where name = 'investigation'`).Scan(&started)
+	l.srv.Pool.QueryRow(ctx, `select count(*) from dbos.workflow_status where name = $1`, flow.WfWork).Scan(&started)
 	if started != 0 {
 		t.Fatalf("%d investigations started before the stop", started)
 	}
@@ -250,7 +250,7 @@ func TestApplyRecovery(t *testing.T) {
 		// done: each investigation reached its responder step (no runner serves agents here)
 		var wfs, rows, done int
 		s2.Pool.QueryRow(ctx, `select count(*), count(*) filter (where exists (select 1 from dbos.workflow_status s
-			where s.workflow_uuid = w.workflow_uuid || '.respond.1')) from dbos.workflow_status w where name = 'investigation'`).Scan(&wfs, &done)
+			where s.workflow_uuid = w.workflow_uuid || '.respond.1')) from dbos.workflow_status w where name = $1`, flow.WfWork).Scan(&wfs, &done)
 		s2.Pool.QueryRow(ctx, `select count(*) from town.investigations`).Scan(&rows)
 		if wfs == 2 && rows == 2 && done == 2 {
 			break

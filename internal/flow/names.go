@@ -24,16 +24,42 @@ const (
 	AgentsPrefix = "agents:"
 )
 
-// Workflows.
+// Workflows: the engine's seven names, the same whoever or whatever started the work. The town's
+// own words (watch, Case, investigation, playbook, Mayor) are what a person works with; these are
+// what DBOS records and lists. Each is used through its constant only, never spelled out.
 const (
-	WfInvestigation = "investigation"
-	WfStep          = "step"
-	WfWatchTick     = "watchTick"  // started by a watch's schedule
-	WfRetention     = "retention"  // started daily by ScheduleRetention
-	WfWatchStart    = "watchStart" // a trial, or a tick started by hand
-	WfWatchRun      = "watchRun"
-	WfApplyWatch    = "applyWatch"
+	WfSchedule = "schedule" // fires on a cron: a watch's tick runs the probe's body
+	WfProbe    = "probe"    // one check started by hand or as a trial: a script on a runner, its output to intake
+	WfScript   = "script"   // on a runner: runs a watch script and returns its raw output
+	WfIntake   = "intake"   // takes a script's output: opens, feeds and closes Cases, starts work
+	WfWork     = "work"     // the Mayor's flow on a Case: plan, agents, judge, answer, learn
+	WfAgent    = "agent"    // on a runner: one Claude run, a worker step or a Mayor turn
+	WfUpkeep   = "upkeep"   // daily housekeeping of DBOS's history
 )
+
+// ScheduleUpkeep is the daily schedule that starts upkeep.
+const ScheduleUpkeep = "town:upkeep"
+
+// Units: the named pieces of a workflow's work, each run through the one wrapper (run.unit), which
+// writes one town.telemetry record of kind TelemetryUnit for each.
+const (
+	UnitRoute    = "route"    // read the Case and route it
+	UnitPlaybook = "playbook" // find the playbook the Mayor plans from
+	UnitJudge    = "judge"    // one Mayor turn: the plan, or a verdict on a round
+	UnitRounds   = "rounds"   // run the plan's ready steps together and wait for them
+	UnitAgent    = "agent"    // wait for one agent workflow and record its end
+	UnitAsk      = "ask"      // wait for a person
+	UnitKnow     = "know"     // load or write Town knowledge
+	UnitAnswer   = "answer"   // close the investigation: answered, unanswered or stopped
+	UnitLearn    = "learn"    // what the Mayor learned, into its playbook
+	UnitCases    = "cases"    // turn a script's output into Cases, with the run's history
+	UnitRecord   = "record"   // a run's history: a plan's next version
+	UnitScript   = "script"   // send a script to a runner, wait for it and record its end
+	UnitPrune    = "prune"    // delete DBOS's record of old finished work
+)
+
+// TelemetryUnit is the kind of a town.telemetry record that one unit run left.
+const TelemetryUnit = "unit"
 
 // Messages (DBOS calls the channel of Send/Recv a "topic"; it is not a town Case).
 const (

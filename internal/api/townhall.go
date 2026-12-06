@@ -417,7 +417,7 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 		d.Queues = []client.QueueRow{}
 		return d, err
 	}
-	ws, err := dbos.ListWorkflows(s.Core.F.Ctx, dbos.WithFilterName(flow.WfWatchRun),
+	ws, err := dbos.ListWorkflows(s.Core.F.Ctx, dbos.WithFilterName(flow.WfScript),
 		dbos.WithFilterStatus(dbos.WorkflowStatusPending, dbos.WorkflowStatusEnqueued), dbos.WithFilterLoadOutput(false), dbos.WithFilterLimit(50))
 	for _, w := range ws {
 		run := runningWatch(w)
@@ -432,7 +432,7 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 	return d, err
 }
 
-// runningWatch maps a pending watchRun workflow.
+// runningWatch maps a pending script workflow.
 func runningWatch(w dbos.WorkflowStatus) client.RunningWatch {
 	x := client.RunningWatch{ID: w.ID, State: "running", Started: w.StartedAt}
 	if w.Status == dbos.WorkflowStatusEnqueued {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/asitha-w/pw-town/internal/flow"
 )
 
 // Prune deletes a finished workflow older than the window with its children; a recent one and a
@@ -14,8 +16,8 @@ func TestPrune(t *testing.T) {
 	db := l.srv.Pool
 	old := time.Now().Add(-20 * 24 * time.Hour).UnixMilli()
 	if _, err := db.Exec(ctx, `insert into dbos.workflow_status (workflow_uuid, status, name, application_version, completed_at, parent_workflow_id) values
-		('ikold', 'SUCCESS', 'investigation', 'town-8', $1, null), ('ikold.A.1', 'SUCCESS', 'step', 'town-8', $1, 'ikold'),
-		('iknew', 'SUCCESS', 'investigation', 'town-8', $2, null), ('ikrun', 'PENDING', 'investigation', 'town-8', null, null)`,
+		('ikold', 'SUCCESS', '`+flow.WfWork+`', 'town-8', $1, null), ('ikold.A.1', 'SUCCESS', '`+flow.WfAgent+`', 'town-8', $1, 'ikold'),
+		('iknew', 'SUCCESS', '`+flow.WfWork+`', 'town-8', $2, null), ('ikrun', 'PENDING', '`+flow.WfWork+`', 'town-8', null, null)`,
 		old, time.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}

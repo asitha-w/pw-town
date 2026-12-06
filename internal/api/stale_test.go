@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"testing"
+
+	"github.com/asitha-w/pw-town/internal/flow"
 )
 
 // An investigation left unfinished by an older version is ended and its workflows cancelled, its
@@ -16,9 +18,9 @@ func TestSweepStale(t *testing.T) {
 		`insert into town.investigations (id, case_id, started_by, goal) values ('ikold01', 'cs-stale', 'overseer', 'g')`,
 		`insert into town.tasks (id, kind, investigation, queue, token_hash, expires_at) values ('ikold01.A.1', 'step', 'ikold01', 'agents', '', now() + interval '1 hour')`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, application_version, queue_name, executor_id) values
-			('ikold01', 'PENDING', 'investigation', 'town-7', 'core', 'core'),
-			('ikold01.A.1', 'ENQUEUED', 'step', 'town-7', 'agents', 'runner-gone'),
-			('iknow01', 'PENDING', 'investigation', 'town-8', 'core', 'elsewhere')`,
+			('ikold01', 'PENDING', '` + flow.WfWork + `', 'town-7', 'core', 'core'),
+			('ikold01.A.1', 'ENQUEUED', '` + flow.WfAgent + `', 'town-7', 'agents', 'runner-gone'),
+			('iknow01', 'PENDING', '` + flow.WfWork + `', 'town-8', 'core', 'elsewhere')`,
 		`update dbos.workflow_status set parent_workflow_id = 'ikold01' where workflow_uuid = 'ikold01.A.1'`,
 	} {
 		if _, err := db.Exec(ctx, q); err != nil {

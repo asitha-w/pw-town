@@ -19,7 +19,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// fakeSteps is a runner process serving agents and agents:staff whose step workflow answers from
+// fakeSteps is a runner process serving agents and agents:staff whose agent workflow answers from
 // a script instead of running claude. It counts runs per work id.
 type fakeSteps struct {
 	mu     sync.Mutex
@@ -53,7 +53,7 @@ func startFakeStepsAs(t *testing.T, l *liveTown, executor string, script func(in
 	}
 	f, err := flow.Launch(context.Background(), flow.Options{ExecutorID: executor, DatabaseURL: l.dbURL,
 		Listen: slices.DeleteFunc(flow.QueuesOf(cfg), func(q string) bool { return !strings.HasPrefix(q, "agents") }), Town: cfg, Logger: slog.New(slog.DiscardHandler),
-		Register: func(d dbos.Context) { dbos.RegisterWorkflow(d, step, dbos.WithWorkflowName(flow.WfStep)) }})
+		Register: func(d dbos.Context) { dbos.RegisterWorkflow(d, step, dbos.WithWorkflowName(flow.WfAgent)) }})
 	if err != nil {
 		t.Fatal(err)
 	}

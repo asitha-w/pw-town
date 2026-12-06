@@ -1,9 +1,10 @@
 package flow
 
-// The investigation workflow: makePlan (the responder or a Mayor turn),
-// then rounds (start every ready step as a child workflow, wait for all), then a Mayor judge turn
-// (answer, more, ask), capped by limits.max_rounds and limits.investigation_usd. Everything that can
-// vary comes from a saved step or child workflow, so a replay makes the same moves.
+// The investigation, run as the work workflow: route, playbook and a plan (the responder or a
+// Mayor turn), then rounds (start every ready step as a child agent workflow, wait for all), then
+// a Mayor judge turn (answer, more, ask), capped by limits.max_rounds and limits.investigation_usd.
+// Everything that can vary comes from a saved step or child workflow, so a replay makes the same
+// moves. Each named piece runs as a unit through run.unit (unit.go).
 
 import (
 	"cmp"
@@ -38,7 +39,7 @@ type InvestigationOut struct {
 	Reason  string `json:"reason,omitempty"`
 }
 
-// StepIn is the step workflow's input. The task token is not in it: the runner
+// StepIn is the agent workflow's input. The task token is not in it: the runner
 // claims it with POST /v1/tasks/<id>/claim.
 type StepIn struct {
 	Task     string     `json:"task"` // the work id: workflow id and tasks.id
@@ -49,7 +50,7 @@ type StepIn struct {
 	Uses     []string   `json:"uses,omitempty"`
 }
 
-// StepOut is what a step workflow returns.
+// StepOut is what an agent workflow returns.
 type StepOut struct {
 	Outcome string          `json:"outcome"` // result | failed | parked
 	Result  json.RawMessage `json:"result,omitempty"`
@@ -90,10 +91,9 @@ type checked struct {
 
 // inv is one run of the workflow; it lives only as long as the call (all state is replayed).
 type inv struct {
-	c       *Core
-	ctx     dbos.Context
+	run
 	id      string
-	caseID  string
+	round   int // the judge round under way: 0 until the first judge turn
 	brief   plan.Brief
 	doc     *plan.Doc
 	version int
@@ -103,11 +103,8 @@ type inv struct {
 	attempt map[string]int
 	turns   int
 	waits   int
-	gates   int
 	qa      []plan.Exchange
 	note    string
-	watch   string             // the Case's watch, for limits.watch_day_usd
-	halt    string             // why a gate stopped new work (HaltKill, HaltSpend)
 	parks   map[string]parked  // parked steps by id, waiting for the judge or you
 	cont    map[string]resumed // the continuation each resumed step starts with next
 	prompts map[string]string  // each agent step's first prompt, which its continuations repeat
@@ -129,7 +126,7 @@ type resumed struct {
 }
 
 func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (InvestigationOut, error) {
-	r := &inv{c: c, ctx: ctx, id: in.ID, caseID: in.Case, results: map[string]any{}, status: map[string]string{},
+	r := &inv{run: run{c: c, ctx: ctx, wf: WfWork, caseID: in.Case}, id: in.ID, results: map[string]any{}, status: map[string]string{},
 		fails: map[string]string{}, attempt: map[string]int{}, parks: map[string]parked{}, cont: map[string]resumed{}, prompts: map[string]string{}, ks: map[string]int{}}
 	// The start reads are the part a burst of investigations runs together: they wait for a start
 	// slot, so a hundred at once queue here and leave the pool to the API and the rest of the town.
@@ -137,19 +134,31 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 	if err != nil {
 		return InvestigationOut{}, err
 	}
-	st, err := dbos.RunAsTransaction(ctx, c.F.DS, func(tctx context.Context, tx dbos.Tx) (invStart, error) {
-		return c.startInvestigation(tctx, tx, in)
-	}, dbos.WithStepName("start"))
+	var st invStart
+	err = r.unit(Unit{Name: UnitRoute}, func(rec *Rec) error {
+		var err error
+		st, err = dbos.RunAsTransaction(ctx, c.F.DS, func(tctx context.Context, tx dbos.Tx) (invStart, error) {
+			return c.startInvestigation(tctx, tx, in)
+		}, dbos.WithStepName("start"))
+		r.watch = st.Watch
+		rec.Labels["route"], rec.Labels["outcome"] = st.Route, map[bool]string{true: "closed", false: "open"}[st.Closed]
+		return err
+	})
 	if err != nil || st.Closed {
 		release()
 		return InvestigationOut{Outcome: "stopped", Reason: "closed"}, err
 	}
-	r.brief, r.watch, r.set = st.Brief, st.Watch, st.Settings
+	r.brief, r.set = st.Brief, st.Settings
 	r.attrs(0)
 	// the playbook first: the Mayor plans from how the town does this job, when it knows
-	r.brief.Playbook, err = dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
-		return c.bestPlaybook(sctx, r.brief.Goal)
-	}, dbos.WithStepName("playbook"))
+	err = r.unit(Unit{Name: UnitPlaybook}, func(rec *Rec) error {
+		var err error
+		r.brief.Playbook, err = dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
+			return c.bestPlaybook(sctx, r.brief.Goal)
+		}, dbos.WithStepName("playbook"))
+		rec.Labels["playbook"] = r.playbook()
+		return err
+	})
 	release()
 	if err != nil {
 		return InvestigationOut{}, err
@@ -168,10 +177,15 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 	if err := r.savePlan(by); err != nil {
 		return InvestigationOut{}, err
 	}
-	k, err := dbos.RunAsStep(ctx, func(sctx context.Context) (known, error) {
-		return c.knownNodes(sctx, r.id, r.caseID, r.brief.Goal, r.brief.Nodes, r.doc.Nodes)
-	}, dbos.WithStepName("knowledge"))
-	if err != nil {
+	var k known
+	if err := r.unit(Unit{Name: UnitKnow}, func(rec *Rec) error {
+		var err error
+		k, err = dbos.RunAsStep(ctx, func(sctx context.Context) (known, error) {
+			return c.knownNodes(sctx, r.id, r.caseID, r.brief.Goal, r.brief.Nodes, r.doc.Nodes)
+		}, dbos.WithStepName("knowledge"))
+		rec.Labels["know"], rec.Measures["nodes"] = "load", float64(len(k.Nodes))
+		return err
+	}); err != nil {
 		return InvestigationOut{}, err
 	}
 	r.brief.Nodes, r.brief.Known, r.known = k.Nodes, k.Text, k.Text
@@ -318,10 +332,16 @@ func subjectSource(caseSource string) string {
 }
 
 func (r *inv) attrs(round int) {
+	r.round = round
 	wf, err := dbos.GetWorkflowID(r.ctx)
 	if err == nil {
-		dbos.SetWorkflowAttributes(r.ctx, wf, map[string]any{"kind": "investigation", "case": r.caseID, "round": round}, dbos.WithMergeAttributes())
+		dbos.SetWorkflowAttributes(r.ctx, wf, attrs(WfWork, r.caseID, map[string]any{"round": round}), dbos.WithMergeAttributes())
 	}
+}
+
+// playbook is whether the Mayor plans from a playbook, as a label.
+func (r *inv) playbook() string {
+	return map[bool]string{true: "yes", false: "no"}[r.brief.Playbook != ""]
 }
 
 // savePlan stores the plan as its next version.
@@ -336,12 +356,15 @@ func (r *inv) savePlan(by string) error {
 	if err != nil {
 		return err
 	}
-	_, err = dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
-		_, err := tx.Exec(ctx, `insert into town.plans (investigation, version, body, written_by) values ($1, $2, $3, $4)
-			on conflict do nothing`, r.id, r.version, body, by)
-		return true, err
-	}, dbos.WithStepName(fmt.Sprintf("plan-v%d", r.version)))
-	return err
+	return r.unit(Unit{Name: UnitRecord}, func(rec *Rec) error {
+		_, err := dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
+			_, err := tx.Exec(ctx, `insert into town.plans (investigation, version, body, written_by) values ($1, $2, $3, $4)
+				on conflict do nothing`, r.id, r.version, body, by)
+			return true, err
+		}, dbos.WithStepName(fmt.Sprintf("plan-v%d", r.version)))
+		rec.Labels["record"], rec.Labels["by"], rec.Measures["version"], rec.Measures["steps"] = "plan", by, float64(r.version), float64(len(r.doc.Steps))
+		return err
+	})
 }
 
 // mayorPlan is the first Mayor turn; when it gives no valid plan, the Case waits on you for one
@@ -411,45 +434,67 @@ func (r *inv) name(id, prompt string, uses []string) string {
 	return plan.AgentName(domain, goal)
 }
 
-// mayorTurn runs one Mayor turn (plan or judge) with one retry; nil means both attempts failed or
-// gave no turn.
+// mayorTurn runs one Mayor turn (plan or judge) with one retry, each attempt the unit judge; nil
+// means both attempts failed or gave no turn, or a gate stopped it (r.halt).
 func (r *inv) mayorTurn(prompt string, round int) (*plan.Turn, error) {
 	for range 2 {
-		if why, err := r.gate(); err != nil || why != "" {
-			return nil, err
-		}
-		r.turns++
-		work := fmt.Sprintf("%s.mayor.%d", r.id, r.turns)
-		out, err := r.runStep(work, StepIn{Task: work, Role: "mayor", Prompt: prompt, Profile: "mayor",
-			Settings: r.c.capped(r.c.Town.AgentSettings("mayor"))}, QueueStaff, "mayor", 1, r.name(fmt.Sprintf("mayor-turn-%d", r.turns), "", nil))
-		if err != nil {
-			return nil, err
-		}
-		if err := r.record(work, out, round); err != nil {
-			return nil, err
-		}
-		var t plan.Turn
-		if out.Outcome == "result" && json.Unmarshal(out.Result, &t) == nil {
-			return &t, nil
+		var t *plan.Turn
+		err := r.unit(Unit{Name: UnitJudge, Gated: true}, func(rec *Rec) error {
+			r.turns++
+			work := fmt.Sprintf("%s.mayor.%d", r.id, r.turns)
+			h, err := r.startStep(work, StepIn{Task: work, Role: "mayor", Prompt: prompt, Profile: "mayor",
+				Settings: r.c.capped(r.c.Town.AgentSettings("mayor"))}, QueueStaff, "mayor", 1, r.name(fmt.Sprintf("mayor-turn-%d", r.turns), "", nil))
+			if err != nil {
+				return err
+			}
+			out, err := r.agent(work, "mayor", h, 1, round, true)
+			if err != nil {
+				return err
+			}
+			var turn plan.Turn
+			rec.Labels["turn"], rec.Labels["outcome"], rec.Labels["playbook"] = map[bool]string{true: "plan", false: "judge"}[round == 0], "no-turn", r.playbook()
+			rec.Measures["round"] = float64(round)
+			if out.Outcome == "result" && json.Unmarshal(out.Result, &turn) == nil {
+				t, rec.Labels["outcome"] = &turn, cmp.Or(turn.Verdict, "plan")
+			}
+			return nil
+		})
+		if err != nil || r.halt != "" || t != nil {
+			return t, err
 		}
 	}
 	return nil, nil
 }
 
-// StepDeadline bounds a step workflow from the moment a runner takes it: longer than one Claude run
+// agent waits for an agent workflow and writes its end to its task row (round: the judge round a
+// Mayor turn counts for, 0 for a worker), as the unit agent. A parked worker's row is parked
+// already: it is written when the step ends for good, unless always.
+func (r *inv) agent(work, role string, h dbos.WorkflowHandle[StepOut], attempt, round int, always bool) (StepOut, error) {
+	var out StepOut
+	err := r.unit(Unit{Name: UnitAgent}, func(rec *Rec) error {
+		var err error
+		if out, err = stepResult(h); err != nil {
+			return err
+		}
+		rec.Child, rec.Task = work, work
+		rec.Labels["role"], rec.Labels["outcome"] = role, out.Outcome
+		if out.Reason != "" {
+			rec.Labels["reason"] = out.Reason
+		}
+		rec.Measures["attempt"], rec.Measures["round"] = float64(attempt), float64(r.round)
+		if out.Outcome == "parked" && !always {
+			return nil
+		}
+		return r.record(work, out, round)
+	})
+	return out, err
+}
+
+// StepDeadline bounds an agent workflow from the moment a runner takes it: longer than one Claude run
 // (runner.MaxRun) and its outcome. A step whose runner died mid-run and never came back is cancelled
 // by DBOS at its deadline, and the investigation sees a failed step instead of waiting for good. A step
 // still on its queue has no deadline yet: it waits for a runner (awaitRunners asks you to start one).
 var StepDeadline = 2 * time.Hour
-
-// runStep creates the step's task row (unclaimed), enqueues the step workflow and waits for it.
-func (r *inv) runStep(work string, in StepIn, queue, step string, attempt int, name string) (StepOut, error) {
-	h, err := r.startStep(work, in, queue, step, attempt, name)
-	if err != nil {
-		return StepOut{}, err
-	}
-	return stepResult(h)
-}
 
 // stepResult waits for a step. DBOS cancels a step at its deadline, and records that for the
 // waiting investigation as an awaited workflow cancelled; that is the step failing (deadline), so
@@ -462,6 +507,7 @@ func stepResult(h dbos.WorkflowHandle[StepOut]) (StepOut, error) {
 	return out, err
 }
 
+// startStep creates the step's task row (unclaimed) and enqueues its agent workflow.
 func (r *inv) startStep(work string, in StepIn, queue, step string, attempt int, name string) (dbos.WorkflowHandle[StepOut], error) {
 	_, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) (bool, error) {
 		scope, _ := json.Marshal(map[string]any{"connections": in.Uses})
@@ -473,9 +519,9 @@ func (r *inv) startStep(work string, in StepIn, queue, step string, attempt int,
 	if err != nil {
 		return nil, err
 	}
-	return dbos.Enqueue[StepOut](r.ctx, queue, WfStep, in, dbos.WithEnqueueWorkflowID(work), dbos.WithEnqueueTimeout(StepDeadline),
-		dbos.WithEnqueueAttributes(map[string]any{"kind": "step", "case": r.caseID, "investigation": r.id, "step": step,
-			"attempt": attempt, "name": name, "profile": in.Profile}))
+	return dbos.Enqueue[StepOut](r.ctx, queue, WfAgent, in, dbos.WithEnqueueWorkflowID(work), dbos.WithEnqueueTimeout(StepDeadline),
+		dbos.WithEnqueueAttributes(attrs(WfAgent, r.caseID, map[string]any{"investigation": r.id, "step": step,
+			"attempt": attempt, "name": name, "profile": in.Profile})))
 }
 
 // record writes a step's end to its task row (a no-op when the result route already did).
@@ -502,9 +548,10 @@ func (r *inv) record(work string, out StepOut, round int) error {
 	return err
 }
 
-// runSteps runs ready steps until none are ready: agent steps start together as child workflows,
-// ask steps wait on you meanwhile, then every child is awaited. A failed agent step is tried once
-// more. It returns a stop reason when a runner never came.
+// runSteps runs ready steps until none are ready, each set of them the unit rounds: agent steps
+// start together as child workflows, ask steps wait on you meanwhile, then every child is awaited.
+// A failed agent step is tried once more. It returns a stop reason when a runner never came or a
+// gate stopped new work.
 func (r *inv) runSteps() (string, error) {
 	for {
 		var run []plan.Step
@@ -525,100 +572,108 @@ func (r *inv) runSteps() (string, error) {
 		if ok, err := r.awaitRunners(run); err != nil || !ok {
 			return "no-runner", err
 		}
-		if why, err := r.gate(); err != nil || why != "" {
-			return why, err
-		}
-		type started struct {
-			s    plan.Step
-			work string
-			step dbos.WorkflowHandle[StepOut]
-		}
-		var hs []started
-		for _, s := range run {
-			c, resume := r.cont[s.ID]
-			if !resume {
-				r.attempt[s.ID]++
-				r.ks[s.ID] = 0
-			}
-			work := fmt.Sprintf("%s.%s.%d", r.id, s.ID, r.attempt[s.ID])
-			if resume { // a park is not a retry: same attempt, the next continuation
-				work += fmt.Sprintf(".c%d", c.K)
-			}
-			h := started{s: s, work: work}
-			var err error
-			switch s.Do {
-			case plan.DoAgent:
-				inputs := map[string]any{}
-				for _, a := range s.After {
-					if res, ok := r.results[a]; ok {
-						inputs[a] = res
-					}
-				}
-				set := r.c.capped(s.Settings(r.c.Town))
-				profile := "worker"
-				if s.Agent != nil && s.Agent.Name != "" {
-					profile = s.Agent.Name
-				}
-				if role, ok := r.c.Town.Roles[s.Role]; ok { // the task row shows the role; the role may name its model
-					profile = role.Name
-					if role.Model != "" {
-						set.Model = role.Model
-					}
-				}
-				prompt := plan.WorkerPrompt(r.doc.Goal, s, inputs, r.known, r.caseID, r.c.Town)
-				if resume {
-					prompt = c.Prompt
-				} else {
-					r.prompts[s.ID] = prompt
-				}
-				h.step, err = r.startStep(work, StepIn{Task: work, Role: "worker", Prompt: prompt,
-					Profile: profile, Settings: set, Uses: s.Uses}, s.Queue, s.ID, r.attempt[s.ID], s.Name)
-				delete(r.cont, s.ID)
-			}
-			if err != nil {
-				return "", err
-			}
-			if s.Do != plan.DoAsk { // an ask step has no child workflow: it waits on you below
-				hs = append(hs, h)
-			}
-		}
-		for _, s := range run {
-			if s.Do != plan.DoAsk {
-				continue
-			}
-			reply, timedOut, err := r.wait("question", s.Question, MsgReply, r.set.QuestionTimeout, "fail")
-			if err != nil {
-				return "", err
-			}
-			if timedOut {
-				r.status[s.ID], r.fails[s.ID] = plan.Failed, "no-reply"
-			} else {
-				r.status[s.ID], r.results[s.ID] = plan.Finished, map[string]any{"finding": reply, "confidence": 1.0, "by": "overseer"}
-			}
-		}
-		for _, h := range hs {
-			out, err := stepResult(h.step)
-			if err != nil {
-				return "", err
-			}
-			if out.Outcome == "parked" { // the task row is parked already (pw question); the judge sees it
-				r.status[h.s.ID] = plan.Parked
-				r.parks[h.s.ID] = parked{Park: plan.Park{Question: out.Question, Notes: out.Notes, Options: out.Options}, Work: h.work}
-				continue
-			}
-			if err := r.record(h.work, out, 0); err != nil {
-				return "", err
-			}
-			var res map[string]any
-			if out.Outcome == "result" && json.Unmarshal(out.Result, &res) == nil {
-				r.status[h.s.ID], r.results[h.s.ID] = plan.Finished, res
-			} else if r.attempt[h.s.ID] < 2 {
-				delete(r.status, h.s.ID) // ready again: the one retry
-			} else {
-				r.status[h.s.ID], r.fails[h.s.ID] = plan.Failed, out.Reason
-			}
+		if err := r.unit(Unit{Name: UnitRounds, Gated: true}, func(rec *Rec) error {
+			rec.Measures["round"], rec.Measures["steps"] = float64(r.round), float64(len(run))
+			return r.batch(run)
+		}); err != nil || r.halt != "" {
+			return r.halt, err
 		}
 	}
+}
+
+// batch starts a set of ready steps together, waits on you for its ask steps, then awaits each
+// agent step.
+func (r *inv) batch(run []plan.Step) error {
+	type started struct {
+		s       plan.Step
+		work    string
+		profile string
+		step    dbos.WorkflowHandle[StepOut]
+	}
+	var hs []started
+	for _, s := range run {
+		c, resume := r.cont[s.ID]
+		if !resume {
+			r.attempt[s.ID]++
+			r.ks[s.ID] = 0
+		}
+		work := fmt.Sprintf("%s.%s.%d", r.id, s.ID, r.attempt[s.ID])
+		if resume { // a park is not a retry: same attempt, the next continuation
+			work += fmt.Sprintf(".c%d", c.K)
+		}
+		h := started{s: s, work: work}
+		var err error
+		switch s.Do {
+		case plan.DoAgent:
+			inputs := map[string]any{}
+			for _, a := range s.After {
+				if res, ok := r.results[a]; ok {
+					inputs[a] = res
+				}
+			}
+			set := r.c.capped(s.Settings(r.c.Town))
+			profile := "worker"
+			if s.Agent != nil && s.Agent.Name != "" {
+				profile = s.Agent.Name
+			}
+			if role, ok := r.c.Town.Roles[s.Role]; ok { // the task row shows the role; the role may name its model
+				profile = role.Name
+				if role.Model != "" {
+					set.Model = role.Model
+				}
+			}
+			prompt := plan.WorkerPrompt(r.doc.Goal, s, inputs, r.known, r.caseID, r.c.Town)
+			if resume {
+				prompt = c.Prompt
+			} else {
+				r.prompts[s.ID] = prompt
+			}
+			h.profile = profile
+			h.step, err = r.startStep(work, StepIn{Task: work, Role: "worker", Prompt: prompt,
+				Profile: profile, Settings: set, Uses: s.Uses}, s.Queue, s.ID, r.attempt[s.ID], s.Name)
+			delete(r.cont, s.ID)
+		}
+		if err != nil {
+			return err
+		}
+		if s.Do != plan.DoAsk { // an ask step has no child workflow: it waits on you below
+			hs = append(hs, h)
+		}
+	}
+	for _, s := range run {
+		if s.Do != plan.DoAsk {
+			continue
+		}
+		reply, timedOut, err := r.wait("question", s.Question, MsgReply, r.set.QuestionTimeout, "fail")
+		if err != nil {
+			return err
+		}
+		if timedOut {
+			r.status[s.ID], r.fails[s.ID] = plan.Failed, "no-reply"
+		} else {
+			r.status[s.ID], r.results[s.ID] = plan.Finished, map[string]any{"finding": reply, "confidence": 1.0, "by": "overseer"}
+		}
+	}
+	for _, h := range hs {
+		out, err := r.agent(h.work, h.profile, h.step, r.attempt[h.s.ID], 0, false)
+		if err != nil {
+			return err
+		}
+		if out.Outcome == "parked" { // the task row is parked already (pw question); the judge sees it
+			r.status[h.s.ID] = plan.Parked
+			r.parks[h.s.ID] = parked{Park: plan.Park{Question: out.Question, Notes: out.Notes, Options: out.Options}, Work: h.work}
+			continue
+		}
+		var res map[string]any
+		if out.Outcome == "result" && json.Unmarshal(out.Result, &res) == nil {
+			r.status[h.s.ID], r.results[h.s.ID] = plan.Finished, res
+		} else if r.attempt[h.s.ID] < 2 {
+			delete(r.status, h.s.ID) // ready again: the one retry
+		} else {
+			r.status[h.s.ID], r.fails[h.s.ID] = plan.Failed, out.Reason
+		}
+	}
+	return nil
 }
 
 // awaitRunners checks that every connection the steps need has a live runner; if one has not, the
@@ -692,7 +747,18 @@ func (r *inv) wait(kind, body, msg string, timeout time.Duration, onTimeout stri
 	if kind == "question" {
 		it.Author = "mayor"
 	}
-	return WaitForPerson[string](r.ctx, r.c, it, timeout)
+	return r.ask(it, timeout)
+}
+
+// ask is WaitForPerson as the unit ask.
+func (r *run) ask(it inbox.Item, timeout time.Duration) (reply string, timedOut bool, err error) {
+	err = r.unit(Unit{Name: UnitAsk}, func(rec *Rec) error {
+		var err error
+		reply, timedOut, err = WaitForPerson[string](r.ctx, r.c, it, timeout)
+		rec.Labels["ask"], rec.Labels["outcome"] = it.Kind, map[bool]string{true: "timed-out", false: "replied"}[timedOut]
+		return err
+	})
+	return reply, timedOut, err
 }
 
 func (r *inv) outOfRounds(round, limit int) string {
@@ -734,7 +800,44 @@ func (r *inv) ruleAnswer() string {
 // transaction; then the answer goes onto the investigation's knowledge nodes, and what the Mayor
 // learned about a playbook into that playbook.
 func (r *inv) answer(text string, ev []plan.Evidence, by string, learn *plan.Learn) (InvestigationOut, error) {
-	wrote, err := dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
+	var wrote bool
+	err := r.unit(Unit{Name: UnitAnswer}, func(rec *Rec) error {
+		var err error
+		wrote, err = r.answerTx(text, ev, by)
+		rec.Labels["outcome"], rec.Labels["by"], rec.Labels["playbook"] = "answered", by, r.playbook()
+		rec.Measures["round"], rec.Measures["turns"] = float64(r.round), float64(r.turns)
+		return err
+	})
+	if err != nil {
+		return InvestigationOut{}, err
+	}
+	if wrote {
+		if err := r.unit(Unit{Name: UnitKnow}, func(rec *Rec) error {
+			rec.Labels["know"] = "answer"
+			_, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) (bool, error) {
+				return true, r.c.AnswerToKnowledge(ctx, r.id, text, by, false)
+			}, dbos.WithStepName("answer-knowledge"))
+			return err
+		}); err != nil {
+			return InvestigationOut{}, err
+		}
+		if learn != nil && learn.None == "" {
+			if err := r.unit(Unit{Name: UnitLearn}, func(rec *Rec) error {
+				_, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) (bool, error) {
+					return true, r.c.learn(ctx, r.id, r.caseID, r.brief.Nodes, learn)
+				}, dbos.WithStepName("answer-playbook"))
+				return err
+			}); err != nil {
+				return InvestigationOut{}, err
+			}
+		}
+	}
+	return InvestigationOut{Outcome: "answered"}, nil
+}
+
+// answerTx is the answer's transaction; false when the investigation had ended already.
+func (r *inv) answerTx(text string, ev []plan.Evidence, by string) (bool, error) {
+	return dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
 		evj, _ := json.Marshal(ev)
 		tag, err := tx.Exec(ctx, `update town.investigations set outcome = 'answered', answer = $2, answered_by = $3, closed_at = now()
 			where id = $1 and outcome is null`, r.id, text, by)
@@ -758,24 +861,6 @@ func (r *inv) answer(text string, ev []plan.Evidence, by string, learn *plan.Lea
 			Subject: "inv:" + r.id, Body: runes.Cut(text, 4000, ""), Author: by, Command: "pw case seen " + r.caseID})
 		return true, err
 	}, dbos.WithStepName("answer"))
-	if err != nil {
-		return InvestigationOut{}, err
-	}
-	if wrote {
-		if _, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) (bool, error) {
-			return true, r.c.AnswerToKnowledge(ctx, r.id, text, by, false)
-		}, dbos.WithStepName("answer-knowledge")); err != nil {
-			return InvestigationOut{}, err
-		}
-		if learn != nil && learn.None == "" {
-			if _, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) (bool, error) {
-				return true, r.c.learn(ctx, r.id, r.caseID, r.brief.Nodes, learn)
-			}, dbos.WithStepName("answer-playbook")); err != nil {
-				return InvestigationOut{}, err
-			}
-		}
-	}
-	return InvestigationOut{Outcome: "answered"}, nil
 }
 
 func (r *inv) stop(reason string, err error) (InvestigationOut, error) {
@@ -793,7 +878,17 @@ func (r *inv) end(outcome, reason string, err error) (InvestigationOut, error) {
 	if err != nil {
 		return InvestigationOut{}, err
 	}
-	_, err = dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
+	err = r.unit(Unit{Name: UnitAnswer}, func(rec *Rec) error {
+		rec.Labels["outcome"], rec.Labels["reason"], rec.Labels["playbook"] = outcome, reason, r.playbook()
+		rec.Measures["round"], rec.Measures["turns"] = float64(r.round), float64(r.turns)
+		return r.endTx(outcome, reason)
+	})
+	return InvestigationOut{Outcome: "stopped", Reason: reason}, err
+}
+
+// endTx is the end's transaction.
+func (r *inv) endTx(outcome, reason string) error {
+	_, err := dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
 		if _, err := tx.Exec(ctx, `update town.investigations set outcome = $2, stop_reason = $3, closed_at = now()
 			where id = $1 and outcome is null`, r.id, outcome, reason); err != nil {
 			return false, err
@@ -804,7 +899,7 @@ func (r *inv) end(outcome, reason string, err error) (InvestigationOut, error) {
 		_, err := tx.Exec(ctx, `update town.cases set work = 'idle' where id = $1 and not standing`, r.caseID)
 		return true, err
 	}, dbos.WithStepName("end"))
-	return InvestigationOut{Outcome: "stopped", Reason: reason}, err
+	return err
 }
 
 // StartInvestigation opens an investigation on a Case and enqueues its workflow, in the caller's
@@ -849,8 +944,8 @@ func (c *Core) StartInvestigation(ctx context.Context, tx pgx.Tx, caseID, starte
 	if _, err := tx.Exec(ctx, `update town.cases set investigation = $2 where id = $1`, caseID, id); err != nil {
 		return "", err
 	}
-	_, err = dbos.Enqueue[InvestigationOut](c.F.Ctx, QueueCore, WfInvestigation, InvestigationIn{ID: id, Case: caseID},
-		dbos.WithEnqueueWorkflowID(id), dbos.WithEnqueueTransaction(tx))
+	_, err = dbos.Enqueue[InvestigationOut](c.F.Ctx, QueueCore, WfWork, InvestigationIn{ID: id, Case: caseID},
+		dbos.WithEnqueueWorkflowID(id), dbos.WithEnqueueTransaction(tx), dbos.WithEnqueueAttributes(attrs(WfWork, caseID, nil)))
 	return id, err
 }
 

@@ -53,7 +53,8 @@ func NextTick(every time.Duration, t time.Time) time.Time {
 }
 
 // SyncSchedules makes the DBOS schedules match the watches: one per active or paused watch, at its
-// version's every:, paused when the watch is; any other watch schedule is deleted. Called by the
+// version's every:, paused when the watch is, and the daily upkeep; any other watch or town
+// schedule is deleted. Called by the
 // API after a watch changes state and at start (ApplySchedules is refused inside a workflow).
 // Missed ticks are not replayed.
 func (c *Core) SyncSchedules(ctx context.Context) error {
@@ -83,10 +84,11 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 		want[ScheduleName(w.name)] = true
 		spec, _ := Cron(w.every)
 		specs = append(specs, dbos.ScheduleSpec{ScheduleName: ScheduleName(w.name), Schedule: spec,
-			Workflow: c.watchTick, Context: schedCtx{Name: w.name}, QueueName: QueueCore})
+			Workflow: c.schedule, Context: schedCtx{Name: w.name}, QueueName: QueueCore})
 	}
-	specs = append(specs, dbos.ScheduleSpec{ScheduleName: ScheduleRetention, Schedule: "CRON_TZ=UTC 0 30 3 * * *",
-		Workflow: c.retention, QueueName: QueueCore})
+	want[ScheduleUpkeep] = true
+	specs = append(specs, dbos.ScheduleSpec{ScheduleName: ScheduleUpkeep, Schedule: "CRON_TZ=UTC 0 30 3 * * *",
+		Workflow: c.upkeep, QueueName: QueueCore})
 	if len(specs) > 0 {
 		if err := dbos.ApplySchedules(c.F.Ctx, specs); err != nil {
 			return fmt.Errorf("apply schedules: %w", err)
@@ -106,7 +108,9 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 		return err
 	}
 	for _, s := range all {
-		if strings.HasPrefix(s.ScheduleName, "watch:") && !want[s.ScheduleName] {
+		// the town's own schedules too: one under a name the town no longer uses would start a
+		// workflow nothing answers to
+		if (strings.HasPrefix(s.ScheduleName, "watch:") || strings.HasPrefix(s.ScheduleName, "town:")) && !want[s.ScheduleName] {
 			if err := dbos.DeleteSchedule(c.F.Ctx, s.ScheduleName); err != nil {
 				return err
 			}
@@ -115,15 +119,21 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 	return nil
 }
 
-// watchTick is what a watch's schedule starts (its id is set by DBOS): one tick of the active version.
-func (c *Core) watchTick(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, error) {
+// schedule is what a watch's schedule starts (its id is set by DBOS): one tick of the active
+// version, the probe's body run in this workflow. A schedule starts it with no attributes, so it
+// sets its own.
+func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, error) {
 	sc, err := dbos.DecodeScheduleContext[schedCtx](in)
 	if err != nil || sc.Name == "" {
 		return nil, err
 	}
 	// Each process of the town fires the same tick; DBOS starts one workflow per tick (its id is the
 	// schedule and the scheduled time), so the others end before they get here.
-	return c.runWatch(ctx, WatchTickIn{Name: sc.Name, Kind: "tick"})
+	w := &run{c: c, ctx: ctx, wf: WfSchedule, caseID: WatchCase(sc.Name), watch: sc.Name}
+	if err := w.tag(map[string]any{"watch": sc.Name, "run": "tick"}); err != nil {
+		return nil, err
+	}
+	return c.runWatch(w, WatchTickIn{Name: sc.Name, Kind: "tick"})
 }
 
 // Backoff is the delay before the next tick after failures in a row: none under 3, then twice

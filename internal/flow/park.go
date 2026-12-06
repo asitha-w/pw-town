@@ -42,7 +42,7 @@ func (r *inv) answerParked(t *plan.Turn) (bool, error) {
 				body += "\n\nThe Mayor adds: " + t.Question
 			}
 			key := p.Work + ":q"
-			reply, timedOut, err := WaitForPerson[string](r.ctx, r.c, inbox.Item{WaitKey: key, Case: r.caseID, Kind: "question",
+			reply, timedOut, err := r.ask(inbox.Item{WaitKey: key, Case: r.caseID, Kind: "question",
 				Addressee: "session", Subject: "work:" + p.Work, Body: runes.Cut(body, 4000, ""), Author: "work:" + p.Work, Options: p.Options,
 				Command: `pw reply {id} "<text>"`, Message: MsgReply + key, OnTimeout: c.OnQuestionTimeout}, c.QuestionTimeout)
 			if err != nil {

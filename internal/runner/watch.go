@@ -19,15 +19,15 @@ import (
 // with the town's connections in its environment, as a worker does.
 type Watches struct{ Env *Env }
 
-// Register registers watchRun.
+// Register registers the script workflow.
 func (w *Watches) Register(ctx dbos.Context) {
-	dbos.RegisterWorkflow(ctx, w.watchRun, dbos.WithWorkflowName(flow.WfWatchRun))
+	dbos.RegisterWorkflow(ctx, w.script, dbos.WithWorkflowName(flow.WfScript))
 }
 
-// watchRun is one step: claim the run's token (held in memory only), check the connections its
+// script is one step: claim the run's token (held in memory only), check the connections its
 // header names, run it, return its raw output. A run recovered after a crash finds its token claimed and fails: watches are cheap
 // to run again at the next tick.
-func (w *Watches) watchRun(ctx dbos.Context, in flow.WatchRunIn) (flow.WatchRunOut, error) {
+func (w *Watches) script(ctx dbos.Context, in flow.WatchRunIn) (flow.WatchRunOut, error) {
 	run, _ := dbos.GetWorkflowID(ctx)
 	return dbos.RunAsStep(ctx, func(sctx context.Context) (flow.WatchRunOut, error) {
 		return w.exec(sctx, run, in), nil

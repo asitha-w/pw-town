@@ -79,7 +79,7 @@ type What struct {
 type Agents struct {
 	Running int        `json:"running"`
 	Waiting int        `json:"waiting"`
-	Queued  int        `json:"queued"` // step workflows enqueued in DBOS
+	Queued  int        `json:"queued"` // agent workflows enqueued in DBOS
 	Rows    []AgentRow `json:"rows"`
 }
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -38,14 +39,14 @@ func TestProblems(t *testing.T) {
 		`insert into town.health (section, name, ok, severity, detail, fix)
 		   values ('connection', 'kube', false, 'broken', 'error: You must be logged in to the server (Unauthorized)', '! pw connection login kube')`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, queue_name)
-		   values ('wf-unserved', 'ENQUEUED', 'step', 'agents:deep')`,
+		   values ('wf-unserved', 'ENQUEUED', '` + flow.WfAgent + `', 'agents:deep')`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, queue_name, created_at)
-		   select 'wf-q' || g, 'ENQUEUED', 'watchRun', 'watches', 0 from generate_series(1, 21) g`,
+		   select 'wf-q' || g, 'ENQUEUED', '` + flow.WfScript + `', 'watches', 0 from generate_series(1, 21) g`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, workflow_deadline_epoch_ms)
-		   values ('wf-stuck', 'PENDING', 'investigation', 1000)`,
+		   values ('wf-stuck', 'PENDING', '` + flow.WfWork + `', 1000)`,
 		`insert into town.cases (id, key, title, source) values ('cs-dead', 'dead', 'd', 'overseer')`,
 		`insert into town.investigations (id, case_id, started_by, goal) values ('ikdead1', 'cs-dead', 'overseer', 'g')`,
-		`insert into dbos.workflow_status (workflow_uuid, status, name) values ('ikdead1', 'MAX_RECOVERY_ATTEMPTS_EXCEEDED', 'investigation')`,
+		`insert into dbos.workflow_status (workflow_uuid, status, name) values ('ikdead1', 'MAX_RECOVERY_ATTEMPTS_EXCEEDED', '` + flow.WfWork + `')`,
 	} {
 		if _, err := l.srv.Pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)

@@ -1,6 +1,6 @@
 package runner
 
-// The step workflow: one claude -p run for a plan step or a Mayor turn.
+// The agent workflow: one claude -p run for a plan step or a Mayor turn.
 
 import (
 	"bytes"
@@ -41,10 +41,10 @@ type Steps struct {
 // MaxRun bounds one claude process; a step past it is killed and fails.
 var MaxRun = 60 * time.Minute
 
-// Register registers the step workflow. A recovery re-runs a paid Claude run, so it
+// Register registers the agent workflow. A recovery re-runs a paid Claude run, so it
 // is recovered at most twice (DBOS's default is 100); past that it is MAX_RECOVERY_ATTEMPTS_EXCEEDED.
 func (s *Steps) Register(ctx dbos.Context) {
-	dbos.RegisterWorkflow(ctx, s.step, dbos.WithWorkflowName(flow.WfStep), dbos.WithMaxRecoveryAttempts(2))
+	dbos.RegisterWorkflow(ctx, s.step, dbos.WithWorkflowName(flow.WfAgent), dbos.WithMaxRecoveryAttempts(2))
 }
 
 // ServesAgents reports whether a runner serves any agents queue.

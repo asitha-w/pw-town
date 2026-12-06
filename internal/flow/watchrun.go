@@ -27,7 +27,7 @@ type WatchTickIn struct {
 	Version int    `json:"version,omitempty"` // trial: the version to try
 }
 
-// WatchRunIn is the runner's watchRun input. The body is not a secret; the task token is never
+// WatchRunIn is the runner's script input. The body is not a secret; the task token is never
 // here: the runner claims it from the core (POST /v1/tasks/<task>/claim).
 type WatchRunIn struct {
 	Name        string   `json:"name"`
@@ -54,7 +54,7 @@ type WatchRunOut struct {
 	Waiting  string `json:"waiting,omitempty"`
 }
 
-// ApplyIn is applyWatch's input: the run and its output.
+// ApplyIn is intake's input: the run and its output.
 type ApplyIn struct {
 	Name    string      `json:"name"`
 	Version int         `json:"version"`
@@ -69,6 +69,10 @@ const KeepRuns = 20
 
 // WatchCaseKey starts the key of a watch's own Case: standing, one per watch, where its runs are.
 const WatchCaseKey = "watch/"
+
+// WatchCase is the id of a watch's own Case (recordRun makes it), the Case of its schedule, probe,
+// script and intake workflows.
+func WatchCase(name string) string { return "cs-w-" + name }
 
 // recordRun adds a run to the watch's history, drops what is older than the newest KeepRuns, and
 // says on the watch's own Case how the run went. The Case's words are built here from counts.
@@ -114,15 +118,21 @@ type watchDef struct {
 	Spec    watch.Spec `json:"spec"`
 }
 
-// StartWatch starts watchStart (a trial, or a tick by hand) on the core queue; it returns its
+// StartWatch starts a probe (a trial, or a tick by hand) on the core queue; it returns its
 // workflow id.
 func (c *Core) StartWatch(in WatchTickIn) (string, error) {
 	id := fmt.Sprintf("watch-%s-%s.%s", in.Name, in.Kind, strings.ToLower(inbox.NewID("")))
-	_, err := dbos.RunWorkflow(c.F.Ctx, c.runWatch, in, dbos.WithWorkflowID(id), dbos.WithQueue(c.F.Queues[QueueCore]))
+	_, err := dbos.RunWorkflow(c.F.Ctx, c.probe, in, dbos.WithWorkflowID(id), dbos.WithQueue(c.F.Queues[QueueCore]),
+		dbos.WithWorkflowAttributes(attrs(WfProbe, WatchCase(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
 	return id, err
 }
 
-// AwaitWatch waits up to wait for a watchStart workflow; true when it has finished.
+// probe is one run of a watch that StartWatch started.
+func (c *Core) probe(ctx dbos.Context, in WatchTickIn) (string, error) {
+	return c.runWatch(&run{c: c, ctx: ctx, wf: WfProbe, caseID: WatchCase(in.Name), watch: in.Name}, in)
+}
+
+// AwaitWatch waits up to wait for a probe workflow; true when it has finished.
 func (c *Core) AwaitWatch(id string, wait time.Duration) (bool, error) {
 	h, err := dbos.RetrieveWorkflow[string](c.F.Ctx, id)
 	if err != nil {
@@ -135,10 +145,12 @@ func (c *Core) AwaitWatch(id string, wait time.Duration) (bool, error) {
 	return err == nil, err
 }
 
-// runWatch (watchStart, and the body of the scheduled watchTick) loads the version to run, mints the run's task, enqueues watchRun on the watches queue
-// (one at a time per watch: partition = name; trials before ticks), waits, and applies the output
-// in the child workflow applyWatch. It returns the watchRun id.
-func (c *Core) runWatch(ctx dbos.Context, in WatchTickIn) (string, error) {
+// runWatch (the body of probe and of a schedule's tick) loads the version to run, then, as the unit
+// script, mints the run's task, enqueues the script workflow on the watches queue (one at a time
+// per watch: partition = name; trials before ticks) and waits; it applies the output in the child
+// workflow intake. It returns the script's workflow id.
+func (c *Core) runWatch(w *run, in WatchTickIn) (string, error) {
+	ctx := w.ctx
 	def, err := dbos.RunAsStep(ctx, func(sctx context.Context) (watchDef, error) {
 		var d watchDef
 		q := `select version, body from town.defs where kind = 'watch' and name = $1 and state = 'active'`
@@ -171,11 +183,41 @@ func (c *Core) runWatch(ctx dbos.Context, in WatchTickIn) (string, error) {
 	if err != nil || def.Version == 0 {
 		return "", err
 	}
+	var id string
+	var out WatchRunOut
+	err = w.unit(Unit{Name: UnitScript}, func(rec *Rec) error {
+		var err error
+		id, out, err = c.script(ctx, in, def)
+		rec.Child, rec.Labels["run"] = id, in.Kind
+		rec.Labels["outcome"] = map[bool]string{true: "ok", false: "failed"}[out.OK]
+		if out.Waiting != "" {
+			rec.Labels["outcome"] = "waiting"
+		}
+		return err
+	})
+	if err != nil {
+		return id, err
+	}
+	ah, err := dbos.RunWorkflow(ctx, c.intake, ApplyIn{Name: in.Name, Version: def.Version, Kind: in.Kind, Run: id,
+		Body: def.Body, Out: out}, dbos.WithWorkflowID(id+".apply"), dbos.WithQueue(c.F.Queues[QueueCore]),
+		dbos.WithWorkflowAttributes(attrs(WfIntake, WatchCase(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
+	if err != nil {
+		return id, err
+	}
+	_, err = ah.GetResult()
+	return id, err
+}
+
+// script mints a run's id and task, enqueues its script workflow, waits for it and ends its task.
+// A run that did not finish (no runner took it, or it was cancelled) is cancelled, so it never
+// runs later, and fails.
+func (c *Core) script(ctx dbos.Context, in WatchTickIn, def watchDef) (string, WatchRunOut, error) {
+	var out WatchRunOut
 	run, err := dbos.RunAsStep(ctx, func(context.Context) (string, error) {
 		return fmt.Sprintf("watch-%s-%s", in.Name, strings.ToLower(inbox.NewID(""))), nil
 	}, dbos.WithStepName("id"))
 	if err != nil {
-		return "", err
+		return "", out, err
 	}
 	timeout := def.Spec.Timeout
 	if _, err := dbos.RunAsStep(ctx, func(sctx context.Context) (bool, error) {
@@ -185,7 +227,7 @@ func (c *Core) runWatch(ctx dbos.Context, in WatchTickIn) (string, error) {
 			run, QueueWatches, scope, (timeout + 2*time.Minute).String())
 		return true, err
 	}, dbos.WithStepName("task")); err != nil {
-		return "", err
+		return run, out, err
 	}
 	prio := 2
 	if in.Kind == "trial" {
@@ -194,36 +236,26 @@ func (c *Core) runWatch(ctx dbos.Context, in WatchTickIn) (string, error) {
 	rin := WatchRunIn{Name: in.Name, Version: def.Version, Kind: in.Kind, Body: def.Body, Lang: def.Spec.Lang,
 		TimeoutS: int(timeout / time.Second), MaxOutput: def.Spec.MaxOutput, Connections: def.Spec.Connections,
 		Since: def.Since.UTC().Format(time.RFC3339)}
-	var out WatchRunOut
-	h, err := dbos.Enqueue[WatchRunOut](ctx, QueueWatches, WfWatchRun, rin, dbos.WithEnqueueWorkflowID(run),
-		dbos.WithEnqueueQueuePartitionKey(in.Name), dbos.WithEnqueuePriority(uint(prio)),
-		dbos.WithEnqueueTimeout(timeout+10*time.Minute), dbos.WithEnqueueAttributes(map[string]any{"kind": "watch", "watch": in.Name, "run": in.Kind}))
+	h, err := dbos.Enqueue[WatchRunOut](ctx, QueueWatches, WfScript, rin, dbos.WithEnqueueWorkflowID(run),
+		dbos.WithEnqueueQueuePartitionKey(in.Name), dbos.WithEnqueuePriority(uint(prio)), dbos.WithEnqueueTimeout(timeout+10*time.Minute),
+		dbos.WithEnqueueAttributes(attrs(WfScript, WatchCase(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
 	if err == nil {
 		out, err = h.GetResult(dbos.WithHandleTimeout(timeout + 10*time.Minute))
 	}
 	if err != nil {
-		// no runner took it, or it was cancelled: make sure it never runs later
 		if _, cerr := dbos.RunAsStep(ctx, func(context.Context) (string, error) {
 			return "", dbos.CancelWorkflow(c.F.Ctx, run)
 		}, dbos.WithStepName("cancel")); cerr != nil {
-			return run, cerr
+			return run, out, cerr
 		}
 		out = WatchRunOut{ExitCode: -1, Error: "the run did not finish: " + err.Error()}
 	}
-	if _, err := dbos.RunAsStep(ctx, func(sctx context.Context) (bool, error) {
+	_, err = dbos.RunAsStep(ctx, func(sctx context.Context) (bool, error) {
 		state := map[bool]string{true: "done", false: "failed"}[out.OK]
 		_, err := c.Pool.Exec(sctx, `update town.tasks set state = $2, ended_at = now(), expires_at = now() where id = $1`, run, state)
 		return true, err
-	}, dbos.WithStepName("end")); err != nil {
-		return run, err
-	}
-	ah, err := dbos.RunWorkflow(ctx, c.applyWatch, ApplyIn{Name: in.Name, Version: def.Version, Kind: in.Kind, Run: run,
-		Body: def.Body, Out: out}, dbos.WithWorkflowID(run+".apply"), dbos.WithQueue(c.F.Queues[QueueCore]))
-	if err != nil {
-		return run, err
-	}
-	_, err = ah.GetResult()
-	return run, err
+	}, dbos.WithStepName("end"))
+	return run, out, err
 }
 
 // watchConnections are the connections a watch uses: those its header names, else every one of the town.
@@ -239,12 +271,13 @@ func (c *Core) watchConnections(s watch.Spec) []string {
 	return out
 }
 
-// applyWatch parses a run's output and records it. A trial only reports to its defs row. A tick
+// intake parses a run's output and records it. A trial only reports to its defs row. A tick
 // writes watch_state and the watch's Cases in one transaction, which also creates the responder's
 // investigations rows; they start right after as child workflows with those ids, so a crash between
 // the two replays the recorded transaction and starts each exactly once (enqueueing inside the
 // transaction is refused inside a workflow). A failed run changes no Case.
-func (c *Core) applyWatch(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
+func (c *Core) intake(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
+	w := &run{c: c, ctx: ctx, wf: WfIntake, caseID: WatchCase(in.Name), watch: in.Name}
 	var res ApplyOut
 	var findings []watch.Finding
 	var lines []client.KnowLine
@@ -263,14 +296,19 @@ func (c *Core) applyWatch(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
 	if err == nil && len(lines) > 0 && in.Kind != "trial" {
 		// output: knowledge: the run's lines in one transaction of their own, before the
 		// apply below records the run; a refused line fails the run and writes nothing of it.
-		why, serr := dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
-			err := pgx.BeginFunc(sctx, c.Pool, func(tx pgx.Tx) error { return know.Apply(sctx, tx, "producer:"+in.Name, in.Run, lines) })
-			if err != nil {
-				return err.Error(), nil
-			}
-			return "", nil
-		}, dbos.WithStepName("knowledge"))
-		if serr != nil {
+		var why string
+		if serr := w.unit(Unit{Name: UnitKnow}, func(rec *Rec) error {
+			var err error
+			why, err = dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
+				err := pgx.BeginFunc(sctx, c.Pool, func(tx pgx.Tx) error { return know.Apply(sctx, tx, "producer:"+in.Name, in.Run, lines) })
+				if err != nil {
+					return err.Error(), nil
+				}
+				return "", nil
+			}, dbos.WithStepName("knowledge"))
+			rec.Labels["know"], rec.Labels["outcome"], rec.Measures["lines"] = "write", map[bool]string{true: "ok", false: "refused"}[why == ""], float64(len(lines))
+			return err
+		}); serr != nil {
 			return res, serr
 		}
 		if why != "" {
@@ -280,7 +318,38 @@ func (c *Core) applyWatch(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
 	if err != nil {
 		res.Error = runes.Cut(err.Error()+tail(in.Out.Stderr), 2000, "")
 	}
-	res, err = dbos.RunAsTransaction(ctx, c.F.DS, func(tctx context.Context, tx dbos.Tx) (ApplyOut, error) {
+	err = w.unit(Unit{Name: UnitCases}, func(rec *Rec) error {
+		var err error
+		res, err = c.applyTx(ctx, in, s, findings, res)
+		rec.Labels["run"], rec.Labels["outcome"] = in.Kind, map[bool]string{true: "ok", false: "failed"}[res.OK]
+		if in.Out.Waiting != "" {
+			rec.Labels["outcome"] = "waiting"
+		}
+		for k, v := range map[string]int{"findings": res.Findings, "new": res.New, "refreshed": res.Refreshed, "resolved": res.Resolved,
+			"investigations": len(res.Investigations)} {
+			rec.Measures[k] = float64(v)
+		}
+		return err
+	})
+	if err != nil {
+		return res, err
+	}
+	if c.Hook != nil {
+		c.Hook("applied")
+	}
+	for _, inv := range res.Investigations {
+		if _, err := dbos.RunWorkflow(ctx, c.investigation, InvestigationIn{ID: inv.ID, Case: inv.Case}, dbos.WithWorkflowID(inv.ID),
+			dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfWork, inv.Case, nil))); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
+
+// applyTx records a run in one transaction: a trial on its defs row; a tick in watch_state and the
+// watch's Cases, with the responder's investigations rows.
+func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []watch.Finding, res ApplyOut) (ApplyOut, error) {
+	return dbos.RunAsTransaction(ctx, c.F.DS, func(tctx context.Context, tx dbos.Tx) (ApplyOut, error) {
 		if in.Kind == "trial" {
 			if err := recordRun(tctx, tx, in, res); err != nil {
 				return res, err
@@ -352,19 +421,6 @@ func (c *Core) applyWatch(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
 		}
 		return out, err
 	}, dbos.WithStepName("apply"))
-	if err != nil {
-		return res, err
-	}
-	if c.Hook != nil {
-		c.Hook("applied")
-	}
-	for _, inv := range res.Investigations {
-		if _, err := dbos.RunWorkflow(ctx, c.investigation, InvestigationIn{ID: inv.ID, Case: inv.Case},
-			dbos.WithWorkflowID(inv.ID), dbos.WithQueue(c.F.Queues[QueueCore])); err != nil {
-			return res, err
-		}
-	}
-	return res, nil
 }
 
 // applyCases opens and feeds the watch's Cases and marks gone the ones whose key the run no longer
@@ -545,7 +601,7 @@ func nullJSON(b json.RawMessage) any {
 	return string(b)
 }
 
-// Investigation is a responder investigation applyWatch created.
+// Investigation is a responder investigation intake created.
 type Investigation struct {
 	ID   string `json:"id"`
 	Case string `json:"case"`

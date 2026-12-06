@@ -25,9 +25,9 @@ type Core struct {
 
 // RegisterCore registers the core's workflows.
 func (c *Core) RegisterCore(ctx dbos.Context) {
-	dbos.RegisterWorkflow(ctx, c.watchTick, dbos.WithWorkflowName(WfWatchTick))
-	dbos.RegisterWorkflow(ctx, c.runWatch, dbos.WithWorkflowName(WfWatchStart))
-	dbos.RegisterWorkflow(ctx, c.applyWatch, dbos.WithWorkflowName(WfApplyWatch))
-	dbos.RegisterWorkflow(ctx, c.investigation, dbos.WithWorkflowName(WfInvestigation))
-	dbos.RegisterWorkflow(ctx, c.retention, dbos.WithWorkflowName(WfRetention))
+	dbos.RegisterWorkflow(ctx, c.schedule, dbos.WithWorkflowName(WfSchedule))
+	dbos.RegisterWorkflow(ctx, c.probe, dbos.WithWorkflowName(WfProbe))
+	dbos.RegisterWorkflow(ctx, c.intake, dbos.WithWorkflowName(WfIntake))
+	dbos.RegisterWorkflow(ctx, c.investigation, dbos.WithWorkflowName(WfWork))
+	dbos.RegisterWorkflow(ctx, c.upkeep, dbos.WithWorkflowName(WfUpkeep))
 }

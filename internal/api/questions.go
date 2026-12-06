@@ -25,7 +25,7 @@ var errTooMany = errors.New("too many questions")
 
 // question is POST /v1/tasks/self/question (a step's token), body {text, notes, options}. In one
 // transaction the task is parked (its token stops working), the question and notes are kept on it,
-// and the outcome parked is sent to the step workflow. No inbox row: the judge reads the question
+// and the outcome parked is sent to the agent workflow. No inbox row: the judge reads the question
 // first, and answers it or asks you.
 func (s *Server) question(w http.ResponseWriter, r *http.Request) {
 	p, ctx := Who(r), r.Context()

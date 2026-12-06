@@ -43,7 +43,7 @@ func (s stepRunner) runs() int {
 	return strings.Count(string(b), "run")
 }
 
-// startStepRunner runs the real step workflow (runner.Steps) in its own DBOS process, serving
+// startStepRunner runs the real agent workflow (runner.Steps) in its own DBOS process, serving
 // agents and agents:staff, with stepClaude as claude.
 func startStepRunner(t *testing.T, l *liveTown, workerResult string) stepRunner {
 	t.Helper()

@@ -48,10 +48,10 @@ func queueLoads(d dbos.Context) ([]client.QueueRow, error) {
 	return out, nil
 }
 
-// stepsQueued counts step workflows waiting for a runner.
+// stepsQueued counts agent workflows waiting for a runner.
 func stepsQueued(d dbos.Context) (int, error) {
 	rows, err := dbos.GetWorkflowAggregates(d, dbos.GetWorkflowAggregatesInput{GroupByName: true, SelectCount: true,
-		Name: []string{flow.WfStep}, Status: []dbos.WorkflowStatusType{dbos.WorkflowStatusEnqueued}})
+		Name: []string{flow.WfAgent}, Status: []dbos.WorkflowStatusType{dbos.WorkflowStatusEnqueued}})
 	if err != nil || len(rows) == 0 || rows[0].Count == nil {
 		return 0, err
 	}

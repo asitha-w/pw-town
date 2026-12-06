@@ -26,7 +26,7 @@ func sweepStale(ctx context.Context, pool *pgxpool.Pool, d dbos.Context) (int, e
 			continue
 		}
 		stale = append(stale, w.ID)
-		if w.Name == flow.WfInvestigation {
+		if w.Name == flow.WfWork {
 			invs = append(invs, w.ID)
 		}
 	}

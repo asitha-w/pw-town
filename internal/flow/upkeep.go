@@ -7,17 +7,25 @@ import (
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 )
 
-// ScheduleRetention is the daily schedule that prunes DBOS's record of finished work.
-const ScheduleRetention = "town:retention"
-
-// retention is the daily prune. DBOS keeps every finished workflow until it is deleted; the town
+// upkeep is the daily prune. DBOS keeps every finished workflow until it is deleted; the town
 // writes what people need into its own tables as work ends (Cases, investigations, plans, tasks,
 // watch runs, tool calls, usage), so DBOS's record is needed only while work runs, and for a
 // while after to look back on.
-func (c *Core) retention(ctx dbos.Context, _ dbos.ScheduledWorkflowInput) (int, error) {
-	return dbos.RunAsStep(ctx, func(context.Context) (int, error) {
-		return c.Prune(time.Now().Add(-c.Town.Limits.History()))
-	}, dbos.WithStepName("prune"))
+func (c *Core) upkeep(ctx dbos.Context, _ dbos.ScheduledWorkflowInput) (int, error) {
+	w := &run{c: c, ctx: ctx, wf: WfUpkeep}
+	if err := w.tag(nil); err != nil {
+		return 0, err
+	}
+	var n int
+	err := w.unit(Unit{Name: UnitPrune}, func(rec *Rec) error {
+		var err error
+		n, err = dbos.RunAsStep(ctx, func(context.Context) (int, error) {
+			return c.Prune(time.Now().Add(-c.Town.Limits.History()))
+		}, dbos.WithStepName("prune"))
+		rec.Measures["deleted"] = float64(n)
+		return err
+	})
+	return n, err
 }
 
 // Prune deletes finished top-level workflows that completed before t, each with its children, and

@@ -50,19 +50,19 @@ pw stop      halt every agent at once (the kill switch); pw start lets them run 
 {{define "doc-workflows"}}
 <p>Everything the town does runs as one of seven workflows on DBOS. DBOS records every move a workflow makes and its result in Postgres, and after a restart it replays that record: the workflow takes the same path to where it stopped, and only then does real work again.</p>
 <table><tr><th>Workflow</th><th>Runs on</th><th>What it does</th><th>What is dynamic</th></tr>
-<tr><td><code>watchTick</code></td><td>core</td><td>The schedule's tick: time to run this watch.</td><td>nothing</td></tr>
-<tr><td><code>runWatch</code></td><td>core</td><td>Loads the watch and queues its run on the <code>watches</code> queue, one run at a time per watch.</td><td>nothing</td></tr>
-<tr><td><code>watchRun</code></td><td>local runner</td><td>Runs the watch's script once, with the connections its header names.</td><td><b>the code</b>: the watch's own script</td></tr>
-<tr><td><code>applyWatch</code></td><td>core</td><td>In one transaction: opens, refreshes and clears Cases, and creates the investigations their findings call for.</td><td>nothing</td></tr>
-<tr><td><code>investigation</code></td><td>core</td><td>Acts on a plan, round after round, until it answers or stops.</td><td><b>the plan</b>: which steps, how many, in what order</td></tr>
-<tr><td><code>step</code></td><td>a runner</td><td>One Claude run: a worker step or a Mayor turn.</td><td>the prompt</td></tr>
-<tr><td><code>retention</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>.</td><td>nothing</td></tr>
+<tr><td><code>schedule</code></td><td>core</td><td>Fires on a cron: a watch's tick. Loads the watch and queues its script on the <code>watches</code> queue, one run at a time per watch.</td><td>nothing</td></tr>
+<tr><td><code>probe</code></td><td>core</td><td>The same for a run started by hand or a trial.</td><td>nothing</td></tr>
+<tr><td><code>script</code></td><td>local runner</td><td>Runs the watch's script once, with the connections its header names.</td><td><b>the code</b>: the watch's own script</td></tr>
+<tr><td><code>intake</code></td><td>core</td><td>In one transaction: opens, refreshes and clears Cases, and creates the investigations their findings call for; then starts them.</td><td>nothing</td></tr>
+<tr><td><code>work</code></td><td>core</td><td>An investigation: acts on a plan, round after round, until it answers or stops.</td><td><b>the plan</b>: which steps, how many, in what order</td></tr>
+<tr><td><code>agent</code></td><td>a runner</td><td>One Claude run: a worker step or a Mayor turn.</td><td>the prompt</td></tr>
+<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>.</td><td>nothing</td></tr>
 </table>
 <h3>The dynamic core: one workflow that acts on a plan</h3>
-<p>An investigation is one workflow with fixed code, but the code fixes the rules, not the steps:</p>
+<p>An investigation is one <code>work</code> workflow with fixed code, but the code fixes the rules, not the steps:</p>
 <pre class="quote">read the Case, look for a playbook, get a plan, look up what the town knows
 loop:
-    start every ready step as a child step workflow, wait for each
+    start every ready step as a child agent workflow, wait for each
     the Mayor judges the results
         answer  write it and stop
         ask     wait for you
@@ -72,11 +72,11 @@ loop:
 <p>A replay works because everything that can differ comes back from the record: a Mayor turn or a worker step is a child workflow whose result is recorded, and a step's id is fixed (<code>&lt;investigation&gt;.&lt;step&gt;.&lt;attempt&gt;</code>), so a crash between starting a step and waiting for it never starts it twice.</p>
 <h3>From a finding to an answer</h3>
 <ol>
-<li>A watch's schedule ticks (<code>watchTick</code>); <code>runWatch</code> queues the run.</li>
-<li>The local runner takes <code>watchRun</code> and runs the script. Each line it prints is a finding.</li>
-<li><code>applyWatch</code> opens a Case for a new key. If the watch has a <code>respond:</code> line, the same transaction creates an investigation and starts it.</li>
-<li>The <code>investigation</code> builds its plan: the responder's one step, a playbook, or a Mayor turn.</li>
-<li>Each step is a <code>step</code> workflow on a queue. A worker runs on the local runner with your shell and the step's connections; a Mayor turn runs on the workers runner with none.</li>
+<li>A watch's <code>schedule</code> ticks and queues the run.</li>
+<li>The local runner takes the <code>script</code> and runs it. Each line it prints is a finding.</li>
+<li><code>intake</code> opens a Case for a new key. If the watch has a <code>respond:</code> line, the same transaction creates an investigation and starts it.</li>
+<li>The investigation (<code>work</code>) builds its plan: the responder's one step, a playbook, or a Mayor turn.</li>
+<li>Each step is an <code>agent</code> workflow on a queue. A worker runs on the local runner with your shell and the step's connections; a Mayor turn runs on the workers runner with none.</li>
 <li>The Mayor judges; the loop answers, asks you, or plans another round.</li>
 <li>A wait for you is durable: the inbox item, the reply and its timeout are kept in the database, so a restart loses nothing.</li>
 </ol>
@@ -456,6 +456,7 @@ pw watch pause W3</pre>
 <tr><td><code>town.health</code>, <code>town.health_reports</code></td><td>Each check as the Doctor last saw it, and its runs.</td></tr>
 <tr><td><code>town.short_ids</code></td><td>Short id to long id.</td></tr>
 <tr><td><code>town.usage</code></td><td>What each agent run cost.</td></tr>
+<tr><td><code>town.telemetry</code></td><td>The town measuring itself: one record per piece of a workflow it ran, with its time and cost. Names and numbers only.</td></tr>
 <tr><td><code>town.runners</code>, <code>town.settings</code></td><td>Runners seen, and switches such as stopped.</td></tr>
 </table>
 {{end}}
