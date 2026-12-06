@@ -91,10 +91,43 @@ func (c *Core) intake(ctx dbos.Context, sig Signal) (ApplyOut, error) {
 		return res, err
 	}
 	_, err = dbos.RunAsStep(ctx, func(context.Context) (bool, error) {
-		_, err := dbos.ResumeWorkflow[InvestigationOut](c.F.Ctx, open.ID, dbos.WithResumeQueue(QueueCore))
-		return true, err
+		return true, c.revive(open.ID)
 	}, dbos.WithStepName("resume"))
 	return res, err
+}
+
+// revive runs a failed work again. DBOS resumes one past its recovery attempts; one that ended in
+// an error is terminal, and DBOS runs it again only by a rewind: from its first step that failed
+// (or after its last, when it failed between steps), so every step it recorded before stands and
+// nothing done or paid for there is done again. A step whose transaction committed is recorded,
+// so no write of the town is made twice. A run already going again is left alone.
+func (c *Core) revive(id string) error {
+	ws, err := dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterWorkflowIDs(id), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+	if err != nil || len(ws) != 1 {
+		return err
+	}
+	switch ws[0].Status {
+	case dbos.WorkflowStatusMaxRecoveryAttemptsExceeded:
+		_, err = dbos.ResumeWorkflow[InvestigationOut](c.F.Ctx, id, dbos.WithResumeQueue(QueueCore))
+		return err
+	case dbos.WorkflowStatusError:
+	default:
+		return nil
+	}
+	steps, err := dbos.GetWorkflowSteps(c.F.Ctx, id, dbos.WithStepsLoadOutput(false))
+	if err != nil {
+		return err
+	}
+	cut := 0
+	for _, s := range steps {
+		if s.Error != nil {
+			cut = s.StepID
+			break
+		}
+		cut = s.StepID + 1
+	}
+	_, err = dbos.RewindWorkflow[InvestigationOut](c.F.Ctx, id, dbos.WithRewindStartStep(uint(cut)), dbos.WithRewindQueue(QueueCore))
+	return err
 }
 
 // openWork is the Case's running investigation, if it has one, and its DBOS status when DBOS will
