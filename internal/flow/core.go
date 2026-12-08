@@ -30,4 +30,5 @@ func (c *Core) RegisterCore(ctx dbos.Context) {
 	dbos.RegisterWorkflow(ctx, c.intake, dbos.WithWorkflowName(WfIntake))
 	dbos.RegisterWorkflow(ctx, c.investigation, dbos.WithWorkflowName(WfWork))
 	dbos.RegisterWorkflow(ctx, c.upkeep, dbos.WithWorkflowName(WfUpkeep))
+	dbos.RegisterWorkflow(ctx, c.theme, dbos.WithWorkflowName(WfTheme))
 }

@@ -1,6 +1,6 @@
 -- One-off: moves a town made before Threads, when they were called Cases, to the shape of
 -- 0001_town.sql: town.cases becomes town.threads, every case_id column thread_id, an id's prefix
--- cs- becomes th-. The ids move everywhere they are kept: the
+-- cs- becomes th-, and threads get a theme (the town's own: Town). The ids move everywhere they are kept: the
 -- town's tables, Town knowledge (work/<thread> nodes), the inbox's commands, watch definitions
 -- (# output: threads) and DBOS's own record (the thread attribute of each workflow, and the
 -- recorded inputs, outputs, messages and events, so a workflow that waits or is revived later
@@ -56,6 +56,7 @@ begin
   alter table town.usage rename column case_id to thread_id;
   alter table town.telemetry rename column case_id to thread_id;
   alter table town.watch_state rename column live_cases to live_threads;
+  alter table town.threads add column theme text, add column theme_by text check (theme_by in ('town','model','overseer'));
 
   -- the ids
   update town.threads set id = pg_temp.th(id),
@@ -70,6 +71,8 @@ begin
   update town.telemetry set name = 'threads' where kind in ('unit', 'day') and name = 'cases';
   update town.telemetry set measures = (measures - 'cases') || jsonb_build_object('threads', measures->'cases')
     where measures ? 'cases';
+  -- the town's own threads are filed under Town; the rest wait for the theme workflow (pw themes sort)
+  update town.threads set theme = 'Town', theme_by = 'town' where standing;
   alter table town.investigations add constraint investigations_thread_id_fkey
     foreign key (thread_id) references town.threads;
   alter table town.inbox add constraint inbox_thread_id_fkey

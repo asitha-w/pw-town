@@ -197,7 +197,7 @@ func (d Duration) MarshalYAML() (any, error) {
 func (d Duration) D() time.Duration { return time.Duration(d) }
 
 // BuiltinAgents are the agent profiles every town has; others may be added.
-var BuiltinAgents = []string{"mayor", "worker"}
+var BuiltinAgents = []string{"mayor", "worker", "theme"}
 
 // Defaults is the config of a new town before init sets id and name.
 func Defaults() Config {
@@ -208,6 +208,7 @@ func Defaults() Config {
 		Agents: map[string]Agent{
 			"mayor":  {Model: "sonnet"},
 			"worker": {Model: "sonnet"},
+			"theme":  {Model: "haiku", MaxTurns: 3, MaxUSD: 0.1}, // files new threads under themes
 		},
 		Limits: Limits{RunUSD: 1, WatchDayUSD: 2, MaxRounds: 3, InvestigationUSD: 3, TownDayUSD: 20},
 		HITL: HITL{QuestionTimeout: Duration(4 * time.Hour), OnQuestionTimeout: "assume",

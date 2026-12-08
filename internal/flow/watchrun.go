@@ -88,8 +88,8 @@ func recordRun(ctx context.Context, tx dbos.Tx, in ApplyIn, out ApplyOut) error 
 	if !out.OK {
 		last = fmt.Sprintf("last run (%s): failed", in.Kind)
 	}
-	_, err := tx.Exec(ctx, `insert into town.threads (id, key, title, source, standing, summary, findings)
-		values ('th-w-' || $1, $2 || $1, 'Watch ' || $1, 'watch', true, $3, $4)
+	_, err := tx.Exec(ctx, `insert into town.threads (id, key, title, source, standing, summary, findings, theme, theme_by)
+		values ('th-w-' || $1, $2 || $1, 'Watch ' || $1, 'watch', true, $3, $4, 'Town', 'town')
 		on conflict (id) do update set summary = excluded.summary, findings = town.threads.findings + excluded.findings, last_seen_at = now()`,
 		in.Name, WatchThreadKey, last, out.Findings)
 	return err
@@ -109,6 +109,7 @@ type ApplyOut struct {
 	Investigations []Investigation `json:"investigations,omitempty"`
 	Thread         string          `json:"thread,omitempty"`  // a signal's Thread
 	Outcome        string          `json:"outcome,omitempty"` // a signal's: started, running, resumed, no-thread or cancelled
+	Opened         []string        `json:"opened,omitempty"`  // the threads it opened, for the theme workflow
 }
 
 type watchDef struct {
@@ -449,6 +450,7 @@ func (c *Core) openThread(ctx context.Context, tx dbos.Tx, name string, s *watch
 		return nil
 	}
 	out.New++
+	out.Opened = append(out.Opened, id)
 	return c.react(ctx, tx, name, s, id, f, true, out)
 }
 

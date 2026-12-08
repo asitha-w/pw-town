@@ -23,7 +23,7 @@ func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
 	}
 	d := s.Core.F.Ctx
 	rows := map[string]*client.EngineRow{}
-	for _, n := range []string{flow.WfSchedule, flow.WfProbe, flow.WfScript, flow.WfIntake, flow.WfWork, flow.WfAgent, flow.WfUpkeep} {
+	for _, n := range []string{flow.WfSchedule, flow.WfProbe, flow.WfScript, flow.WfIntake, flow.WfWork, flow.WfAgent, flow.WfUpkeep, flow.WfTheme} {
 		e.Workflows = append(e.Workflows, client.EngineRow{Name: n})
 	}
 	for i := range e.Workflows {

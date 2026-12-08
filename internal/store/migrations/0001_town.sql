@@ -105,11 +105,13 @@ create table town.threads (
   seen_by       text,
   investigation text,                   -- the running or last investigation (at most one running)
   answer        text,                   -- the last investigation's answer, or yours (pw answer): data, not a state
-  answered_by   text);
+  answered_by   text,
+  theme         text,                   -- what it belongs with, for the overseer's list: 'Town' for the town's own
+  theme_by      text check (theme_by in ('town','model','overseer')));  -- who filed it; the overseer's choice sticks
 create index threads_recent on town.threads (last_seen_at desc);
 -- Town Health: the standing Thread the Doctor writes to; never gone, never seen, never pruned
-insert into town.threads (id, key, title, source, standing)
-  values ('th-health', 'town/health', 'Town Health', 'doctor', true);
+insert into town.threads (id, key, title, source, standing, theme, theme_by)
+  values ('th-health', 'town/health', 'Town Health', 'doctor', true, 'Town', 'town');
 
 -- investigations (the id is also the DBOS workflow id)
 create table town.investigations (

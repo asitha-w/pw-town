@@ -1,7 +1,10 @@
 package client
 
 import (
+	"cmp"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -183,6 +186,39 @@ type ThreadRow struct {
 	Opened        time.Time `json:"opened"`
 	Investigation string    `json:"investigation,omitempty"`
 	Standing      bool      `json:"standing"`
+	Theme         string    `json:"theme,omitempty"` // empty: not filed yet
+	NeedsYou      bool      `json:"needs_you"`       // an open inbox item under it waits on the overseer
+}
+
+// ThemeGroup is the open threads of one theme, as pw now and the page list them.
+type ThemeGroup struct {
+	Theme    string      `json:"theme"` // empty: the threads not filed yet
+	NeedsYou int         `json:"needs_you"`
+	Threads  []ThreadRow `json:"threads"`
+}
+
+// Themes groups threads by theme: the groups that need the overseer first (most first), then the
+// filed before the not yet filed, then the largest, then by name.
+func Themes(rows []ThreadRow) []ThemeGroup {
+	var out []ThemeGroup
+	at := map[string]int{}
+	for _, r := range rows {
+		i, ok := at[r.Theme]
+		if !ok {
+			i, at[r.Theme] = len(out), len(out)
+			out = append(out, ThemeGroup{Theme: r.Theme})
+		}
+		out[i].Threads = append(out[i].Threads, r)
+		if r.NeedsYou {
+			out[i].NeedsYou++
+		}
+	}
+	filed := func(g ThemeGroup) int { return min(len(g.Theme), 1) }
+	slices.SortStableFunc(out, func(a, b ThemeGroup) int {
+		return cmp.Or(cmp.Compare(b.NeedsYou, a.NeedsYou), cmp.Compare(filed(b), filed(a)),
+			cmp.Compare(len(b.Threads), len(a.Threads)), strings.Compare(a.Theme, b.Theme))
+	})
+	return out
 }
 
 // Recent is one line of Just happened.
@@ -323,7 +359,7 @@ type InvRow struct {
 	ProposedWhy string     `json:"proposed_why,omitempty"`
 }
 
-// Engine is the Engine tab: the seven workflows, the queues and the runners of town.yaml that
+// Engine is the Engine tab: the eight workflows, the queues and the runners of town.yaml that
 // serve them, the schedules and the last failures.
 type Engine struct {
 	Workflows []EngineRow   `json:"workflows"`

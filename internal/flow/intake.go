@@ -92,6 +92,9 @@ func (c *Core) intake(ctx dbos.Context, sig Signal) (ApplyOut, error) {
 		if err == nil {
 			err = c.startWork(ctx, res.Investigations)
 		}
+		if err == nil {
+			err = c.fileThemes(ctx, res)
+		}
 		return res, err
 	}
 	_, err = dbos.RunAsStep(ctx, func(context.Context) (bool, error) {
@@ -170,11 +173,18 @@ func (c *Core) signalTx(ctx context.Context, tx dbos.Tx, sig Signal, open openWo
 	var err error
 	switch sig.Kind {
 	case SigAlert:
+		var opened bool
 		err = tx.QueryRow(ctx, `insert into town.threads (id, key, title, source, nodes, findings) values ($1, $2, $3, 'alert', $4, 1)
 			on conflict (key) do update set findings = town.threads.findings + 1, last_seen_at = now(), `+backLive("town.threads.")+`
-			returning id`, inbox.NewID("th-"), sig.Key, runes.Cut(sig.Title, 120, ""), nodes).Scan(&res.Thread)
+			returning id, (xmax = 0)`, inbox.NewID("th-"), sig.Key, runes.Cut(sig.Title, 120, ""), nodes).Scan(&res.Thread, &opened)
+		if opened {
+			res.Opened = []string{res.Thread}
+		}
+	case SigAsk: // the API opened its thread in the transaction that sent it
+		res.Opened = []string{sig.Thread}
 	case SigJob:
-		_, err = tx.Exec(ctx, `insert into town.threads (id, key, title, source, standing) values ($1, 'job/' || $2, 'Job ' || $2, 'job', true)
+		_, err = tx.Exec(ctx, `insert into town.threads (id, key, title, source, standing, theme, theme_by)
+			values ($1, 'job/' || $2, 'Job ' || $2, 'job', true, 'Town', 'town')
 			on conflict (id) do update set last_seen_at = now()`, sig.Thread, sig.Job)
 	}
 	if err != nil {
@@ -370,5 +380,8 @@ func (c *Core) intakeRun(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
 	if c.Hook != nil {
 		c.Hook("applied")
 	}
-	return res, c.startWork(ctx, res.Investigations)
+	if err := c.startWork(ctx, res.Investigations); err != nil {
+		return res, err
+	}
+	return res, c.fileThemes(ctx, res)
 }

@@ -34,6 +34,10 @@ agents:
   worker:
     model: sonnet
     max_turns: 30
+  theme:
+    model: haiku
+    max_turns: 3
+    max_usd: 0.1
 limits:
   run_usd: 1
   watch_day_usd: 2

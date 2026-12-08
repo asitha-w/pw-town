@@ -39,15 +39,17 @@ type Thread struct {
 	Investigation *string         `json:"investigation,omitempty"`
 	Note          string          `json:"note,omitempty"` // pw thread open --ask: why the ask started nothing
 	Answer        *string         `json:"answer,omitempty"`
+	Theme         string          `json:"theme,omitempty"`
+	ThemeBy       string          `json:"theme_by,omitempty"` // town | model | overseer
 }
 
 const threadCols = `id, key, title, source, work, standing, summary, details, findings, first_seen_at, last_seen_at,
-	gone_at, seen_at, investigation, answer`
+	gone_at, seen_at, investigation, answer, coalesce(theme, ''), coalesce(theme_by, '')`
 
 func scanThread(r pgx.Row) (Thread, error) {
 	var t Thread
 	err := r.Scan(&t.ID, &t.Key, &t.Title, &t.Source, &t.Work, &t.Standing, &t.Summary, &t.Details, &t.Findings,
-		&t.FirstSeen, &t.LastSeen, &t.GoneAt, &t.SeenAt, &t.Investigation, &t.Answer)
+		&t.FirstSeen, &t.LastSeen, &t.GoneAt, &t.SeenAt, &t.Investigation, &t.Answer, &t.Theme, &t.ThemeBy)
 	t.State, t.Seen = "live", t.SeenAt != nil || t.Standing // a standing Thread is never to be read as a whole
 	if t.GoneAt != nil {
 		t.State = "gone"

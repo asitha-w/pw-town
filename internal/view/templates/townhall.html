@@ -36,10 +36,10 @@ you act on. Without the script these are anchors and every section shows, one un
 <a href="#config" data-tab="config">Config</a>
 <a href="#docs" data-tab="docs">Documentation</a></div>{{end}}
 
-{{/* the Engine tab: what DBOS holds for the seven workflows, the queues (the Activity tab's own
+{{/* the Engine tab: what DBOS holds for the eight workflows, the queues (the Activity tab's own
 loads), the schedules and the last failures. Read-only. */}}
 {{define "part-engine"}}{{if .Full}}<h2>Engine</h2><p class="muted">Read when the tab is shown: <a href="/townhall/part/engine">the Engine</a>.</p>{{else}}{{$w := .Engine}}<h2>Engine</h2>
-<p class="muted">Every run of the town is one of seven workflows, kept by DBOS in the town's Postgres. Counts are as DBOS has them now; failed is the last day. Work waiting on a person is also running: the columns are not a sum.</p>
+<p class="muted">Every run of the town is one of eight workflows, kept by DBOS in the town's Postgres. Counts are as DBOS has them now; failed is the last day. Work waiting on a person is also running: the columns are not a sum.</p>
 <table class="watches" id="engine-workflows"><tr><th>Workflow</th><th>Queued</th><th>Running</th><th>Waiting on a person</th><th>Failed</th></tr>
 {{range .Engine.Workflows}}<tr><td><b>{{.Name}}</b></td><td>{{.Queued}}</td><td>{{.Running}}</td><td>{{.Person}}</td><td>{{.Failed}}</td></tr>{{end}}</table>
 <h3>Queues ({{len $w.Queues}})</h3>
@@ -337,9 +337,10 @@ written by people, producers and agents: shown as data. */}}
 {{range .Queues}}<li class="muted">queue {{.Name}}: {{.Waiting}} waiting · {{.Running}} running{{if .OldestS}} · oldest {{.OldestS}}s{{end}}</li>{{end}}
 </ul>{{end}}{{end}}
 
-{{define "part-threads"}}<h2>Threads ({{len (.Work false)}}) <span class="muted">· live first, then gone in the last week; newest first</span></h2>
+{{define "part-threads"}}<h2>Threads ({{len (.Work false)}}) <span class="muted">· by theme, the ones that need you first; newest first in each</span></h2>
+{{range .Themes}}<h3 class="theme">{{or .Theme "Not filed yet"}} <span class="muted">· {{len .Threads}}{{with .NeedsYou}} · <b>{{.}} need you</b>{{end}}</span></h3>
 <div class="list"><div class="lhead"><span>State</span><span>What</span><span>From</span><span>Investigation</span><span>Opened</span></div>
-{{range .Work false}}{{template "threadrow" .}}{{else}}<p class="muted">No thread is live.</p>{{end}}</div>
+{{range .Threads}}{{template "threadrow" .}}{{end}}</div>{{else}}<p class="muted">No thread is live.</p>{{end}}
 {{with .Work true}}<details data-k="standing"><summary>{{len .}} standing threads (one for each watch, and Town Health)</summary>
 <div class="list">{{range .}}{{template "threadrow" .}}{{end}}</div></details>{{end}}{{end}}
 

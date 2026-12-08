@@ -260,7 +260,7 @@ func engineMatches(t *testing.T, l *liveTown) {
 	t.Helper()
 	d := l.srv.Core.F.Ctx
 	e, err := l.srv.Engine(context.Background())
-	if err != nil || len(e.Workflows) != 7 {
+	if err != nil || len(e.Workflows) != 8 {
 		t.Fatalf("engine: %v %+v", err, e.Workflows)
 	}
 	count := func(name string, opts ...dbos.ListWorkflowsOption) int {

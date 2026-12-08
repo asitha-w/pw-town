@@ -65,6 +65,9 @@ func (h hallData) Need(group string) []client.Attention {
 }
 
 // Work are the Threads the page lists (live or not yet seen: what the town works on now), or the standing ones.
+// Themes is the open Threads that are not standing, grouped by theme (client.Themes).
+func (h hallData) Themes() []client.ThemeGroup { return client.Themes(h.Work(false)) }
+
 func (h hallData) Work(standing bool) []client.ThreadRow {
 	var out []client.ThreadRow
 	for _, t := range h.Threads {

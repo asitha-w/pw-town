@@ -65,7 +65,9 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 	for _, id := range ids {
 		cited.Calls[id] = true
 	}
-	if profile == "mayor" {
+	if profile == "theme" {
+		_, err = flow.CheckThemes(raw)
+	} else if profile == "mayor" {
 		var t *plan.Turn
 		if t, err = plan.CheckTurn(raw, s.Town, cited); err == nil {
 			err = s.checkTurn(ctx, inv, t)

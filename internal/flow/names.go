@@ -24,7 +24,7 @@ const (
 	AgentsPrefix = "agents:"
 )
 
-// Workflows: the engine's seven names, the same whoever or whatever started the work. The town's
+// Workflows: the engine's eight names, the same whoever or whatever started the work. The town's
 // own words (watch, Thread, investigation, playbook, Mayor) are what a person works with; these are
 // what DBOS records and lists. Each is used through its constant only, never spelled out.
 const (
@@ -35,6 +35,7 @@ const (
 	WfWork     = "work"     // the Mayor's flow on a Thread: plan, agents, judge, answer, learn
 	WfAgent    = "agent"    // on a runner: one Claude run, a worker step or a Mayor turn
 	WfUpkeep   = "upkeep"   // daily housekeeping of DBOS's history
+	WfTheme    = "theme"    // files open threads under themes: one small-model agent run
 )
 
 // ScheduleUpkeep is the daily schedule that starts upkeep.
@@ -61,6 +62,7 @@ const (
 	UnitFire     = "fire"     // a schedule fires: start its target (probe or job) and record how late it was
 	UnitRollUp   = "rollup"   // leave old town.telemetry records as their day's totals
 	UnitSettle   = "settle"   // let go of finished Threads: a closing line in Town knowledge, then the rows
+	UnitTheme    = "theme"    // one theme agent run and what it filed
 )
 
 // TelemetryUnit is the kind of a town.telemetry record that one unit run left.

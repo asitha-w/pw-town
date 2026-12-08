@@ -112,7 +112,8 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 		// seen is finished: Town knowledge holds what it found, and upkeep lets go of it
 		th.Threads, e = collect[client.ThreadRow](ctx, s, `select id, title, case when gone_at is null then 'live' else 'gone' end,
 			seen_at is not null or standing, work, coalesce(watch, ''), key, coalesce(summary, ''), findings, grouped, first_seen_at,
-			coalesce(investigation, ''), standing from town.threads
+			coalesce(investigation, ''), standing, coalesce(theme, ''), exists (select 1 from town.inbox b where b.thread_id = t.id
+				and b.state = 'open' and b.addressee in ('session', 'overseer')) from town.threads t
 			where gone_at is null or seen_at is null
 			order by standing, gone_at is not null, first_seen_at desc limit 200`)
 		return

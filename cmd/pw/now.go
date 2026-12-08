@@ -138,12 +138,27 @@ func printNow(w io.Writer, th client.TownHall) {
 	for _, q := range lane.Queues {
 		fmt.Fprintf(w, "    queue %s: %d waiting · %d running · oldest %ds\n", q.Name, q.Waiting, q.Running, q.OldestS)
 	}
-	fmt.Fprintf(w, "\nThreads (%d)\n", len(th.Threads))
-	for _, tp := range th.Threads {
-		inv := ""
-		if tp.Investigation != "" {
-			inv = " · " + tp.Investigation
+	fmt.Fprintf(w, "\nThreads (%d), by theme\n", len(th.Threads))
+	printThemes(w, th.Threads)
+}
+
+// printThemes prints threads under one header line per theme: its count and how many need you.
+func printThemes(w io.Writer, rows []client.ThreadRow) {
+	for _, g := range client.Themes(rows) {
+		need := ""
+		if g.NeedsYou > 0 {
+			need = fmt.Sprintf(" · %d need you", g.NeedsYou)
 		}
-		fmt.Fprintf(w, "  %-10s %s · %s%s\n", tp.ID, clean(tp.Title, 80), threadMarks(tp.State, tp.Seen, tp.Work), inv)
+		fmt.Fprintf(w, "  %s (%d%s)\n", cmp.Or(g.Theme, "not filed yet"), len(g.Threads), need)
+		for _, tp := range g.Threads {
+			inv := ""
+			if tp.Investigation != "" {
+				inv = " · " + tp.Investigation
+			}
+			if tp.NeedsYou {
+				inv += " · NEEDS YOU"
+			}
+			fmt.Fprintf(w, "    %-10s %s · %s%s\n", tp.ID, clean(tp.Title, 80), threadMarks(tp.State, tp.Seen, tp.Work), inv)
+		}
 	}
 }

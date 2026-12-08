@@ -186,6 +186,7 @@ type threadRow struct {
 	// Investigation is the running or last investigation.
 	Investigation *string `json:"investigation"`
 	Note          string  `json:"note"`
+	Theme         string  `json:"theme"`
 }
 
 // threadMarks is how a Thread reads in a list: live or gone, seen or unseen, and the town's work on it.
@@ -202,9 +203,9 @@ func threadMarks(state string, seen bool, work string) string {
 
 func newThreads() *cobra.Command {
 	var state string
-	var unseen, asJSON bool
+	var unseen, asJSON, flat bool
 	cmd := &cobra.Command{
-		Use: "threads [--state live|gone] [--unseen]", Short: "The Threads: incidents and questions the town works on", Args: cobra.NoArgs,
+		Use: "threads [--state live|gone] [--unseen] [--flat]", Short: "The Threads: incidents and questions the town works on, by theme", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var ts []threadRow
 			q := url.Values{}
@@ -227,12 +228,21 @@ func newThreads() *cobra.Command {
 			if len(ts) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No Threads.")
 			}
+			if !flat {
+				rows := make([]client.ThreadRow, len(ts))
+				for i, t := range ts {
+					rows[i] = client.ThreadRow{ID: t.ID, Title: t.Title, State: t.State, Seen: t.Seen, Work: t.Work, Theme: t.Theme}
+				}
+				printThemes(cmd.OutOrStdout(), rows)
+				return nil
+			}
 			for _, t := range ts {
 				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-28s %4s  %s  (%s)\n", t.ID, threadMarks(t.State, t.Seen, t.Work), age(t.LastSeen), t.Title, t.Key)
 			}
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&flat, "flat", false, "one list, newest first, not grouped by theme")
 	cmd.Flags().StringVar(&state, "state", "", "live or gone, comma-separated (default: the live ones and the ones not yet seen)")
 	cmd.Flags().BoolVar(&unseen, "unseen", false, "only the Threads you have not seen")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
@@ -303,6 +313,12 @@ func newThread() *cobra.Command {
 			return postThread(cmd, "/v1/threads/"+url.PathEscape(args[0])+"/seen", nil)
 		},
 	}, &cobra.Command{
+		Use: "theme <thread> \"<theme>\"", Args: cobra.ExactArgs(2),
+		Short: "File a Thread under a theme yourself (the town never changes it after); \"\" gives it back to the town",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return postThread(cmd, "/v1/threads/"+url.PathEscape(args[0])+"/theme", map[string]string{"theme": args[1]})
+		},
+	}, &cobra.Command{
 		Use: "reinvestigate <thread>", Short: "Start a new investigation on a Thread", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var out struct {
@@ -321,4 +337,37 @@ func newThread() *cobra.Command {
 		},
 	}, open)
 	return threadID
+}
+
+func newThemes() *cobra.Command {
+	cmd := &cobra.Command{Use: "themes", Short: "The themes open Threads are filed under: sort the unfiled ones, rename one"}
+	cmd.AddCommand(&cobra.Command{
+		Use: "sort", Short: "File every open Thread without a theme, in one run of the theme agent", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var out struct {
+				Workflow string
+				Threads  int
+			}
+			if err := do(cmd, http.MethodPost, "/v1/themes/sort", nil, &out); err != nil {
+				return err
+			}
+			if out.Threads == 0 {
+				fmt.Fprintln(cmd.OutOrStdout(), "every open Thread has a theme")
+				return nil
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "filing %d Threads (%s); pw now shows them under their themes as they are filed\n", out.Threads, out.Workflow)
+			return nil
+		},
+	}, &cobra.Command{
+		Use: "rename \"<theme>\" \"<new name>\"", Short: "Rename a theme on every Thread that has it (the name is then yours)", Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var out struct{ Threads int }
+			if err := do(cmd, http.MethodPost, "/v1/themes/rename", map[string]string{"from": args[0], "to": args[1]}, &out); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%d Threads now under %s\n", out.Threads, args[1])
+			return nil
+		},
+	})
+	return cmd
 }

@@ -123,7 +123,7 @@ takes `--help`.
 | To | Commands |
 |---|---|
 | set up and run | `init`, `skill install`, `secret claude`, `connection add\|login\|list\|check`, `config get\|set\|validate\|diff\|apply`, `up`, `down`, `doctor`, `stop`, `start` |
-| see | `status`, `now`, `view`, `inbox`, `threads`, `thread`, `work`, `know`, `id` |
+| see | `status`, `now`, `view`, `inbox`, `threads`, `thread`, `themes`, `work`, `know`, `id` |
 | work | `ask`, `reply`, `plan`, `answer`, `x`, `role`, `watch` |
 
 ```sh

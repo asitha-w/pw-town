@@ -26,6 +26,7 @@ alter table town.inbox rename column thread_id to case_id;
 alter table town.usage rename column thread_id to case_id;
 alter table town.telemetry rename column thread_id to case_id;
 alter table town.watch_state rename column live_threads to live_cases;
+alter table town.cases drop column theme, drop column theme_by;
 update town.cases set id = 'cs-health' where id = 'th-health';
 alter table town.investigations add constraint investigations_case_id_fkey foreign key (case_id) references town.cases;
 alter table town.inbox add constraint inbox_case_id_fkey foreign key (case_id) references town.cases;`
@@ -111,7 +112,7 @@ func TestMoveThreads(t *testing.T) {
 	got := map[string]string{}
 	for name, q := range map[string]string{
 		"thread":    `select id || ' ' || array_to_string(nodes, ',') from town.threads where key = 'w/a'`,
-		"health":    `select id from town.threads where key = 'town/health'`,
+		"health":    `select id || ' ' || theme || ' ' || theme_by from town.threads where key = 'town/health'`,
 		"inv":       `select thread_id || ' ' || array_to_string(nodes, ',') from town.investigations`,
 		"inbox":     `select thread_id || ' ' || command from town.inbox`,
 		"usage":     `select thread_id from town.usage`,
@@ -132,7 +133,7 @@ func TestMoveThreads(t *testing.T) {
 		got[name] = s
 	}
 	want := map[string]string{
-		"thread": "th-a work/th-a,system/shop", "health": "th-health", "inv": "th-a work/th-a",
+		"thread": "th-a work/th-a,system/shop", "health": "th-health Town town", "inv": "th-a work/th-a",
 		"inbox": "th-a pw thread seen th-a", "usage": "th-a", "telemetry": `th-a threads {"threads": 2}`,
 		"def": "threads true", "node": "system/shop,work/th-a", "entry": "work/th-a thread:th-a:closed",
 		"edge": "work/th-a system/shop", "attrs": `{"kind": "work", "thread": "th-a"}`,

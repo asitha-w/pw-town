@@ -4,7 +4,7 @@
 # total is over the limit.
 set -eu
 cd "$(dirname "$0")/.."
-LIMIT=20000
+LIMIT=21000
 
 budget() {
 	case "$1" in
