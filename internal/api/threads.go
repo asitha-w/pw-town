@@ -93,7 +93,7 @@ func (s *Server) getThread(ctx context.Context, id string) (Thread, error) {
 }
 
 // threadByName is a Thread's id from what a command names it by: its id, or its id without th-
-// (masshaul-2083 for th-masshaul-2083).
+// (billing-42 for th-billing-42).
 func (s *Server) threadByName(ctx context.Context, name string) string {
 	if strings.HasPrefix(name, "th-") {
 		return name
