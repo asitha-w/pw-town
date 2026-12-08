@@ -15,6 +15,7 @@
 <section class="card tab" id="config"><div id="p-config">{{template "part-config" .}}</div></section>
 <section class="card tab" id="docs"><div id="p-docs">{{template "part-docs" .}}</div></section>
 <script src="/static/graph.js" defer></script>
+<script src="/static/trends.js" defer></script>
 {{template "bottom" .}}{{end}}
 
 {{/* the sidebar: three groups, Runtime, Context and Configuration; a count only where it is a number
@@ -60,15 +61,18 @@ loads), the schedules and the last failures. Read-only. */}}
 {{else}}<tr><td colspan="4" class="muted">No workflow has failed.</td></tr>{{end}}</table>{{end}}{{end}}
 
 {{/* the Trends tab: figures from town.telemetry alone, each a table by day and by week with the
-one SQL statement that gives it. Read-only. */}}
+one SQL statement that gives it. trends.js draws the picked figure as a chart from its table's cells
+and hides the others; without the script every figure shows, its table folded. Read-only. */}}
 {{define "part-trends"}}<h2>Trends</h2>{{if .Full}}<p class="muted">Read when the tab is shown: <a href="/townhall/part/trends">the figures</a>.</p>{{else}}
 <p class="muted">Figures from the town's records of itself (town.telemetry): by day for the last 14 days and by week (from Monday) for the last 12, UTC. Each comes from the one statement under it; run it on the table and the numbers are the same. Records older than <code>limits.telemetry_days</code> are kept as their day's totals, which give the same figures. <code>-</code>: no number.</p>
-{{range .Trends.Figures}}<h3>{{.Title}}</h3><p class="muted">{{.About}}</p>
+<div id="trend-pick"></div>
+{{range .Trends.Figures}}<div class="trend" data-key="{{.Key}}" data-aspect="{{.Aspect}}" data-form="{{.Form}}" data-chart="{{.Chart}}"><h3>{{.Title}}</h3><p class="muted">{{.About}}</p>
+<details data-k="trend-n-{{.Key}}"><summary>The numbers</summary>
 <table class="watches" id="trend-{{.Key}}"><tr><th>Day</th>{{range .Cols}}<th>{{.}}</th>{{end}}</tr>
-{{range .Days}}<tr><td>{{.From}}</td>{{range .Cells}}<td>{{.}}</td>{{end}}</tr>{{end}}
+{{range .Days}}{{$r := .}}<tr><td>{{.From}}</td>{{range $i, $c := .Cells}}<td{{with index $r.Nums $i}} data-v="{{.}}"{{end}}>{{$c}}</td>{{end}}</tr>{{end}}
 <tr><th>Week from</th>{{range .Cols}}<th>{{.}}</th>{{end}}</tr>
-{{range .Weeks}}<tr><td>{{.From}}</td>{{range .Cells}}<td>{{.}}</td>{{end}}</tr>{{end}}</table>
-<details><summary>The statement</summary><pre>{{.SQL}}</pre></details>{{end}}
+{{range .Weeks}}{{$r := .}}<tr><td>{{.From}}</td>{{range $i, $c := .Cells}}<td{{with index $r.Nums $i}} data-v="{{.}}"{{end}}>{{$c}}</td>{{end}}</tr>{{end}}</table></details>
+<details data-k="trend-s-{{.Key}}"><summary>The statement</summary><pre>{{.SQL}}</pre></details></div>{{end}}
 <h3>Not shown ({{len .Trends.Left}})</h3>
 <table class="watches"><tr><th>Figure</th><th>Why, and what record would give it</th></tr>
 {{range .Trends.Left}}<tr><td><b>{{.Figure}}</b></td><td>{{.Needs}}</td></tr>{{end}}</table>{{end}}{{end}}

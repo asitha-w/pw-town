@@ -15,7 +15,8 @@ import (
 
 // The Trends tab: figures from town.telemetry alone, by day for the last 14 days and by week for
 // the last 12 (UTC, weeks from Monday). Each figure is one SQL statement over flow.TelemetryFacts,
-// shown under it, so a reader can run it on the table and get the same numbers.
+// shown under it, so a reader can run it on the table and get the same numbers. The tab draws one
+// figure at a time as a chart (static/trends.js) from the same cells.
 
 // trendSince is where the oldest week starts: the start of the reading.
 const trendSince = `date_trunc('week', now(), 'UTC') - interval '1848 hours'`
@@ -93,6 +94,36 @@ var trendsLeft = []client.TrendLeft{
 	{Figure: "Workflow errors by role and runner", Needs: "Failures by role and by runner count agent runs whose outcome is failed, not workflows that ended in an error: DBOS and the Engine tab hold those. Needs a record when a workflow ends in an error."},
 }
 
+// trendAspects name the side of the town each figure shows (the name, then its figures' keys), in
+// the order the tab lists them.
+var trendAspects = [][]string{
+	{"Cost", "cost-answer", "cost-profile", "cost-model", "cost-watch"},
+	{"Speed", "queue-wait", "run-profile"},
+	{"Your time", "asks", "parked"},
+	{"Judgement", "turns", "rounds", "closed-by", "first-round"},
+	{"Watches", "findings", "opened"},
+	{"Reliability", "fail-profile", "deadline-profile", "retry-profile", "fail-runner", "deadline-runner", "retry-runner"},
+	{"Schedules and controls", "fires", "late", "controls"},
+}
+
+func (t trend) aspect() string {
+	for _, a := range trendAspects {
+		if slices.Contains(a[1:], t.key) {
+			return a[0]
+		}
+	}
+	return "Other"
+}
+
+// chart is bars for a figure whose columns add up to a whole (money, counts, shares of one total)
+// and lines for the rest (means and rates, which do not add).
+func (t trend) chart() string {
+	if t.form == "usd" || t.form == "int" || t.key == "closed-by" {
+		return "bars"
+	}
+	return "lines"
+}
+
 // SQL is the figure's one statement: by, the period's start, the column and the number.
 func (t trend) SQL() string {
 	return "with facts as (" + flow.TelemetryFacts(trendSince) + "),\n" + trendPeriods + "\nselect p.by, p.s, " + t.grp + " as grp, " + t.val +
@@ -145,7 +176,7 @@ func (s *Server) Trends(ctx context.Context) (client.Trends, error) {
 			return err
 		}
 		for _, t := range trends {
-			cells := map[string]string{}
+			cells, nums := map[string]string{}, map[string]*float64{}
 			var cols []string
 			rows, err := tx.Query(ctx, t.SQL())
 			if err != nil {
@@ -158,7 +189,8 @@ func (s *Server) Trends(ctx context.Context) (client.Trends, error) {
 				if err := rows.Scan(&by, &at, &grp, &v); err != nil {
 					return err
 				}
-				cells[by+at.UTC().Format(time.DateOnly)+"\x00"+grp] = trendCell(t.form, v)
+				k := by + at.UTC().Format(time.DateOnly) + "\x00" + grp
+				cells[k], nums[k] = trendCell(t.form, v), v
 				if !slices.Contains(cols, grp) {
 					cols = append(cols, grp)
 				}
@@ -170,11 +202,12 @@ func (s *Server) Trends(ctx context.Context) (client.Trends, error) {
 			if t.grp == "''" {
 				cols = []string{""}
 			}
-			f := client.TrendFigure{Key: t.key, Title: t.title, About: t.about, SQL: t.SQL(), Cols: cols, Days: []client.TrendRow{}, Weeks: []client.TrendRow{}}
+			f := client.TrendFigure{Key: t.key, Title: t.title, About: t.about, Aspect: t.aspect(), Form: t.form, Chart: t.chart(), SQL: t.SQL(), Cols: cols, Days: []client.TrendRow{}, Weeks: []client.TrendRow{}}
 			for _, p := range ps {
 				r := client.TrendRow{From: p.s.UTC().Format(time.DateOnly)}
 				for _, c := range cols {
 					r.Cells = append(r.Cells, cmp.Or(cells[p.by+r.From+"\x00"+c], "-"))
+					r.Nums = append(r.Nums, nums[p.by+r.From+"\x00"+c])
 				}
 				if p.by == "day" {
 					f.Days = append(f.Days, r)

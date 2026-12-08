@@ -21,7 +21,7 @@ import (
 var (
 	trendTable = regexp.MustCompile(`(?s)<table class="watches" id="trend-([a-z-]+)">(.*?)</table>`)
 	trendRow   = regexp.MustCompile(`(?s)<tr>(.*?)</tr>`)
-	trendCellR = regexp.MustCompile(`(?s)<t[dh]>(.*?)</t[dh]>`)
+	trendCellR = regexp.MustCompile(`(?s)<t[dh][^>]*>(.*?)</t[dh]>`)
 )
 
 // renderedTrends renders the Trends tab and reads its tables: figure -> "day|week from col" -> cell.

@@ -4,6 +4,8 @@
   --bg: #0d0e0f; --side: #111314; --card: #16181a; --raise: #1d2023; --fg: #f3f2ee; --muted: #9b9fa3;
   --line: #262a2d; --code: #1f2326; --accent: #8fbcdb;
   --blocked: #ff6f61; --broken: #ff9f55; --degraded: #f1c75b; --note: #a3adb7; --ok: #6fd69a;
+  /* chart series, in this order and never cycled: checked on --card for colour-blind separation */
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
   color-scheme: dark;
   font: 15px/1.55 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-feature-settings: "ss01", "cv11";
@@ -166,3 +168,20 @@ details.run { margin: .2em 0; }
 details.trace.d1 { margin-left: 1.5em; } details.trace.d2 { margin-left: 3em; } details.trace.d3 { margin-left: 4.5em; }
 details.trace.d4 { margin-left: 6em; } details.trace.d5 { margin-left: 7.5em; } details.trace.d6 { margin-left: 9em; }
 details.trace table { margin: .2em 0 .4em 1em; }
+
+/* the Trends tab: one figure drawn at a time (trends.js); without the script every figure shows */
+#trend-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+#trend-pick select { font: inherit; color: var(--fg); background: var(--raise); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+#p-trends.charted .trend:not(.on) { display: none; }
+.trend h3 { font-size: 16px; margin-top: 12px; }
+.tchart { margin: 8px 0 10px; } .tplot { position: relative; } .tplot svg { display: block; max-width: 100%; height: auto; }
+.tlegend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 4px; font-size: 13px; } .tkey { white-space: nowrap; }
+.tchart i.box, .tchart i.stroke { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.tchart i.stroke { width: 12px; height: 3px; vertical-align: middle; }
+.tgrid { stroke: var(--line); stroke-width: 1; } .tbase { stroke: #474b4f; stroke-width: 1; }
+.ttick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.thi { fill: var(--raise); } .thit { fill: transparent; outline: none; } .thit:focus-visible { stroke: var(--accent); stroke-width: 1; }
+.ttip { position: absolute; pointer-events: none; background: var(--raise); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 13px; white-space: nowrap; z-index: 2; }
+.ttip > b { display: block; font-weight: 600; color: var(--muted); } .trow { display: block; } .ttotal { color: var(--muted); border-top: 1px solid var(--line); margin-top: 3px; }
+.tnone { padding: 28px 0; }

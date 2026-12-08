@@ -386,21 +386,28 @@ type Trends struct {
 }
 
 // TrendFigure is one figure: its columns (one, named for the number, when it has no groups), a row
-// per day and per week, newest first, "-" where there is no number.
+// per day and per week, newest first, "-" where there is no number. Aspect is the side of the town
+// it shows, Form how its number is written (usd, ms, pct, int, num) and Chart how it is drawn: bars
+// when its columns add up to a whole, lines when they do not.
 type TrendFigure struct {
-	Key   string     `json:"key"`
-	Title string     `json:"title"`
-	About string     `json:"about"`
-	SQL   string     `json:"sql"`
-	Cols  []string   `json:"cols"`
-	Days  []TrendRow `json:"days"`
-	Weeks []TrendRow `json:"weeks"`
+	Key    string     `json:"key"`
+	Title  string     `json:"title"`
+	About  string     `json:"about"`
+	Aspect string     `json:"aspect"`
+	Form   string     `json:"form"`
+	Chart  string     `json:"chart"`
+	SQL    string     `json:"sql"`
+	Cols   []string   `json:"cols"`
+	Days   []TrendRow `json:"days"`
+	Weeks  []TrendRow `json:"weeks"`
 }
 
-// TrendRow is one period: the day or the week's Monday it starts on, and a cell per column.
+// TrendRow is one period: the day or the week's Monday it starts on, and a cell per column: as the
+// tab writes it, and as the number itself (nil for none).
 type TrendRow struct {
-	From  string   `json:"from"`
-	Cells []string `json:"cells"`
+	From  string     `json:"from"`
+	Cells []string   `json:"cells"`
+	Nums  []*float64 `json:"nums"`
 }
 
 // TrendLeft is a figure left out and what record or label it would need.
