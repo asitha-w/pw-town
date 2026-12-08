@@ -42,15 +42,20 @@ p { margin: 0 0 12px; }
 .kicker { font: 600 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 18px; }
 
 /* control: the layers that hold an investigation */
-.ctl-head { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: end; margin-bottom: 40px; }
-.ctl-head .quote-big { margin: 0; } .ctl-head .quote-big span { color: var(--mustard); }
 .ctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
 .ctl article { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--mustard); border-radius: 12px; padding: 22px 24px; }
 .ctl .k { font: 600 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mustard); display: block; margin-bottom: 12px; }
 .ctl h3 { font-size: 21px; margin-bottom: 8px; } .ctl p { color: var(--muted); font-size: 16px; margin: 0; }
 .ctl-note { margin-top: 28px; padding: 18px 22px; border-left: 3px solid var(--falu); background: var(--card); border-radius: 0 10px 10px 0; color: var(--muted); max-width: 860px; }
 .ctl-note b { color: var(--fg); }
-@media (max-width: 900px) { .ctl-head { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+.ctl-quote { max-width: 760px; margin: 0 0 36px; } .quote-big.ctl-quote span { color: var(--mustard); }
+/* roles and playbooks */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 36px; }
+.pair article { min-width: 0; border-top: 3px solid var(--c); padding-top: 22px; }
+.pair .k { font: 600 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--c); display: block; margin-bottom: 12px; }
+.pair h3 { margin-bottom: 8px; } .pair p { color: var(--muted); font-size: 16px; }
+.pair pre.art { margin-top: 18px; } .pair .built { margin: 14px 0 0; font-size: 14px; }
+@media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } }
 /* the Trends tab, recreated */
 .tr { padding: 24px 26px; font-size: 14px; }
 .tr h4 { margin: 0 0 12px; font-size: 18px; font-weight: 700; }
@@ -298,7 +303,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <a class="brand" href="#"><span class="logo"></span>pw-town</a>
     <nav aria-label="Sections">
       <a href="#zero">$0</a>
-      <a href="#how">How it works</a><a href="#different">Keeps watch</a><a href="#control">Control</a>
+      <a href="#how">How it works</a><a href="#different">Keeps watch</a><a href="#roles">Roles</a><a href="#control">Control</a>
       <a href="#see">See it</a>
       <a class="gh" href="https://github.com/asitha-w/pw-town">GitHub</a>
     </nav>
@@ -373,24 +378,24 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <h3 class="citizens">The citizens</h3>
         <div class="gloss">
           <p><span><b class="mustard">You:</b> the only human. Says yes or no.</span></p>
-          <p><span><b class="falu">Mayor:</b> the planner. Thinks, never touches your systems itself.</span></p>
-          <p><span><b class="falu">Worker:</b> does one step, then reports back.</span></p>
-          <p><span><b class="moss">Watch:</b> a small script on a timer.</span></p>
+          <p><span><b class="falu">Mayor:</b> plans and judges. Never touches your systems.</span></p>
+          <p><span><b class="falu">Worker:</b> does one step, reports back.</span></p>
+          <p><span><b class="moss">Watch:</b> a script on a timer.</span></p>
           <p><span><b class="moss">Doctor:</b> checks the town is healthy.</span></p>
-          <p><span><b class="moss">DBOS:</b> the town clerk. Writes every step in the ledger, so nothing is done twice.</span></p>
+          <p><span><b class="moss">DBOS:</b> the clerk. Writes every step in the ledger.</span></p>
         </div>
       </div>
       <div>
         <h3 class="citizens">Example watches</h3>
         <ul class="watches">
           <li style="--c:var(--moss)"><span class="w"><code>critical-alerts</code><span class="ev">every 2h</span></span><em class="out">tells you</em><span class="d">Critical alerts firing on any cluster.</span></li>
-          <li style="--c:var(--moss)"><span class="w"><code>disk-filling</code><span class="ev">every 6h</span></span><em class="out">tells you</em><span class="d">Volumes more than 75% full. Says so again at 90%.</span></li>
-          <li style="--c:var(--moss)"><span class="w"><code>certs-not-ready</code><span class="ev">every 12h</span></span><em class="out">tells you</em><span class="d">Certificates that are not ready, or expire within 14 days.</span></li>
-          <li style="--c:var(--falu)"><span class="w"><code>backups-late</code><span class="ev">every 6h</span></span><em class="out">a worker finds why</em><span class="d">A backup schedule with no good backup in 26 hours.</span></li>
+          <li style="--c:var(--moss)"><span class="w"><code>disk-filling</code><span class="ev">every 6h</span></span><em class="out">tells you</em><span class="d">Volumes more than 75% full.</span></li>
+          <li style="--c:var(--moss)"><span class="w"><code>certs-not-ready</code><span class="ev">every 12h</span></span><em class="out">tells you</em><span class="d">Certificates not ready, or expiring within 14 days.</span></li>
+          <li style="--c:var(--falu)"><span class="w"><code>backups-late</code><span class="ev">every 6h</span></span><em class="out">a worker finds why</em><span class="d">No good backup in 26 hours.</span></li>
           <li style="--c:var(--falu)"><span class="w"><code>dlq-growth</code><span class="ev">every 15m</span></span><em class="out">a worker finds why</em><span class="d">Dead-letter queues that hold records.</span></li>
           <li style="--c:var(--falu)"><span class="w"><code>my-prs</code><span class="ev">every 10m</span></span><em class="out">a worker takes a step</em><span class="d">Pull requests that are yours to move.</span></li>
         </ul>
-        <p class="watch-note">A watch is a script you approve as text. <span class="moss">Tells you</span> costs $0 end to end. <span class="falu">A worker</span> is paid and capped. A job is a goal and a role on a schedule, every hour to once a day, with no script. You approve it as you approve a watch, and each run pays for a worker.</p>
+        <p class="watch-note">A watch is a script you approve as text. <span class="moss">Tells you</span> costs $0. <span class="falu">A worker</span> is paid and capped. A job is a goal and a role on a schedule, with no script.</p>
       </div>
     </div>
   </div>
@@ -408,7 +413,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 
     <div class="feats">
       <article class="feat has-art" style="--c:var(--moss)">
-        <div><span class="n">1</span><h3>Zero-cost loops</h3><p>Watches and the Doctor are plain scripts and fixed commands, approved by you as text. They run all day without calling a model.</p><span class="tag">free and deterministic</span></div>
+        <div><span class="n">1</span><h3>Zero-cost loops</h3><p>Watches and the Doctor are plain scripts, approved by you as text. They run all day without a model.</p></div>
       <pre class="art"><span class="m">      .-----------------.
      /   every 15 min    \
     |   ┌─────────────┐   |
@@ -426,7 +431,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
          <span class="y">[ you decide ]</span></pre>
       </article>
       <article class="feat has-art" style="--c:var(--muted)">
-        <div><span class="n">2</span><h3>Runners where the tools are</h3><p>A workers runner in a container takes the Mayor's turns. A local runner on your machine uses its tools for worker steps, watches and the Doctor. Each step goes to the runner that has what it needs.</p></div>
+        <div><span class="n">2</span><h3>Runners where the tools are</h3><p>The Mayor's turns run in a container. Worker steps, watches and the Doctor run on your machine, with its tools.</p></div>
       <pre class="art">               <span class="r">┌──────────┐</span>
                <span class="r">│  Mayor   │</span>  writes the plan
                <span class="r">└────┬─────┘</span>
@@ -441,7 +446,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
      each step goes where its tools are</pre>
       </article>
       <article class="feat has-art" style="--c:var(--mustard)">
-        <div><span class="n">3</span><h3>Connections in your words</h3><p>A tool, a login and an agreement you write, plus a never-list enforced by a hook. Every command is recorded. The login is the only hard limit, so give it the weakest one that does the job.</p><span class="tag">you decide</span></div>
+        <div><span class="n">3</span><h3>Connections in your words</h3><p>A tool, a login and an agreement you write, plus a never list held by a hook. Every command is recorded.</p></div>
       <pre class="art">  connection  <span class="f">kube-staging</span>
   ┌─────────────────────────────────────┐
   │ tool       kubectl                  │
@@ -457,7 +462,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
       worker runs:   kubectl get pods   <span class="m">✓</span></pre>
       </article>
       <article class="feat has-art" style="--c:var(--falu)">
-        <div><span class="n">4</span><h3>The second time is cheaper</h3><p>Answers go into a knowledge graph that every agent searches first. The Mayor writes playbooks from real work; you mark them reviewed.</p></div>
+        <div><span class="n">4</span><h3>The second time is cheaper</h3><p>Answers go into a knowledge graph every agent searches first. A job done once becomes a playbook.</p></div>
       <pre class="art">  first time                   second time
   <span class="r">●───●───●───●───●</span>              <span class="m">●═══════●</span>
   look  try  ask  find  fix      playbook  fix
@@ -471,7 +476,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
      the second time is cheaper</pre>
       </article>
       <article class="feat has-art" style="--c:var(--moss)">
-        <div><span class="n">5</span><h3>The Doctor</h3><p>Checks every login, says plainly when one can write, and repairs what it can, such as a dropped port-forward. No model.</p><span class="tag">free and deterministic</span></div>
+        <div><span class="n">5</span><h3>The Doctor</h3><p>Checks every login, says plainly when one can write, and repairs what it can. No model.</p></div>
       <pre class="art">  $ pw doctor          <span class="m">every hour · no model</span>
   ┌─────────────────────────────────────┐
   │ <span class="m">ok</span>        core                      │
@@ -483,7 +488,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <span class="m">$0 · fixed commands · says it plainly</span></pre>
       </article>
       <article class="feat has-art" style="--c:var(--moss)">
-        <div><span class="n">6</span><h3>DBOS, the town clerk</h3><p>An investigation can run for hours, then wait days for your answer, and machines restart in between. So the town keeps a clerk. Its one job is to write every step in the ledger the moment it finishes. After a restart the town reads the ledger and carries on: nothing finished runs again, nothing paid for is paid twice, and a question waiting for you is still waiting.</p><span class="tag">free and deterministic</span></div>
+        <div><span class="n">6</span><h3>DBOS, the town clerk</h3><p>Every step goes in the ledger the moment it finishes. After a restart the town reads it and carries on.</p></div>
 <pre class="art">  investigation  <span class="f">workflow work, kept in Postgres</span>
   ─────────────────────────────────────────
   <span class="m">✓</span> <span class="r">Mayor plans</span>            <span class="m">recorded</span>
@@ -503,22 +508,69 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 
 
 
+<section id="roles">
+  <div class="wrap">
+    <h2>Your roles, your playbooks</h2>
+    <p class="lead">The town ships two roles. The rest you write.</p>
+    <div class="pair">
+      <article style="--c:var(--falu)">
+        <span class="k">Custom roles</span>
+        <h3>A kind of worker, in your words</h3>
+        <p>A role is a file: what the worker does, the connections it brings, the model it runs on. The Mayor picks one for each step. Every change is a new version.</p>
+        <pre class="art">  <span class="f">$ pw role set db-reader.md</span>
+  ┌────────────────────────────────────────┐
+  │ <span class="r"># pw-role:</span> <span class="f">db-reader</span>                   │
+  │ <span class="r"># about:</span> Reads the orders database.    │
+  │ <span class="r"># connections:</span> pg-orders               │
+  │ <span class="r"># model:</span> opus                          │
+  │ <span class="y">You read. You never write. Name the</span>    │
+  │ <span class="y">table, the time and the values.</span>        │
+  └───────────────────┬────────────────────┘
+       <span class="m">role db-reader is at version 1</span>
+                      │ the Mayor picks it
+                      ▼ by its about line
+                 <span class="r">┌────────┐</span>
+                 <span class="r">│ worker │</span>  <span class="f">db-reader</span>
+                 <span class="r">└────────┘</span></pre>
+        <p class="built">Built in: <code>investigator</code> reads only · <code>pr-author</code> opens a pull request, never merges.</p>
+      </article>
+      <article style="--c:var(--mustard)">
+        <span class="k">Playbooks</span>
+        <h3>How your town does one job</h3>
+        <p>When it applies, the goal, up to eight steps with a role each, and the limits. The Mayor reads the matching one before it plans. You review it, correct it, or write it first.</p>
+        <pre class="art">  playbook  <span class="f">sink-lagging</span>          <span class="m">✓ reviewed</span>
+  ┌────────────────────────────────────────┐
+  │ when    a sink falls behind            │
+  │ goal    say why, and what fixes it     │
+  │ steps   <span class="f">A</span>  <span class="r">investigator</span>  read the lag  │
+  │         <span class="f">B</span>  <span class="r">db-reader</span>     compare rows  │
+  │         <span class="f">C</span>  <span class="r">pr-author</span>     open the fix  │
+  │ limits  <span class="y">never restart a connector</span>      │
+  └───────────────────▲────────────────────┘
+          ┌───────────┴───────────┐
+     <span class="r">the Mayor writes it</span>      <span class="y">or you write it</span>
+     <span class="r">after the first time</span>     <span class="y">before the first</span>
+          └───────────┬───────────┘
+                      ▼
+       <span class="m">next time: read first, then plan</span></pre>
+      </article>
+    </div>
+  </div>
+</section>
+
 <section id="control">
   <div class="wrap">
     <h2>You hold the controls</h2>
-    <div class="ctl-head">
-      <p class="quote-big">An investigation reaches <span>only what you connected</span>, does <span>only what you agreed</span>, and stops <span>when you say</span>.</p>
-      <p class="lead">A coding factory works inside a repository. A town that looks into production touches live systems, so every reach is yours to grant, and every command is on the record.</p>
-    </div>
+    <p class="quote-big ctl-quote">An investigation reaches <span>only what you connected</span>, does <span>only what you agreed</span>, and stops <span>when you say</span>.</p>
     <div class="ctl">
-      <article><span class="k">Reach</span><h3>Connections are the only way in</h3><p>A connection is one tool, the town's own login for it, and where it points. No connection, no reach. You add them; the town never widens its own.</p></article>
-      <article><span class="k">Rules</span><h3>An agreement in your words</h3><p>"Open pull requests, never merge." The Mayor names the connections a step uses, and their agreements go into that worker's brief word for word.</p></article>
-      <article><span class="k">Hard stops</span><h3>A never list, held by a hook</h3><p>A command the never list names is not run. It is recorded as refused, whatever the worker thought it had reason to do.</p></article>
-      <article><span class="k">Approval</span><h3>Nothing runs on a schedule unasked</h3><p>A watch is a script you approve as text, after its trial run. A job needs the same word. The Mayor plans and judges, and runs nothing against your systems.</p></article>
-      <article><span class="k">Limits</span><h3>Money, rounds and time are capped</h3><p>A cap per run, per investigation, per watch a day and for the whole town a day. A set number of rounds, then it must answer or ask you. A step past its deadline is ended.</p></article>
-      <article><span class="k">Record and stop</span><h3>Every command kept, one switch</h3><p>Each command a worker runs is recorded with its output, and every Case shows its run trace. <code>pw work stop</code> ends one investigation; <code>pw stop</code> halts every agent at once.</p></article>
+      <article><span class="k">Reach</span><h3>Connections are the only way in</h3><p>One tool, one login, one target. Only you add them.</p></article>
+      <article><span class="k">Rules</span><h3>An agreement in your words</h3><p>"Open pull requests, never merge." It goes into the worker's brief word for word.</p></article>
+      <article><span class="k">Hard stops</span><h3>A never list, held by a hook</h3><p>A command it names is not run, and is recorded as refused.</p></article>
+      <article><span class="k">Approval</span><h3>Nothing is scheduled unasked</h3><p>You approve each watch and job. The Mayor runs nothing against your systems.</p></article>
+      <article><span class="k">Limits</span><h3>Money, rounds and time are capped</h3><p>Per run, per investigation and per day. Out of rounds, it answers or asks you.</p></article>
+      <article><span class="k">Record and stop</span><h3>Every command kept, one switch</h3><p><code>pw work stop</code> ends one investigation; <code>pw stop</code> halts every agent.</p></article>
     </div>
-    <p class="ctl-note"><b>Said plainly:</b> an agreement is a promise the worker keeps, and the never list catches what you named. The hard limit is the login. Give each connection the weakest login that does the job; the Doctor tells you when one can write.</p>
+    <p class="ctl-note"><b>Said plainly:</b> an agreement is a promise. The hard limit is the login, so give each connection the weakest one that does the job.</p>
   </div>
 </section>
 
@@ -528,12 +580,12 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <div class="rel">
       <div>
         <p class="quote-big"><span>DBOS owns execution.</span> The town owns the record.</p>
-        <p class="lead" style="margin-bottom:28px">Durable workflows on Postgres. After a crash, work picks up where it stopped.</p>
+        <p class="lead" style="margin-bottom:28px">Durable workflows on Postgres.</p>
         <ul class="costs">
           <li><span>An investigation</span><b>resumes at the same move</b></li>
           <li><span>A finished step</span><b>never paid for twice</b></li>
           <li><span>A step cut off mid-run</span><b>reruns once, at most</b></li>
-          <li><span>A failed run, reinvestigated</span><b>goes on from the step that failed</b></li>
+          <li><span>A failed run, reinvestigated</span><b>goes on from the failed step</b></li>
           <li><span>A later look</span><b>waits through a restart, fires once</b></li>
         </ul>
       </div>
@@ -614,9 +666,8 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <span class="b">intake</span>   · <span class="dg">delayed</span> · 14:06:20 · 0s · waiting on its time · fires 2026-12-06 20:06
          <span class="mu">To stop it, in your session:</span> <span class="p">pw work stop ik7q2m9</span></pre>
     </figure>
-    <p class="caption"><b>The run trace</b> on every Case page: what ran, in what order, how long, what it cost and what it waits on. Here the Mayor chose to look again in six hours.</p>
-    <p class="caption"><b>Engine.</b> The Engine tab shows the seven workflows (queued, running, waiting on a person, failed), the queues, and each schedule with its last and next fire. Engine and Trends read one table where the town measures itself: names, timings and costs, never a prompt, an answer or a finding.</p>
-    <p class="caption"><b>Steering.</b> The page shows the command on the row it applies to: <code>pw work stop</code>, <code>pw case reinvestigate</code>, <code>pw watch fire|pause|resume</code> and <code>pw job fire|pause|resume</code>. A failed run, reinvestigated, goes on from the step that failed; nothing before it is run or paid for again.</p>
+    <p class="caption"><b>The run trace</b> on every Case: what ran, how long, and what it waits on. Here the Mayor looks again in six hours.</p>
+    <p class="caption"><b>Steering.</b> Each row carries its command: <code>pw work stop</code>, <code>pw case reinvestigate</code>, <code>pw watch fire|pause|resume</code>.</p>
 
     <figure class="shot" aria-label="Trends tab, recreated">
       <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · Trends</span></div>
@@ -629,7 +680,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <svg viewBox="0 0 1040 300" role="img" aria-label="Stacked bars: cost by role for each of the last 14 days; four days with no spend"><line x1="56" x2="1026" y1="270.0" y2="270.0" stroke="#474b4f"/><text x="48" y="274.0" text-anchor="end">$0.00</text><line x1="56" x2="1026" y1="205.5" y2="205.5" stroke="#262a2d"/><text x="48" y="209.5" text-anchor="end">$2.00</text><line x1="56" x2="1026" y1="141.0" y2="141.0" stroke="#262a2d"/><text x="48" y="145.0" text-anchor="end">$4.00</text><line x1="56" x2="1026" y1="76.5" y2="76.5" stroke="#262a2d"/><text x="48" y="80.5" text-anchor="end">$6.00</text><line x1="56" x2="1026" y1="12.0" y2="12.0" stroke="#262a2d"/><text x="48" y="16.0" text-anchor="end">$8.00</text><text x="90.6" y="291" text-anchor="middle">Nov 25</text><path fill="#338ced" d="M78.6 270.0v-41.8q0 0 0 0h24q0 0 0 0v41.8z"/><path fill="#e76624" d="M78.6 226.2v-53.5q0 0 0 0h24q0 0 0 0v53.5z"/><path fill="#00a888" d="M78.6 170.7v-33.8q0 0 0 0h24q0 0 0 0v33.8z"/><path fill="#d28e05" d="M78.6 134.9v-9.5q0 -4 4 -4h16q4 0 4 4v9.5z"/><text x="159.9" y="291" text-anchor="middle">Nov 26</text><path fill="#338ced" d="M147.9 270.0v-45.2q0 0 0 0h24q0 0 0 0v45.2z"/><path fill="#e76624" d="M147.9 222.8v-55.2q0 0 0 0h24q0 0 0 0v55.2z"/><path fill="#00a888" d="M147.9 165.5v-5.1q0 0 0 0h24q0 0 0 0v5.1z"/><path fill="#d28e05" d="M147.9 158.4v-10.9q0 -4 4 -4h16q4 0 4 4v10.9z"/><text x="229.2" y="291" text-anchor="middle">Nov 27</text><path fill="#338ced" d="M217.2 270.0v-52.7q0 0 0 0h24q0 0 0 0v52.7z"/><path fill="#e76624" d="M217.2 215.3v-68.5q0 0 0 0h24q0 0 0 0v68.5z"/><path fill="#d28e05" d="M217.2 144.8v-4.8q0 -4 4 -4h16q4 0 4 4v4.8z"/><text x="298.5" y="291" text-anchor="middle">Nov 28</text><text x="367.8" y="291" text-anchor="middle">Nov 29</text><text x="437.1" y="291" text-anchor="middle">Nov 30</text><path fill="#338ced" d="M425.1 270.0v-19.7q0 0 0 0h24q0 0 0 0v19.7z"/><path fill="#e76624" d="M425.1 248.3v-69.6q0 0 0 0h24q0 0 0 0v69.6z"/><path fill="#00a888" d="M425.1 176.7v-22.8q0 -4 4 -4h16q4 0 4 4v22.8z"/><text x="506.4" y="291" text-anchor="middle">Dec 1</text><path fill="#338ced" d="M494.4 270.0v-72.2q0 0 0 0h24q0 0 0 0v72.2z"/><path fill="#e76624" d="M494.4 195.8v-91.5q0 0 0 0h24q0 0 0 0v91.5z"/><path fill="#00a888" d="M494.4 102.3v-43.2q0 0 0 0h24q0 0 0 0v43.2z"/><path fill="#d28e05" d="M494.4 57.2v-25.0q0 -4 4 -4h16q4 0 4 4v25.0z"/><text x="575.6" y="291" text-anchor="middle">Dec 2</text><path fill="#338ced" d="M563.6 270.0v-23.8q0 0 0 0h24q0 0 0 0v23.8z"/><path fill="#e76624" d="M563.6 244.2v-18.3q0 0 0 0h24q0 0 0 0v18.3z"/><path fill="#00a888" d="M563.6 223.9v-16.4q0 -4 4 -4h16q4 0 4 4v16.4z"/><text x="644.9" y="291" text-anchor="middle">Dec 3</text><path fill="#338ced" d="M632.9 270.0v-25.8q0 0 0 0h24q0 0 0 0v25.8z"/><path fill="#e76624" d="M632.9 242.2v-33.0q0 0 0 0h24q0 0 0 0v33.0z"/><path fill="#d28e05" d="M632.9 207.3v-9.5q0 -4 4 -4h16q4 0 4 4v9.5z"/><text x="714.2" y="291" text-anchor="middle">Dec 4</text><text x="783.5" y="291" text-anchor="middle">Dec 5</text><text x="852.8" y="291" text-anchor="middle">Dec 6</text><path fill="#338ced" d="M840.8 270.0v-41.1q0 0 0 0h24q0 0 0 0v41.1z"/><path fill="#e76624" d="M840.8 226.9v-71.7q0 0 0 0h24q0 0 0 0v71.7z"/><path fill="#00a888" d="M840.8 153.2v-18.1q0 0 0 0h24q0 0 0 0v18.1z"/><path fill="#d28e05" d="M840.8 133.1v-14.6q0 -4 4 -4h16q4 0 4 4v14.6z"/><text x="922.1" y="291" text-anchor="middle">Dec 7</text><path fill="#338ced" d="M910.1 270.0v-44.7q0 0 0 0h24q0 0 0 0v44.7z"/><path fill="#e76624" d="M910.1 223.3v-60.1q0 0 0 0h24q0 0 0 0v60.1z"/><path fill="#00a888" d="M910.1 161.2v-15.7q0 0 0 0h24q0 0 0 0v15.7z"/><path fill="#d28e05" d="M910.1 143.5v-4.1q0 -4 4 -4h16q4 0 4 4v4.1z"/><text x="991.4" y="291" text-anchor="middle">Dec 8</text><path fill="#338ced" d="M979.4 270.0v-75.3q0 0 0 0h24q0 0 0 0v75.3z"/><path fill="#e76624" d="M979.4 192.7v-81.6q0 0 0 0h24q0 0 0 0v81.6z"/><path fill="#00a888" d="M979.4 109.2v-30.5q0 0 0 0h24q0 0 0 0v30.5z"/><path fill="#d28e05" d="M979.4 76.7v-16.5q0 -4 4 -4h16q4 0 4 4v16.5z"/></svg>
       </div>
     </figure>
-    <p class="caption"><b>Trends.</b> One chart, two pickers: the figure, and by day or by week. Ten figures in three groups: what it costs (per answered Case, by role, by model, by watch), where the time goes (queue wait, run time, time parked on you) and how watches turn into Cases (findings, Cases opened, the share of findings that opened one). Days with no bar are days with no spend. Each figure keeps its numbers and its SQL statement under the chart.</p>
+    <p class="caption"><b>Trends.</b> Ten figures, by day or by week: cost, time, and how watches turn into Cases. It reads names, timings and costs, never a prompt or an answer.</p>
 
     <figure class="shot term" aria-label="pw doctor output, recreated">
       <div class="chrome"><i></i><i></i><i></i><span class="url">~/acme-town</span></div>
@@ -659,7 +710,6 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <section id="gastown">
   <div class="wrap">
     <h2>Gas Town and pw-town</h2>
-    <p class="lead">Same vocabulary, different jobs.</p>
 
     <div class="faceoff" role="table" aria-label="Gas Town compared with pw-town">
       <div class="fo-head" role="row">
