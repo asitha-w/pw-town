@@ -50,7 +50,8 @@ if [ "$apply" != "--apply" ]; then
 			echo "select 'watch definitions moved ' || count(*) from town.defs where header->>'output' = 'threads';"
 			echo "select 'thread ' || old || ' -> ' || new from thread_ids order by new;"
 			echo "select 'inbox ' || id || ': ' || was || ' -> ' || case kind when 'closed' then 'closed (asks nothing)' else kind || ', id ' || new_id end"
-			echo "  || '  ' || title from inbox_moves where state = 'open' order by kind, id;"
+			echo "  || '  ' || coalesce((select b.title from town.inbox b where b.id = m.new_id), m.title) from inbox_moves m"
+			echo "  where state = 'open' order by kind, id;"
 			echo "select 'inbox history (closed rows) re-kinded ' || count(*) from inbox_moves where state <> 'open';"
 			echo "rollback;"
 		} | docker exec -i "$pg" psql -U postgres -d pwtown -v ON_ERROR_STOP=1 -qAt
