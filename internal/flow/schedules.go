@@ -143,10 +143,10 @@ func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, 
 	if err != nil {
 		return nil, err
 	}
-	w := &run{c: c, ctx: ctx, wf: WfSchedule, caseID: WatchCase(sc.Name), watch: sc.Name}
+	w := &run{c: c, ctx: ctx, wf: WfSchedule, threadID: WatchThread(sc.Name), watch: sc.Name}
 	more := map[string]any{"watch": sc.Name, "run": "tick"}
 	if sc.Kind == town.JobKind {
-		w.caseID, w.watch, more = JobCase(sc.Name), "", map[string]any{"job": sc.Name, "signal": SigJob}
+		w.threadID, w.watch, more = JobThread(sc.Name), "", map[string]any{"job": sc.Name, "signal": SigJob}
 	}
 	if err := w.tag(more); err != nil {
 		return nil, err
@@ -170,7 +170,7 @@ func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, 
 			return err
 		}
 		h, err := dbos.RunWorkflow(ctx, c.probe, WatchTickIn{Name: sc.Name, Kind: "tick"}, dbos.WithWorkflowID(id+".probe"),
-			dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfProbe, w.caseID, more)))
+			dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfProbe, w.threadID, more)))
 		if err == nil {
 			out, err = h.GetResult()
 		}
@@ -196,8 +196,8 @@ func (c *Core) fireJob(ctx dbos.Context, w *run, id, name string, more map[strin
 	if err != nil || goal == "" {
 		return nil, err
 	}
-	h, err := dbos.RunWorkflow(ctx, c.intake, Signal{Kind: SigJob, Case: w.caseID, Job: name, By: "job:" + name, Goal: goal},
-		dbos.WithWorkflowID(id+".intake"), dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfIntake, w.caseID, more)))
+	h, err := dbos.RunWorkflow(ctx, c.intake, Signal{Kind: SigJob, Thread: w.threadID, Job: name, By: "job:" + name, Goal: goal},
+		dbos.WithWorkflowID(id+".intake"), dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfIntake, w.threadID, more)))
 	if err != nil {
 		return nil, err
 	}

@@ -63,13 +63,13 @@ func newDoctor() *cobra.Command {
 	}
 }
 
-// fetchStatus is "<name> · <n> need you · <m> cases open · $x today" from the Town Hall snapshot,
+// fetchStatus is "<name> · <n> need you · <m> threads open · $x today" from the Town Hall snapshot,
 // or "<name> · town down".
 func fetchStatus(ctx context.Context, c *town.Config) string {
 	var th struct {
 		Town struct {
 			NeedYou int     `json:"need_you"`
-			Cases   int     `json:"cases_live"`
+			Threads int     `json:"threads_live"`
 			Today   float64 `json:"today_usd"`
 		} `json:"town"`
 	}
@@ -80,13 +80,13 @@ func fetchStatus(ctx context.Context, c *town.Config) string {
 	if err != nil {
 		return c.Name + " · town down"
 	}
-	return fmt.Sprintf("%s · %d need you · %d cases live · $%.2f today", c.Name, th.Town.NeedYou, th.Town.Cases, th.Town.Today)
+	return fmt.Sprintf("%s · %d need you · %d threads live · $%.2f today", c.Name, th.Town.NeedYou, th.Town.Threads, th.Town.Today)
 }
 
 func newStatus() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "The town in one line: what needs you, open Cases, today's spend",
+		Short: "The town in one line: what needs you, open Threads, today's spend",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, c, err := loadTown()

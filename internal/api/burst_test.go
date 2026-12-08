@@ -21,13 +21,13 @@ func TestInvestigationBurst(t *testing.T) {
 	side := fs.pool(t, l) // counts on a pool of its own: the core's may be the one that is stuck
 	ctx := context.Background()
 	for i := range n {
-		id := fmt.Sprintf("cs-burst%02d", i)
-		if _, err := side.Exec(ctx, `insert into town.cases (id, key, title, source) values ($1, $2, 'why is shop slow', 'overseer')`,
+		id := fmt.Sprintf("th-burst%02d", i)
+		if _, err := side.Exec(ctx, `insert into town.threads (id, key, title, source) values ($1, $2, 'why is shop slow', 'overseer')`,
 			id, "burst/"+id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// all at once, as a watch run's findings revive their Cases together
+	// all at once, as a watch run's findings revive their Threads together
 	var wg sync.WaitGroup
 	errs := make(chan error, n)
 	for i := range n {
@@ -36,7 +36,7 @@ func TestInvestigationBurst(t *testing.T) {
 			defer wg.Done()
 			cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			errs <- post(cctx, l.session, fmt.Sprintf("/v1/cases/cs-burst%02d/reinvestigate", i), map[string]string{}, nil)
+			errs <- post(cctx, l.session, fmt.Sprintf("/v1/threads/th-burst%02d/reinvestigate", i), map[string]string{}, nil)
 		}()
 	}
 	wg.Wait()
@@ -50,7 +50,7 @@ func TestInvestigationBurst(t *testing.T) {
 		var k int
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		side.QueryRow(cctx, `select count(*) from town.investigations where case_id like 'cs-burst%' and outcome = 'answered'`).Scan(&k)
+		side.QueryRow(cctx, `select count(*) from town.investigations where thread_id like 'th-burst%' and outcome = 'answered'`).Scan(&k)
 		return k
 	}
 	slowest := time.Duration(0)

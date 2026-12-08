@@ -12,7 +12,7 @@ import (
 )
 
 // TestSpendCaps: with today's town spend at limits.town_day_usd an investigation starts no Mayor
-// turn and ends spend-limit, with one advice row per limit per day; a watch's Case past
+// turn and ends spend-limit, with one advice row per limit per day; a watch's Thread past
 // limits.watch_day_usd likewise.
 func TestSpendCaps(t *testing.T) {
 	l := startLiveTown(t)
@@ -26,21 +26,21 @@ func TestSpendCaps(t *testing.T) {
 	}
 	advice := func(limit string) int {
 		var n int
-		l.srv.Pool.QueryRow(ctx, `select count(*) from town.inbox where kind = 'advice' and wait_key like $1 and case_id = 'cs-health'`, "spend:"+limit+":%").Scan(&n)
+		l.srv.Pool.QueryRow(ctx, `select count(*) from town.inbox where kind = 'advice' and wait_key like $1 and thread_id = 'th-health'`, "spend:"+limit+":%").Scan(&n)
 		return n
 	}
 	// the watch's cap first: $2.00 by watch w1 today, the town at $2.00 of $20
-	l.srv.Pool.Exec(ctx, `insert into town.cases (id, key, title, source, watch) values ('cs-w1', 'w1/x', 'x', 'watch', 'w1')`)
+	l.srv.Pool.Exec(ctx, `insert into town.threads (id, key, title, source, watch) values ('th-w1', 'w1/x', 'x', 'watch', 'w1')`)
 	l.srv.Pool.Exec(ctx, `insert into town.usage (who, ref, watch, model, cost_usd) values ('worker', 'old', 'w1', 'sonnet', 2.0)`)
 	var out map[string]string
-	if err := post(ctx, l.session, "/v1/cases/cs-w1/reinvestigate", map[string]string{}, &out); err != nil {
+	if err := post(ctx, l.session, "/v1/threads/th-w1/reinvestigate", map[string]string{}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if o, r := end(out["investigation"]); o != "stopped" || r != "spend-limit" || advice("watch_day_usd") != 1 {
 		t.Fatalf("watch cap: %s %s, %d advice rows", o, r, advice("watch_day_usd"))
 	}
 	// a question not from a watch still runs; then the town's cap
-	_, id := askCase(t, l, "q1")
+	_, id := askThread(t, l, "q1")
 	if o, _ := end(id); o == "stopped" {
 		t.Fatalf("a question under the town cap stopped")
 	}
@@ -49,7 +49,7 @@ func TestSpendCaps(t *testing.T) {
 	before := len(fs.runs)
 	fs.mu.Unlock()
 	for _, q := range []string{"q2", "q3"} {
-		_, id := askCase(t, l, q)
+		_, id := askThread(t, l, q)
 		if o, r := end(id); o != "stopped" || r != "spend-limit" {
 			t.Fatalf("town cap: %s %s", o, r)
 		}
@@ -74,7 +74,7 @@ func quickInvestigation(in flow.StepIn, n int) flow.StepOut {
 }
 
 // TestStop: pw stop ends a running investigation (its running step is cancelled and its token
-// closed, its Case back to open), refuses tasks' tool calls but not your session's, and while
+// closed, its Thread back to open), refuses tasks' tool calls but not your session's, and while
 // stopped no step starts; pw start lets a new investigation run.
 func TestStop(t *testing.T) {
 	l := startLiveTown(t)
@@ -93,7 +93,7 @@ func TestStop(t *testing.T) {
 		}
 		return quickInvestigation(in, n)
 	})
-	caseID, id := askCase(t, l, "slow one")
+	threadID, id := askThread(t, l, "slow one")
 	work := id + ".A.1"
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
 		fs.mu.Lock()
@@ -111,9 +111,9 @@ func TestStop(t *testing.T) {
 	}
 	var outcome, reason, task, tstate string
 	l.srv.Pool.QueryRow(ctx, `select i.outcome, i.stop_reason, (select state || ' ' || fail_reason from town.tasks where id = $2), t.work
-		from town.investigations i join town.cases t on t.id = i.case_id where i.id = $1`, id, work).Scan(&outcome, &reason, &task, &tstate)
+		from town.investigations i join town.threads t on t.id = i.thread_id where i.id = $1`, id, work).Scan(&outcome, &reason, &task, &tstate)
 	if outcome != "stopped" || reason != "kill-switch" || task != "failed cancelled" || tstate != "idle" {
-		t.Fatalf("after stop: %s %s, task %s, case %s", outcome, reason, task, tstate)
+		t.Fatalf("after stop: %s %s, task %s, thread %s", outcome, reason, task, tstate)
 	}
 	for _, wf := range []string{id, work} {
 		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
@@ -131,7 +131,7 @@ func TestStop(t *testing.T) {
 	fs.mu.Lock()
 	before := len(fs.runs)
 	fs.mu.Unlock()
-	_, id2 := askCase(t, l, "while stopped")
+	_, id2 := askThread(t, l, "while stopped")
 	if out := awaitInvestigation(t, l.srv.Core.F.Ctx, id2); out.Reason != "kill-switch" {
 		t.Fatalf("while stopped: %+v", out)
 	}
@@ -145,7 +145,7 @@ func TestStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out map[string]string
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/reinvestigate", map[string]string{}, &out); err != nil {
+	if err := post(ctx, l.session, "/v1/threads/"+threadID+"/reinvestigate", map[string]string{}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if o := awaitInvestigation(t, l.srv.Core.F.Ctx, out["investigation"]); o.Outcome != "answered" {

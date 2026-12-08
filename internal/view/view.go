@@ -21,10 +21,10 @@ import (
 //go:embed templates static
 var files embed.FS
 
-// Source is what the pages read: the core's own snapshot and Case, in process.
+// Source is what the pages read: the core's own snapshot and Thread, in process.
 type Source interface {
 	TownHall(context.Context) (client.TownHall, error)
-	CasePage(context.Context, string) (client.CasePage, error)
+	ThreadPage(context.Context, string) (client.ThreadPage, error)
 	KnowledgePage(ctx context.Context, node string, depth int, f client.KnowFilter) (client.KnowPage, error)
 	Connections(context.Context) ([]client.Connection, error)
 	Health(context.Context) (client.HealthPage, error)
@@ -93,7 +93,7 @@ func (v *View) Handler() http.Handler {
 	m.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	m.HandleFunc("GET /{$}", v.page(v.townHall))
 	m.HandleFunc("GET /townhall/part/{part}", v.page(v.part))
-	m.HandleFunc("GET /cases/{id}", v.page(v.getCase))
+	m.HandleFunc("GET /threads/{id}", v.page(v.getThread))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		secure(w)
 		switch {
@@ -124,7 +124,7 @@ func (v *View) render(w http.ResponseWriter, name string, data any) error {
 
 // docTitles names each page of the manual (templates/docs.html, "doc-<page>") in its tree.
 var docTitles = map[string]string{"overview": "How the town works", "parts": "What it is made of", "workflows": "How work runs", "durable": "Durable work: what DBOS gives and costs", "settings": "Settings and limits",
-	"cases": "Cases", "investigations": "Investigations", "agents": "Agents", "roles": "Roles", "inbox": "The inbox and approvals",
+	"threads": "Threads", "investigations": "Investigations", "agents": "Agents", "roles": "Roles", "inbox": "The inbox and approvals",
 	"watches": "Watches", "commands": "Commands and the record", "connections": "Connections and agreements", "health": "Health and the Doctor", "graph": "The knowledge graph",
 	"search": "Search, local first", "playbooks": "Playbooks", "compaction": "Compaction", "ids": "Ids", "database": "The database",
 	"cli": "The pw commands"}

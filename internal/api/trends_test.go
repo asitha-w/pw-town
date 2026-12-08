@@ -129,8 +129,8 @@ func TestTrends(t *testing.T) {
 	}
 	add := func(kind, name, ago, labels, measures string) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `insert into town.telemetry (kind, name, at, run, case_id, labels, measures)
-			values ($1, $2, now() - $3::interval, 'wf-1', 'cs-1', $4, $5)`, kind, name, ago, labels, measures); err != nil {
+		if _, err := pool.Exec(ctx, `insert into town.telemetry (kind, name, at, run, thread_id, labels, measures)
+			values ($1, $2, now() - $3::interval, 'wf-1', 'th-1', $4, $5)`, kind, name, ago, labels, measures); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -145,7 +145,7 @@ func TestTrends(t *testing.T) {
 		add("unit", "answer", ago, `{"workflow":"work","outcome":"answered","by":"judge","playbook":"no"}`, `{"round":2,"turns":3}`)
 		add("unit", "answer", ago, `{"workflow":"work","outcome":"unanswered","reason":"out of rounds","playbook":"no"}`, `{"round":3,"turns":4}`)
 		add("unit", "ask", ago, `{"workflow":"work","ask":"question","outcome":"replied"}`, `{"waited_ms":60000}`)
-		add("unit", "cases", ago, `{"workflow":"intake","run":"tick","outcome":"ok","watch":"w1"}`, `{"findings":3,"new":1,"refreshed":2}`)
+		add("unit", "threads", ago, `{"workflow":"intake","run":"tick","outcome":"ok","watch":"w1"}`, `{"findings":3,"new":1,"refreshed":2}`)
 		add("unit", "signal", ago, `{"workflow":"intake","signal":"ask","outcome":"started"}`, `{"investigations":1}`)
 		add("unit", "script", ago, `{"workflow":"probe","run":"tick","outcome":"failed","runner":"r1","queue":"watches"}`, `{"waited_ms":100,"ran_ms":50}`)
 		add("unit", "fire", ago, `{"workflow":"schedule","target":"probe","outcome":"started","watch":"w1"}`, `{"late_ms":120000}`)
@@ -154,7 +154,7 @@ func TestTrends(t *testing.T) {
 	}
 	before := sameAsStatements(t, s, pool)
 	if tr, err := s.Trends(ctx); err != nil || !slices.ContainsFunc(tr.Left, func(l client.TrendLeft) bool { return strings.Contains(l.Figure, "GitHub") }) {
-		t.Fatalf("Not shown does not say a Case holds no issue or pull request: %v", err)
+		t.Fatalf("Not shown does not say a Thread holds no issue or pull request: %v", err)
 	}
 	today := "day|" + time.Now().UTC().Format(time.DateOnly) + "|"
 	if time.Now().UTC().Hour() == 0 && time.Now().UTC().Minute() < 2 {

@@ -93,7 +93,7 @@ type Turn struct {
 	Replies map[string]string `json:"replies,omitempty"`
 	// For is the parked step an ask is on behalf of: its question goes to the overseer.
 	For string `json:"for,omitempty"`
-	// After is how long a later verdict waits before the Case is looked at again (a Go duration).
+	// After is how long a later verdict waits before the Thread is looked at again (a Go duration).
 	After string `json:"after,omitempty"`
 	// Learn is what an answer says about a playbook: the one used and whether it held, or one the
 	// Mayor writes or changes from what the investigation found.

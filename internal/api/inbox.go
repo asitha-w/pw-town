@@ -24,7 +24,7 @@ func addressees(r *http.Request) []string {
 
 func (s *Server) inboxList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := inbox.Filter{Addressees: addressees(r), All: q.Get("all") == "1", Case: q.Get("case")}
+	f := inbox.Filter{Addressees: addressees(r), All: q.Get("all") == "1", Thread: q.Get("thread")}
 	if t, err := time.Parse(time.RFC3339Nano, q.Get("since")); err == nil {
 		f.Since = t
 	}

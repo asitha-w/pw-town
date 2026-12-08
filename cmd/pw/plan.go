@@ -55,7 +55,7 @@ func newAnswer() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "answer <inv> <text|file> [--decide]",
 		Short: "Write an investigation's answer yourself, or replace the Mayor's; a running investigation ends with it",
-		Long: "The answer goes to the investigation and its Case (state answered) and, as a log line, onto the\n" +
+		Long: "The answer goes to the investigation and its Thread (state answered) and, as a log line, onto the\n" +
 			"knowledge nodes the investigation concerns. --decide also writes it as a decision on those nodes.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -68,7 +68,7 @@ func newAnswer() *cobra.Command {
 				map[string]any{"text": text, "decide": decide}, &out); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s answered; case %v\n", args[0], out["case"])
+			fmt.Fprintf(cmd.OutOrStdout(), "%s answered; thread %v\n", args[0], out["thread"])
 			return nil
 		},
 	}
@@ -80,8 +80,8 @@ func newAsk() *cobra.Command {
 	var nodes string
 	cmd := &cobra.Command{
 		Use:   `ask "<question>" [--nodes a,b]`,
-		Short: "Open a Case for a question and start an investigation of it; prints the investigation id",
-		Long: "A worker's question to the Mayor is pw question, not this. The Case's title is the question (cut at\n" +
+		Short: "Open a Thread for a question and start an investigation of it; prints the investigation id",
+		Long: "A worker's question to the Mayor is pw question, not this. The Thread's title is the question (cut at\n" +
 			"120 characters); --nodes names the knowledge nodes it concerns.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -89,8 +89,8 @@ func newAsk() *cobra.Command {
 			if nodes != "" {
 				body["nodes"] = strings.Split(nodes, ",")
 			}
-			var t caseRow
-			if err := do(cmd, http.MethodPost, "/v1/cases", body, &t); err != nil {
+			var t threadRow
+			if err := do(cmd, http.MethodPost, "/v1/threads", body, &t); err != nil {
 				return err
 			}
 			inv := ""
@@ -98,10 +98,10 @@ func newAsk() *cobra.Command {
 				inv = *t.Investigation
 			}
 			if t.Note != "" {
-				fmt.Fprintf(cmd.OutOrStdout(), "case %s: %s\n", t.ID, t.Note)
+				fmt.Fprintf(cmd.OutOrStdout(), "thread %s: %s\n", t.ID, t.Note)
 				return nil
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s\ncase %s; follow it: pw work log %s\n", inv, t.ID, inv)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s\nthread %s; follow it: pw work log %s\n", inv, t.ID, inv)
 			return nil
 		},
 	}

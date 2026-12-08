@@ -161,7 +161,7 @@ type WorkEntry struct {
 // WorkLog is an investigation and its entries in time order (pw work log).
 type WorkLog struct {
 	ID      string      `json:"id"`
-	Case    string      `json:"case"`
+	Thread  string      `json:"thread"`
 	Goal    string      `json:"goal"`
 	Outcome *string     `json:"outcome"`
 	Answer  *string     `json:"answer,omitempty"`

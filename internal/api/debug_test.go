@@ -44,8 +44,8 @@ func TestProblems(t *testing.T) {
 		   select 'wf-q' || g, 'ENQUEUED', '` + flow.WfScript + `', 'watches', 0 from generate_series(1, 21) g`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, workflow_deadline_epoch_ms)
 		   values ('wf-stuck', 'PENDING', '` + flow.WfWork + `', 1000)`,
-		`insert into town.cases (id, key, title, source) values ('cs-dead', 'dead', 'd', 'overseer')`,
-		`insert into town.investigations (id, case_id, started_by, goal) values ('ikdead1', 'cs-dead', 'overseer', 'g')`,
+		`insert into town.threads (id, key, title, source) values ('th-dead', 'dead', 'd', 'overseer')`,
+		`insert into town.investigations (id, thread_id, started_by, goal) values ('ikdead1', 'th-dead', 'overseer', 'g')`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name) values ('ikdead1', 'MAX_RECOVERY_ATTEMPTS_EXCEEDED', '` + flow.WfWork + `')`,
 	} {
 		if _, err := l.srv.Pool.Exec(ctx, q); err != nil {
@@ -64,11 +64,11 @@ func TestProblems(t *testing.T) {
 		t.Errorf("connection row %+v", i)
 	}
 	// W2: an investigation whose workflow DBOS will not resume is named, and asking again ends it.
-	if i, ok := got["investigation-dead investigation:ikdead1"]; !ok || i.Fix != "pw case reinvestigate cs-dead" {
+	if i, ok := got["investigation-dead investigation:ikdead1"]; !ok || i.Fix != "pw thread reinvestigate th-dead" {
 		t.Errorf("dead investigation: %+v %v", i, ok)
 	}
-	if err := post(ctx, l.session, "/v1/cases/cs-dead/reinvestigate", map[string]string{}, nil); err != nil {
-		t.Errorf("reinvestigate a Case whose investigation is past its recovery attempts: %v", err)
+	if err := post(ctx, l.session, "/v1/threads/th-dead/reinvestigate", map[string]string{}, nil); err != nil {
+		t.Errorf("reinvestigate a Thread whose investigation is past its recovery attempts: %v", err)
 	}
 	if _, ok := ids()["investigation-dead investigation:ikdead1"]; ok {
 		t.Error("the dead investigation is still reported after reinvestigate")

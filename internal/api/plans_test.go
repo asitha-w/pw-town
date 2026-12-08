@@ -18,11 +18,11 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// askCase is pw ask: a Case for a question with its investigation started in one request.
-func askCase(t *testing.T, l *liveTown, q string) (caseID, inv string) {
+// askThread is pw ask: a Thread for a question with its investigation started in one request.
+func askThread(t *testing.T, l *liveTown, q string) (threadID, inv string) {
 	t.Helper()
-	var tp Case
-	if err := post(context.Background(), l.session, "/v1/cases", map[string]any{"title": q, "ask": q}, &tp); err != nil {
+	var tp Thread
+	if err := post(context.Background(), l.session, "/v1/threads", map[string]any{"title": q, "ask": q}, &tp); err != nil {
 		t.Fatal(err)
 	}
 	if tp.Investigation == nil {
@@ -50,8 +50,8 @@ func TestPlanSubmit(t *testing.T) {
 		}
 		return finding("pods are fine", 0.9)
 	})
-	caseID, id := askCase(t, l, "why is shop slow")
-	row := waitRow(t, l, caseID, "plan")
+	threadID, id := askThread(t, l, "why is shop slow")
+	row := waitRow(t, l, threadID, "plan")
 	planPath := "/v1/investigations/" + id + "/plan"
 	if err := post(ctx, l.session, planPath, map[string]string{"text": "ok"}, nil); err == nil || status(t, err) != 400 {
 		t.Fatalf("ok with nothing proposed: %v", err)
@@ -73,7 +73,7 @@ func TestPlanSubmit(t *testing.T) {
 	}
 	var plans int
 	l.srv.Pool.QueryRow(ctx, `select count(*) from town.plans where investigation = $1`, id).Scan(&plans)
-	if again := waitRow(t, l, caseID, "plan"); again.ID != row.ID || plans != 0 {
+	if again := waitRow(t, l, threadID, "plan"); again.ID != row.ID || plans != 0 {
 		t.Fatalf("after a failed commit: row %s (want %s), %d plans", again.ID, row.ID, plans)
 	}
 	if err := post(ctx, l.session, planPath, map[string]string{"text": good}, nil); err != nil {
@@ -131,23 +131,23 @@ func TestPlanSubmit(t *testing.T) {
 }
 
 // TestAnswerOverride: pw answer on an investigation that waits for a plan ends it with your answer:
-// the plan row is withdrawn, the workflow cancelled, the Case answered.
+// the plan row is withdrawn, the workflow cancelled, the Thread answered.
 func TestAnswerOverride(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		return flow.StepOut{Outcome: "failed", Reason: "claude-limited"}
 	})
-	caseID, id := askCase(t, l, "is the disk full")
-	row := waitRow(t, l, caseID, "plan")
+	threadID, id := askThread(t, l, "is the disk full")
+	row := waitRow(t, l, threadID, "plan")
 	if err := post(ctx, l.session, "/v1/investigations/"+id+"/answer", map[string]any{"text": "yes, /var is full", "decide": true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var outcome, by, answer, rowState, tstate string
 	l.srv.Pool.QueryRow(ctx, `select i.outcome, i.answered_by, t.answer, t.work, (select state from town.inbox where id = $2)
-		from town.investigations i join town.cases t on t.id = i.case_id where i.id = $1`, id, row.ID).Scan(&outcome, &by, &answer, &tstate, &rowState)
+		from town.investigations i join town.threads t on t.id = i.thread_id where i.id = $1`, id, row.ID).Scan(&outcome, &by, &answer, &tstate, &rowState)
 	if outcome != "answered" || by != "session" || answer != "yes, /var is full" || tstate != "idle" || rowState != "withdrawn" {
-		t.Fatalf("investigation %s by %s, case %s %q, plan row %s", outcome, by, tstate, answer, rowState)
+		t.Fatalf("investigation %s by %s, thread %s %q, plan row %s", outcome, by, tstate, answer, rowState)
 	}
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		h, _ := dbos.RetrieveWorkflow[flow.InvestigationOut](l.srv.Core.F.Ctx, id)
@@ -164,7 +164,7 @@ func TestAnswerOverride(t *testing.T) {
 	}
 	var d map[string]any
 	var details []byte
-	l.srv.Pool.QueryRow(ctx, `select details from town.cases where id = $1`, caseID).Scan(&details)
+	l.srv.Pool.QueryRow(ctx, `select details from town.threads where id = $1`, threadID).Scan(&details)
 	json.Unmarshal(details, &d)
 	if d["decide"] != true {
 		t.Fatalf("details %s", details)
@@ -177,8 +177,8 @@ func TestMayorCitesCommandCalls(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	for _, q := range []string{
-		`insert into town.cases (id, key, title, source) values ('cs-cite', 'ask/cite', 't', 'overseer')`,
-		`insert into town.investigations (id, case_id, started_by, goal, outcome) values ('ikc0001', 'cs-cite', 'overseer', 'g', 'stopped')`,
+		`insert into town.threads (id, key, title, source) values ('th-cite', 'ask/cite', 't', 'overseer')`,
+		`insert into town.investigations (id, thread_id, started_by, goal, outcome) values ('ikc0001', 'th-cite', 'overseer', 'g', 'stopped')`,
 		`insert into town.tasks (id, kind, investigation, step, attempt, queue, profile, token_hash, scope, expires_at)
 			values ('ikc0001.mayor.1', 'step', 'ikc0001', 'mayor', 1, 'agents:staff', 'mayor', '', '{}', now() + interval '1 hour')`,
 		`insert into town.tool_calls (id, asked_by, asked_kind, connection, tool, decision, started_at)

@@ -66,7 +66,7 @@ func traceMatches(t *testing.T, l *liveTown, tr client.Trace, ids []string) {
 	}
 }
 
-// TestTraceFinished: a watch's finding answered by its responder. The finding's Case shows the
+// TestTraceFinished: a watch's finding answered by its responder. The finding's Thread shows the
 // work and its agents, and above them the intake, the probe and the fire that led there.
 func TestTraceFinished(t *testing.T) {
 	l := startLiveTown(t)
@@ -92,8 +92,8 @@ func TestTraceFinished(t *testing.T) {
 		t.Fatal(err)
 	}
 	script, err := h.GetResult(dbos.WithHandleTimeout(90 * time.Second))
-	var caseID, inv string
-	l.srv.Pool.QueryRow(ctx, `select c.id, i.id from town.cases c join town.investigations i on i.case_id = c.id where c.key = 'shop/zebra'`).Scan(&caseID, &inv)
+	var threadID, inv string
+	l.srv.Pool.QueryRow(ctx, `select c.id, i.id from town.threads c join town.investigations i on i.thread_id = c.id where c.key = 'shop/zebra'`).Scan(&threadID, &inv)
 	if err != nil || inv == "" {
 		t.Fatalf("tick: %v", err)
 	}
@@ -101,9 +101,9 @@ func TestTraceFinished(t *testing.T) {
 		t.Fatalf("outcome %+v", o)
 	}
 	agents, _ := dbos.ListWorkflows(d, dbos.WithFilterParentWorkflowID(inv), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
-	p, err := l.srv.CasePage(ctx, caseID)
+	p, err := l.srv.ThreadPage(ctx, threadID)
 	if err != nil || len(agents) != 2 {
-		t.Fatalf("case page: %v; %d agents", err, len(agents))
+		t.Fatalf("thread page: %v; %d agents", err, len(agents))
 	}
 	ids := []string{h.GetWorkflowID(), h.GetWorkflowID() + ".probe", script + ".apply", inv, agents[0].ID, agents[1].ID}
 	traceMatches(t, l, p.Trace, ids)
@@ -116,7 +116,7 @@ func TestTraceFinished(t *testing.T) {
 	}
 	engineFire(t, l, "zoo")
 
-	// the watch's own Case gains workflows every tick: past the cap, the newest show, the rest are counted
+	// the watch's own Thread gains workflows every tick: past the cap, the newest show, the rest are counted
 	for range 2 {
 		h, err := dbos.TriggerSchedule[string](d, flow.ScheduleName("zoo"))
 		if err == nil {
@@ -128,16 +128,16 @@ func TestTraceFinished(t *testing.T) {
 	}
 	defer func(n int) { maxTrace = n }(maxTrace)
 	maxTrace = 2
-	own := flow.WatchCase("zoo")
-	all, _ := dbos.ListWorkflows(d, dbos.WithFilterAttributes(map[string]any{"case": own}), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
-	if p, err = l.srv.CasePage(ctx, own); err != nil {
+	own := flow.WatchThread("zoo")
+	all, _ := dbos.ListWorkflows(d, dbos.WithFilterAttributes(map[string]any{"thread": own}), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+	if p, err = l.srv.ThreadPage(ctx, own); err != nil {
 		t.Fatal(err)
 	}
 	shown := map[string]bool{}
 	for _, r := range p.Trace.Rows {
 		shown[r.ID] = true
 	}
-	// the newest maxTrace of the Case are shown; an ancestor shown to reach them may be older than
+	// the newest maxTrace of the Thread are shown; an ancestor shown to reach them may be older than
 	// a hidden workflow (a sibling cut off by the cap), never one of the newest
 	hidden := 0
 	for _, h := range all {
@@ -158,14 +158,14 @@ func TestTraceFinished(t *testing.T) {
 		t.Fatalf("%d workflows on %s, %d not shown; the trace says %d older: %+v", len(all), own, hidden, p.Trace.Older, p.Trace.Rows)
 	}
 	w := httptest.NewRecorder()
-	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/cases/"+own, nil))
-	if b := w.Body.String(); !strings.Contains(b, fmt.Sprintf("%d older workflows of this Case", hidden)) {
-		t.Fatalf("watch case page %d: %s", w.Code, b)
+	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/threads/"+own, nil))
+	if b := w.Body.String(); !strings.Contains(b, fmt.Sprintf("%d older workflows of this Thread", hidden)) {
+		t.Fatalf("watch thread page %d: %s", w.Code, b)
 	}
 }
 
-// TestTraceRunning: a running Case. Its work waits on a person (the plan's ask step); then a
-// Case whose judge asked for a later look shows the look pending, with the time it fires.
+// TestTraceRunning: a running Thread. Its work waits on a person (the plan's ask step); then a
+// Thread whose judge asked for a later look shows the look pending, with the time it fires.
 func TestTraceRunning(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
@@ -180,13 +180,13 @@ func TestTraceRunning(t *testing.T) {
 		}
 		return finding("seen", 0.9)
 	})
-	caseID, inv := openCase(t, l, "shop/asks")
-	waitRow(t, l, caseID, "question")
-	p, err := l.srv.CasePage(ctx, caseID)
+	threadID, inv := openThread(t, l, "shop/asks")
+	waitRow(t, l, threadID, "question")
+	p, err := l.srv.ThreadPage(ctx, threadID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	intakes, _ := dbos.ListWorkflows(l.srv.Core.F.Ctx, dbos.WithFilterAttributes(map[string]any{"case": caseID}), dbos.WithFilterName(flow.WfIntake))
+	intakes, _ := dbos.ListWorkflows(l.srv.Core.F.Ctx, dbos.WithFilterAttributes(map[string]any{"thread": threadID}), dbos.WithFilterName(flow.WfIntake))
 	agents, _ := dbos.ListWorkflows(l.srv.Core.F.Ctx, dbos.WithFilterParentWorkflowID(inv))
 	ids := []string{inv}
 	for _, w := range append(intakes, agents...) {
@@ -203,10 +203,10 @@ func TestTraceRunning(t *testing.T) {
 		t.Fatalf("the running work: %+v", work)
 	}
 
-	caseID, first := openCase(t, l, "shop/later")
+	threadID, first := openThread(t, l, "shop/later")
 	var look client.TraceRow
 	for deadline := time.Now().Add(90 * time.Second); look.ID == "" && time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
-		if p, err = l.srv.CasePage(ctx, caseID); err != nil {
+		if p, err = l.srv.ThreadPage(ctx, threadID); err != nil {
 			t.Fatal(err)
 		}
 		for _, r := range p.Trace.Rows {
@@ -292,23 +292,23 @@ func engineMatches(t *testing.T, l *liveTown) {
 	}
 }
 
-// TestTraceOld: a Case whose investigations DBOS's history no longer holds says so, and its page
+// TestTraceOld: a Thread whose investigations DBOS's history no longer holds says so, and its page
 // still shows the town's record.
 func TestTraceOld(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
-	if _, err := l.srv.Pool.Exec(ctx, `insert into town.cases (id, key, title, source) values ('cs-old', 'shop/old', 'an old one', 'overseer');
-		insert into town.investigations (id, case_id, started_by, goal, outcome, closed_at) values ('ikold01', 'cs-old', 'overseer', 'why', 'unanswered', now())`); err != nil {
+	if _, err := l.srv.Pool.Exec(ctx, `insert into town.threads (id, key, title, source) values ('th-old', 'shop/old', 'an old one', 'overseer');
+		insert into town.investigations (id, thread_id, started_by, goal, outcome, closed_at) values ('ikold01', 'th-old', 'overseer', 'why', 'unanswered', now())`); err != nil {
 		t.Fatal(err)
 	}
-	p, err := l.srv.CasePage(ctx, "cs-old")
+	p, err := l.srv.ThreadPage(ctx, "th-old")
 	if err != nil || !p.Trace.Old || len(p.Trace.Rows) != 0 || len(p.Investigations) != 1 {
-		t.Fatalf("old case: %v %+v", err, p.Trace)
+		t.Fatalf("old thread: %v %+v", err, p.Trace)
 	}
 	w := httptest.NewRecorder()
-	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/cases/cs-old", nil))
+	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/threads/th-old", nil))
 	if b := w.Body.String(); w.Code != 200 || !strings.Contains(b, "Older than DBOS's history") || !strings.Contains(b, "Investigation ikold01") {
-		t.Fatalf("old case page %d: %s", w.Code, b)
+		t.Fatalf("old thread page %d: %s", w.Code, b)
 	}
 
 	// an idle town lists every registered queue, with zeros and the runners that serve it

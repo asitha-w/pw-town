@@ -1,4 +1,4 @@
-// Package flow is DBOS for the town: setup and shared names, the core's workflows (Cases'
+// Package flow is DBOS for the town: setup and shared names, the core's workflows (Threads'
 // investigation, tool calls, watch ticks) and WaitForPerson, the one way a core
 // workflow waits for a person.
 package flow

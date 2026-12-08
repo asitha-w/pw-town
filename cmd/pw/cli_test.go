@@ -38,7 +38,7 @@ func answer(code int, body string) http.HandlerFunc {
 
 // A refusal (403) is exit 4 whichever command meets it.
 func TestForbiddenExits4(t *testing.T) {
-	for _, args := range [][]string{{"case", "close", "cs-1"}, {"cases"}, {"plan", "ok", "ik1"}, {"inbox", "show", "rq-1"}, {"stop"}} {
+	for _, args := range [][]string{{"thread", "close", "th-1"}, {"threads"}, {"plan", "ok", "ik1"}, {"inbox", "show", "rq-1"}, {"stop"}} {
 		_, err := runPw(t, answer(http.StatusForbidden, `{"error": "not yours"}`), args...)
 		if exitCode(err) != ExitStopped {
 			t.Errorf("pw %s: %v (exit %d), want exit 4", strings.Join(args, " "), err, exitCode(err))
@@ -47,8 +47,8 @@ func TestForbiddenExits4(t *testing.T) {
 }
 
 func TestReinvestigatePrintsTheInvestigation(t *testing.T) {
-	out, err := runPw(t, answer(http.StatusOK, `{"investigation": "ik7q2m9"}`), "case", "reinvestigate", "cs-1")
-	if err != nil || !strings.HasPrefix(out, "ik7q2m9\ncase cs-1;") {
+	out, err := runPw(t, answer(http.StatusOK, `{"investigation": "ik7q2m9"}`), "thread", "reinvestigate", "th-1")
+	if err != nil || !strings.HasPrefix(out, "ik7q2m9\nthread th-1;") {
 		t.Fatalf("%q %v", out, err)
 	}
 }
@@ -63,16 +63,16 @@ func TestInboxWaitStopsOnRefusal(t *testing.T) {
 	}
 }
 
-func TestNoCasesSaysSo(t *testing.T) {
-	out, err := runPw(t, answer(http.StatusOK, `[]`), "cases")
-	if err != nil || out != "No Cases.\n" {
+func TestNoThreadsSaysSo(t *testing.T) {
+	out, err := runPw(t, answer(http.StatusOK, `[]`), "threads")
+	if err != nil || out != "No Threads.\n" {
 		t.Fatalf("%q %v", out, err)
 	}
 }
 
 // Every command the page shows calls the route its Control names (the API test runs those routes).
 func TestControlCommandsCallTheirRoute(t *testing.T) {
-	for _, c := range []client.Control{client.StopControl("ik1abcd"), client.ReinvestigateControl("cs-x"),
+	for _, c := range []client.Control{client.StopControl("ik1abcd"), client.ReinvestigateControl("th-x"),
 		client.DefControl("fire", "watch", "zoo"), client.DefControl("pause", "watch", "zoo"), client.DefControl("resume", "watch", "zoo"),
 		client.DefControl("fire", "job", "budget"), client.DefControl("pause", "job", "budget"), client.DefControl("resume", "job", "budget")} {
 		var got string

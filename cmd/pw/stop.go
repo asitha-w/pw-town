@@ -14,10 +14,10 @@ func newStop() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "stop [--all]",
 		Short: "The kill switch: stop all agents now (running investigations end, running steps are killed, watch ticks pause)",
-		Long: "Running investigations end as stopped (kill-switch) and their Cases go back to open; every running or\n" +
+		Long: "Running investigations end as stopped (kill-switch) and their Threads go back to open; every running or\n" +
 			"parked agent step is cancelled and its claude killed within seconds; watch ticks are skipped; no new step\n" +
 			"starts. Your own pw x calls still work unless --all. pw start undoes it; stopped investigations stay\n" +
-			"stopped (pw case reinvestigate <case>).",
+			"stopped (pw thread reinvestigate <thread>).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var out map[string]any
@@ -50,10 +50,10 @@ func newClear() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "clear [--yes]",
-		Short: "Clear the town's work: Cases, investigations and the inbox. Knowledge, roles, agreements, watches and settings stay",
-		Long: "Removes every inbox item, every Case (the town's own health and watch Cases stay, emptied), every\n" +
+		Short: "Clear the town's work: Threads, investigations and the inbox. Knowledge, roles, agreements, watches and settings stay",
+		Long: "Removes every inbox item, every Thread (the town's own health and watch Threads stay, emptied), every\n" +
 			"investigation with its plans and tasks, and what each watch last saw, so a finding that still holds opens a\n" +
-			"Case again at the watch's next run. Town knowledge, roles, agreements, watches, settings and the record of\n" +
+			"Thread again at the watch's next run. Town knowledge, roles, agreements, watches, settings and the record of\n" +
 			"commands and spend are not touched. Without --yes it only says what would go. With --yes the town must be\n" +
 			"stopped first (pw stop), and nothing brings the cleared work back.",
 		Args: cobra.NoArgs,
@@ -66,7 +66,7 @@ func newClear() *cobra.Command {
 			if yes {
 				verb = "cleared"
 			}
-			for _, k := range []string{"inbox items", "cases", "investigations", "plans", "tasks", "watch states", "watch runs", "short ids"} {
+			for _, k := range []string{"inbox items", "threads", "investigations", "plans", "tasks", "watch states", "watch runs", "short ids"} {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s %d %s\n", verb, out[k], k)
 			}
 			if !yes {

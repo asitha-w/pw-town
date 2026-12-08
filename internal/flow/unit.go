@@ -21,14 +21,14 @@ import (
 // run is one run of a core workflow as the wrapper sees it. It lives only as long as the call,
 // like the workflow's other state: its counters come back the same on a replay.
 type run struct {
-	c      *Core
-	ctx    dbos.Context
-	wf     string // the workflow's engine name (WfWork, WfIntake, ...)
-	caseID string
-	watch  string // the watch the work is for, for limits.watch_day_usd and the records' labels
-	units  int    // units run: names each record's step
-	gates  int    // gates checked: names each gate's step
-	halt   string // why the last gate stopped new work (HaltKill, HaltSpend)
+	c        *Core
+	ctx      dbos.Context
+	wf       string // the workflow's engine name (WfWork, WfIntake, ...)
+	threadID string
+	watch    string // the watch the work is for, for limits.watch_day_usd and the records' labels
+	units    int    // units run: names each record's step
+	gates    int    // gates checked: names each gate's step
+	halt     string // why the last gate stopped new work (HaltKill, HaltSpend)
 }
 
 // Unit is one unit as the wrapper runs it.
@@ -110,8 +110,8 @@ func (w *run) write(u Unit, rec *Rec, first int) error {
 		}
 		lj, _ := json.Marshal(labels)
 		mj, _ := json.Marshal(measures)
-		_, err := tx.Exec(ctx, `insert into town.telemetry (kind, name, case_id, run, labels, measures)
-			values ($1, $2, nullif($3, ''), $4, $5, $6)`, TelemetryUnit, u.Name, w.caseID, wf, lj, mj)
+		_, err := tx.Exec(ctx, `insert into town.telemetry (kind, name, thread_id, run, labels, measures)
+			values ($1, $2, nullif($3, ''), $4, $5, $6)`, TelemetryUnit, u.Name, w.threadID, wf, lj, mj)
 		return err == nil, err
 	}, dbos.WithStepName(fmt.Sprintf("telemetry:%s:%d", u.Name, w.units)))
 	return err
@@ -197,14 +197,14 @@ func (w *run) tag(more map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return dbos.SetWorkflowAttributes(w.ctx, wf, attrs(w.wf, w.caseID, more), dbos.WithMergeAttributes())
+	return dbos.SetWorkflowAttributes(w.ctx, wf, attrs(w.wf, w.threadID, more), dbos.WithMergeAttributes())
 }
 
-// attrs are the DBOS attributes every workflow carries: its kind and, when it has one, its Case.
-func attrs(kind, caseID string, more map[string]any) map[string]any {
+// attrs are the DBOS attributes every workflow carries: its kind and, when it has one, its Thread.
+func attrs(kind, threadID string, more map[string]any) map[string]any {
 	a := map[string]any{"kind": kind}
-	if caseID != "" {
-		a["case"] = caseID
+	if threadID != "" {
+		a["thread"] = threadID
 	}
 	for k, v := range more {
 		a[k] = v

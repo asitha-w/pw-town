@@ -22,7 +22,7 @@ type Doc struct {
 	Done  string   `yaml:"done,omitempty" json:"done,omitempty"`
 }
 
-// Step is one piece of work: an agent (a worker on a runner) or an ask (the Case waits on you).
+// Step is one piece of work: an agent (a worker on a runner) or an ask (the Thread waits on you).
 type Step struct {
 	ID       string    `yaml:"id" json:"id"`
 	Name     string    `yaml:"name,omitempty" json:"name,omitempty"` // <domain>-<goal>, how people read an agent step

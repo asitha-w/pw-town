@@ -11,9 +11,9 @@ import (
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
-// pw case seen (and its alias close) on a Case whose investigation waits on you marks the Case
+// pw thread seen (and its alias close) on a Thread whose investigation waits on you marks the Thread
 // seen and leaves the work alone: the plan row it waits on stays open, the investigation runs on.
-func TestCaseSeenLeavesWorkAlone(t *testing.T) {
+func TestThreadSeenLeavesWorkAlone(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
@@ -25,16 +25,16 @@ func TestCaseSeenLeavesWorkAlone(t *testing.T) {
 		}
 		return finding("pods are fine", 0.9)
 	})
-	caseID, inv := openCase(t, l, "shop/seen")
-	row := waitRow(t, l, caseID, "plan")
-	// pw case open --ask on the key of a Case with a running investigation says the ask started nothing
-	var again Case
-	if err := post(ctx, l.session, "/v1/cases", map[string]string{"key": "shop/seen", "title": "t", "ask": "and the db?"}, &again); err != nil ||
-		again.ID != caseID || !strings.Contains(again.Note, "pw case say "+caseID) {
-		t.Fatalf("open --ask on a running Case: %+v %v", again, err)
+	threadID, inv := openThread(t, l, "shop/seen")
+	row := waitRow(t, l, threadID, "plan")
+	// pw thread open --ask on the key of a Thread with a running investigation says the ask started nothing
+	var again Thread
+	if err := post(ctx, l.session, "/v1/threads", map[string]string{"key": "shop/seen", "title": "t", "ask": "and the db?"}, &again); err != nil ||
+		again.ID != threadID || !strings.Contains(again.Note, "pw thread say "+threadID) {
+		t.Fatalf("open --ask on a running Thread: %+v %v", again, err)
 	}
-	var seen Case
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/seen", map[string]string{}, &seen); err != nil {
+	var seen Thread
+	if err := post(ctx, l.session, "/v1/threads/"+threadID+"/seen", map[string]string{}, &seen); err != nil {
 		t.Fatal(err)
 	}
 	if !seen.Seen || seen.State != "live" || seen.Work != "waiting" {
@@ -45,15 +45,15 @@ func TestCaseSeenLeavesWorkAlone(t *testing.T) {
 	l.srv.Pool.QueryRow(ctx, `select outcome from town.investigations where id = $1`, inv).Scan(&outcome)
 	l.srv.Pool.QueryRow(ctx, `select state from town.inbox where id = $1`, row.ID).Scan(&state)
 	if outcome != nil || state != "open" {
-		t.Errorf("investigation outcome %v, plan row %q: seeing a Case stopped its work", outcome, state)
+		t.Errorf("investigation outcome %v, plan row %q: seeing a Thread stopped its work", outcome, state)
 	}
 	h, _ := dbos.RetrieveWorkflow[flow.InvestigationOut](l.srv.Core.F.Ctx, inv)
 	if st, err := h.GetStatus(); err != nil || st.Status == dbos.WorkflowStatusCancelled {
 		t.Fatalf("workflow %s: %+v %v", inv, st, err)
 	}
 	// seeing it again changes nothing
-	var twice Case
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/seen", map[string]string{}, &twice); err != nil || !twice.Seen ||
+	var twice Thread
+	if err := post(ctx, l.session, "/v1/threads/"+threadID+"/seen", map[string]string{}, &twice); err != nil || !twice.Seen ||
 		!twice.SeenAt.Equal(*seen.SeenAt) {
 		t.Fatalf("seen twice: %+v %v", twice, err)
 	}

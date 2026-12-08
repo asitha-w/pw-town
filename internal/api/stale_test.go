@@ -8,14 +8,14 @@ import (
 )
 
 // An investigation left unfinished by an older version is ended and its workflows cancelled, its
-// Case freed; a workflow of this version is left alone.
+// Thread freed; a workflow of this version is left alone.
 func TestSweepStale(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	db := l.srv.Pool
 	for _, q := range []string{
-		`insert into town.cases (id, key, title, source) values ('cs-stale', 'shop/stale', 'stale', 'overseer')`,
-		`insert into town.investigations (id, case_id, started_by, goal) values ('ikold01', 'cs-stale', 'overseer', 'g')`,
+		`insert into town.threads (id, key, title, source) values ('th-stale', 'shop/stale', 'stale', 'overseer')`,
+		`insert into town.investigations (id, thread_id, started_by, goal) values ('ikold01', 'th-stale', 'overseer', 'g')`,
 		`insert into town.tasks (id, kind, investigation, queue, token_hash, expires_at) values ('ikold01.A.1', 'step', 'ikold01', 'agents', '', now() + interval '1 hour')`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, application_version, queue_name, executor_id) values
 			('ikold01', 'PENDING', '` + flow.WfWork + `', 'town-7', 'core', 'core'),

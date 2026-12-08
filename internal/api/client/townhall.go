@@ -7,14 +7,14 @@ import (
 
 // TownHall is GET /v1/townhall: what needs the overseer and what runs now. Title,
 // Command and Kind fields are written by the core's code; Body, Last, ArgvHead, Summary, Title of a
-// Case and Recent.Text are data from agents, tools or clusters, labelled by Author where known.
+// Thread and Recent.Text are data from agents, tools or clusters, labelled by Author where known.
 type TownHall struct {
 	At        time.Time   `json:"at"`
 	Town      TownLine    `json:"town"`
 	Attention []Attention `json:"attention"`
 	Agents    Agents      `json:"agents"`
 	Watches   WatchLane   `json:"watches"`
-	Cases     []CaseRow   `json:"cases"`
+	Threads   []ThreadRow `json:"threads"`
 	Recent    []Recent    `json:"recent"`
 	// Investigations is the Investigations tab: waiting on you, running, the last 10 ended.
 	Investigations []InvRow `json:"investigations"`
@@ -29,8 +29,8 @@ type TownLine struct {
 	Runners  int     `json:"runners_configured"`
 	TodayUSD float64 `json:"today_usd"`
 	LimitUSD float64 `json:"limit_usd"`
-	NeedYou  int     `json:"need_you"`   // attention rows that are blocked or broken
-	Cases    int     `json:"cases_live"` // the live Cases that are not standing
+	NeedYou  int     `json:"need_you"`     // attention rows that are blocked or broken
+	Threads  int     `json:"threads_live"` // the live Threads that are not standing
 }
 
 // Attention is one row of Needs you or Trouble.
@@ -44,7 +44,7 @@ type Attention struct {
 	Author     string     `json:"author"`
 	Command    string     `json:"command"`
 	ByOverseer bool       `json:"by_overseer"`
-	Case       string     `json:"case,omitempty"`
+	Thread     string     `json:"thread,omitempty"`
 	Since      time.Time  `json:"since"`
 	Expires    *time.Time `json:"expires,omitempty"`
 	OnTimeout  string     `json:"on_timeout,omitempty"`
@@ -57,8 +57,8 @@ type Attention struct {
 	Effect string `json:"effect"`
 	Asker  string `json:"asker,omitempty"`
 	What   *What  `json:"what,omitempty"`
-	// About is the title of the row's Case (a finding's summary or the overseer's question), when
-	// the Case is not a standing one: what the row is about, as people read it.
+	// About is the title of the row's Thread (a finding's summary or the overseer's question), when
+	// the Thread is not a standing one: what the row is about, as people read it.
 	About string `json:"about,omitempty"`
 }
 
@@ -87,7 +87,7 @@ type Agents struct {
 }
 
 // AgentRow is a task (State running or parked) or an investigation with no live task (State is
-// the town's work on its Case: idle, investigating or waiting; Task empty).
+// the town's work on its Thread: idle, investigating or waiting; Task empty).
 type AgentRow struct {
 	Short         string    `json:"short,omitempty"` // the short id: A<n> of the task, I<n> of an investigation with none
 	Task          string    `json:"task,omitempty"`
@@ -95,7 +95,7 @@ type AgentRow struct {
 	Kind          string    `json:"kind"`           // step | mayor | investigation
 	State         string    `json:"state"`
 	Investigation string    `json:"investigation,omitempty"`
-	Case          string    `json:"case,omitempty"`
+	Thread        string    `json:"thread,omitempty"`
 	Step          string    `json:"step,omitempty"`
 	Profile       string    `json:"profile,omitempty"`
 	Runner        string    `json:"runner,omitempty"`
@@ -105,7 +105,7 @@ type AgentRow struct {
 	Last          string    `json:"last,omitempty"`
 	Quiet         bool      `json:"quiet"`
 	WaitingOn     string    `json:"waiting_on,omitempty"` // the open inbox row a parked task waits on
-	Title         string    `json:"title,omitempty"`      // the Case's title: what the agent works on
+	Title         string    `json:"title,omitempty"`      // the Thread's title: what the agent works on
 }
 
 // WatchLane is the lane of watches: the runs in flight, each watch's next tick, the queues and the
@@ -167,9 +167,9 @@ type QueueRow struct {
 	OldestS int    `json:"oldest_s"`
 }
 
-// CaseRow is a Case as the page lists it: State is live or gone (where its finding is), Seen the
+// ThreadRow is a Thread as the page lists it: State is live or gone (where its finding is), Seen the
 // overseer's mark, Work what the town is doing on it.
-type CaseRow struct {
+type ThreadRow struct {
 	ID            string    `json:"id"`
 	Title         string    `json:"title"`
 	State         string    `json:"state"` // live | gone
@@ -191,29 +191,29 @@ type Recent struct {
 	Kind   string    `json:"kind"` // finding | gone | answered | unanswered | stopped | seen | approved
 	Text   string    `json:"text"`
 	Author string    `json:"author,omitempty"`
-	Case   string    `json:"case,omitempty"`
+	Thread string    `json:"thread,omitempty"`
 }
 
-// CasePage is the Case page of the View: the Case, its latest investigations' work logs
+// ThreadPage is the Thread page of the View: the Thread, its latest investigations' work logs
 // (findings, plans, steps, calls, answers) and its inbox rows.
-type CasePage struct {
-	Case           CaseRow     `json:"case"`
+type ThreadPage struct {
+	Thread         ThreadRow   `json:"thread"`
 	Answer         string      `json:"answer,omitempty"`
 	AnsweredBy     string      `json:"answered_by,omitempty"`
 	Investigations []WorkLog   `json:"investigations"`
 	Inbox          []InboxLine `json:"inbox"`
-	Runs           []WatchRun  `json:"runs,omitempty"` // a watch's own Case: the runs its history keeps
+	Runs           []WatchRun  `json:"runs,omitempty"` // a watch's own Thread: the runs its history keeps
 	Trace          Trace       `json:"trace"`
 }
 
-// Trace is the run trace of a Case: the workflows the engine ran for it and those that led there,
-// as a tree in Rows (each with its depth), oldest first. Old is set when the Case has
+// Trace is the run trace of a Thread: the workflows the engine ran for it and those that led there,
+// as a tree in Rows (each with its depth), oldest first. Old is set when the Thread has
 // investigations but DBOS's history no longer holds their workflows: the page then shows only the
 // town's record.
 type Trace struct {
 	Rows  []TraceRow `json:"rows"`
 	Old   bool       `json:"old,omitempty"`
-	Older int        `json:"older,omitempty"` // the Case's workflows older than the newest shown, not read
+	Older int        `json:"older,omitempty"` // the Thread's workflows older than the newest shown, not read
 }
 
 // TraceRow is one workflow of a trace. Waiting says what a workflow that has not ended waits on;
@@ -267,7 +267,7 @@ type WatchRun struct {
 	Output   string    `json:"output,omitempty"`
 }
 
-// InboxLine is one inbox row of a Case, open or closed.
+// InboxLine is one inbox row of a Thread, open or closed.
 type InboxLine struct {
 	ID, Kind, State, Title, Body, Author, Command string
 	At                                            time.Time
@@ -298,13 +298,13 @@ type InvStep struct {
 }
 
 // InvRow is one investigation on the Investigations tab: waiting on you, running, or among the
-// last ten ended. Goal and CaseTitle are data; Steps are the latest plan's, in plan order, plus
+// last ten ended. Goal and ThreadTitle are data; Steps are the latest plan's, in plan order, plus
 // the Mayor's latest turn; Proposed is a round the Mayor proposed that you have not confirmed.
 type InvRow struct {
 	Short       string     `json:"short,omitempty"` // I<n>
 	ID          string     `json:"id"`
-	Case        string     `json:"case"`
-	CaseTitle   string     `json:"case_title"`
+	Thread      string     `json:"thread"`
+	ThreadTitle string     `json:"thread_title"`
 	Goal        string     `json:"goal"`
 	StartedBy   string     `json:"started_by"`
 	Route       string     `json:"route"` // responder | mayor, or empty before a plan
@@ -349,10 +349,10 @@ type ScheduleRow struct {
 	Controls            []Control // the commands that steer it now
 }
 
-// FailureRow is a workflow that ended in an error, with the Case whose trace shows it.
+// FailureRow is a workflow that ended in an error, with the Thread whose trace shows it.
 type FailureRow struct {
-	ID, Name, Case, Error string
-	At                    time.Time
+	ID, Name, Thread, Error string
+	At                      time.Time
 }
 
 // Control is a command that steers a run or a schedule in its current state, as the page shows it:
@@ -368,9 +368,9 @@ func StopControl(inv string) Control {
 	return Control{"stop", "pw work stop " + inv, "/v1/investigations/" + url.PathEscape(inv) + "/stop"}
 }
 
-// ReinvestigateControl, on a Case whose investigation failed, resumes it from its record.
-func ReinvestigateControl(caseID string) Control {
-	return Control{"reinvestigate", "pw case reinvestigate " + caseID, "/v1/cases/" + url.PathEscape(caseID) + "/reinvestigate"}
+// ReinvestigateControl, on a Thread whose investigation failed, resumes it from its record.
+func ReinvestigateControl(threadID string) Control {
+	return Control{"reinvestigate", "pw thread reinvestigate " + threadID, "/v1/threads/" + url.PathEscape(threadID) + "/reinvestigate"}
 }
 
 // DefControl is fire, pause or resume of a watch's or a job's schedule.

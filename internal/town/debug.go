@@ -38,7 +38,7 @@ var Catalogue = map[string]Kind{
 	"queue-unserved":     {"core", "broken", "safe", "pw config apply"},
 	"queue-backed-up":    {"core", "degraded", "safe", "pw config set runners.<n>.count <k>"},
 	"workflow-stuck":     {"core", "degraded", "safe", "pw down, then pw up"},
-	"investigation-dead": {"core", "degraded", "safe", "pw case reinvestigate <case>"},
+	"investigation-dead": {"core", "degraded", "safe", "pw thread reinvestigate <thread>"},
 	"connection-failing": {"core", "broken", "overseer", "pw connection login <name>"},
 	"claude-auth":        {"core", "broken", "overseer", "pw secret claude"},
 	"claude-limited":     {"core", "degraded", "note", "wait"},

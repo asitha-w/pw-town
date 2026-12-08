@@ -129,14 +129,14 @@ details.run { margin: .2em 0; }
 .kfilter a { padding: 1px 7px; border: 1px solid var(--muted); border-radius: 10px; text-decoration: none; white-space: nowrap; }
 .kfilter a.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .sid { font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); border: 1px solid var(--line); border-radius: 3px; padding: 1px 4px; }
-#cases .sub { margin-top: 18px; }
+#threads .sub { margin-top: 18px; }
 .doctree details { margin-bottom: 6px; } .doctree summary { font-weight: 600; color: var(--fg); }
 .doctree .lane { margin: 2px 0 6px 14px; }
 .doc { max-width: 900px; } .doc h3 { margin: 18px 0 6px; font-size: 15px; } .doc p, .doc li { line-height: 1.55; }
 .doc table { margin: 8px 0 12px; } .doc th, .doc td { text-align: left; vertical-align: top; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); }
 .doc details { margin: 4px 0; } .quote.tall { max-height: 28em; }
 
-/* lists (one pattern for Needs you, Investigations, Agents, Cases): a row a line, newest on top;
+/* lists (one pattern for Needs you, Investigations, Agents, Threads): a row a line, newest on top;
    a click opens the row. Status first, then what it is, then who and when. */
 .list { border-top: 2px solid var(--fg); margin: 4px 0 20px; }
 .lhead, .item > summary { display: grid; grid-template-columns: 124px minmax(0, 1fr) 170px 170px 84px; gap: 0 14px; align-items: baseline; padding: 8px 6px; }

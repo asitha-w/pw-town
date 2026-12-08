@@ -15,19 +15,19 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 	t.Parallel()
 	pool, ctx := db(t), context.Background()
 	mk(t, pool, Human, "system", "cdc", nil)
-	mk(t, pool, Human, "work", "cs-1", map[string]any{"stage": "done"})
+	mk(t, pool, Human, "work", "th-1", map[string]any{"stage": "done"})
 	steps := []any{
 		map[string]any{"id": "A", "role": "investigator", "model": "haiku", "uses": []any{"kube-dev"},
 			"task": "Say which part is missing.", "then": "connector missing gives B; else stop"},
 		map[string]any{"id": "B", "role": "pr-author", "task": "Add the collection to the connector."},
 	}
 	first := Learned{Playbook: "playbook/cdc-add-collection", Title: "Add a collection to the CDC pipeline", Summary: "Connector first.",
-		Fields: map[string]any{"when": "a collection has no case", "goal": "rows arrive", "steps": steps, "limits": "never merge"}}
+		Fields: map[string]any{"when": "a collection has no Kafka topic", "goal": "rows arrive", "steps": steps, "limits": "never merge"}}
 	if err := CheckLearned(ctx, pool, first); err != nil {
 		t.Fatalf("check: %v", err)
 	}
 	for range 2 { // the second is a replay
-		if err := Learn(ctx, pool, "ik00001", "work/cs-1", []string{"system/cdc"}, first); err != nil {
+		if err := Learn(ctx, pool, "ik00001", "work/th-1", []string{"system/cdc"}, first); err != nil {
 			t.Fatalf("learn: %v", err)
 		}
 	}
@@ -40,7 +40,7 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 		t.Fatalf("written: %+v log %v out %v", d.Node, d.Log, d.Out)
 	}
 	text := PlaybookText(&d.Node)
-	for _, want := range []string{"not yet read by the overseer", "When: a collection has no case", "- A · role investigator · model haiku · uses kube-dev",
+	for _, want := range []string{"not yet read by the overseer", "When: a collection has no Kafka topic", "- A · role investigator · model haiku · uses kube-dev",
 		"then: connector missing gives B; else stop", "Limits: never merge"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
@@ -57,12 +57,12 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 		t.Fatal(err)
 	}
 	no := false
-	if err := Learn(ctx, pool, "ik00002", "work/cs-1", nil, Learned{Playbook: first.Playbook, Worked: &no, Note: "B needs the case first",
-		Fields: map[string]any{"limits": "never merge; create the case before the connector"}}); err != nil {
+	if err := Learn(ctx, pool, "ik00002", "work/th-1", nil, Learned{Playbook: first.Playbook, Worked: &no, Note: "B needs the Kafka topic first",
+		Fields: map[string]any{"limits": "never merge; create the Kafka topic before the connector"}}); err != nil {
 		t.Fatal(err)
 	}
 	d, _ = Describe(ctx, pool, first.Playbook)
-	if d.Node.Fields["reviewed"] != false || len(d.Log) != 2 || !strings.Contains(d.Log[0].Text+d.Log[1].Text, "changed in ik00002: it did not hold. B needs the case first") {
+	if d.Node.Fields["reviewed"] != false || len(d.Log) != 2 || !strings.Contains(d.Log[0].Text+d.Log[1].Text, "changed in ik00002: it did not hold. B needs the Kafka topic first") {
 		t.Fatalf("corrected: %+v %v", d.Node.Fields, d.Log)
 	}
 	// a report alone changes no field and leaves the review standing

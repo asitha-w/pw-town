@@ -31,15 +31,15 @@ type Config struct {
 	Agents      map[string]Agent      `yaml:"agents"`
 	Limits      Limits                `yaml:"limits"`
 	HITL        HITL                  `yaml:"hitl"`
-	Cases       struct {
+	Threads     struct {
 		Flood int `yaml:"flood"`
-	} `yaml:"cases"`
+	} `yaml:"threads"`
 	// Environment is the overseer's words about where the town works, given to the Mayor and to
 	// every worker: where the repositories are checked out, what to read first, what "dev" means,
 	// how they like work done.
 	Environment string `yaml:"environment,omitempty"`
 	// Watermark is the one line the town's workers end everything with that they write where
-	// others read it (a pull request, an issue, a comment), followed by the Case's id. Parts are
+	// others read it (a pull request, an issue, a comment), followed by the Thread's id. Parts are
 	// separated by colons, the overseer's own first: "me:Platform Watch". Empty: no line.
 	Watermark string `yaml:"watermark,omitempty"`
 	// Roles are the live roles, by name: read from the database by the core, never from the file.
@@ -213,7 +213,7 @@ func Defaults() Config {
 		HITL: HITL{QuestionTimeout: Duration(4 * time.Hour), OnQuestionTimeout: "assume",
 			MaxQuestionsPerStep: 2},
 	}
-	c.Cases.Flood = 10
+	c.Threads.Flood = 10
 	return c
 }
 
@@ -483,8 +483,8 @@ func (c *Config) Validate() []Problem {
 	if h.QuestionTimeout <= 0 || h.MaxQuestionsPerStep < 0 {
 		bad("hitl", "timeouts must be positive")
 	}
-	if c.Cases.Flood < 1 {
-		bad("cases.flood", "must be at least 1")
+	if c.Threads.Flood < 1 {
+		bad("threads.flood", "must be at least 1")
 	}
 	return ps
 }

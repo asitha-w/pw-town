@@ -184,9 +184,9 @@ func (s *Server) taskUsage(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "body: {\"model\", \"cost_usd\", \"tokens_in\", \"tokens_out\"}")
 		return
 	}
-	_, err := s.Pool.Exec(r.Context(), `insert into town.usage (who, ref, investigation, case_id, watch, model, cost_usd, tokens_in, tokens_out)
-		select case when t.profile = 'mayor' then 'mayor' else 'worker' end, t.id, t.investigation, i.case_id, tp.watch, $2, $3, $4, $5
-		from town.tasks t left join town.investigations i on i.id = t.investigation left join town.cases tp on tp.id = i.case_id
+	_, err := s.Pool.Exec(r.Context(), `insert into town.usage (who, ref, investigation, thread_id, watch, model, cost_usd, tokens_in, tokens_out)
+		select case when t.profile = 'mayor' then 'mayor' else 'worker' end, t.id, t.investigation, i.thread_id, tp.watch, $2, $3, $4, $5
+		from town.tasks t left join town.investigations i on i.id = t.investigation left join town.threads tp on tp.id = i.thread_id
 		where t.id = $1 and not exists (select 1 from town.usage where ref = $1)`, r.PathValue("id"), u.Model, u.CostUSD, u.TokensIn, u.TokensOut)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())

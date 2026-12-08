@@ -1,6 +1,6 @@
 // Package inbox is the only code that writes town.inbox: one row for
-// everything that waits on a person. It also sets what the town is doing on a Case (its work),
-// which a wait changes with it, and takes a Case's seen mark away when a row for a person opens
+// everything that waits on a person. It also sets what the town is doing on a Thread (its work),
+// which a wait changes with it, and takes a Thread's seen mark away when a row for a person opens
 // under it: there is something new to read.
 package inbox
 
@@ -29,10 +29,10 @@ var ErrNotOpen = errors.New("not open")
 
 // Item is a row to open. There is no title field: the title comes from Title.
 type Item struct {
-	WaitKey, Case, Kind, Addressee, Subject string
-	Body, Author                            string
-	Options                                 []string
-	Command                                 string // "{id}" is replaced by the row's id
+	WaitKey, Thread, Kind, Addressee, Subject string
+	Body, Author                              string
+	Options                                   []string
+	Command                                   string // "{id}" is replaced by the row's id
 	// TitleFacts fill the title template after the subject's id: names from code or town.yaml
 	// (a tool, a connection, a gate rule), never text an agent wrote.
 	TitleFacts    []string
@@ -44,7 +44,7 @@ type Item struct {
 // Row is a row as the routes return it.
 type Row struct {
 	ID        string     `json:"id"`
-	Case      string     `json:"case"`
+	Thread    string     `json:"thread"`
 	Kind      string     `json:"kind"`
 	Addressee string     `json:"addressee"`
 	Subject   string     `json:"subject"`
@@ -132,17 +132,17 @@ func Open(ctx context.Context, q Q, it Item) (string, error) {
 	}
 	for range 5 {
 		id := NewID("rq-")
-		res, err := q.Exec(ctx, `insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, body, author,
+		res, err := q.Exec(ctx, `insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author,
 			options, command, wf_id, message, on_timeout, expires_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-			on conflict do nothing`, id, it.WaitKey, it.Case, it.Kind, it.Addressee, it.Subject, title, it.Body, it.Author,
+			on conflict do nothing`, id, it.WaitKey, it.Thread, it.Kind, it.Addressee, it.Subject, title, it.Body, it.Author,
 			opts, strings.ReplaceAll(it.Command, "{id}", id), wf, msg, it.OnTimeout, exp)
 		if err != nil {
 			return "", err
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
 			if it.Addressee == "session" || it.Addressee == "overseer" {
-				if _, err := q.Exec(ctx, `update town.cases set seen_at = null, seen_by = null
-					where id = $1 and seen_at is not null`, it.Case); err != nil {
+				if _, err := q.Exec(ctx, `update town.threads set seen_at = null, seen_by = null
+					where id = $1 and seen_at is not null`, it.Thread); err != nil {
 					return "", err
 				}
 			}
@@ -224,13 +224,13 @@ func ExpireTells(ctx context.Context, q Q, addressee string) error {
 	return err
 }
 
-const cols = `id, case_id, kind, addressee, subject, title, body, author, options, coalesce(command,''), state, created_at,
+const cols = `id, thread_id, kind, addressee, subject, title, body, author, options, coalesce(command,''), state, created_at,
 	expires_at, reply, replied_by, seen_at`
 
 func scan(r interface{ Scan(...any) error }) (Row, error) {
 	var x Row
 	var opts []byte
-	err := r.Scan(&x.ID, &x.Case, &x.Kind, &x.Addressee, &x.Subject, &x.Title, &x.Body, &x.Author, &opts, &x.Command,
+	err := r.Scan(&x.ID, &x.Thread, &x.Kind, &x.Addressee, &x.Subject, &x.Title, &x.Body, &x.Author, &opts, &x.Command,
 		&x.State, &x.CreatedAt, &x.ExpiresAt, &x.Reply, &x.RepliedBy, &x.SeenAt)
 	if len(opts) > 0 {
 		json.Unmarshal(opts, &x.Options)
@@ -244,12 +244,12 @@ func Get(ctx context.Context, q Q, id string) (Row, error) {
 }
 
 // Filter picks rows: addressees, open only or also closed in the last 7 days, newer than Since,
-// of one Case.
+// of one Thread.
 type Filter struct {
 	Addressees []string
 	All        bool
 	Since      time.Time
-	Case       string
+	Thread     string
 }
 
 // List is the rows of f, oldest first.
@@ -260,8 +260,8 @@ func List(ctx context.Context, q Q, f Filter) ([]Row, error) {
 	rows, err := q.Query(ctx, `select `+cols+` from town.inbox
 		where (cardinality($1::text[]) = 0 or addressee = any($1))
 		  and (state = 'open' or ($2 and created_at > now() - interval '7 days'))
-		  and created_at > $3 and ($4 = '' or case_id = $4)
-		order by created_at, id`, f.Addressees, f.All, f.Since, f.Case)
+		  and created_at > $3 and ($4 = '' or thread_id = $4)
+		order by created_at, id`, f.Addressees, f.All, f.Since, f.Thread)
 	if err != nil {
 		return nil, err
 	}
@@ -277,10 +277,10 @@ func List(ctx context.Context, q Q, f Filter) ([]Row, error) {
 	return out, rows.Err()
 }
 
-// SetCaseWork says what the town is doing on a Case: idle, investigating or waiting (on a
+// SetThreadWork says what the town is doing on a Thread: idle, investigating or waiting (on a
 // person). The standing Town Health never changes.
-func SetCaseWork(ctx context.Context, q Q, caseID, work string) error {
-	_, err := q.Exec(ctx, `update town.cases set work = $2 where id = $1 and not standing`, caseID, work)
+func SetThreadWork(ctx context.Context, q Q, threadID, work string) error {
+	_, err := q.Exec(ctx, `update town.threads set work = $2 where id = $1 and not standing`, threadID, work)
 	return err
 }
 

@@ -1,6 +1,6 @@
 package api
 
-// The controls: the commands that steer the runtime (pw work stop, pw case reinvestigate, pw watch
+// The controls: the commands that steer the runtime (pw work stop, pw thread reinvestigate, pw watch
 // and pw job fire, pause and resume), each with the session's token. The page shows the command
 // that applies to a row in its state (traceControls, scheduleControls) and never runs one: it only
 // reads. Each control leaves a town.telemetry record of kind control.
@@ -52,7 +52,7 @@ func controlRun(kind, name string) string {
 
 // investigationStop is POST /v1/investigations/{id}/stop: pw work stop. A running investigation
 // ends stopped (cancelled) as the kill switch ends each: its tasks fail, its open rows are
-// withdrawn, its Case goes idle, and after commit its workflow is cancelled with its children. An
+// withdrawn, its Thread goes idle, and after commit its workflow is cancelled with its children. An
 // ended one whose later look has not started has the look cancelled: the look's intake reads the
 // same row under the same lock, finds no later look to make, and starts nothing.
 func (s *Server) investigationStop(w http.ResponseWriter, r *http.Request) {
@@ -63,10 +63,10 @@ func (s *Server) investigationStop(w http.ResponseWriter, r *http.Request) {
 		var why string
 		target := flow.WfWork
 		err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-			var caseID, reason string
+			var threadID, reason string
 			var open bool
-			err := tx.QueryRow(ctx, `select case_id, outcome is null, coalesce(stop_reason, '') from town.investigations where id = $1
-				for update`, id).Scan(&caseID, &open, &reason)
+			err := tx.QueryRow(ctx, `select thread_id, outcome is null, coalesce(stop_reason, '') from town.investigations where id = $1
+				for update`, id).Scan(&threadID, &open, &reason)
 			if errors.Is(err, pgx.ErrNoRows) {
 				code, why = http.StatusNotFound, "no investigation "+id
 				return nil
@@ -80,7 +80,7 @@ func (s *Server) investigationStop(w http.ResponseWriter, r *http.Request) {
 					cancel, err = endWork(ctx, tx, id, "stopped by the overseer")
 				}
 				if err == nil {
-					_, err = tx.Exec(ctx, `update town.cases set work = 'idle' where id = $1 and not standing`, caseID)
+					_, err = tx.Exec(ctx, `update town.threads set work = 'idle' where id = $1 and not standing`, threadID)
 				}
 				return err
 			}
@@ -171,8 +171,8 @@ func cutSched(sched string) (kind, name string, ok bool) {
 
 // invState is what the trace's controls read of an investigation.
 type invState struct {
-	Case, Reason string
-	Open         bool
+	Thread, Reason string
+	Open           bool
 }
 
 // traceControls are the commands that apply to a trace row: on work whose investigation runs, stop;
@@ -182,7 +182,7 @@ type invState struct {
 func traceControls(row client.TraceRow, invs map[string]invState) []client.Control {
 	switch {
 	case row.Name == flow.WfWork && invs[row.ID].Open && slices.Contains([]string{"error", "max_recovery_attempts_exceeded"}, row.Status):
-		return []client.Control{client.ReinvestigateControl(invs[row.ID].Case)}
+		return []client.Control{client.ReinvestigateControl(invs[row.ID].Thread)}
 	case row.Name == flow.WfWork && invs[row.ID].Open && slices.Contains([]string{"pending", "enqueued", "delayed"}, row.Status):
 		return []client.Control{client.StopControl(row.ID)}
 	case row.Name == flow.WfIntake && (row.Status == "delayed" || row.Status == "enqueued"):

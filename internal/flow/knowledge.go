@@ -33,9 +33,9 @@ type known struct {
 
 // knownNodes picks the investigation's nodes: those it was opened with (the finding's, the
 // watch's header, pw ask --nodes), else the plan's, else the top 3 of find on the goal above
-// know.FindThreshold. A playbook is not among them: it is the Mayor's to read (bestPlaybook). An id with no node is dropped (kept in the Case's details.nodes_dropped for
+// know.FindThreshold. A playbook is not among them: it is the Mayor's to read (bestPlaybook). An id with no node is dropped (kept in the Thread's details.nodes_dropped for
 // the work log), never created. The kept ids are stored on the investigation.
-func (c *Core) knownNodes(ctx context.Context, id, caseID, goal string, nodes, planNodes []string) (known, error) {
+func (c *Core) knownNodes(ctx context.Context, id, threadID, goal string, nodes, planNodes []string) (known, error) {
 	var k known
 	if len(nodes) == 0 {
 		nodes = planNodes
@@ -78,27 +78,27 @@ func (c *Core) knownNodes(ctx context.Context, id, caseID, goal string, nodes, p
 		return k, err
 	}
 	if len(dropped) > 0 {
-		_, err := c.Pool.Exec(ctx, `update town.cases set details = details || jsonb_build_object('nodes_dropped',
-			coalesce(details->'nodes_dropped', '{}') || jsonb_build_object($2::text, $3::text[])) where id = $1`, caseID, id, dropped)
+		_, err := c.Pool.Exec(ctx, `update town.threads set details = details || jsonb_build_object('nodes_dropped',
+			coalesce(details->'nodes_dropped', '{}') || jsonb_build_object($2::text, $3::text[])) where id = $1`, threadID, id, dropped)
 		return k, err
 	}
 	return k, nil
 }
 
 // AnswerToKnowledge writes an investigation's answer as a log entry on each of its nodes, by
-// producer:investigation, and on the Case's own node work/<case> (made here, titled by the Case,
+// producer:investigation, and on the Thread's own node work/<thread> (made here, titled by the Thread,
 // linked to the systems among those nodes), so work the town did is found by the next search even
 // when it concerned no node yet; with decide (pw answer --decide, the overseer's own word) also as a
 // decision, by human. Keys carry the investigation, the node and a hash of the text, so a replay is
 // a no-op and a different answer (yours replacing the Mayor's) adds its own line.
 func (c *Core) AnswerToKnowledge(ctx context.Context, inv, text, by string, decide bool) error {
 	var nodes []string
-	var caseID, title string
-	if err := c.Pool.QueryRow(ctx, `select i.nodes, t.id, t.title from town.investigations i join town.cases t on t.id = i.case_id
-		where i.id = $1`, inv).Scan(&nodes, &caseID, &title); err != nil {
+	var threadID, title string
+	if err := c.Pool.QueryRow(ctx, `select i.nodes, t.id, t.title from town.investigations i join town.threads t on t.id = i.thread_id
+		where i.id = $1`, inv).Scan(&nodes, &threadID, &title); err != nil {
 		return err
 	}
-	own := client.KnowLine{Node: "work/" + caseID, Type: "work", Title: title}
+	own := client.KnowLine{Node: "work/" + threadID, Type: "work", Title: title}
 	sum := sha256.Sum256([]byte(text))
 	h := hex.EncodeToString(sum[:4])
 	body := runes.Cut(fmt.Sprintf("answer of %s (by %s): %s", inv, by, text), 2000, "")

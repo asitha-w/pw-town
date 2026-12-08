@@ -45,13 +45,13 @@ func TestInvestigationKnowledge(t *testing.T) {
 		prompts <- in.Prompt
 		return finding("pods are fine", 0.9)
 	})
-	caseID := "cs-shopslow"
-	if _, err := pool.Exec(ctx, `insert into town.cases (id, key, title, source, nodes) values ($1, 'shop/slow', 'why is shop slow', 'overseer',
-		'{system/shop,system/ghost}')`, caseID); err != nil {
+	threadID := "th-shopslow"
+	if _, err := pool.Exec(ctx, `insert into town.threads (id, key, title, source, nodes) values ($1, 'shop/slow', 'why is shop slow', 'overseer',
+		'{system/shop,system/ghost}')`, threadID); err != nil {
 		t.Fatal(err)
 	}
 	var out map[string]string
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/reinvestigate", map[string]string{}, &out); err != nil {
+	if err := post(ctx, l.session, "/v1/threads/"+threadID+"/reinvestigate", map[string]string{}, &out); err != nil {
 		t.Fatal(err)
 	}
 	id := out["investigation"]
@@ -77,10 +77,10 @@ func TestInvestigationKnowledge(t *testing.T) {
 	if es := logs("log"); len(es) != 1 {
 		t.Fatalf("a replayed answer added a line: %+v", es)
 	}
-	// the Case's own node holds the answer too and is linked to the system it concerned
-	if d, err := know.Describe(ctx, pool, "work/"+caseID); err != nil || !strings.Contains(d.Text, "the config map has a typo") ||
+	// the Thread's own node holds the answer too and is linked to the system it concerned
+	if d, err := know.Describe(ctx, pool, "work/"+threadID); err != nil || !strings.Contains(d.Text, "the config map has a typo") ||
 		!slices.Contains(d.Out["concerns"], "system/shop") {
-		t.Fatalf("the Case's own node: %+v %v", d, err)
+		t.Fatalf("the Thread's own node: %+v %v", d, err)
 	}
 	if _, err := know.Get(ctx, pool, "system/ghost"); err == nil {
 		t.Fatal("a dropped node was created")
@@ -108,7 +108,7 @@ func TestInvestigationKnowledge(t *testing.T) {
 	}
 
 	// No nodes anywhere: the top hits of find on the goal.
-	if _, err := pool.Exec(ctx, `update town.cases set seen_at = now() where id = $1`, caseID); err != nil {
+	if _, err := pool.Exec(ctx, `update town.threads set seen_at = now() where id = $1`, threadID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `insert into knowledge.nodes (id, type, title, state, fields, updated_by) values
@@ -116,7 +116,7 @@ func TestInvestigationKnowledge(t *testing.T) {
 		'{"reviewed": true, "steps": [{"id": "A", "role": "investigator", "task": "restart the cache, then check p95", "then": "still slow: ask"}]}', 'human')`); err != nil {
 		t.Fatal(err)
 	}
-	_, id2 := openCase(t, l, "shop/slow2")
+	_, id2 := openThread(t, l, "shop/slow2")
 	if o := awaitInvestigation(t, l.srv.Core.F.Ctx, id2); o.Outcome != "answered" {
 		t.Fatalf("outcome %+v", o)
 	}
@@ -124,7 +124,7 @@ func TestInvestigationKnowledge(t *testing.T) {
 	pool.QueryRow(ctx, `select nodes from town.investigations where id = $1`, id2).Scan(&nodes)
 	// the system and the node the first investigation left (work the town did before is found);
 	// the playbook is not one of the workers' nodes
-	if !slices.Contains(nodes, "system/shop") || !slices.Contains(nodes, "work/"+caseID) || slices.Contains(nodes, "playbook/shop-slow") {
+	if !slices.Contains(nodes, "system/shop") || !slices.Contains(nodes, "work/"+threadID) || slices.Contains(nodes, "playbook/shop-slow") {
 		t.Fatalf("nodes from find: %v", nodes)
 	}
 	// the Mayor planned and judged with the playbook in full; the worker was not given it

@@ -8,7 +8,7 @@
   // each tab and the parts it shows; header and tabs are on every tab
   const tabs = {
     needs: ["attention"], running: ["agents", "watches"],
-    cases: ["cases", "investigations", "recent"], knowledge: ["knowledge"], roles: ["roles"], playbooks: ["playbooks"], connections: ["connections"], health: ["health"], engine: ["engine"], trends: ["trends"], config: ["config"], docs: ["docs"],
+    threads: ["threads", "investigations", "recent"], knowledge: ["knowledge"], roles: ["roles"], playbooks: ["playbooks"], connections: ["connections"], health: ["health"], engine: ["engine"], trends: ["trends"], config: ["config"], docs: ["docs"],
   };
   const still = ["knowledge", "roles", "playbooks", "connections", "health", "engine", "trends", "config", "docs"]; // fetched when their tab is shown, not on every tick
   const always = ["header", "tabs"];
@@ -38,7 +38,7 @@
     document.title = (n > 0 ? "(" + n + ") " : "") + base;
   }
 
-  const moved = { investigations: "cases" }; // old links to a tab that is now part of another
+  const moved = { investigations: "threads" }; // old links to a tab that is now part of another
 
   // show the tab the hash names (Inbox by default) and mark its link
   function show() {
@@ -90,21 +90,21 @@
   }
   const all = () => always.concat(...Object.values(tabs));
 
-  // A browser notification when the count of things that need you, or of open Cases, goes up.
+  // A browser notification when the count of things that need you, or of open Threads, goes up.
   // Its words are built here from the two counts: no text an agent wrote is in it.
   const bell = document.getElementById("bell");
-  const seen = { needs: null, cases: null };
+  const seen = { needs: null, threads: null };
   function count(tab) {
     const a = document.querySelector('#p-tabs a[data-tab="' + tab + '"]');
     return a ? parseInt(a.dataset.n, 10) || 0 : 0;
   }
   function news() {
-    const now = { needs: count("needs"), cases: count("cases") };
+    const now = { needs: count("needs"), threads: count("threads") };
     const say = [];
     if (seen.needs !== null && now.needs > seen.needs) say.push(now.needs + " need you");
-    if (seen.cases !== null && now.cases > seen.cases) say.push((now.cases - seen.cases) + " new case(s), " + now.cases + " open");
+    if (seen.threads !== null && now.threads > seen.threads) say.push((now.threads - seen.threads) + " new thread(s), " + now.threads + " open");
     seen.needs = now.needs;
-    seen.cases = now.cases;
+    seen.threads = now.threads;
     if (say.length > 0 && "Notification" in window && Notification.permission === "granted") {
       new Notification(base, { body: say.join(" · "), tag: "pw-town" });
     }

@@ -75,8 +75,8 @@ func TestKnowGraph(t *testing.T) {
 	if _, err := wt.Do(ctx, http.MethodPost, "/v1/know/nodes", map[string]string{"type": "system", "slug": "x", "title": "x"}, nil); status(t, err) != http.StatusForbidden {
 		t.Errorf("a watch run writing a node: %v, want 403", err)
 	}
-	if _, err := wt.Do(ctx, http.MethodGet, "/v1/cases", nil, nil); status(t, err) != http.StatusForbidden {
-		t.Errorf("a watch run reading Cases: %v, want 403", err)
+	if _, err := wt.Do(ctx, http.MethodGet, "/v1/threads", nil, nil); status(t, err) != http.StatusForbidden {
+		t.Errorf("a watch run reading Threads: %v, want 403", err)
 	}
 	if _, err := task.Do(ctx, http.MethodGet, "/v1/know/graph?node=system/a", nil, nil); err != nil {
 		t.Errorf("a task reads the graph: %v", err)

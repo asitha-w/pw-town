@@ -18,7 +18,7 @@ import (
 )
 
 // stop is POST /v1/stop {all}: the kill switch. In one transaction the flag is set, every running
-// investigation ends (stopped, kill-switch; its Case back to open) and every running or parked
+// investigation ends (stopped, kill-switch; its Thread back to open) and every running or parked
 // agent task fails cancelled, so its token stops working; after commit their workflows are
 // cancelled, and each runner kills its claude at its next progress post. With all, your
 // session's own tool calls are refused too.
@@ -37,14 +37,14 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		rows, err := tx.Query(ctx, `update town.investigations set outcome = 'stopped', stop_reason = $1, closed_at = now()
-			where outcome is null returning id, case_id`, flow.HaltKill)
+			where outcome is null returning id, thread_id`, flow.HaltKill)
 		if err != nil {
 			return err
 		}
-		type it struct{ id, caseID string }
+		type it struct{ id, threadID string }
 		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (it, error) {
 			var x it
-			return x, row.Scan(&x.id, &x.caseID)
+			return x, row.Scan(&x.id, &x.threadID)
 		})
 		if err != nil {
 			return err
@@ -55,7 +55,7 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			cancel = append(cancel, ids...)
-			if _, err := tx.Exec(ctx, `update town.cases set work = 'idle' where id = $1 and not standing`, x.caseID); err != nil {
+			if _, err := tx.Exec(ctx, `update town.threads set work = 'idle' where id = $1 and not standing`, x.threadID); err != nil {
 				return err
 			}
 		}
@@ -78,7 +78,7 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 }
 
 // start is POST /v1/start: the kill switch off. Investigations it stopped stay stopped
-// (pw case reinvestigate starts a new one); watch ticks run again.
+// (pw thread reinvestigate starts a new one); watch ticks run again.
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.Pool.Exec(r.Context(), `delete from town.settings where key = 'stopped'`); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
@@ -94,8 +94,8 @@ type (
 )
 
 // clear is POST /v1/clear (your session): the town's work state goes, what you set up stays. Gone:
-// inbox items, Cases (the town's own health and watch Cases stay, emptied), investigations with
-// their plans and tasks, what each watch last saw (so a finding that still holds opens a Case
+// inbox items, Threads (the town's own health and watch Threads stay, emptied), investigations with
+// their plans and tasks, what each watch last saw (so a finding that still holds opens a Thread
 // again) and the short ids of all of these. Kept: Town knowledge, roles, agreements, watches and
 // their versions, settings, the record of commands and spend. Only while the town is stopped, so
 // nothing is running; {"yes": false} only counts.
@@ -114,7 +114,7 @@ func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		for _, q := range [][2]string{{"inbox items", `delete from town.inbox`}, {"tasks", `delete from town.tasks`},
 			{"plans", `delete from town.plans`}, {"investigations", `delete from town.investigations`},
-			{"cases", `delete from town.cases where not (` + keep + `)`}, {"watch states", `delete from town.watch_state`},
+			{"threads", `delete from town.threads where not (` + keep + `)`}, {"watch states", `delete from town.watch_state`},
 			{"watch runs", `delete from town.watch_runs`},
 			{"short ids", `delete from town.short_ids where kind in ('agent', 'run', 'investigation')`}} {
 			tag, err := tx.Exec(ctx, q[1])
@@ -123,7 +123,7 @@ func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
 			}
 			out[q[0]] = tag.RowsAffected()
 		}
-		if _, err := tx.Exec(ctx, `update town.cases set work = 'idle', answer = null, gone_at = null, seen_at = null, seen_by = null where `+keep); err != nil {
+		if _, err := tx.Exec(ctx, `update town.threads set work = 'idle', answer = null, gone_at = null, seen_at = null, seen_by = null where `+keep); err != nil {
 			return err
 		}
 		if !in.Yes {

@@ -15,8 +15,8 @@ func TestPlanStopOnFirstPlan(t *testing.T) {
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		return flow.StepOut{Outcome: "failed", Reason: "no-result"}
 	})
-	caseID, inv := openCase(t, l, "shop/stop")
-	waitRow(t, l, caseID, "plan")
+	threadID, inv := openThread(t, l, "shop/stop")
+	waitRow(t, l, threadID, "plan")
 	if err := post(ctx, l.session, "/v1/investigations/"+inv+"/plan", map[string]string{"text": "stop"}, nil); err != nil {
 		t.Fatal(err)
 	}

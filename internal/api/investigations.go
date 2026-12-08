@@ -22,7 +22,7 @@ func (s *Server) investigations(ctx context.Context) ([]client.InvRow, error) {
 		Plan json.RawMessage
 		More bool
 	}
-	rows, err := s.Pool.Query(ctx, `select i.id, i.case_id, t.title, i.goal, i.started_by, coalesce(i.route, ''),
+	rows, err := s.Pool.Query(ctx, `select i.id, i.thread_id, t.title, i.goal, i.started_by, coalesce(i.route, ''),
 		coalesce(i.outcome, ''), coalesce(i.answer, ''), i.rounds, i.created_at, i.closed_at,
 		coalesce((select sum(cost_usd) from town.usage u where u.investigation = i.id), 0)::float8,
 		coalesce((select array_agg(b.id || ' ' || b.kind order by b.created_at) from town.inbox b where b.state = 'open'
@@ -31,7 +31,7 @@ func (s *Server) investigations(ctx context.Context) ([]client.InvRow, error) {
 		exists (select 1 from town.inbox b where b.kind = 'plan' and b.state = 'open' and b.subject = 'inv:' || i.id
 			and b.body like $1 || '%'),
 		coalesce((select short from town.short_ids s where s.kind = 'investigation' and s.ref = i.id), '')
-		from town.investigations i join town.cases t on t.id = i.case_id
+		from town.investigations i join town.threads t on t.id = i.thread_id
 		where i.outcome is null or i.id in (select id from town.investigations where outcome is not null order by closed_at desc limit 10)
 		order by i.created_at desc limit 100`, planMore)
 	if err != nil {
@@ -42,7 +42,7 @@ func (s *Server) investigations(ctx context.Context) ([]client.InvRow, error) {
 	for rows.Next() {
 		var r row
 		x := &r.InvRow
-		if err := rows.Scan(&x.ID, &x.Case, &x.CaseTitle, &x.Goal, &x.StartedBy, &x.Route, &x.Outcome, &x.Answer, &x.Round,
+		if err := rows.Scan(&x.ID, &x.Thread, &x.ThreadTitle, &x.Goal, &x.StartedBy, &x.Route, &x.Outcome, &x.Answer, &x.Round,
 			&x.Created, &x.Closed, &x.CostUSD, &x.Waiting, &r.Plan, &r.More, &x.Short); err != nil {
 			rows.Close()
 			return nil, err

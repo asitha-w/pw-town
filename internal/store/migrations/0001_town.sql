@@ -62,7 +62,7 @@ create table town.watch_state (
   failures     int  not null default 0, -- in a row; 3 starts the backoff
   delay_s      int  not null default 0, -- current backoff, 0 = none
   waiting_on   text,                    -- the connection its last tick could not reach; null when it ran
-  live_cases   int  not null default 0);
+  live_threads int  not null default 0);
 
 -- watch_runs: the history of a watch, the newest few of each kept
 create table town.watch_runs (
@@ -73,25 +73,25 @@ create table town.watch_runs (
   at          timestamptz not null default now(),
   ok          boolean not null,
   findings    int  not null default 0,
-  opened      int  not null default 0,    -- Cases opened
-  resolved    int  not null default 0,    -- Cases gone: the run no longer printed their key
+  opened      int  not null default 0,    -- Threads opened
+  resolved    int  not null default 0,    -- Threads gone: the run no longer printed their key
   error       text,                       -- capped 2000 chars
   output      text);                      -- capped 4000 chars
 create index watch_runs_by on town.watch_runs (name, at desc);
 
--- cases: the record of one incident or question, one per key. Nobody sets where a Case is: it is
+-- threads: the record of one incident or question, one per key. Nobody sets where a Thread is: it is
 -- live while its watch's latest run prints the key and gone (gone_at) when a run no longer does;
--- seen is the overseer's own mark, "I have read this", which the Case loses when there is
+-- seen is the overseer's own mark, "I have read this", which the Thread loses when there is
 -- something new to read.
-create table town.cases (
-  id            text primary key,       -- 'cs-' + 6 base32; 'cs-health' for Town Health
+create table town.threads (
+  id            text primary key,       -- 'th-' + 6 base32; 'th-health' for Town Health
   key           text not null unique,   -- from the finding ('ingress/302/shop-api'), or 'ask/<id>'
   title         text not null,          -- capped 120 chars; from the finding's summary or the asker
   source        text not null check (source in ('watch','mayor','overseer','doctor','alert','job')),
   watch         text,                   -- set when source = 'watch'
   work          text not null default 'idle'   -- what the town is doing on it
                 check (work in ('idle','investigating','waiting')),
-  standing      boolean not null default false,   -- Town Health, a watch's own Case, a job's Case: always live, never seen
+  standing      boolean not null default false,   -- Town Health, a watch's own Thread, a job's Thread: always live, never seen
   summary       text,                   -- the last finding's summary, capped 300 chars
   details       jsonb not null default '{}',
   nodes         text[] not null default '{}',     -- knowledge node ids
@@ -100,21 +100,21 @@ create table town.cases (
   first_seen_at timestamptz not null default now(),
   last_seen_at  timestamptz not null default now(),
   gone_at       timestamptz,            -- the watch stopped printing the key; null (live) again when it returns
-  seen_at       timestamptz,            -- pw case seen; null again when the finding's state changes, the Case
+  seen_at       timestamptz,            -- pw thread seen; null again when the finding's state changes, the Thread
                                         -- comes back after gone, or a new inbox row for a person opens under it
   seen_by       text,
   investigation text,                   -- the running or last investigation (at most one running)
   answer        text,                   -- the last investigation's answer, or yours (pw answer): data, not a state
   answered_by   text);
-create index cases_recent on town.cases (last_seen_at desc);
--- Town Health: the standing Case the Doctor writes to; never gone, never seen, never pruned
-insert into town.cases (id, key, title, source, standing)
-  values ('cs-health', 'town/health', 'Town Health', 'doctor', true);
+create index threads_recent on town.threads (last_seen_at desc);
+-- Town Health: the standing Thread the Doctor writes to; never gone, never seen, never pruned
+insert into town.threads (id, key, title, source, standing)
+  values ('th-health', 'town/health', 'Town Health', 'doctor', true);
 
 -- investigations (the id is also the DBOS workflow id)
 create table town.investigations (
   id          text primary key,         -- 'ik' + 5 base32
-  case_id       text not null references town.cases,
+  thread_id     text not null references town.threads,
   started_by  text not null,            -- 'watch:<name>' | 'job:<name>' | 'mayor' (a later look) | 'overseer' | 'alert'
   goal        text not null,
   labels      jsonb not null default '{}',
@@ -131,7 +131,7 @@ create table town.investigations (
   answered_by text,
   closed_at   timestamptz);
 create index investigations_open on town.investigations (created_at) where outcome is null;
-create unique index investigations_one_running on town.investigations (case_id) where outcome is null;
+create unique index investigations_one_running on town.investigations (thread_id) where outcome is null;
 
 -- plans
 create table town.plans (
@@ -201,8 +201,8 @@ create table town.usage (
   who           text not null check (who in ('mayor','worker')),
   ref           text not null,          -- task id
   investigation text,
-  case_id         text,
-  watch         text,                   -- set when the investigation came from a watch's Case
+  thread_id     text,
+  watch         text,                   -- set when the investigation came from a watch's Thread
   model         text not null,
   cost_usd      numeric(10,4) not null,
   tokens_in     bigint not null default 0,
@@ -222,7 +222,7 @@ create table town.telemetry (
   at       timestamptz not null default now(),  -- when the thing ended
   kind     text not null,                       -- 'unit', 'control' (a command that steered it), or 'day' (a day's totals)
   name     text not null,                       -- which unit, workflow or schedule
-  case_id  text,
+  thread_id text,
   run      text not null,                       -- the DBOS workflow id it happened in; a control's: what it addressed
   labels   jsonb not null default '{}',         -- words: workflow, role, model, queue, runner, outcome, reason, watch
   measures jsonb not null default '{}');        -- numbers: waited_ms, ran_ms, cost_usd, tokens_in, tokens_out, attempt, round
@@ -230,11 +230,11 @@ create index telemetry_by on town.telemetry (kind, name, at);
 create index telemetry_at on town.telemetry (at);
 create index telemetry_run on town.telemetry (run);
 
--- inbox: what waits on a person, every row under a Case
+-- inbox: what waits on a person, every row under a Thread
 create table town.inbox (
   id          text primary key,          -- 'rq-' + 6 chars of Crockford base32: short enough to type
   wait_key    text not null unique,      -- idempotency: '<workflow id>:<purpose>[:<n>]'
-  case_id       text not null references town.cases,
+  thread_id     text not null references town.threads,
   kind        text not null check (kind in ('plan','answer','question','runner','approval','advice','tell')),
   addressee   text not null,             -- 'session' | 'overseer' | 'task:<task id>'
   subject     text not null,             -- 'inv:<id>' | 'task:<task id>' | 'def:<kind>/<name>@<version>' | 'town'
@@ -325,7 +325,7 @@ create function town.changed() returns trigger language plpgsql as
 $$ begin perform pg_notify('town_changed', tg_table_name); return null; end $$;
 create trigger inbox_changed after insert or update on town.inbox
   for each statement execute function town.changed();
-create trigger cases_changed after insert or update on town.cases
+create trigger threads_changed after insert or update on town.threads
   for each statement execute function town.changed();
 create trigger tasks_changed after insert or update on town.tasks
   for each statement execute function town.changed();

@@ -2,122 +2,146 @@ package store_test
 
 import (
 	"context"
+	"encoding/base64"
 	"testing"
 
 	"github.com/asitha-w/pw-town/internal/store"
 	"github.com/asitha-w/pw-town/internal/store/storetest"
 )
 
-// oldCases puts town.cases and town.watch_state back in the shape they had before Cases were
-// live or gone and seen: a state set partly by hand, cleared_at, closed_at and one open Case per key.
-const oldCases = `
-alter table town.cases drop constraint cases_key_key, drop constraint cases_work_check;
-alter table town.cases rename column work to state;
-alter table town.cases alter column state set default 'open';
-update town.cases set state = 'open';
-alter table town.cases add constraint cases_state_check check (state in ('open','investigating','waiting','answered','closed'));
-alter table town.cases rename column gone_at to cleared_at;
-alter table town.cases rename column seen_at to closed_at;
-alter table town.cases rename column seen_by to closed_by;
-create unique index cases_open on town.cases (key) where state <> 'closed';
-alter table town.watch_state rename column live_cases to open_cases;`
+// oldThreads puts a new town back in the shape it had while threads were called Cases: town.cases,
+// case_id columns, cs- ids and the names Postgres gave their constraints, indexes and trigger.
+const oldThreads = `
+alter table town.investigations drop constraint investigations_thread_id_fkey;
+alter table town.inbox drop constraint inbox_thread_id_fkey;
+alter table town.threads rename to cases;
+alter table town.cases rename constraint threads_pkey to cases_pkey;
+alter table town.cases rename constraint threads_key_key to cases_key_key;
+alter table town.cases rename constraint threads_source_check to cases_source_check;
+alter table town.cases rename constraint threads_work_check to cases_work_check;
+alter index town.threads_recent rename to cases_recent;
+alter trigger threads_changed on town.cases rename to cases_changed;
+alter table town.investigations rename column thread_id to case_id;
+alter table town.inbox rename column thread_id to case_id;
+alter table town.usage rename column thread_id to case_id;
+alter table town.telemetry rename column thread_id to case_id;
+alter table town.watch_state rename column live_threads to live_cases;
+update town.cases set id = 'cs-health' where id = 'th-health';
+alter table town.investigations add constraint investigations_case_id_fkey foreign key (case_id) references town.cases;
+alter table town.inbox add constraint inbox_case_id_fkey foreign key (case_id) references town.cases;`
 
-// TestMoveCaseSeen: MoveCaseSeen moves a town of the old shape. Closed becomes
-// seen, answered and open unseen; a Case is live when its key is still printed, else gone; the
-// rows of one key fold into one Case with their history; a second run changes nothing.
-func TestMoveCaseSeen(t *testing.T) {
+// shape is the town schema as one text: columns, constraints, indexes and triggers, by name.
+const shape = `select string_agg(x, E'\n' order by x) from (
+	select 'col ' || table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '')
+		from information_schema.columns where table_schema = 'town'
+	union all select 'con ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid)
+		from pg_constraint where connamespace = 'town'::regnamespace
+	union all select 'idx ' || indexdef from pg_indexes where schemaname = 'town'
+	union all select 'trg ' || tgrelid::regclass || ' ' || tgname from pg_trigger
+		where not tgisinternal and tgrelid::regclass::text like 'town.%') s(x)`
+
+func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+
+// TestMoveThreads: MoveThreads moves a town of the old shape to the schema of a new one, with its
+// ids, Town knowledge, inbox commands, watch definitions and DBOS's record; a second run changes nothing.
+func TestMoveThreads(t *testing.T) {
 	t.Parallel()
 	pool, _ := storetest.New(t)
 	ctx := context.Background()
 	if err := store.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if old, err := store.OldCaseShape(ctx, pool); err != nil || old {
+	var fresh string
+	if err := pool.QueryRow(ctx, shape).Scan(&fresh); err != nil {
+		t.Fatal(err)
+	}
+	if old, err := store.OldThreadShape(ctx, pool); err != nil || old {
 		t.Fatalf("a new town has the old shape: %v %v", old, err)
 	}
-	if _, err := pool.Exec(ctx, oldCases); err != nil {
+	if _, err := pool.Exec(ctx, oldThreads); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-	insert into town.watch_state (name, version, last_run_at, open_cases) values ('w', 1, now() - interval '2 hours', 3);
-	insert into town.cases (id, key, title, source, watch, state, answer, findings, first_seen_at, cleared_at, closed_at, closed_by) values
-	  -- closed after the watch's last run, which printed it: live, seen
-	  ('cs-a', 'w/a', 'a', 'watch', 'w', 'closed', null, 1, now() - interval '1 day', null, now() - interval '1 hour', 'session'),
-	  -- closed before the last run, which did not open it again: gone, seen
-	  ('cs-b', 'w/b', 'b', 'watch', 'w', 'closed', null, 1, now() - interval '1 day', null, now() - interval '3 hours', 'session'),
-	  -- answered and still printed: live, unseen, the answer kept
-	  ('cs-c', 'w/c', 'c', 'watch', 'w', 'answered', 'it was the cache', 2, now() - interval '1 day', null, null, null),
-	  -- open but no longer printed: gone, unseen
-	  ('cs-d', 'w/d', 'd', 'watch', 'w', 'open', null, 1, now() - interval '1 day', now() - interval '30 minutes', null, null),
-	  -- closed, then printed again, which opened a second row: one Case, live, unseen, still investigating
-	  ('cs-e1', 'w/e', 'e', 'watch', 'w', 'closed', null, 3, now() - interval '5 days', null, now() - interval '4 days', 'session'),
-	  ('cs-e2', 'w/e', 'e', 'watch', 'w', 'investigating', null, 2, now() - interval '3 days', null, null, null),
-	  -- an ask you closed: gone, seen
-	  ('cs-f', 'ask/f', 'f', 'overseer', null, 'closed', 'yes', 0, now() - interval '1 day', null, now() - interval '20 hours', 'session'),
-	  -- an ask with an answer you have not read: live, unseen
-	  ('cs-g', 'ask/g', 'g', 'overseer', null, 'answered', 'no', 0, now() - interval '1 day', null, null, null);
-	insert into town.investigations (id, case_id, started_by, goal, outcome) values ('ik-e1', 'cs-e1', 'watch:w', 'g', 'answered'),
-	  ('ik-e2', 'cs-e2', 'watch:w', 'g', null);
-	insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, author)
-	  values ('rq-e1', 'ik-e1:answer', 'cs-e1', 'answer', 'session', 'inv:ik-e1', 't', 'core');`); err != nil {
+	insert into town.cases (id, key, title, source, watch, nodes) values ('cs-a', 'w/a', 'a', 'watch', 'w', '{work/cs-a,system/shop}');
+	insert into town.investigations (id, case_id, started_by, goal, nodes) values ('ik-a', 'cs-a', 'watch:w', 'g', '{work/cs-a}');
+	insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, author, command)
+	  values ('rq-a', 'ik-a:answer', 'cs-a', 'answer', 'session', 'inv:ik-a', 't', 'core', 'pw case seen cs-a');
+	insert into town.usage (who, ref, case_id, model, cost_usd) values ('worker', 'ik-a.A.1', 'cs-a', 'haiku', 0.1);
+	insert into town.telemetry (kind, name, case_id, run, measures) values ('unit', 'cases', 'cs-a', 'wf', '{"cases": 2}');
+	insert into town.defs (kind, name, version, body, header, state, proposed_by)
+	  values ('watch', 'w', 1, E'#!/bin/sh\n# output: cases\n', '{"output": "cases"}', 'active', 'session');
+	insert into knowledge.types (name, schema) values ('work', '{}'), ('system', '{}');
+	insert into knowledge.nodes (id, type, title, updated_by) values ('work/cs-a', 'work', 'a', 'human'), ('system/shop', 'system', 's', 'human');
+	insert into knowledge.entries (node_id, section, text, by, key) values ('work/cs-a', 'log', 'closed', 'core', 'case:cs-a:closed');
+	insert into knowledge.edges (src, rel, dst, by) values ('work/cs-a', 'about', 'system/shop', 'core');
+	create schema dbos;
+	create table dbos.workflow_status (workflow_uuid text primary key, attributes jsonb);
+	create table dbos.workflow_input (workflow_uuid text primary key, inputs text);
+	create table dbos.workflow_output (workflow_uuid text primary key, output text);
+	create table dbos.operation_outputs (workflow_uuid text, output text);
+	create table dbos.notifications (message text);
+	create table dbos.workflow_events (value text);
+	insert into dbos.workflow_status values ('ik-a', '{"kind": "work", "case": "cs-a"}'), ('x', '{"kind": "upkeep"}');`); err != nil {
 		t.Fatal(err)
 	}
-	if old, err := store.OldCaseShape(ctx, pool); err != nil || !old {
-		t.Fatalf("the old shape is not seen: %v %v", old, err)
-	}
-	for range 2 { // the second run finds the new shape and leaves it
-		if err := store.MoveCaseSeen(ctx, pool); err != nil {
+	for _, q := range []struct{ sql, arg string }{
+		{`insert into dbos.workflow_input values ('ik-a', $1)`, b64(`{"id":"ik-a","case":"cs-a"}`)},
+		{`insert into dbos.workflow_input values ('x', $1)`, "__DBOS_NIL"},
+		{`insert into dbos.operation_outputs values ('ik-a', $1)`, b64(`{"cases":[{"case_id":"cs-a","nodes":["work/cs-a"]}]}`)},
+		{`insert into dbos.operation_outputs values ('ik-a', $1)`, "not base64 at all"},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.arg); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if old, _ := store.OldCaseShape(ctx, pool); old {
-		t.Fatal("still the old shape after the move")
+	if old, err := store.OldThreadShape(ctx, pool); err != nil || !old {
+		t.Fatalf("the old shape is not seen: %v %v", old, err)
 	}
-
-	want := map[string]string{
-		"cs-health": "live unseen idle", "cs-a": "live seen idle", "cs-b": "gone seen idle", "cs-c": "live unseen idle",
-		"cs-d": "gone unseen idle", "cs-e2": "live unseen investigating", "cs-f": "gone seen idle", "cs-g": "live unseen idle",
-	}
-	rows, err := pool.Query(ctx, `select id, case when gone_at is null then 'live' else 'gone' end || ' ' ||
-		case when seen_at is null then 'unseen' else 'seen' end || ' ' || work from town.cases`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]string{}
-	for rows.Next() {
-		var id, s string
-		rows.Scan(&id, &s)
-		got[id] = s
-	}
-	rows.Close()
-	if len(got) != len(want) {
-		t.Errorf("cases %v, want %v", got, want)
-	}
-	for id, w := range want {
-		if got[id] != w {
-			t.Errorf("%s: %q, want %q", id, got[id], w)
+	for range 2 { // the second run finds the new shape and leaves it
+		if err := store.MoveThreads(ctx, pool); err != nil {
+			t.Fatal(err)
 		}
 	}
+	var moved string
+	pool.QueryRow(ctx, shape).Scan(&moved)
+	if moved != fresh {
+		t.Errorf("moved schema differs from a new town's:\n%s\n---- new:\n%s", moved, fresh)
+	}
 
-	var answer string
-	var findings, invs, rqs, live int
-	pool.QueryRow(ctx, `select answer from town.cases where id = 'cs-c'`).Scan(&answer)
-	pool.QueryRow(ctx, `select findings from town.cases where id = 'cs-e2'`).Scan(&findings)
-	pool.QueryRow(ctx, `select count(*) from town.investigations where case_id = 'cs-e2'`).Scan(&invs)
-	pool.QueryRow(ctx, `select count(*) from town.inbox where case_id = 'cs-e2'`).Scan(&rqs)
-	pool.QueryRow(ctx, `select live_cases from town.watch_state where name = 'w'`).Scan(&live)
-	if answer != "it was the cache" || findings != 5 || invs != 2 || rqs != 1 || live != 3 {
-		t.Errorf("answer %q, folded Case: %d findings, %d investigations, %d inbox rows; live_cases %d", answer, findings, invs, rqs, live)
+	got := map[string]string{}
+	for name, q := range map[string]string{
+		"thread":    `select id || ' ' || array_to_string(nodes, ',') from town.threads where key = 'w/a'`,
+		"health":    `select id from town.threads where key = 'town/health'`,
+		"inv":       `select thread_id || ' ' || array_to_string(nodes, ',') from town.investigations`,
+		"inbox":     `select thread_id || ' ' || command from town.inbox`,
+		"usage":     `select thread_id from town.usage`,
+		"telemetry": `select thread_id || ' ' || name || ' ' || measures::text from town.telemetry`,
+		"def":       `select header->>'output' || ' ' || (body like '%# output: threads%') from town.defs`,
+		"node":      `select string_agg(id, ',' order by id) from knowledge.nodes`,
+		"entry":     `select node_id || ' ' || key from knowledge.entries`,
+		"edge":      `select src || ' ' || dst from knowledge.edges`,
+		"attrs":     `select attributes::text from dbos.workflow_status where workflow_uuid = 'ik-a'`,
+		"input":     `select convert_from(decode(inputs, 'base64'), 'UTF8') from dbos.workflow_input where workflow_uuid = 'ik-a'`,
+		"nil":       `select inputs from dbos.workflow_input where workflow_uuid = 'x'`,
+		"outputs":   `select string_agg(output, ' | ' order by output) from dbos.operation_outputs`,
+	} {
+		var s string
+		if err := pool.QueryRow(ctx, q).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got[name] = s
 	}
-	// the new shape holds: one Case per key, and no column of the old one is left
-	if _, err := pool.Exec(ctx, `insert into town.cases (id, key, title, source) values ('cs-x', 'w/e', 'x', 'watch')`); err == nil {
-		t.Error("a second Case for one key was let in")
+	want := map[string]string{
+		"thread": "th-a work/th-a,system/shop", "health": "th-health", "inv": "th-a work/th-a",
+		"inbox": "th-a pw thread seen th-a", "usage": "th-a", "telemetry": `th-a threads {"threads": 2}`,
+		"def": "threads true", "node": "system/shop,work/th-a", "entry": "work/th-a thread:th-a:closed",
+		"edge": "work/th-a system/shop", "attrs": `{"kind": "work", "thread": "th-a"}`,
+		"input": `{"id":"ik-a","thread":"th-a"}`, "nil": "__DBOS_NIL",
+		"outputs": b64(`{"threads":[{"thread_id":"th-a","nodes":["work/th-a"]}]}`) + " | not base64 at all",
 	}
-	var old int
-	pool.QueryRow(ctx, `select count(*) from information_schema.columns where table_schema = 'town'
-		and ((table_name = 'cases' and column_name in ('state', 'cleared_at', 'closed_at', 'closed_by'))
-		  or (table_name = 'watch_state' and column_name = 'open_cases'))`).Scan(&old)
-	if old != 0 {
-		t.Errorf("%d columns of the old shape left", old)
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s: %q, want %q", k, got[k], w)
+		}
 	}
 }

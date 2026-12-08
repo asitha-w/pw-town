@@ -15,8 +15,8 @@ import (
 )
 
 type waitIn struct {
-	Case, Key string
-	TimeoutS  int
+	Thread, Key string
+	TimeoutS    int
 }
 
 type waitOut struct {
@@ -26,9 +26,9 @@ type waitOut struct {
 
 var testCore *flow.Core
 
-// waitTest asks one question on a Case, as an investigation will (registered only in tests).
+// waitTest asks one question on a Thread, as an investigation will (registered only in tests).
 func waitTest(ctx dbos.Context, in waitIn) (waitOut, error) {
-	r, to, err := flow.WaitForPerson[string](ctx, testCore, inbox.Item{WaitKey: in.Key, Case: in.Case, Kind: "question",
+	r, to, err := flow.WaitForPerson[string](ctx, testCore, inbox.Item{WaitKey: in.Key, Thread: in.Thread, Kind: "question",
 		Addressee: "session", Subject: "inv:ik-test", Body: "which namespace?", Author: "mayor", Command: `pw reply {id} "<text>"`,
 		Message: flow.MsgReply + in.Key}, time.Duration(in.TimeoutS)*time.Second)
 	return waitOut{r, to}, err
@@ -39,22 +39,22 @@ func registerTest(d dbos.Context, core *flow.Core) {
 	dbos.RegisterWorkflow(d, waitTest, dbos.WithWorkflowName("waitTest"))
 }
 
-func caseWork(t *testing.T, s *Server, id string) string {
+func threadWork(t *testing.T, s *Server, id string) string {
 	var st string
-	s.Pool.QueryRow(context.Background(), `select work from town.cases where id = $1`, id).Scan(&st)
+	s.Pool.QueryRow(context.Background(), `select work from town.threads where id = $1`, id).Scan(&st)
 	return st
 }
 
 func TestInbox(t *testing.T) {
 	l := startLiveTown(t)
 	ctx, s := context.Background(), l.srv
-	tp := "cs-wait01"
-	if _, err := s.Pool.Exec(ctx, `insert into town.cases (id, key, title, source, work) values ($1, 'k/wait', 'wait', 'overseer', 'investigating')`, tp); err != nil {
+	tp := "th-wait01"
+	if _, err := s.Pool.Exec(ctx, `insert into town.threads (id, key, title, source, work) values ($1, 'k/wait', 'wait', 'overseer', 'investigating')`, tp); err != nil {
 		t.Fatal(err)
 	}
 
 	// Open twice under one wait key: one row, one id
-	it := inbox.Item{WaitKey: "x:advice", Case: "cs-health", Kind: "advice", Addressee: "session", Subject: "town", Author: "doctor", Body: "b"}
+	it := inbox.Item{WaitKey: "x:advice", Thread: "th-health", Kind: "advice", Addressee: "session", Subject: "town", Author: "doctor", Body: "b"}
 	a, err1 := inbox.Open(ctx, inbox.Pgx(s.Pool), it)
 	b, err2 := inbox.Open(ctx, inbox.Pgx(s.Pool), it)
 	if err1 != nil || err2 != nil || a != b || !strings.HasPrefix(a, "rq-") || len(a) != 9 {
@@ -84,8 +84,8 @@ func TestInbox(t *testing.T) {
 		t.Fatalf("long poll: %+v after %s", rows, time.Since(start))
 	}
 	q := rows[0]
-	if st := caseWork(t, s, tp); st != "waiting" {
-		t.Fatalf("case %s while waiting", st)
+	if st := threadWork(t, s, tp); st != "waiting" {
+		t.Fatalf("thread %s while waiting", st)
 	}
 
 	// reply: the workflow gets it once; a second reply is 409
@@ -99,8 +99,8 @@ func TestInbox(t *testing.T) {
 	if err != nil || out.Reply != "shop" || out.TimedOut {
 		t.Fatalf("waitTest: %+v %v", out, err)
 	}
-	if st := caseWork(t, s, tp); st != "investigating" {
-		t.Fatalf("case %s after the reply", st)
+	if st := threadWork(t, s, tp); st != "investigating" {
+		t.Fatalf("thread %s after the reply", st)
 	}
 
 	// a timeout expires the row and says so
@@ -129,14 +129,14 @@ func TestInbox(t *testing.T) {
 	}
 
 	// Town Health: say, and seeing it as a whole is refused
-	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/cases/cs-health/say", map[string]string{"text": "hello"}, nil); err != nil {
+	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/threads/th-health/say", map[string]string{"text": "hello"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/cases/cs-health/seen", nil, nil); err == nil {
+	if _, err := l.session.Do(ctx, http.MethodPost, "/v1/threads/th-health/seen", nil, nil); err == nil {
 		t.Fatal("Town Health seen")
 	}
 	var log []logEntry
-	l.session.Do(ctx, http.MethodGet, "/v1/cases/cs-health/log", nil, &log)
+	l.session.Do(ctx, http.MethodGet, "/v1/threads/th-health/log", nil, &log)
 	if len(log) < 2 || log[len(log)-1].Kind != "inbox" && log[len(log)-1].Text != "hello" {
 		t.Fatalf("log %+v", log)
 	}

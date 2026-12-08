@@ -101,7 +101,7 @@ func checkPage(t *testing.T, name, body string) {
 
 type fakeSource struct {
 	th    client.TownHall
-	tp    client.CasePage
+	tp    client.ThreadPage
 	kp    client.KnowPage
 	cs    []client.Connection
 	hp    client.HealthPage
@@ -139,9 +139,9 @@ func (f fakeSource) Trends(context.Context) (client.Trends, error) {
 }
 func (f fakeSource) Reference(context.Context) (client.Reference, error) { return f.ref, nil }
 
-func (f fakeSource) CasePage(_ context.Context, id string) (client.CasePage, error) {
-	if id != "cs-x" {
-		return f.tp, errors.New("no case " + id)
+func (f fakeSource) ThreadPage(_ context.Context, id string) (client.ThreadPage, error) {
+	if id != "th-x" {
+		return f.tp, errors.New("no thread " + id)
 	}
 	return f.tp, nil
 }
@@ -237,8 +237,8 @@ func TestTownHallPage(t *testing.T) {
 	checkPage(t, "townhall", body)
 	for _, want := range []string{`<script src="/static/townhall.js" defer></script>`,
 		`id="down" class="downbar" hidden`, "Inbox", "Trouble", "notes</summary>",
-		`<a href="#needs" data-tab="needs" data-n="5" class="hot">Inbox<b class="badge">5</b></a>`, `<a id="bell" class="muted" href="#notify" hidden>notify me</a>`, `<summary>task and result</summary>`, `href="#running"`, `href="#cases"`,
-		`<section class="card tab" id="needs">`, `<section class="card tab" id="running">`, `<section class="card tab" id="cases">`,
+		`<a href="#needs" data-tab="needs" data-n="5" class="hot">Inbox<b class="badge">5</b></a>`, `<a id="bell" class="muted" href="#notify" hidden>notify me</a>`, `<summary>task and result</summary>`, `href="#running"`, `href="#threads"`,
+		`<section class="card tab" id="needs">`, `<section class="card tab" id="running">`, `<section class="card tab" id="threads">`,
 		`<div id="p-investigations" class="sub">`, `<aside class="side">`, `<div class="nlabel">Runtime</div>`, `<div class="nlabel">Context</div>`, `<div class="nlabel">Configuration</div>`, `class="step current st-`, "the next round the Mayor proposes",
 		`<section class="card tab" id="knowledge">`, `<canvas id="graph"`, `<script src="/static/graph.js" defer></script>`, "Decisions", "Edges (2)",
 		"<code>pw know describe ", "the 2 most recently active of 30"} {
@@ -251,7 +251,7 @@ func TestTownHallPage(t *testing.T) {
 		if res.StatusCode != http.StatusOK || strings.Contains(body, "<html") {
 			t.Errorf("part %s: %d", p, res.StatusCode)
 		}
-		if p == "attention" || p == "cases" || p == "recent" || p == "agents" || p == "investigations" || p == "knowledge" {
+		if p == "attention" || p == "threads" || p == "recent" || p == "agents" || p == "investigations" || p == "knowledge" {
 			checkPage(t, "part "+p, body)
 		} else if strings.Contains(body, hostiles[0]) || strings.Contains(body, hostiles[1]) {
 			t.Errorf("part %s: unescaped", p)
@@ -267,36 +267,36 @@ func TestTownHallPage(t *testing.T) {
 	}
 }
 
-// TestCasePage: the Case page renders a Case whose every string is hostile; an unknown Case is
+// TestThreadPage: the Thread page renders a Thread whose every string is hostile; an unknown Thread is
 // a 404 that shows its id escaped.
-func TestCasePage(t *testing.T) {
+func TestThreadPage(t *testing.T) {
 	v := New(hostileSource(), "home")
 	h := v.Handler()
-	res, body := get(t, h, "/cases/cs-x")
+	res, body := get(t, h, "/threads/th-x")
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("case: %d\n%s", res.StatusCode, body)
+		t.Fatalf("thread: %d\n%s", res.StatusCode, body)
 	}
-	checkPage(t, "case", body)
+	checkPage(t, "thread", body)
 	for _, want := range []string{"Investigation", "Inbox rows", "pw work log", `class="copy"`} {
 		if !strings.Contains(body, want) {
-			t.Errorf("case page lacks %q", want)
+			t.Errorf("thread page lacks %q", want)
 		}
 	}
 	// Each row says who wrote its body and who replied (it printed " wrote:" with no author).
 	f := hostileSource()
 	f.tp.Inbox[0].Author, f.tp.Inbox[0].RepliedBy = "session", "overseer"
 	v2 := New(f, "home")
-	_, labelled := get(t, v2.Handler(), "/cases/cs-x")
+	_, labelled := get(t, v2.Handler(), "/threads/th-x")
 	for _, want := range []string{`<div class="label">session wrote:</div>`, `<div class="label">reply by overseer:</div>`} {
 		if !strings.Contains(labelled, want) {
-			t.Errorf("case page lacks %q", want)
+			t.Errorf("thread page lacks %q", want)
 		}
 	}
-	res, body = get(t, h, "/cases/%3Cscript%3Ealert(1)%3C%2Fscript%3E")
+	res, body = get(t, h, "/threads/%3Cscript%3Ealert(1)%3C%2Fscript%3E")
 	if res.StatusCode != http.StatusNotFound {
-		t.Errorf("unknown case: %d", res.StatusCode)
+		t.Errorf("unknown thread: %d", res.StatusCode)
 	}
-	checkPage(t, "case 404", body)
+	checkPage(t, "thread 404", body)
 }
 
 // TestNeedsYouRows: a blocked row shows criticality, who asked, the exact thing, what approving
@@ -305,11 +305,11 @@ func TestNeedsYouRows(t *testing.T) {
 	var f fakeSource
 	f.th.Attention = []client.Attention{
 		{ID: "rq-watch", Key: "inbox:approval:def/watch", Severity: "blocked", Effect: "more reach", Kind: "approval",
-			Subject: "def:watch/pods@2", Case: "cs-health", Title: "Watch pods v2 was proposed", Asker: "the Mayor", Body: hostiles[0],
+			Subject: "def:watch/pods@2", Thread: "th-health", Title: "Watch pods v2 was proposed", Asker: "the Mayor", Body: hostiles[0],
 			Command: "pw watch approve pods", ByOverseer: true,
 			What: &client.What{Name: "pods", Version: 2, Every: "1m", Connections: []string{"kube-sample"}, Reads: []string{hostiles[1]}, Trial: "ok true, 0 findings"}},
 		{ID: "rq-plan", Key: "inbox:plan", Severity: "blocked", Effect: "reply", Kind: "plan", Subject: "inv:ik1", Investigation: "ik1",
-			Case: "cs-a", Title: "Investigation ik1 needs a plan", Asker: "the Mayor", Body: "The Mayor wants another round: " + hostiles[0],
+			Thread: "th-a", Title: "Investigation ik1 needs a plan", Asker: "the Mayor", Body: "The Mayor wants another round: " + hostiles[0],
 			What: &client.What{Reason: hostiles[0], Steps: []client.InvStep{{ID: "logs", Do: "agent", State: "proposed", Text: hostiles[1]}}}},
 	}
 	v := New(f, "home")

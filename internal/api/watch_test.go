@@ -129,9 +129,9 @@ func TestWatchRun(t *testing.T) {
 	})
 }
 
-// TestWatchCases: new keys open Cases (with the responder), the same keys only feed them, a key no
-// longer printed makes its Case gone, a failed run changes nothing, a key that comes back is live.
-func TestWatchCases(t *testing.T) {
+// TestWatchThreads: new keys open Threads (with the responder), the same keys only feed them, a key no
+// longer printed makes its Thread gone, a failed run changes nothing, a key that comes back is live.
+func TestWatchThreads(t *testing.T) {
 	l := startLiveTown(t, func(c *town.Config) {
 		c.Runners = append(c.Runners, town.Runner{Name: "watcher", Where: "docker", Serves: []string{"watches"}, ExecutorIDs: []string{"runner-x1"}})
 	})
@@ -143,18 +143,18 @@ func TestWatchCases(t *testing.T) {
 		os.WriteFile(out, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 		tick(t, l, flow.WatchTickIn{Name: "crash", Kind: "tick"})
 	}
-	type caseID struct {
+	type threadID struct {
 		findings int
 		gone     bool
 		inv      string
 	}
-	cases := func() map[string]caseID {
-		rows, _ := l.srv.Pool.Query(ctx, `select key, findings, gone_at is not null, coalesce(investigation, '') from town.cases where watch = 'crash'`)
+	threads := func() map[string]threadID {
+		rows, _ := l.srv.Pool.Query(ctx, `select key, findings, gone_at is not null, coalesce(investigation, '') from town.threads where watch = 'crash'`)
 		defer rows.Close()
-		m := map[string]caseID{}
+		m := map[string]threadID{}
 		for rows.Next() {
 			var k string
-			var tp caseID
+			var tp threadID
 			rows.Scan(&k, &tp.findings, &tp.gone, &tp.inv)
 			m[k] = tp
 		}
@@ -163,36 +163,36 @@ func TestWatchCases(t *testing.T) {
 	a, b := `{"key": "shop/a", "summary": "a crash loops"}`, `{"key": "shop/b", "summary": "b crash loops"}`
 
 	run(a, b)
-	got := cases()
+	got := threads()
 	if len(got) != 2 || got["shop/a"].inv == "" || got["shop/b"].inv == got["shop/a"].inv {
 		t.Fatalf("first run: %+v", got)
 	}
 	run(a, b)
-	if got := cases(); got["shop/a"].findings != 2 || got["shop/b"].findings != 2 || len(got) != 2 {
+	if got := threads(); got["shop/a"].findings != 2 || got["shop/b"].findings != 2 || len(got) != 2 {
 		t.Fatalf("same keys again: %+v", got)
 	}
 	run(a)
-	if got := cases(); !got["shop/b"].gone || got["shop/a"].gone {
+	if got := threads(); !got["shop/b"].gone || got["shop/a"].gone {
 		t.Fatalf("b gone: %+v", got)
 	}
 	run("not json")
-	if got := cases(); !got["shop/b"].gone || got["shop/a"].findings != 3 {
-		t.Fatalf("a failed run changed Cases: %+v", got)
+	if got := threads(); !got["shop/b"].gone || got["shop/a"].findings != 3 {
+		t.Fatalf("a failed run changed Threads: %+v", got)
 	}
 	run(a, b)
-	if got := cases(); got["shop/b"].gone || got["shop/b"].findings != 3 {
+	if got := threads(); got["shop/b"].gone || got["shop/b"].findings != 3 {
 		t.Fatalf("b back: %+v", got)
 	}
-	// the watch has its own standing Case, and its page lists the five runs, the failed one too
+	// the watch has its own standing Thread, and its page lists the five runs, the failed one too
 	var summary string
 	var standing bool
-	l.srv.Pool.QueryRow(ctx, `select summary, standing from town.cases where id = 'cs-w-crash' and key = 'watch/crash' and watch is null`).Scan(&summary, &standing)
+	l.srv.Pool.QueryRow(ctx, `select summary, standing from town.threads where id = 'th-w-crash' and key = 'watch/crash' and watch is null`).Scan(&summary, &standing)
 	if !standing || summary != "last run (tick): ok, 2 found, 0 opened, 0 resolved" {
-		t.Fatalf("the watch's Case: standing %v, summary %q", standing, summary)
+		t.Fatalf("the watch's Thread: standing %v, summary %q", standing, summary)
 	}
-	p, err := l.srv.CasePage(ctx, "cs-w-crash")
+	p, err := l.srv.ThreadPage(ctx, "th-w-crash")
 	if err != nil || len(p.Runs) != 5 || !p.Runs[0].OK || p.Runs[1].OK || p.Runs[1].Error == "" || !strings.Contains(p.Runs[0].Output, "shop/b") || p.Runs[4].Opened != 2 {
-		t.Fatalf("runs on the Case page: %v %+v", err, p.Runs)
+		t.Fatalf("runs on the Thread page: %v %+v", err, p.Runs)
 	}
 	l.srv.Pool.Exec(ctx, `insert into town.watch_runs (id, name, version, kind, ok, at) select 'old-' || g, 'crash', 1, 'tick', true, now() - interval '1 day' from generate_series(1, 30) g`)
 	run(a, b)
@@ -204,12 +204,12 @@ func TestWatchCases(t *testing.T) {
 	var invs, responders int
 	l.srv.Pool.QueryRow(ctx, `select count(*), count(*) filter (where route = 'responder') from town.investigations`).Scan(&invs, &responders)
 	if invs != 2 || responders != 2 {
-		t.Fatalf("investigations %d (responder %d); want one per opened Case, routed to the responder", invs, responders)
+		t.Fatalf("investigations %d (responder %d); want one per opened Thread, routed to the responder", invs, responders)
 	}
 }
 
 // TestApplyRecovery: the core stops right after intake's transaction commits; a new core
-// recovers it and exactly one responder runs per new Case.
+// recovers it and exactly one responder runs per new Thread.
 func TestApplyRecovery(t *testing.T) {
 	l := startLiveTown(t, func(c *town.Config) {
 		c.Runners = append(c.Runners, town.Runner{Name: "watcher", Where: "docker", Serves: []string{"watches"}, ExecutorIDs: []string{"runner-x1"}})
@@ -416,10 +416,10 @@ func TestWatchStates(t *testing.T) {
 	}
 }
 
-// TestWatchCaseSeen: seen is the overseer's mark and the watch never undoes it by printing the
-// same thing again. A changed state takes it away; a key that stops being printed makes the Case
+// TestWatchThreadSeen: seen is the overseer's mark and the watch never undoes it by printing the
+// same thing again. A changed state takes it away; a key that stops being printed makes the Thread
 // gone (still seen); the key coming back makes it live and unseen.
-func TestWatchCaseSeen(t *testing.T) {
+func TestWatchThreadSeen(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	out := filepath.Join(t.TempDir(), "out")
@@ -432,10 +432,10 @@ func TestWatchCaseSeen(t *testing.T) {
 	issue := func(state string) string {
 		return fmt.Sprintf(`{"key": "gh/issue/7", "summary": "Issue 7 is open", "state": %q, "notify": "Issue 7: %s"}`, state, state)
 	}
-	get := func() Case {
+	get := func() Thread {
 		t.Helper()
-		var cs []Case
-		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/cases?state=live,gone", nil, &cs); err != nil {
+		var cs []Thread
+		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/threads?state=live,gone", nil, &cs); err != nil {
 			t.Fatal(err)
 		}
 		for _, c := range cs {
@@ -443,8 +443,8 @@ func TestWatchCaseSeen(t *testing.T) {
 				return c
 			}
 		}
-		t.Fatalf("no Case for gh/issue/7 in %+v", cs)
-		return Case{}
+		t.Fatalf("no Thread for gh/issue/7 in %+v", cs)
+		return Thread{}
 	}
 	openNotices := func() int {
 		var n int
@@ -457,7 +457,7 @@ func TestWatchCaseSeen(t *testing.T) {
 	if c.State != "live" || c.Seen || openNotices() != 1 {
 		t.Fatalf("new finding: %+v, %d open notices", c, openNotices())
 	}
-	if err := post(ctx, l.session, "/v1/cases/"+c.ID+"/seen", map[string]string{}, nil); err != nil {
+	if err := post(ctx, l.session, "/v1/threads/"+c.ID+"/seen", map[string]string{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if c = get(); !c.Seen || openNotices() != 0 {
@@ -469,11 +469,11 @@ func TestWatchCaseSeen(t *testing.T) {
 	if c = get(); c.State != "live" || !c.Seen || c.Findings != 4 || openNotices() != 0 {
 		t.Fatalf("same state again: %+v, %d open notices", c, openNotices())
 	}
-	var unseen []Case // pw cases --unseen leaves it out
-	l.session.Do(ctx, http.MethodGet, "/v1/cases?seen=false", nil, &unseen)
+	var unseen []Thread // pw threads --unseen leaves it out
+	l.session.Do(ctx, http.MethodGet, "/v1/threads?seen=false", nil, &unseen)
 	for _, u := range unseen {
 		if u.ID == c.ID {
-			t.Fatalf("a seen Case listed as unseen: %+v", u)
+			t.Fatalf("a seen Thread listed as unseen: %+v", u)
 		}
 	}
 
@@ -481,38 +481,38 @@ func TestWatchCaseSeen(t *testing.T) {
 	if c = get(); c.Seen || openNotices() != 1 {
 		t.Fatalf("state changed: %+v, %d open notices", c, openNotices())
 	}
-	post(ctx, l.session, "/v1/cases/"+c.ID+"/seen", map[string]string{}, nil)
+	post(ctx, l.session, "/v1/threads/"+c.ID+"/seen", map[string]string{}, nil)
 
 	run() // closed upstream: the key is no longer printed
 	if c = get(); c.State != "gone" || !c.Seen || c.GoneAt == nil {
 		t.Fatalf("dropped out: %+v", c)
 	}
-	var matter []Case // the default list: live or unseen; a gone, seen Case is not in it
-	l.session.Do(ctx, http.MethodGet, "/v1/cases", nil, &matter)
+	var matter []Thread // the default list: live or unseen; a gone, seen Thread is not in it
+	l.session.Do(ctx, http.MethodGet, "/v1/threads", nil, &matter)
 	for _, m := range matter {
 		if m.ID == c.ID {
-			t.Fatalf("a gone, seen Case in the default list: %+v", m)
+			t.Fatalf("a gone, seen Thread in the default list: %+v", m)
 		}
 	}
 	var live int
-	l.srv.Pool.QueryRow(ctx, `select live_cases from town.watch_state where name = 'issues'`).Scan(&live)
+	l.srv.Pool.QueryRow(ctx, `select live_threads from town.watch_state where name = 'issues'`).Scan(&live)
 	if live != 0 {
-		t.Fatalf("live_cases %d after the key dropped out", live)
+		t.Fatalf("live_threads %d after the key dropped out", live)
 	}
 
-	run(issue("commented")) // reopened upstream, same state: the same Case, live and unseen
+	run(issue("commented")) // reopened upstream, same state: the same Thread, live and unseen
 	if again := get(); again.ID != c.ID || again.State != "live" || again.Seen {
 		t.Fatalf("came back: %+v (was %s)", again, c.ID)
 	}
 	var n int
-	l.srv.Pool.QueryRow(ctx, `select count(*) from town.cases where key = 'gh/issue/7'`).Scan(&n)
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.threads where key = 'gh/issue/7'`).Scan(&n)
 	if n != 1 {
-		t.Fatalf("%d Cases for one key", n)
+		t.Fatalf("%d Threads for one key", n)
 	}
 }
 
-// TestWatchPauseGone: a paused watch runs no more, so its finding Cases are gone at once; its own
-// standing Case stays. Resumed, a key it still prints makes its Case live again. A standing Case
+// TestWatchPauseGone: a paused watch runs no more, so its finding Threads are gone at once; its own
+// standing Thread stays. Resumed, a key it still prints makes its Thread live again. A standing Thread
 // is never listed as unseen: it is not seen as a whole.
 func TestWatchPauseGone(t *testing.T) {
 	l := startLiveTown(t)
@@ -523,27 +523,27 @@ func TestWatchPauseGone(t *testing.T) {
 	tick(t, l, flow.WatchTickIn{Name: "disks", Kind: "tick"})
 	where := func(id string) (state string, live int) {
 		t.Helper()
-		var c Case
-		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/cases/"+id, nil, &c); err != nil {
+		var c Thread
+		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/threads/"+id, nil, &c); err != nil {
 			t.Fatal(err)
 		}
-		l.srv.Pool.QueryRow(ctx, `select live_cases from town.watch_state where name = 'disks'`).Scan(&live)
+		l.srv.Pool.QueryRow(ctx, `select live_threads from town.watch_state where name = 'disks'`).Scan(&live)
 		return c.State, live
 	}
 	var id string
-	l.srv.Pool.QueryRow(ctx, `select id from town.cases where key = 'disk/a'`).Scan(&id)
+	l.srv.Pool.QueryRow(ctx, `select id from town.threads where key = 'disk/a'`).Scan(&id)
 	if s, live := where(id); s != "live" || live != 1 {
-		t.Fatalf("before the pause: %s, live_cases %d", s, live)
+		t.Fatalf("before the pause: %s, live_threads %d", s, live)
 	}
 
 	if err := post(ctx, l.session, "/v1/defs/watch/disks/pause", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s, live := where(id); s != "gone" || live != 0 {
-		t.Fatalf("paused: %s, live_cases %d", s, live)
+		t.Fatalf("paused: %s, live_threads %d", s, live)
 	}
-	if s, _ := where("cs-w-disks"); s != "live" {
-		t.Fatalf("the watch's own Case: %s", s)
+	if s, _ := where("th-w-disks"); s != "live" {
+		t.Fatalf("the watch's own Thread: %s", s)
 	}
 
 	if err := post(ctx, l.session, "/v1/defs/watch/disks/resume", nil, nil); err != nil {
@@ -554,23 +554,23 @@ func TestWatchPauseGone(t *testing.T) {
 	}
 	tick(t, l, flow.WatchTickIn{Name: "disks", Kind: "tick"})
 	if s, live := where(id); s != "live" || live != 1 {
-		t.Fatalf("resumed and run: %s, live_cases %d", s, live)
+		t.Fatalf("resumed and run: %s, live_threads %d", s, live)
 	}
 
-	var unseen []Case
-	if _, err := l.session.Do(ctx, http.MethodGet, "/v1/cases?seen=false", nil, &unseen); err != nil {
+	var unseen []Thread
+	if _, err := l.session.Do(ctx, http.MethodGet, "/v1/threads?seen=false", nil, &unseen); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range unseen {
 		if c.Standing {
-			t.Fatalf("a standing Case listed as unseen: %+v", c)
+			t.Fatalf("a standing Thread listed as unseen: %+v", c)
 		}
 	}
 	if len(unseen) != 1 || unseen[0].ID != id {
 		t.Fatalf("unseen: %+v", unseen)
 	}
-	var health Case
-	l.session.Do(ctx, http.MethodGet, "/v1/cases/cs-health", nil, &health)
+	var health Thread
+	l.session.Do(ctx, http.MethodGet, "/v1/threads/th-health", nil, &health)
 	if !health.Seen || health.State != "live" {
 		t.Fatalf("Town Health: %+v", health)
 	}

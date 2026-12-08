@@ -18,7 +18,7 @@ type Role struct {
 	Connections []string `json:"connections,omitempty"` // the connections a step with this role uses when it names none
 	Model       string   `json:"model,omitempty"`
 	// Quiet: a watch's responder with this role puts no "has an answer" item in the inbox. Its
-	// answer stays on the Case; the watch tells the overseer when there is something for them.
+	// answer stays on the Thread; the watch tells the overseer when there is something for them.
 	Quiet bool   `json:"quiet,omitempty"`
 	Body  string `json:"body"`
 }

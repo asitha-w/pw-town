@@ -4,7 +4,7 @@ DBOS owns execution. The town's own tables own the record.
 
 - **DBOS** is the one source of truth for anything that is running: status, attempts, deadlines,
   queues and concurrency, cancellation, recovery, schedules and backoff, live progress.
-- **`town.*`** keeps what people and the town need after a run is gone: Cases, investigations (goal,
+- **`town.*`** keeps what people and the town need after a run is gone: Threads, investigations (goal,
   outcome, answer), plans, the inbox, tool calls, usage, knowledge, connections, definitions, health.
 - DBOS has no automatic cleanup, so the town prunes its history. Anything a person may need later
   is written into `town.*` when the run ends, never read only from DBOS.
@@ -16,7 +16,7 @@ DBOS owns execution. The town's own tables own the record.
 | `town.tasks` | Stays: the grant behind a worker's token and the durable record of each step. Liveness, the runner and cancellation come from DBOS. |
 | `town.watch_state` | Loses `last_tick_at`: DBOS starts each tick once. Keeps the last outcome and the backoff (`failures`, `delay_s`), the town's own rule. |
 | `town.watch_runs` | Kept: the record of each run, written at its end. |
-| `town.investigations` | Kept. One running per Case stays the partial unique index, written in the same transaction as the row. A failed one is resumed by DBOS, not restarted. |
+| `town.investigations` | Kept. One running per Thread stays the partial unique index, written in the same transaction as the row. A failed one is resumed by DBOS, not restarted. |
 | `town.runners` | Kept for the heartbeat, unless DBOS gives an executor's liveness. |
 | reads of `dbos.*` in SQL | Replaced by `ListWorkflows`, `GetWorkflowAggregates`, `ListQueues`. |
 
@@ -27,10 +27,10 @@ for a read-only check; the `gh-new` watch, read-only, is the test watch.
 
 - [x] **1. No stranded runs.** `VersionTown` is frozen; workflows change through `dbos.Patch`. At
   start the core lists unfinished workflows of any other version and cancels them, releasing their
-  Case, so none waits forever. (S)
+  Thread, so none waits forever. (S)
 - [x] **2. A step has a deadline.** `WithEnqueueTimeout` on every step enqueue: a dead runner fails
   the step instead of hanging the investigation. (S)
-- [x] **3. Read through DBOS.** Each step workflow carries kind, case, investigation, step, name and
+- [x] **3. Read through DBOS.** Each step workflow carries kind, thread, investigation, step, name and
   profile as DBOS attributes. The Town Hall, `pw work log` and the debug checks read through the
   DBOS client, not SQL on its tables. (M)
 - [x] **4. Liveness and cancellation from DBOS.** Cancelling an investigation is one
@@ -41,10 +41,10 @@ for a read-only check; the `gh-new` watch, read-only, is the test watch.
   be: the grant behind a worker's token (hash, scope, expiry), and the durable record of each step
   (result, fail reason, questions, parked or done), which must outlive DBOS's 14-day history.
   Renaming it would also rename "task" across the CLI and the short ids.
-- [x] **5. A failed investigation resumes.** Asking again on a Case whose investigation failed
+- [x] **5. A failed investigation resumes.** Asking again on a Thread whose investigation failed
   resumes it from its record (`ResumeWorkflow` onto the core queue); one that was cancelled ends and
   a new one starts. The last SQL on DBOS's tables is gone. (S)
-  *Changed from the first plan:* one investigation per Case stays the partial unique index. It is
+  *Changed from the first plan:* one investigation per Thread stays the partial unique index. It is
   written in the same transaction as the investigation's row, so it is stronger than DBOS queue
   deduplication, and both would be the same rule kept twice.
 - [x] **6. Watch ticks through DBOS.** A watch's schedule is a wall-clock cron on a UTC grid, so

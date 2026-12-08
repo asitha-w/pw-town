@@ -13,7 +13,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
-// Asking again on a Case whose investigation failed resumes that investigation; on one whose
+// Asking again on a Thread whose investigation failed resumes that investigation; on one whose
 // investigation was cancelled, it ends it and starts a new one. Any other signal (a job's tick,
 // an alert, a later look) on the failed one finds it running and revives nothing.
 func TestReinvestigateResumesFailed(t *testing.T) {
@@ -21,8 +21,8 @@ func TestReinvestigateResumesFailed(t *testing.T) {
 	ctx := context.Background()
 	db := l.srv.Pool
 	for _, q := range []string{
-		`insert into town.cases (id, key, title, source) values ('cs-fail', 'shop/fail', 't', 'overseer'), ('cs-cncl', 'shop/cncl', 't', 'overseer')`,
-		`insert into town.investigations (id, case_id, started_by, goal) values ('ikfail1', 'cs-fail', 'overseer', 'g'), ('ikcncl1', 'cs-cncl', 'overseer', 'g')`,
+		`insert into town.threads (id, key, title, source) values ('th-fail', 'shop/fail', 't', 'overseer'), ('th-cncl', 'shop/cncl', 't', 'overseer')`,
+		`insert into town.investigations (id, thread_id, started_by, goal) values ('ikfail1', 'th-fail', 'overseer', 'g'), ('ikcncl1', 'th-cncl', 'overseer', 'g')`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, application_version, queue_name, executor_id) values
 			('ikfail1', 'ERROR', 'investigation', 'town-8', 'core', 'core'), ('ikcncl1', 'CANCELLED', 'investigation', 'town-8', 'core', 'core')`,
 	} {
@@ -30,8 +30,8 @@ func TestReinvestigateResumesFailed(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	for _, sig := range []flow.Signal{{Kind: flow.SigJob, Case: "cs-fail", Job: "j"}, {Kind: flow.SigAlert, Key: "shop/fail", Title: "t"},
-		{Kind: flow.SigLater, Case: "cs-fail"}} {
+	for _, sig := range []flow.Signal{{Kind: flow.SigJob, Thread: "th-fail", Job: "j"}, {Kind: flow.SigAlert, Key: "shop/fail", Title: "t"},
+		{Kind: flow.SigLater, Thread: "th-fail"}} {
 		var sent string
 		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) (err error) { sent, err = l.srv.Core.Send(tx, sig); return err }); err != nil {
 			t.Fatal(err)
@@ -39,20 +39,20 @@ func TestReinvestigateResumesFailed(t *testing.T) {
 		inv, err := l.srv.Core.Await(sent)
 		var status string
 		var invs int
-		db.QueryRow(ctx, `select status, (select count(*) from town.investigations where case_id = 'cs-fail') from dbos.workflow_status
+		db.QueryRow(ctx, `select status, (select count(*) from town.investigations where thread_id = 'th-fail') from dbos.workflow_status
 			where workflow_uuid = 'ikfail1'`).Scan(&status, &invs)
 		if !errors.Is(err, flow.ErrRunning) || status != "ERROR" || invs != 1 {
 			t.Fatalf("%s on a failed run: %q %v; the run %s, %d investigations", sig.Kind, inv, err, status, invs)
 		}
 	}
-	for caseID, same := range map[string]bool{"cs-fail": true, "cs-cncl": false} {
+	for threadID, same := range map[string]bool{"th-fail": true, "th-cncl": false} {
 		var out map[string]string
-		if err := post(ctx, l.session, "/v1/cases/"+caseID+"/reinvestigate", map[string]string{}, &out); err != nil {
+		if err := post(ctx, l.session, "/v1/threads/"+threadID+"/reinvestigate", map[string]string{}, &out); err != nil {
 			t.Fatal(err)
 		}
-		old := map[string]string{"cs-fail": "ikfail1", "cs-cncl": "ikcncl1"}[caseID]
+		old := map[string]string{"th-fail": "ikfail1", "th-cncl": "ikcncl1"}[threadID]
 		if (out["investigation"] == old) != same {
-			t.Errorf("%s: investigation %s, the old one was %s", caseID, out["investigation"], old)
+			t.Errorf("%s: investigation %s, the old one was %s", threadID, out["investigation"], old)
 		}
 	}
 	var outcome string
@@ -62,14 +62,14 @@ func TestReinvestigateResumesFailed(t *testing.T) {
 	}
 }
 
-// An investigation that ends between intake's look at the Case and its transaction does not hold
-// the Case: the signal starts new work.
+// An investigation that ends between intake's look at the Thread and its transaction does not hold
+// the Thread: the signal starts new work.
 func TestIntakeSeesWorkEndInBetween(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	db := l.srv.Pool
-	if _, err := db.Exec(ctx, `insert into town.cases (id, key, title, source) values ('cs-race', 'shop/race', 't', 'overseer');
-		insert into town.investigations (id, case_id, started_by, goal) values ('ikrace1', 'cs-race', 'overseer', 'g')`); err != nil {
+	if _, err := db.Exec(ctx, `insert into town.threads (id, key, title, source) values ('th-race', 'shop/race', 't', 'overseer');
+		insert into town.investigations (id, thread_id, started_by, goal) values ('ikrace1', 'th-race', 'overseer', 'g')`); err != nil {
 		t.Fatal(err)
 	}
 	var once atomic.Bool
@@ -81,11 +81,11 @@ func TestIntakeSeesWorkEndInBetween(t *testing.T) {
 		}
 	}
 	var out map[string]string
-	if err := post(ctx, l.session, "/v1/cases/cs-race/reinvestigate", map[string]string{}, &out); err != nil || out["investigation"] == "" || out["investigation"] == "ikrace1" {
+	if err := post(ctx, l.session, "/v1/threads/th-race/reinvestigate", map[string]string{}, &out); err != nil || out["investigation"] == "" || out["investigation"] == "ikrace1" {
 		t.Fatalf("reinvestigate after the work ended: %v %v", err, out)
 	}
 	var signal int
-	db.QueryRow(ctx, `select count(*) from town.telemetry where case_id = 'cs-race' and name = $1 and labels->>'signal' = 'reinvestigate'`, flow.UnitSignal).Scan(&signal)
+	db.QueryRow(ctx, `select count(*) from town.telemetry where thread_id = 'th-race' and name = $1 and labels->>'signal' = 'reinvestigate'`, flow.UnitSignal).Scan(&signal)
 	if signal != 1 {
 		t.Fatalf("%d records of the signal's unit", signal)
 	}
@@ -112,7 +112,7 @@ func TestReinvestigateRevivesFailedRun(t *testing.T) {
 			panic("the core fell over")
 		}
 	}
-	caseID, inv := openCase(t, l, "shop/fail")
+	threadID, inv := openThread(t, l, "shop/fail")
 	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(100 * time.Millisecond) {
 		ws, _ := dbos.ListWorkflows(d, dbos.WithFilterWorkflowIDs(inv), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 		if len(ws) == 1 && ws[0].Status == dbos.WorkflowStatusError {
@@ -123,7 +123,7 @@ func TestReinvestigateRevivesFailedRun(t *testing.T) {
 		}
 	}
 	var out map[string]string
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/reinvestigate", map[string]string{}, &out); err != nil || out["investigation"] != inv {
+	if err := post(ctx, l.session, "/v1/threads/"+threadID+"/reinvestigate", map[string]string{}, &out); err != nil || out["investigation"] != inv {
 		t.Fatalf("reinvestigate: %v %v, want %s resumed", err, out, inv)
 	}
 	for deadline := time.Now().Add(90 * time.Second); ; time.Sleep(100 * time.Millisecond) {

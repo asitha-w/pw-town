@@ -109,38 +109,38 @@ func finding(text string, conf float64) flow.StepOut {
 	return result(map[string]any{"finding": text, "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}, "confidence": conf})
 }
 
-// openCase makes a Case from the overseer and starts an investigation on it through the API.
-func openCase(t *testing.T, l *liveTown, key string) (caseID, inv string) {
+// openThread makes a Thread from the overseer and starts an investigation on it through the API.
+func openThread(t *testing.T, l *liveTown, key string) (threadID, inv string) {
 	t.Helper()
 	ctx := context.Background()
-	caseID = "cs-" + strings.ReplaceAll(key, "/", "")
-	if _, err := l.srv.Pool.Exec(ctx, `insert into town.cases (id, key, title, source) values ($1, $2, 'why is shop slow', 'overseer')`, caseID, key); err != nil {
+	threadID = "th-" + strings.ReplaceAll(key, "/", "")
+	if _, err := l.srv.Pool.Exec(ctx, `insert into town.threads (id, key, title, source) values ($1, $2, 'why is shop slow', 'overseer')`, threadID, key); err != nil {
 		t.Fatal(err)
 	}
 	var out map[string]string
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/reinvestigate", map[string]string{}, &out); err != nil {
+	if err := post(ctx, l.session, "/v1/threads/"+threadID+"/reinvestigate", map[string]string{}, &out); err != nil {
 		t.Fatal(err)
 	}
-	return caseID, out["investigation"]
+	return threadID, out["investigation"]
 }
 
-// waitRow waits for the one open inbox row of a kind on a Case.
-func waitRow(t *testing.T, l *liveTown, caseID, kind string) inbox.Row {
+// waitRow waits for the one open inbox row of a kind on a Thread.
+func waitRow(t *testing.T, l *liveTown, threadID, kind string) inbox.Row {
 	t.Helper()
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		var id string
 		var n int
-		l.srv.Pool.QueryRow(context.Background(), `select count(*), coalesce(min(id), '') from town.inbox where case_id = $1 and kind = $2 and state = 'open'`,
-			caseID, kind).Scan(&n, &id)
+		l.srv.Pool.QueryRow(context.Background(), `select count(*), coalesce(min(id), '') from town.inbox where thread_id = $1 and kind = $2 and state = 'open'`,
+			threadID, kind).Scan(&n, &id)
 		if n > 1 {
-			t.Fatalf("%d open %s rows on %s, want 1", n, kind, caseID)
+			t.Fatalf("%d open %s rows on %s, want 1", n, kind, threadID)
 		}
 		if n == 1 {
 			row, _ := inbox.Get(context.Background(), inbox.Pgx(l.srv.Pool), id)
 			return row
 		}
 	}
-	t.Fatalf("no open %s row on %s", kind, caseID)
+	t.Fatalf("no open %s row on %s", kind, threadID)
 	return inbox.Row{}
 }
 
@@ -172,7 +172,7 @@ const firstPlan = `{"plan": {"goal": "why is shop slow", "steps": [
 
 // TestInvestigation: the Mayor plans; round 1 runs A (failed once, retried) and B together, then C after A, and skips E; the judge adds D, which waits on
 // you (autonomy extension); the core dies before the second judge turn and, after recovery, nothing
-// that finished runs again; the second judge answers and the Case is answered.
+// that finished runs again; the second judge answers and the Thread is answered.
 func TestInvestigation(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
@@ -203,11 +203,11 @@ func TestInvestigation(t *testing.T) {
 			select {} // the core dies here
 		}
 	}
-	caseID, id := openCase(t, l, "shop/slow")
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/reinvestigate", map[string]string{}, nil); err == nil || status(t, err) != 409 {
+	threadID, id := openThread(t, l, "shop/slow")
+	if err := post(ctx, l.session, "/v1/threads/"+threadID+"/reinvestigate", map[string]string{}, nil); err == nil || status(t, err) != 409 {
 		t.Fatalf("a second running investigation: %v", err)
 	}
-	row := waitRow(t, l, caseID, "plan")
+	row := waitRow(t, l, threadID, "plan")
 	if !strings.Contains(row.Body, "id: D") {
 		t.Fatalf("plan row body: %s", row.Body)
 	}
@@ -236,13 +236,13 @@ func TestInvestigation(t *testing.T) {
 	var rounds, plans, tasks int
 	s2.Pool.QueryRow(ctx, `select t.work, coalesce(t.answer,''), i.rounds, (select count(*) from town.plans where investigation = i.id),
 		(select count(*) from town.tasks where investigation = i.id)
-		from town.cases t join town.investigations i on i.case_id = t.id where i.id = $1`, id).Scan(&state, &answer, &rounds, &plans, &tasks)
+		from town.threads t join town.investigations i on i.thread_id = t.id where i.id = $1`, id).Scan(&state, &answer, &rounds, &plans, &tasks)
 	// tasks: the plan turn, A twice, B, C, D, two judge turns (E was skipped)
 	if state != "idle" || answer != "the config map has a typo" || rounds != 2 || plans != 2 || tasks != 8 {
-		t.Fatalf("case %s %q, rounds %d, plans %d, tasks %d", state, answer, rounds, plans, tasks)
+		t.Fatalf("thread %s %q, rounds %d, plans %d, tasks %d", state, answer, rounds, plans, tasks)
 	}
 	var open int
-	s2.Pool.QueryRow(ctx, `select count(*) from town.inbox where case_id = $1 and kind = 'answer' and state = 'open'`, caseID).Scan(&open)
+	s2.Pool.QueryRow(ctx, `select count(*) from town.inbox where thread_id = $1 and kind = 'answer' and state = 'open'`, threadID).Scan(&open)
 	if open != 1 {
 		t.Fatalf("%d open answer rows", open)
 	}
@@ -259,8 +259,8 @@ func TestInvestigationNoPlan(t *testing.T) {
 		}
 		return finding("disk is full", 0.95)
 	})
-	caseID, id := openCase(t, l, "shop/disk")
-	waitRow(t, l, caseID, "plan")
+	threadID, id := openThread(t, l, "shop/disk")
+	waitRow(t, l, threadID, "plan")
 	var attempts int
 	l.srv.Pool.QueryRow(ctx, `select recovery_attempts from dbos.workflow_status where workflow_uuid = $1`, id).Scan(&attempts)
 	l.stop()
@@ -282,7 +282,7 @@ func TestInvestigationNoPlan(t *testing.T) {
 		}
 	}
 	l.srv = s2
-	row := waitRow(t, l, caseID, "plan")
+	row := waitRow(t, l, threadID, "plan")
 	if _, _, err := s2.closeRow(ctx, row.ID, "goal: g\nsteps:\n  - {id: A, do: agent, prompt: look}\ndone: 'results.A.confidence > 0.9'", "session",
 		func(inbox.Row) error { return nil }); err != nil {
 		t.Fatal(err)
@@ -303,7 +303,7 @@ func TestInvestigationNoPlan(t *testing.T) {
 }
 
 // TestInvestigationOutOfRounds: autonomous, one round; a judge whose steps are refused uses the
-// round; you are asked, reply stop, and the investigation ends unanswered with the Case open.
+// round; you are asked, reply stop, and the investigation ends unanswered with the Thread open.
 // A step that needs a runner that is not up waits on you until its heartbeat.
 func TestInvestigationOutOfRounds(t *testing.T) {
 	l := startLiveTown(t, func(c *town.Config) {
@@ -320,8 +320,8 @@ func TestInvestigationOutOfRounds(t *testing.T) {
 		}
 		return finding("logs say 302", 0.5)
 	})
-	caseID, id := openCase(t, l, "shop/rounds")
-	row := waitRow(t, l, caseID, "runner")
+	threadID, id := openThread(t, l, "shop/rounds")
+	row := waitRow(t, l, threadID, "runner")
 	if !strings.Contains(row.Body, "Needs: agents:deep") {
 		t.Fatalf("runner row: %s", row.Body)
 	}
@@ -331,7 +331,7 @@ func TestInvestigationOutOfRounds(t *testing.T) {
 		"serves": []string{"agents:deep"}, "connections": []string{}, "version": "test", "started_at": time.Now()}, nil); err != nil {
 		t.Fatal(err)
 	}
-	row = waitRow(t, l, caseID, "question")
+	row = waitRow(t, l, threadID, "question")
 	if !strings.Contains(row.Body, "judge rounds") {
 		t.Fatalf("question: %s", row.Body)
 	}
@@ -339,7 +339,7 @@ func TestInvestigationOutOfRounds(t *testing.T) {
 	if out := awaitInvestigation(t, l.srv.Core.F.Ctx, id); out.Outcome != "asked" || out.Reason != "out-of-rounds" {
 		t.Fatalf("outcome %+v", out)
 	}
-	if st := caseWork(t, l.srv, caseID); st != "idle" {
-		t.Fatalf("case state %s", st)
+	if st := threadWork(t, l.srv, threadID); st != "idle" {
+		t.Fatalf("thread state %s", st)
 	}
 }

@@ -98,7 +98,7 @@ func TestRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(dbosPool.Close)
-	for _, table := range []string{"town.cases", "town.inbox", "knowledge.types", "knowledge.nodes", "knowledge.entries", "knowledge.edges"} {
+	for _, table := range []string{"town.threads", "town.inbox", "knowledge.types", "knowledge.nodes", "knowledge.entries", "knowledge.edges"} {
 		_, err := dbosPool.Exec(ctx, "SELECT * FROM "+table)
 		if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.Code != "42501" {
 			t.Errorf("%s SELECT %s: err %v; want permission denied (42501)", dbos.Name, table, err)
@@ -124,9 +124,9 @@ func TestInboxInsertNotifiesTownChanged(t *testing.T) {
 	t.Cleanup(func() { listener.Close(context.Background()) })
 	mustExec(t, listener, "LISTEN town_changed")
 	for table, insert := range map[string]string{
-		"inbox": `INSERT INTO town.inbox (id, wait_key, case_id, kind, addressee, subject, title, author)
-			VALUES ('rq-0a1b2c', 'ik00001:plan', 'cs-health', 'plan', 'session', 'inv:ik00001', 'Plan needed for ik00001', 'core')`,
-		"cases":    `INSERT INTO town.cases (id, key, title, source, watch) VALUES ('cs-0a1b2c', 'shop/web', 'crash loop', 'watch', 'pods')`,
+		"inbox": `INSERT INTO town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, author)
+			VALUES ('rq-0a1b2c', 'ik00001:plan', 'th-health', 'plan', 'session', 'inv:ik00001', 'Plan needed for ik00001', 'core')`,
+		"threads":  `INSERT INTO town.threads (id, key, title, source, watch) VALUES ('th-0a1b2c', 'shop/web', 'crash loop', 'watch', 'pods')`,
 		"settings": `INSERT INTO town.settings (key, value, updated_by) VALUES ('stopped', '{"all": false}', 'session')`,
 	} {
 		mustExec(t, pool, insert)

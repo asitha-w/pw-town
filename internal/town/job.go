@@ -11,7 +11,7 @@ const JobKind = "job"
 
 // A job is standing work with no script: a goal for a worker of one role, on a schedule. It is new
 // reach, so the overseer approves it as a watch is approved; each run goes through intake onto
-// the job's Case, where the worker's result goes to a Mayor turn.
+// the job's Thread, where the worker's result goes to a Mayor turn.
 type Job struct {
 	Name  string        `json:"name"`
 	Every time.Duration `json:"every"`

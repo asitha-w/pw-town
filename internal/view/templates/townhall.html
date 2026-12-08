@@ -4,7 +4,7 @@
 <section class="card tab" id="running"><h2>Activity</h2>
   <div id="p-agents">{{template "part-agents" .}}</div><div id="p-watches">{{template "part-watches" .}}</div>
 </section>
-<section class="card tab" id="cases"><div id="p-cases">{{template "part-cases" .}}</div><div id="p-investigations" class="sub">{{template "part-investigations" .}}</div><div id="p-recent">{{template "part-recent" .}}</div></section>
+<section class="card tab" id="threads"><div id="p-threads">{{template "part-threads" .}}</div><div id="p-investigations" class="sub">{{template "part-investigations" .}}</div><div id="p-recent">{{template "part-recent" .}}</div></section>
 <section class="card tab" id="knowledge"><div id="p-knowledge">{{template "part-knowledge" .}}</div></section>
 <section class="card tab" id="roles"><div id="p-roles">{{template "part-roles" .}}</div></section>
 <section class="card tab" id="playbooks"><div id="p-playbooks">{{template "part-playbooks" .}}</div></section>
@@ -23,7 +23,7 @@ you act on. Without the script these are anchors and every section shows, one un
 {{define "part-tabs"}}{{$n := len (.Severity "blocked")}}{{$sick := or (eq .Health.State "broken") (eq .Health.State "degraded")}}<div class="ngroup"><div class="nlabel">Runtime</div>
 <a href="#needs" data-tab="needs" data-n="{{$n}}"{{if $n}} class="hot"{{end}}>Inbox<b class="badge">{{$n}}</b></a>
 <a href="#running" data-tab="running">Activity<b class="badge">{{add .Agents.Running .Watches.Running}}</b></a>
-<a href="#cases" data-tab="cases" data-n="{{len (.Work false)}}">Cases<b class="badge">{{len (.Work false)}}</b></a>
+<a href="#threads" data-tab="threads" data-n="{{len (.Work false)}}">Threads<b class="badge">{{len (.Work false)}}</b></a>
 <a href="#engine" data-tab="engine">Engine</a>
 <a href="#trends" data-tab="trends">Trends</a></div>
 <div class="ngroup"><div class="nlabel">Context</div>
@@ -55,9 +55,9 @@ loads), the schedules and the last failures. Read-only. */}}
 <td>{{range .Controls}}<code>{{.Cmd}}</code><br>{{else}}<span class="muted">none</span>{{end}}</td></tr>
 {{else}}<tr><td colspan="7" class="muted">No schedule.</td></tr>{{end}}</table>
 <h3>Last failures ({{len .Engine.Failures}})</h3>
-<table class="watches"><tr><th>When</th><th>Workflow</th><th>Case</th><th>Error</th></tr>
+<table class="watches"><tr><th>When</th><th>Workflow</th><th>Thread</th><th>Error</th></tr>
 {{range .Engine.Failures}}<tr><td>{{day .At}}</td><td><b>{{.Name}}</b> <span class="muted">{{.ID}}</span></td>
-<td>{{with .Case}}<a href="/cases/{{.}}#trace">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</td><td>{{.Error}}</td></tr>
+<td>{{with .Thread}}<a href="/threads/{{.}}#trace">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</td><td>{{.Error}}</td></tr>
 {{else}}<tr><td colspan="4" class="muted">No workflow has failed.</td></tr>{{end}}</table>{{end}}{{end}}
 
 {{/* the Trends tab: figures from town.telemetry alone, each a table by day and by week with the
@@ -215,15 +215,15 @@ written by people, producers and agents: shown as data. */}}
 <div class="list"><div class="lhead"><span>Status</span><span>What</span><span>Progress</span><span>Started by</span><span>Created</span></div>
 {{range .Investigations}}{{template "inv" .}}{{else}}<p class="muted">No investigation yet.</p>{{end}}</div>{{end}}
 
-{{/* inv: one investigation. Its goal and the Case's title are data; ids, kinds and states come from code. */}}
+{{/* inv: one investigation. Its goal and the Thread's title are data; ids, kinds and states come from code. */}}
 {{define "inv"}}<details class="item inv" data-k="inv/{{.ID}}"{{if ne .Group "ended"}} open{{end}}>
 <summary><span><b class="badge b-{{if eq .Group "waiting"}}decide{{else if eq .Group "running"}}running{{else}}done{{end}}">{{if eq .Group "waiting"}}{{if .Proposed}}confirm plan{{else}}waits on you{{end}}{{else if eq .Group "running"}}running{{else}}{{or .Outcome "ended"}}{{end}}</b></span>
-  <span class="t">{{headline .CaseTitle}}{{with lead .Answer}}<span class="sub">{{.}}</span>{{end}}</span>
+  <span class="t">{{headline .ThreadTitle}}{{with lead .Answer}}<span class="sub">{{.}}</span>{{end}}</span>
   <span class="c">{{stepsDone .Steps}} of {{len .Steps}} steps</span>
   <span class="c">{{.StartedBy}}{{with .Route}} · {{.}}{{end}}</span>
   <span class="c">{{template "since" .Created}}</span></summary>
 <div class="body">
-  <div class="asked">{{with .Short}}<b class="sid">{{.}}</b> {{end}}{{.ID}} · <a href="/cases/{{.Case}}">case {{.Case}}</a> · round {{.Round}} of {{.MaxRounds}}</div>
+  <div class="asked">{{with .Short}}<b class="sid">{{.}}</b> {{end}}{{.ID}} · <a href="/threads/{{.Thread}}">thread {{.Thread}}</a> · round {{.Round}} of {{.MaxRounds}}</div>
   <div class="label">goal, as written by {{.StartedBy}}:</div><pre class="quote">{{cut 300 .Goal}}</pre>
   {{with .Waiting}}<div class="asked">waits on you: {{range .}}<code>{{.}}</code> {{end}}<span class="muted">(Inbox tab)</span></div>{{end}}
   {{with .Answer}}<div class="label">result, as it was answered:</div>{{template "answer" .}}{{end}}
@@ -246,7 +246,7 @@ written by people, producers and agents: shown as data. */}}
 {{define "since"}}<time datetime="{{iso .}}" data-since>{{ago .}}</time>{{end}}
 
 {{define "part-header"}}{{with .TownHall.Town}}<div class="srow"><span class="dot h-{{.Health}}"></span><b class="h-{{.Health}}">{{.Health}}</b></div>
-<div class="smeta"><span class="{{if ne .Seen .Runners}}warn{{end}}">{{.Seen}}/{{.Runners}} runners</span> · <span id="need" data-need="{{.NeedYou}}">{{.NeedYou}} need you</span> · {{.Cases}} cases</div>{{end}}{{end}}
+<div class="smeta"><span class="{{if ne .Seen .Runners}}warn{{end}}">{{.Seen}}/{{.Runners}} runners</span> · <span id="need" data-need="{{.NeedYou}}">{{.NeedYou}} need you</span> · {{.Threads}} threads</div>{{end}}{{end}}
 
 {{define "part-attention"}}
 <h2>Inbox ({{len (.Severity "blocked")}})</h2>
@@ -268,12 +268,12 @@ written by people, producers and agents: shown as data. */}}
   <span class="c">{{or .Asker .Author}}</span>
   <span class="c">{{if not .Since.IsZero}}{{template "since" .Since}}{{end}}</span></summary>
 <div class="body">
-  <div class="asked">{{.Title}}{{with .Expires}} · until {{clock .}}{{end}}{{if and .OnTimeout (ne .OnTimeout "none")}}, then {{.OnTimeout}}{{end}}{{if and .Case (ne .Severity "blocked")}} · case <a href="/cases/{{.Case}}">{{.Case}}</a>{{end}}</div>
-  {{if eq .Severity "blocked"}}<div class="asked">asked by <b>{{or .Asker .Author}}</b>{{with .Investigation}} · investigation {{.}}{{end}}{{with .Case}} · case <a href="/cases/{{.}}">{{.}}</a>{{end}}</div>
+  <div class="asked">{{.Title}}{{with .Expires}} · until {{clock .}}{{end}}{{if and .OnTimeout (ne .OnTimeout "none")}}, then {{.OnTimeout}}{{end}}{{if and .Thread (ne .Severity "blocked")}} · thread <a href="/threads/{{.Thread}}">{{.Thread}}</a>{{end}}</div>
+  {{if eq .Severity "blocked"}}<div class="asked">asked by <b>{{or .Asker .Author}}</b>{{with .Investigation}} · investigation {{.}}{{end}}{{with .Thread}} · thread <a href="/threads/{{.}}">{{.}}</a>{{end}}</div>
   {{with .What}}{{template "what" $}}{{end}}
   <p class="means">{{template "means" .}}</p>{{end}}
-  {{if eq .Key "inbox:answer"}}{{with .Body}}<div class="label">the answer, as {{$.Author}} wrote it:</div>{{template "answer" (cut 3000 .)}}{{if and (gt (len .) 3000) $.Case}}<a href="/cases/{{$.Case}}">more</a>{{end}}{{end}}
-  {{else if not (and .What (eq .Key "inbox:plan"))}}{{with .Body}}<div class="label">{{if eq $.Key "inbox:approval:def/watch"}}its trial, as the core recorded it ({{$.Author}}):{{else}}{{$.Author}} wrote:{{end}}</div><pre class="quote">{{cut 600 .}}</pre>{{if and (gt (len .) 600) $.Case}}<a href="/cases/{{$.Case}}">more</a>{{end}}{{end}}{{end}}
+  {{if eq .Key "inbox:answer"}}{{with .Body}}<div class="label">the answer, as {{$.Author}} wrote it:</div>{{template "answer" (cut 3000 .)}}{{if and (gt (len .) 3000) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}
+  {{else if not (and .What (eq .Key "inbox:plan"))}}{{with .Body}}<div class="label">{{if eq $.Key "inbox:approval:def/watch"}}its trial, as the core recorded it ({{$.Author}}):{{else}}{{$.Author}} wrote:{{end}}</div><pre class="quote">{{cut 600 .}}</pre>{{if and (gt (len .) 600) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}{{end}}
   {{with .Command}}<div class="label">in your session or terminal</div>
   <div class="copybox"><code>{{.}}</code> <button class="copy" type="button">copy</button></div>{{end}}
 </div></details>{{end}}
@@ -294,10 +294,10 @@ written by people, producers and agents: shown as data. */}}
 
 {{/* means: one fixed sentence per kind of what acting does. Only names from code and town.yaml go in it, never agent text. */}}
 {{define "means"}}{{$w := .What}}
-  {{- if eq .Key "inbox:approval:def/watch"}}Approving runs this script {{with $w}}{{with .Every}}every <b>{{.}}</b> {{end}}{{end}}on your machine, with the town's connections in its environment{{with $w}}{{with .Connections}} (it names <b>{{join . ", "}}</b>){{end}}{{end}}, until you pause it. Each finding opens or updates a Case, which may start an investigation.
+  {{- if eq .Key "inbox:approval:def/watch"}}Approving runs this script {{with $w}}{{with .Every}}every <b>{{.}}</b> {{end}}{{end}}on your machine, with the town's connections in its environment{{with $w}}{{with .Connections}} (it names <b>{{join . ", "}}</b>){{end}}{{end}}, until you pause it. Each finding opens or updates a Thread, which may start an investigation.
   {{- else if eq .Key "inbox:question"}}Your reply goes to the asker as text, and the work goes on with it. Nothing is unlocked.
   {{- else if eq .Key "inbox:plan"}}{{if and $w $w.Steps}}Confirming runs these steps as the next round. Nothing is unlocked.{{else}}No plan exists yet: the plan you submit runs as the first round.{{end}}
-  {{- else if eq .Key "inbox:answer"}}Read the answer; closing the Case ends it and runs nothing. Reinvestigating asks again.
+  {{- else if eq .Key "inbox:answer"}}Read the answer; closing the Thread ends it and runs nothing. Reinvestigating asks again.
   {{- else if eq .Key "inbox:runner"}}Starting the runner lets the waiting steps run; nothing new is allowed.
   {{- else}}Acting runs the command shown; read the row first.{{end}}{{end}}
 
@@ -310,7 +310,7 @@ written by people, producers and agents: shown as data. */}}
   <span class="c">{{or .Runner "-"}}</span>
   <span class="c">{{template "since" .Started}}</span></summary>
 <div class="body">
-  <div class="asked">{{with .Short}}<b class="sid">{{.}}</b> {{end}}{{with .Name}}{{.}} · {{end}}{{if .Case}}<a href="/cases/{{.Case}}">{{or .Task .Investigation}}</a>{{else}}{{or .Task .Investigation}}{{end}}{{if .Task}} · {{.Turns}} turns{{end}}{{if eq .State "parked"}} · waiting on {{or .WaitingOn "the Mayor"}}{{end}}</div>
+  <div class="asked">{{with .Short}}<b class="sid">{{.}}</b> {{end}}{{with .Name}}{{.}} · {{end}}{{if .Thread}}<a href="/threads/{{.Thread}}">{{or .Task .Investigation}}</a>{{else}}{{or .Task .Investigation}}{{end}}{{if .Task}} · {{.Turns}} turns{{end}}{{if eq .State "parked"}} · waiting on {{or .WaitingOn "the Mayor"}}{{end}}</div>
   {{with .Last}}<div class="label">last command (agent's):</div><pre class="quote">{{.}}</pre>{{end}}
 </div></details>
 {{else}}<p class="muted">No agent is running.</p>{{end}}</div>{{end}}{{end}}
@@ -337,13 +337,13 @@ written by people, producers and agents: shown as data. */}}
 {{range .Queues}}<li class="muted">queue {{.Name}}: {{.Waiting}} waiting · {{.Running}} running{{if .OldestS}} · oldest {{.OldestS}}s{{end}}</li>{{end}}
 </ul>{{end}}{{end}}
 
-{{define "part-cases"}}<h2>Cases ({{len (.Work false)}}) <span class="muted">· live first, then gone in the last week; newest first</span></h2>
+{{define "part-threads"}}<h2>Threads ({{len (.Work false)}}) <span class="muted">· live first, then gone in the last week; newest first</span></h2>
 <div class="list"><div class="lhead"><span>State</span><span>What</span><span>From</span><span>Investigation</span><span>Opened</span></div>
-{{range .Work false}}{{template "caserow" .}}{{else}}<p class="muted">No case is live.</p>{{end}}</div>
-{{with .Work true}}<details data-k="standing"><summary>{{len .}} standing cases (one for each watch, and Town Health)</summary>
-<div class="list">{{range .}}{{template "caserow" .}}{{end}}</div></details>{{end}}{{end}}
+{{range .Work false}}{{template "threadrow" .}}{{else}}<p class="muted">No thread is live.</p>{{end}}</div>
+{{with .Work true}}<details data-k="standing"><summary>{{len .}} standing threads (one for each watch, and Town Health)</summary>
+<div class="list">{{range .}}{{template "threadrow" .}}{{end}}</div></details>{{end}}{{end}}
 
-{{define "caserow"}}<details class="item" data-k="tp/{{.ID}}">
+{{define "threadrow"}}<details class="item" data-k="tp/{{.ID}}">
 <summary><span><b class="badge b-{{if eq .State "gone"}}done{{else if not .Seen}}read{{else}}note{{end}}">{{.State}}</b> <span class="meta">{{if .Seen}}seen{{else}}unseen{{end}}{{if eq .Work "waiting"}} · waits on you{{else if eq .Work "investigating"}} · investigating{{end}}</span></span>
   <span class="t">{{headline .Title}}</span>
   <span class="c">{{with .Watch}}watch {{.}}{{else}}{{if .Standing}}standing{{else}}asked{{end}}{{end}}</span>
@@ -352,9 +352,9 @@ written by people, producers and agents: shown as data. */}}
 <div class="body">
   <div class="label">title, as found:</div><pre class="quote">{{.Title}}</pre>
   {{with .Summary}}<div class="label">last finding's summary:</div><pre class="quote">{{cut 400 .}}</pre>{{end}}
-  <div class="asked"><a href="/cases/{{.ID}}">Open case {{.ID}}</a> · key {{.Key}} · {{.Findings}} findings{{with .Grouped}} · {{.}} grouped{{end}}</div>
+  <div class="asked"><a href="/threads/{{.ID}}">Open thread {{.ID}}</a> · key {{.Key}} · {{.Findings}} findings{{with .Grouped}} · {{.}} grouped{{end}}</div>
 </div></details>{{end}}
 
 {{define "part-recent"}}<h2>Just happened</h2>
-<ul class="lane">{{range .Recent}}<li><span class="muted">{{clock .At}}</span> {{.Kind}}{{with .Author}} <span class="label">by {{.}}</span>{{end}}{{with .Case}} · <a href="/cases/{{.}}">{{.}}</a>{{end}}{{with .Text}}<pre class="quote">{{cut 300 .}}</pre>{{end}}</li>
+<ul class="lane">{{range .Recent}}<li><span class="muted">{{clock .At}}</span> {{.Kind}}{{with .Author}} <span class="label">by {{.}}</span>{{end}}{{with .Thread}} · <a href="/threads/{{.}}">{{.}}</a>{{end}}{{with .Text}}<pre class="quote">{{cut 300 .}}</pre>{{end}}</li>
 {{else}}<li class="muted">Nothing yet.</li>{{end}}</ul>{{end}}

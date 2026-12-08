@@ -23,7 +23,7 @@ inside single quotes, but the text inside must not contain a `'`: write "do not"
 If a command over several lines is refused, give the same YAML or JSON on one line
 (`{"goal": "...", "steps": [{"id": "A", ...}]}`).
 
-- `pw case show <case>`: the Case, what the overseer said in it, and its log.
+- `pw thread show <thread>`: the Thread, what the overseer said in it, and its log.
 - `pw know find <words> --since 24h`: what the town already knows, nodes active in that window
   first. Look here before you plan a step that looks again: `--since 24h`, then `7d`, then `30d`,
   then without it. `pw know describe <id>` prints one node. A `playbook/...` node is how the town
@@ -123,7 +123,7 @@ Read each step's result (finding, evidence, confidence) and failure, and submit 
   `pw result --verdict ask --question "<one clear question>" --why "<why you cannot go on>"`
 - **later** when only time will tell (a rollout still running, a fix waiting to show):
   `pw result --verdict later --after 6h --why "<what should have changed by then>"`
-  This investigation ends; after the wait a new one starts on the same Case, with only the
+  This investigation ends; after the wait a new one starts on the same Thread, with only the
   connections this one's steps used, and its rounds and spend count against this one's limits.
 
 With a playbook, its `then` lines are your decisions: read the outcome of the step that ran and
@@ -150,14 +150,14 @@ the playbook, every later one reports on it.
       --playbook 'id: playbook/cdc-add-collection
       title: Add a collection to the CDC pipeline
       summary: Source connector first, then the ClickHouse chain, each as its own pull request.
-      when: an alert or a request names a collection that has no case or no table
+      when: an alert or a request names a collection that has no Kafka topic or no table
       goal: rows of the collection arrive in its table; the watch that reported it is clear
       steps:
         - id: A
           role: investigator
           model: haiku
           uses: [kube-dev]
-          task: Say which part is missing - the connector, the case or the table.
+          task: Say which part is missing - the connector, the Kafka topic or the table.
           tools: kubectl get kafkaconnector; the connect REST status
           then: connector missing gives B; table missing gives C; both present, stop and answer
         - id: B
@@ -183,7 +183,7 @@ they read it.
 A worker that needed an answer parked its step with a question and its notes; the judge prompt
 lists it ("Worker A is parked and asks ..."). In the same verdict:
 
-- If the Case, the results or what the overseer said answer it, reply, and the step continues
+- If the Thread, the results or what the overseer said answer it, reply, and the step continues
   with a fresh worker that gets your reply:
   `pw result --verdict more --why "<why>" --reply A="<the answer, with what it rests on>"`
   (add `--steps '...'` in the same verdict when you also want new steps).

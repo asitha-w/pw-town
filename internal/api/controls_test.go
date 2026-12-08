@@ -17,10 +17,10 @@ import (
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
-// rowControls is a trace row's controls, by workflow id, as the Case page reads them.
-func rowControls(t *testing.T, l *liveTown, caseID, id string) []client.Control {
+// rowControls is a trace row's controls, by workflow id, as the Thread page reads them.
+func rowControls(t *testing.T, l *liveTown, threadID, id string) []client.Control {
 	t.Helper()
-	p, err := l.srv.CasePage(context.Background(), caseID)
+	p, err := l.srv.ThreadPage(context.Background(), threadID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func rowControls(t *testing.T, l *liveTown, caseID, id string) []client.Control 
 			t.Fatalf("a %s row shows %v", r.Name, r.Controls)
 		}
 	}
-	t.Fatalf("no row %s on %s", id, caseID)
+	t.Fatalf("no row %s on %s", id, threadID)
 	return nil
 }
 
@@ -128,11 +128,11 @@ func TestControls(t *testing.T) {
 			panic("the core fell over")
 		}
 	}
-	failCase, inv := openCase(t, l, "shop/fail")
+	failThread, inv := openThread(t, l, "shop/fail")
 	awaitStatus(t, l, inv, dbos.WorkflowStatusError)
-	wantControls(t, "failed work", rowControls(t, l, failCase, inv), client.ReinvestigateControl(failCase))
+	wantControls(t, "failed work", rowControls(t, l, failThread, inv), client.ReinvestigateControl(failThread))
 	var re map[string]string
-	if code := steer(t, l, client.ReinvestigateControl(failCase), &re); code != 200 || re["investigation"] != inv {
+	if code := steer(t, l, client.ReinvestigateControl(failThread), &re); code != 200 || re["investigation"] != inv {
 		t.Fatalf("reinvestigate: %d %v, want %s resumed", code, re, inv)
 	}
 	awaitStatus(t, l, inv, dbos.WorkflowStatusSuccess)
@@ -144,13 +144,13 @@ func TestControls(t *testing.T) {
 	if ran := fs.twice(); len(ran) > 0 || twice != 0 {
 		t.Fatalf("the resumed work ran %v again; %d unit records twice", ran, twice)
 	}
-	wantControls(t, "answered work", rowControls(t, l, failCase, inv))
+	wantControls(t, "answered work", rowControls(t, l, failThread, inv))
 
 	// running work, waiting on a person: stop
-	askCase, inv := openCase(t, l, "shop/asks")
-	q := waitRow(t, l, askCase, "question")
+	askThread, inv := openThread(t, l, "shop/asks")
+	q := waitRow(t, l, askThread, "question")
 	stop := client.StopControl(inv)
-	wantControls(t, "running work", rowControls(t, l, askCase, inv), stop)
+	wantControls(t, "running work", rowControls(t, l, askThread, inv), stop)
 	var st map[string]string
 	if code := steer(t, l, stop, &st); code != 200 || st["stopped"] != flow.WfWork {
 		t.Fatalf("stop: %d %v", code, st)
@@ -159,18 +159,18 @@ func TestControls(t *testing.T) {
 	var outcome, reason, work, qstate string
 	var closed bool
 	l.srv.Pool.QueryRow(ctx, `select i.outcome, i.stop_reason, i.closed_at is not null, c.work, (select state from town.inbox where id = $2)
-		from town.investigations i join town.cases c on c.id = i.case_id where i.id = $1`, inv, q.ID).Scan(&outcome, &reason, &closed, &work, &qstate)
+		from town.investigations i join town.threads c on c.id = i.thread_id where i.id = $1`, inv, q.ID).Scan(&outcome, &reason, &closed, &work, &qstate)
 	if outcome != "stopped" || reason != "cancelled" || !closed || work != "idle" || qstate != "withdrawn" {
-		t.Fatalf("stopped work reads: outcome %s, reason %s, closed %v, case %s, its question %s", outcome, reason, closed, work, qstate)
+		t.Fatalf("stopped work reads: outcome %s, reason %s, closed %v, thread %s, its question %s", outcome, reason, closed, work, qstate)
 	}
-	wantControls(t, "stopped work", rowControls(t, l, askCase, inv))
+	wantControls(t, "stopped work", rowControls(t, l, askThread, inv))
 	if code := steer(t, l, stop, nil); code != 409 {
 		t.Fatalf("stop again: %d, want 409", code)
 	}
 
 	// a pending later look: stop cancels it; run anyway, it starts nothing
 	judge.Store("later")
-	laterCase, first := openCase(t, l, "shop/later")
+	laterThread, first := openThread(t, l, "shop/later")
 	look := first + ".later"
 	for deadline := time.Now().Add(90 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		ws, _ := dbos.ListWorkflows(d, dbos.WithFilterWorkflowIDs(look), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
@@ -181,21 +181,21 @@ func TestControls(t *testing.T) {
 			t.Fatal("no later look")
 		}
 	}
-	wantControls(t, "the ended work", rowControls(t, l, laterCase, first))
-	wantControls(t, "the pending look", rowControls(t, l, laterCase, look), client.StopControl(first))
+	wantControls(t, "the ended work", rowControls(t, l, laterThread, first))
+	wantControls(t, "the pending look", rowControls(t, l, laterThread, look), client.StopControl(first))
 	if code := steer(t, l, client.StopControl(first), &st); code != 200 || st["stopped"] != flow.WfIntake {
 		t.Fatalf("stop the look: %d %v", code, st)
 	}
 	awaitStatus(t, l, look, dbos.WorkflowStatusCancelled)
 	l.srv.Pool.QueryRow(ctx, `select stop_reason from town.investigations where id = $1`, first).Scan(&reason)
-	wantControls(t, "the cancelled look", rowControls(t, l, laterCase, look))
+	wantControls(t, "the cancelled look", rowControls(t, l, laterThread, look))
 	h, err := dbos.ResumeWorkflow[flow.ApplyOut](d, look, dbos.WithResumeQueue(flow.QueueCore))
 	var ran flow.ApplyOut
 	if err == nil {
 		ran, err = h.GetResult(dbos.WithHandleTimeout(60 * time.Second))
 	}
 	var invs int
-	l.srv.Pool.QueryRow(ctx, `select count(*) from town.investigations where case_id = $1`, laterCase).Scan(&invs)
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.investigations where thread_id = $1`, laterThread).Scan(&invs)
 	if err != nil || reason != "cancelled" || ran.Outcome != "cancelled" || invs != 1 {
 		t.Fatalf("the cancelled look, run anyway: %v %+v; first's reason %s; %d investigations", err, ran, reason, invs)
 	}

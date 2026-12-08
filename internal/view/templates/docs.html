@@ -3,7 +3,7 @@ are written here; settings, tables, knowledge types, watches and connections are
 town, so a page shows this town as it is. A watch's respond line and a connection's label are data. */}}
 {{define "part-docs"}}<div class="kcols">
 <nav class="ktypes doctree"><h2>Documentation</h2>
-{{$d := .Doc}}{{range $g := (list "The town|overview settings" "Town architecture|parts workflows durable" "Work|cases investigations agents roles inbox" "Watches and commands|watches commands" "Access and health|connections health" "Knowledge|graph search playbooks compaction" "Reference|ids database cli")}}
+{{$d := .Doc}}{{range $g := (list "The town|overview settings" "Town architecture|parts workflows durable" "Work|threads investigations agents roles inbox" "Watches and commands|watches commands" "Access and health|connections health" "Knowledge|graph search playbooks compaction" "Reference|ids database cli")}}
 <details open><summary>{{index (split $g "|") 0}}</summary><ul class="lane">
 {{range $p := (split (index (split $g "|") 1) " ")}}<li><a href="?doc={{$p}}#docs"{{if eq $p $d}} class="on"{{end}}>{{doctitle $p}}</a></li>{{end}}</ul></details>{{end}}
 </nav>
@@ -13,7 +13,7 @@ town, so a page shows this town as it is. A watch's respond line and a connectio
 <p>pw-town is a small town of agents that does platform legwork for one engineer, the overseer. Scripts notice things, a planner decides what to look at, workers look, and you decide.</p>
 <ol>
 <li><b>A watch notices.</b> A watch is a plain script on a schedule. Each line it prints is one thing wrong right now. No model runs inside it.</li>
-<li><b>A Case opens.</b> Each new finding opens a Case: the one place where everything about that thing is kept.</li>
+<li><b>A Thread opens.</b> Each new finding opens a Thread: the one place where everything about that thing is kept.</li>
 <li><b>An investigation runs.</b> The Mayor (a model) writes a plan of steps; workers (models) carry it out, each within the agreements of the connections its step uses; the Mayor judges the results and answers or asks for another round.</li>
 <li><b>You decide.</b> Anything that needs you waits in the Inbox: a question, a plan to confirm, an approval, an answer to read.</li>
 <li><b>The town remembers.</b> What was found goes into Town knowledge, and the next run reads it before it looks anywhere else.</li>
@@ -22,9 +22,9 @@ town, so a page shows this town as it is. A watch's respond line and a connectio
 <p>Workers run on your machine with your shell, as you would: any tool you have, they have. For each connection (a tool and the town's own login for it) you make an agreement, and the worker is told it and keeps it. A short never list per connection is stopped by a hook, and every command a worker runs is recorded. The Mayor plans and judges and runs nothing against your systems.</p>
 <p>This page is read-only: nothing on it submits. Where something can be changed, it shows the command to run in your session.</p>
 <h3>The Town Hall</h3>
-<p>The sidebar holds the town's status (health, runners seen, what needs you, open Cases) and three groups of pages.</p>
+<p>The sidebar holds the town's status (health, runners seen, what needs you, open Threads) and three groups of pages.</p>
 <table><tr><th>Group</th><th>Pages</th><th>For</th></tr>
-<tr><td>Runtime</td><td>Inbox, Activity, Cases</td><td>What needs you, what runs now, and every open Case with its investigations.</td></tr>
+<tr><td>Runtime</td><td>Inbox, Activity, Threads</td><td>What needs you, what runs now, and every open Thread with its investigations.</td></tr>
 <tr><td>Context</td><td>Knowledge, Playbooks, Roles</td><td>What the town knows and how it works: the graph, the procedures it follows, the kinds of worker.</td></tr>
 <tr><td>Configuration</td><td>Connections, Health, Config, Documentation</td><td>The town's logins and agreements, its own checks, its settings and models, and this manual.</td></tr>
 </table>
@@ -33,7 +33,7 @@ town, so a page shows this town as it is. A watch's respond line and a connectio
 {{define "doc-parts"}}
 <table><tr><th>Part</th><th>Where it runs</th><th>What it does</th></tr>
 <tr><td>core</td><td>Docker</td><td>The API, the workflows (on DBOS), this page.</td></tr>
-<tr><td>postgres</td><td>Docker</td><td>All state: Cases, investigations, tasks, calls, watches, knowledge.</td></tr>
+<tr><td>postgres</td><td>Docker</td><td>All state: Threads, investigations, tasks, calls, watches, knowledge.</td></tr>
 <tr><td>workers runner</td><td>Docker</td><td>Mayor turns. Has no connection.</td></tr>
 <tr><td>local runner</td><td>your machine</td><td>Worker steps, with your shell and the town's connections. Also runs the watch scripts, which call the real tools through them, and the Doctor.</td></tr>
 <tr><td>the <code>/pw</code> skill</td><td>your Claude Code session</td><td>The front desk: setup, status, questions, approvals on your word.</td></tr>
@@ -53,30 +53,30 @@ pw stop      halt every agent at once (the kill switch); pw start lets them run 
 <tr><td><code>schedule</code></td><td>core</td><td>Fires on a cron and starts its target: a watch's <code>probe</code>, or <code>intake</code> with a job's goal. A job (<code>pw job</code>) is a goal and a role with no script; like a watch, it runs only once you approve it.</td><td>nothing</td></tr>
 <tr><td><code>probe</code></td><td>core</td><td>One run of a watch, on its schedule, by hand or as a trial: loads the watch and queues its script on the <code>watches</code> queue, one run at a time per watch.</td><td>nothing</td></tr>
 <tr><td><code>script</code></td><td>local runner</td><td>Runs the watch's script once, with the connections its header names.</td><td><b>the code</b>: the watch's own script</td></tr>
-<tr><td><code>intake</code></td><td>core</td><td>The one front door: a probe's findings, <code>pw ask</code>, <code>pw case reinvestigate</code>, an alert, a job's run and the Mayor's later look all come here. In one transaction it opens, refreshes and clears Cases and creates the investigations they call for; then it starts them. Nothing else starts <code>work</code>.</td><td>nothing</td></tr>
+<tr><td><code>intake</code></td><td>core</td><td>The one front door: a probe's findings, <code>pw ask</code>, <code>pw thread reinvestigate</code>, an alert, a job's run and the Mayor's later look all come here. In one transaction it opens, refreshes and clears Threads and creates the investigations they call for; then it starts them. Nothing else starts <code>work</code>.</td><td>nothing</td></tr>
 <tr><td><code>work</code></td><td>core</td><td>An investigation: acts on a plan, round after round, until it answers or stops.</td><td><b>the plan</b>: which steps, how many, in what order</td></tr>
 <tr><td><code>agent</code></td><td>a runner</td><td>One Claude run: a worker step or a Mayor turn.</td><td>the prompt</td></tr>
-<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>, and leaves town.telemetry's records older than <code>limits.telemetry_days</code> as their day's totals. Then it lets go of finished Cases (see Cases).</td><td>nothing</td></tr>
+<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>, and leaves town.telemetry's records older than <code>limits.telemetry_days</code> as their day's totals. Then it lets go of finished Threads (see Threads).</td><td>nothing</td></tr>
 </table>
 <h3>The dynamic core: one workflow that acts on a plan</h3>
 <p>An investigation is one <code>work</code> workflow with fixed code, but the code fixes the rules, not the steps:</p>
-<pre class="quote">read the Case, look for a playbook, get a plan, look up what the town knows
+<pre class="quote">read the Thread, look for a playbook, get a plan, look up what the town knows
 loop:
     start every ready step as a child agent workflow, wait for each
     the Mayor judges the results
         answer  write it and stop
         ask     wait for you
         more    add its steps to the plan, go round again
-        later   stop; after the wait, intake starts a new investigation on the Case
+        later   stop; after the wait, intake starts a new investigation on the Thread
                 with only the connections this one used, within the same limits
     a worker that asked you something is resumed with your reply</pre>
-<p>The same loop runs for every Case. What differs is the data it meets: the plan, what each worker found, each verdict of the Mayor, your replies. Each takes the loop down a different branch, so every Case leaves a different record. The Mayor and you decide; the workflow carries it out; DBOS keeps the score.</p>
+<p>The same loop runs for every Thread. What differs is the data it meets: the plan, what each worker found, each verdict of the Mayor, your replies. Each takes the loop down a different branch, so every Thread leaves a different record. The Mayor and you decide; the workflow carries it out; DBOS keeps the score.</p>
 <p>A replay works because everything that can differ comes back from the record: a Mayor turn or a worker step is a child workflow whose result is recorded, and a step's id is fixed (<code>&lt;investigation&gt;.&lt;step&gt;.&lt;attempt&gt;</code>), so a crash between starting a step and waiting for it never starts it twice.</p>
 <h3>From a finding to an answer</h3>
 <ol>
 <li>A watch's <code>schedule</code> ticks and starts its <code>probe</code>, which queues the run.</li>
 <li>The local runner takes the <code>script</code> and runs it. Each line it prints is a finding.</li>
-<li><code>intake</code> opens a Case for a new key. If the watch has a <code>respond:</code> line, the same transaction creates an investigation and starts it.</li>
+<li><code>intake</code> opens a Thread for a new key. If the watch has a <code>respond:</code> line, the same transaction creates an investigation and starts it.</li>
 <li>The investigation (<code>work</code>) builds its plan: the responder's one step, a playbook, or a Mayor turn.</li>
 <li>Each step is an <code>agent</code> workflow on a queue. A worker runs on the local runner with your shell and the step's connections; a Mayor turn runs on the workers runner with none.</li>
 <li>The Mayor judges; the loop answers, asks you, or plans another round.</li>
@@ -94,7 +94,7 @@ loop:
 {{define "doc-durable"}}
 <p>DBOS is a library in the core and the runners that keeps the record of running work in the town's Postgres. It owns execution; the town's own tables own the record people read.</p>
 <table><tr><th>DBOS owns</th><th>The town's tables own</th></tr>
-<tr><td>Whether a workflow runs, waits, failed or was cancelled; its attempts and deadline; its queue; which runner has it; its schedule; replay after a restart.</td><td>Cases, investigations and their answers, plans, each step's grant and record, the inbox, tool calls, spend, watch runs, knowledge, connections, health.</td></tr>
+<tr><td>Whether a workflow runs, waits, failed or was cancelled; its attempts and deadline; its queue; which runner has it; its schedule; replay after a restart.</td><td>Threads, investigations and their answers, plans, each step's grant and record, the inbox, tool calls, spend, watch runs, knowledge, connections, health.</td></tr>
 </table>
 <p>The town reads DBOS only through its client (listing, aggregates), never by SQL on its tables.</p>
 <h3>What it gives</h3>
@@ -104,7 +104,7 @@ loop:
 <li><b>Each step is started once.</b> A step's id is fixed, so a crash between starting it and waiting for it never starts it twice.</li>
 <li><b>One place for queues and schedules.</b> One run at a time per watch, one agent at a time per runner, each watch tick started once by whichever process fires it first.</li>
 <li><b>A dead runner does not hang an investigation.</b> A step past its deadline (2 h from the moment a runner took it) fails and is retried once.</li>
-<li><b>A failed investigation resumes.</b> <code>pw case reinvestigate</code> on it runs it again from the step that failed; every step it recorded before stands.</li>
+<li><b>A failed investigation resumes.</b> <code>pw thread reinvestigate</code> on it runs it again from the step that failed; every step it recorded before stands.</li>
 </ul>
 <h3>What running it costs</h3>
 <table><tr><th>Responsibility</th><th>Why</th></tr>
@@ -124,7 +124,7 @@ loop:
 <table><tr><th>Setting</th><th>What it does</th></tr>
 <tr><td><code>autonomy</code></td><td><code>extension</code>: the Mayor asks you before each further round. <code>autonomous</code>: it runs the next round without asking.</td></tr>
 <tr><td><code>agents.mayor.model</code>, <code>agents.worker.model</code></td><td>The model the Mayor and the workers run on. A role may name its own (<code># model:</code>). The Config page shows who runs on what and what each model was used for today.</td></tr>
-<tr><td><code>watermark</code></td><td>One line the workers end every pull request, issue and comment with, followed by the Case's id, so others see what came from the town and you can trace it back. Parts are separated by colons: <code>me:Platform Watch</code>. Empty: no line.</td></tr>
+<tr><td><code>watermark</code></td><td>One line the workers end every pull request, issue and comment with, followed by the Thread's id, so others see what came from the town and you can trace it back. Parts are separated by colons: <code>me:Platform Watch</code>. Empty: no line.</td></tr>
 <tr><td><code>limits.run_usd</code></td><td>The most one agent run may spend.</td></tr>
 <tr><td><code>limits.investigation_usd</code></td><td>The most one investigation may spend over all its rounds.</td></tr>
 <tr><td><code>limits.max_rounds</code></td><td>How many rounds an investigation gets before it must answer or ask you.</td></tr>
@@ -134,7 +134,7 @@ loop:
 <tr><td><code>limits.telemetry_days</code></td><td>How long town.telemetry keeps each record (90 by default). The same daily run leaves older records as one record per day, name and grouping labels with their count and sums, so the Trends tab shows the same figures.</td></tr>
 <tr><td><code>hitl</code></td><td>How long a worker's question waits for you, what happens then, and how many a step may ask.</td></tr>
 <tr><td><code>agents</code></td><td>The agent profiles: model, turns and spend per run.</td></tr>
-<tr><td><code>cases.flood</code></td><td>More new findings than this in one watch run open one Case for the run, not one each.</td></tr>
+<tr><td><code>threads.flood</code></td><td>More new findings than this in one watch run open one Thread for the run, not one each.</td></tr>
 </table>
 <div class="label">tune it in your session</div><pre class="quote">pw config get [path]
 pw config set limits.town_day_usd 30
@@ -143,35 +143,35 @@ pw config validate
 pw config apply</pre>
 {{end}}
 
-{{define "doc-cases"}}
-<p>A Case is one thing the town is looking at. Everything about it is kept on it: the findings, the investigations, what you said, the answer.</p>
-<table><tr><th>How a Case opens</th><th>What happens next</th></tr>
-<tr><td>A watch prints a finding with a new key</td><td>A Case opens. If the watch has a <code>respond:</code> line, an investigation starts at once.</td></tr>
-<tr><td>You ask: <code>pw ask "&lt;question&gt;"</code></td><td>A Case opens and the Mayor plans an investigation.</td></tr>
+{{define "doc-threads"}}
+<p>A Thread is one thing the town is looking at. Everything about it is kept on it: the findings, the investigations, what you said, the answer.</p>
+<table><tr><th>How a Thread opens</th><th>What happens next</th></tr>
+<tr><td>A watch prints a finding with a new key</td><td>A Thread opens. If the watch has a <code>respond:</code> line, an investigation starts at once.</td></tr>
+<tr><td>You ask: <code>pw ask "&lt;question&gt;"</code></td><td>A Thread opens and the Mayor plans an investigation.</td></tr>
 </table>
-<p>A Case is what the town works on now, and nothing else. A watch's Case is tied to the finding's key: one Case per key while it is work. Where a Case is comes from its finding, never from you. What a Case found is kept in Town knowledge, not in the list of Cases.</p>
-<table><tr><th>A Case is</th><th>When</th></tr>
-<tr><td><b>live</b></td><td>The watch's latest run printed its key. While it keeps printing it the Case is refreshed, not opened again.</td></tr>
-<tr><td><b>gone</b></td><td>A run no longer printed its key. If a later run prints it again, the same Case is live again.</td></tr>
-<tr><td><b>finished</b></td><td>Gone and seen by you for a day, with nothing running, no later look due and no open item under it; or a question of yours, answered and seen for a day. The daily upkeep lets go of it: the Case, its investigations and their record are deleted. Its answer is already on the knowledge node <code>work/&lt;case&gt;</code>, which gets a closing line with the Case's key (the address of the issue, pull request or alert), when it was seen and what it cost. A key that comes back later opens a new Case, and the town finds the old answer in Town knowledge.</td></tr>
+<p>A Thread is what the town works on now, and nothing else. A watch's Thread is tied to the finding's key: one Thread per key while it is work. Where a Thread is comes from its finding, never from you. What a Thread found is kept in Town knowledge, not in the list of Threads.</p>
+<table><tr><th>A Thread is</th><th>When</th></tr>
+<tr><td><b>live</b></td><td>The watch's latest run printed its key. While it keeps printing it the Thread is refreshed, not opened again.</td></tr>
+<tr><td><b>gone</b></td><td>A run no longer printed its key. If a later run prints it again, the same Thread is live again.</td></tr>
+<tr><td><b>finished</b></td><td>Gone and seen by you for a day, with nothing running, no later look due and no open item under it; or a question of yours, answered and seen for a day. The daily upkeep lets go of it: the Thread, its investigations and their record are deleted. Its answer is already on the knowledge node <code>work/&lt;thread&gt;</code>, which gets a closing line with the Thread's key (the address of the issue, pull request or alert), when it was seen and what it cost. A key that comes back later opens a new Thread, and the town finds the old answer in Town knowledge.</td></tr>
 </table>
-<p>What you do is mark a Case <b>seen</b>: you have read it, stop showing it to you. A seen Case leaves your inbox and stays seen while it is live and its finding says the same thing. It is unseen again when there is something new to read: the finding's <code>state</code> changes, the Case comes back after it was gone, or a new item for you opens under it in the inbox (an investigation's answer or question, a watch's notice). An investigation's answer stays on the Case as part of it.</p>
-<p>A paused watch runs no more, so its Cases are gone at once; when it runs again, a key it still prints makes its Case live again. A Case you ask about has no watch: it stays live until it is answered and you have seen it. Town Health and each watch's own Case are standing Cases: always there, always live, never in the unseen list; you settle their items one by one in the inbox.</p>
-<div class="label">in your session</div><pre class="quote">pw cases                         the live Cases and the ones you have not seen
-pw cases --state gone            the gone ones
-pw cases --unseen                only what you have not seen
-pw case show &lt;case&gt;             one Case in full
-pw case say &lt;case&gt; "&lt;words&gt;"    tell the Mayor something
-pw case seen &lt;case&gt;             mark it seen (pw case close does the same)
-pw case reinvestigate &lt;case&gt;    ask again: a failed investigation runs again from the step that failed, a stopped one is replaced</pre>
-<p>Seeing a Case accepts its answer and settles its notices; a question or plan an investigation waits on stays in the inbox, and a running investigation goes on.</p>
+<p>What you do is mark a Thread <b>seen</b>: you have read it, stop showing it to you. A seen Thread leaves your inbox and stays seen while it is live and its finding says the same thing. It is unseen again when there is something new to read: the finding's <code>state</code> changes, the Thread comes back after it was gone, or a new item for you opens under it in the inbox (an investigation's answer or question, a watch's notice). An investigation's answer stays on the Thread as part of it.</p>
+<p>A paused watch runs no more, so its Threads are gone at once; when it runs again, a key it still prints makes its Thread live again. A Thread you ask about has no watch: it stays live until it is answered and you have seen it. Town Health and each watch's own Thread are standing Threads: always there, always live, never in the unseen list; you settle their items one by one in the inbox.</p>
+<div class="label">in your session</div><pre class="quote">pw threads                         the live Threads and the ones you have not seen
+pw threads --state gone            the gone ones
+pw threads --unseen                only what you have not seen
+pw thread show &lt;thread&gt;             one Thread in full
+pw thread say &lt;thread&gt; "&lt;words&gt;"    tell the Mayor something
+pw thread seen &lt;thread&gt;             mark it seen (pw thread close does the same)
+pw thread reinvestigate &lt;thread&gt;    ask again: a failed investigation runs again from the step that failed, a stopped one is replaced</pre>
+<p>Seeing a Thread accepts its answer and settles its notices; a question or plan an investigation waits on stays in the inbox, and a running investigation goes on.</p>
 {{end}}
 
 {{define "doc-investigations"}}
-<p>An investigation is the town trying to answer one Case. One runs per Case at a time. Its short id is <code>I&lt;n&gt;</code>.</p>
+<p>An investigation is the town trying to answer one Thread. One runs per Thread at a time. Its short id is <code>I&lt;n&gt;</code>.</p>
 <ol>
-<li><b>Playbook.</b> The town looks for the playbook that matches the Case's goal.</li>
-<li><b>Route.</b> With a playbook, the Mayor plans from it. Without one, a watch's Case with a <code>respond:</code> line gets the responder: one worker step that follows that line, with the watch's logins. Every other Case goes to the Mayor.</li>
+<li><b>Playbook.</b> The town looks for the playbook that matches the Thread's goal.</li>
+<li><b>Route.</b> With a playbook, the Mayor plans from it. Without one, a watch's Thread with a <code>respond:</code> line gets the responder: one worker step that follows that line, with the watch's logins. Every other Case goes to the Mayor.</li>
 <li><b>Plan.</b> The Mayor writes a plan: 1 to 8 steps in a round, 16 in all. A step is one of two kinds.</li>
 <li><b>Knowledge.</b> The town looks up what it already knows for the goal, and gives it to every step.</li>
 <li><b>Steps run.</b> Steps with no <code>after:</code> run side by side; a step can be skipped by a rule over earlier results.</li>
@@ -180,7 +180,7 @@ pw case reinvestigate &lt;case&gt;    ask again: a failed investigation runs aga
 </ol>
 <table><tr><th>Step kind</th><th>What it is</th></tr>
 <tr><td><code>agent</code></td><td>A worker (a model) with one clear task and the logins the step names. It has a name: <code>&lt;domain&gt;-&lt;goal&gt;</code>.</td></tr>
-<tr><td><code>ask</code></td><td>A question to you. The Case waits.</td></tr>
+<tr><td><code>ask</code></td><td>A question to you. The Thread waits.</td></tr>
 </table>
 <div class="label">in your session</div><pre class="quote">pw work log &lt;inv&gt;      everything the investigation did
 pw plan ok &lt;inv&gt;       confirm the round the Mayor proposes
@@ -220,7 +220,7 @@ pw config apply</pre>
 <tr><td>Written by</td><td>You.</td><td>The Mayor, from work done; you correct and confirm.</td></tr>
 <tr><td>Kept in</td><td><code>town.defs</code>, kind <code>role</code>, one row per version.</td><td>Town knowledge, type <code>playbook</code>.</td></tr>
 </table>
-<p>A role with <code># quiet: true</code> in its header is for a watch's worker that does many small passes: its answers stay on the Case and put nothing in the Inbox; the watch's <code>notify</code> tells you when there is something for you.</p>
+<p>A role with <code># quiet: true</code> in its header is for a watch's worker that does many small passes: its answers stay on the Thread and put nothing in the Inbox; the watch's <code>notify</code> tells you when there is something for you.</p>
 <p>A role may name the connections its steps use and a model. Editing a role makes a new version and retires the one before; the history stays. Each agent task records the role it ran as. A role does not widen what a worker may do: the agreements on its connections still hold.</p>
 <h3>Roles in this town</h3>
 {{range .Ref.Roles}}<details data-k="role/{{.Name}}"><summary><b class="sid">{{.Short}}</b> <b>{{.Name}}</b> v{{.Version}} · {{.About}}{{with .Connections}} · connections {{join . ", "}}{{end}}{{with .Model}} · {{.}}{{end}}</summary><pre class="quote">{{.Body}}</pre></details>
@@ -236,7 +236,7 @@ pw role retire &lt;name&gt;</pre>
 <tr><td>approval of a watch</td><td>A new or changed watch, with its trial run.</td><td><code>pw watch approve &lt;name&gt;</code> puts it on its schedule.</td></tr>
 <tr><td>question</td><td>An agent or a plan asks you something.</td><td><code>pw reply &lt;rq&gt; "&lt;text&gt;"</code></td></tr>
 <tr><td>plan</td><td>The Mayor proposes another round, or has no valid plan.</td><td><code>pw plan ok &lt;inv&gt;</code>, <code>pw plan stop &lt;inv&gt;</code> or <code>pw plan submit</code></td></tr>
-<tr><td>answer</td><td>An investigation has answered, or a watch's finding has something for you.</td><td>Read it; <code>pw case seen &lt;case&gt;</code> or <code>pw inbox done &lt;rq&gt;</code></td></tr>
+<tr><td>answer</td><td>An investigation has answered, or a watch's finding has something for you.</td><td>Read it; <code>pw thread seen &lt;thread&gt;</code> or <code>pw inbox done &lt;rq&gt;</code></td></tr>
 <tr><td>advice</td><td>Something to know: a failing watch, spend near a limit.</td><td><code>pw inbox done &lt;rq&gt;</code></td></tr>
 </table>
 <p>An approval is given from your session, on your word. Nothing in a container can give one.</p>
@@ -249,17 +249,17 @@ pw role retire &lt;name&gt;</pre>
 # pw-watch: pods-crashing        the name
 # every: 10m                     1m to 24h
 # timeout: 60s                   30s by default, 5m at most
-# output: cases                 cases | knowledge
+# output: threads                 threads | knowledge
 # connections: kube-dev           the connections it uses; none named: all of them
 # role: investigator             the role its worker works as
 # passes: 3                      how often the worker may run on one finding as its state changes; once when left out
 # respond: "Find why this pod restarts."     the worker's task, at most 500 characters</pre>
 <p>Each line the script prints is one finding, as JSON: <code>{"key": "...", "summary": "...", "details": {...}}</code>. The key is what makes a finding the same finding on the next run.</p>
 <table><tr><th>The run prints</th><th>The town does</th></tr>
-<tr><td>a key it has not seen</td><td>opens a Case; with <code>respond:</code>, starts an investigation</td></tr>
-<tr><td>a key it printed before</td><td>refreshes that Case; a gone one is live again, and unseen</td></tr>
-<tr><td>no longer a key it printed</td><td>the Case is gone</td></tr>
-<tr><td>more than 50 findings</td><td>treats the run as a flood: one Case for the run</td></tr>
+<tr><td>a key it has not seen</td><td>opens a Thread; with <code>respond:</code>, starts an investigation</td></tr>
+<tr><td>a key it printed before</td><td>refreshes that Thread; a gone one is live again, and unseen</td></tr>
+<tr><td>no longer a key it printed</td><td>the Thread is gone</td></tr>
+<tr><td>more than 50 findings</td><td>treats the run as a flood: one Thread for the run</td></tr>
 </table>
 <h3>A finding that changes: state, respond, notify</h3>
 <p>A finding may say where the thing stands now, and the town reacts to the change. This is how a watch follows something to its end, such as a pull request until it can be merged, without a worker sitting and waiting.</p>
@@ -267,7 +267,7 @@ pw role retire &lt;name&gt;</pre>
 {"key": "&lt;url&gt;", "summary": "PR 12 waits for its checks", "state": "waiting", "respond": false}
 {"key": "&lt;url&gt;", "summary": "PR 12 is mergeable", "state": "mergeable", "respond": false, "notify": "PR 12 is mergeable: &lt;url&gt;"}</pre>
 <table><tr><th>Field</th><th>What the town does with it</th></tr>
-<tr><td><code>state</code></td><td>When it differs from the last run, the Case is unseen again. If no investigation of the Case is running, the watch's worker runs again, up to <code>passes</code> times. After the last pass you are told once that it is yours. A finding that prints the same state run after run leaves a seen Case seen.</td></tr>
+<tr><td><code>state</code></td><td>When it differs from the last run, the Thread is unseen again. If no investigation of the Thread is running, the watch's worker runs again, up to <code>passes</code> times. After the last pass you are told once that it is yours. A finding that prints the same state run after run leaves a seen Thread seen.</td></tr>
 <tr><td><code>respond: false</code></td><td>This state needs no worker: it waits, or it is done.</td></tr>
 <tr><td><code>notify</code></td><td>Puts one item in the Inbox, once per state. Together with a quiet role this is the only thing you hear.</td></tr>
 </table>
@@ -358,7 +358,7 @@ pw config set connections.grafana.check "gcx datasources list"   a check of your
 <h3>Time</h3>
 <p>A node's last activity is its newest entry, or its last change when it has none. Search windows and the "Active in the last" filter on the Knowledge page use it.</p>
 <h3>Who writes</h3>
-<p>You (<code>human</code>) and producers (<code>producer:&lt;name&gt;</code>: an investigation, a watch, an import). A type says which fields a producer may write, so the town cannot overwrite what you wrote. When an investigation answers, the town writes its Case as a <code>work/</code> node linked to the systems it concerns.</p>
+<p>You (<code>human</code>) and producers (<code>producer:&lt;name&gt;</code>: an investigation, a watch, an import). A type says which fields a producer may write, so the town cannot overwrite what you wrote. When an investigation answers, the town writes its Thread as a <code>work/</code> node linked to the systems it concerns.</p>
 <h3>Types in this town</h3>
 {{range .Ref.Types}}<details data-k="t/{{.Name}}"><summary><b>{{.Name}}</b></summary><pre class="quote tall">{{.Schema}}</pre></details>{{else}}<p class="muted">No type yet.</p>{{end}}
 <h3>The tables, as Postgres has them</h3>
@@ -438,7 +438,7 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 <tr><td><code>P1</code></td><td>a role</td><td>its name</td></tr>
 <tr><td><code>C2</code></td><td>a connection's agreement</td><td>the same</td></tr>
 <tr><td><code>H9</code></td><td>a health report</td><td>the same</td></tr>
-<tr><td></td><td>a Case</td><td><code>cs-jgyqxr</code></td></tr>
+<tr><td></td><td>a Thread</td><td><code>th-jgyqxr</code></td></tr>
 <tr><td></td><td>an inbox item</td><td><code>rq-247gtd</code></td></tr>
 <tr><td></td><td>a tool call</td><td><code>call-…</code></td></tr>
 <tr><td></td><td>a knowledge node</td><td><code>system/redpanda</code></td></tr>
@@ -452,7 +452,7 @@ pw watch pause W3</pre>
 <p>All of the town's state is in one Postgres database, in two schemas: <code>town</code> (work) and <code>knowledge</code> (what it knows). These are the tables as Postgres has them now.</p>
 {{range .Ref.Tables}}{{template "reftable" .}}{{else}}<p class="muted">No table.</p>{{end}}
 <table><tr><th>Table</th><th>Holds</th></tr>
-<tr><td><code>town.cases</code></td><td>Cases.</td></tr>
+<tr><td><code>town.threads</code></td><td>Threads.</td></tr>
 <tr><td><code>town.investigations</code>, <code>town.plans</code></td><td>Investigations and each version of their plan.</td></tr>
 <tr><td><code>town.tasks</code></td><td>One row per agent step and watch run: state, name, result, progress, runner.</td></tr>
 <tr><td><code>town.tool_calls</code></td><td>Every command run through a connection, by whom, its output, and the agreement it ran under.</td></tr>
@@ -471,7 +471,7 @@ pw watch pause W3</pre>
 <p>You talk to the town through your Claude Code session (the <code>/pw</code> skill), which runs these for you. Each takes <code>--help</code>.</p>
 <table><tr><th>To</th><th>Commands</th></tr>
 <tr><td>set up and run</td><td><code>init</code>, <code>skill install</code>, <code>secret claude</code>, <code>connection add|login|list|check</code>, <code>config get|set|validate|diff|apply</code>, <code>up</code>, <code>down</code>, <code>doctor</code>, <code>stop</code>, <code>start</code></td></tr>
-<tr><td>see</td><td><code>status</code>, <code>now</code>, <code>view</code>, <code>inbox</code>, <code>cases</code>, <code>case</code>, <code>work</code>, <code>know</code>, <code>id</code></td></tr>
+<tr><td>see</td><td><code>status</code>, <code>now</code>, <code>view</code>, <code>inbox</code>, <code>threads</code>, <code>thread</code>, <code>work</code>, <code>know</code>, <code>id</code></td></tr>
 <tr><td>work</td><td><code>ask</code>, <code>reply</code>, <code>plan</code>, <code>answer</code>, <code>x</code>, <code>role</code>, <code>watch</code></td></tr>
 </table>
 <p>From a session in another folder, prefix a command with <code>PW_TOWN=&lt;the town folder&gt;</code>.</p>

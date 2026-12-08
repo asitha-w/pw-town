@@ -200,16 +200,16 @@ func checkStuck(ctx context.Context, s *Server) ([]town.Issue, error) {
 }
 
 // checkDeadInvestigations finds a running investigation whose workflow DBOS will not resume: it
-// holds its Case until you ask again.
+// holds its Thread until you ask again.
 func checkDeadInvestigations(ctx context.Context, s *Server) ([]town.Issue, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	rows, err := s.Pool.Query(ctx, `select id, case_id from town.investigations where outcome is null order by id`)
+	rows, err := s.Pool.Query(ctx, `select id, thread_id from town.investigations where outcome is null order by id`)
 	if err != nil {
 		return nil, err
 	}
-	open, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Case string }])
+	open, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Thread string }])
 	if err != nil {
 		return nil, err
 	}
@@ -221,8 +221,8 @@ func checkDeadInvestigations(ctx context.Context, s *Server) ([]town.Issue, erro
 	var is []town.Issue
 	for _, o := range open {
 		if st, ok := dead[o.ID]; ok && len(is) < 20 {
-			is = append(is, town.NewIssue("investigation-dead", "investigation:"+o.ID, "Investigation "+o.ID+" on "+o.Case+" stopped and was not closed",
-				"workflow "+st, "pw case reinvestigate "+o.Case))
+			is = append(is, town.NewIssue("investigation-dead", "investigation:"+o.ID, "Investigation "+o.ID+" on "+o.Thread+" stopped and was not closed",
+				"workflow "+st, "pw thread reinvestigate "+o.Thread))
 		}
 	}
 	return is, err

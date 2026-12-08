@@ -45,7 +45,7 @@ func (c *Core) Halt(ctx context.Context, q inbox.Q, watch string) (string, error
 	if name == "watch_day_usd" {
 		body = fmt.Sprintf("Investigations of watch %s spent $%.2f today, reaching limits.watch_day_usd ($%.2f). Its new agent steps are refused until tomorrow (UTC) or until the limit is raised.", watch, spent, limit)
 	}
-	_, err = inbox.Open(ctx, q, inbox.Item{WaitKey: "spend:" + name + ":" + day, Case: "cs-health", Kind: "advice", Addressee: "session",
+	_, err = inbox.Open(ctx, q, inbox.Item{WaitKey: "spend:" + name + ":" + day, Thread: "th-health", Kind: "advice", Addressee: "session",
 		Subject: "limits:" + name, Body: body, Author: "core", Command: "pw config set limits." + name + " <usd>"})
 	return HaltSpend, err
 }

@@ -12,7 +12,7 @@ import (
 )
 
 // parts are the fragments of the Town Hall the script fetches on a stream event.
-var parts = []string{"header", "tabs", "attention", "agents", "watches", "investigations", "cases", "recent", "knowledge", "roles", "playbooks", "connections", "health", "engine", "trends", "config", "docs"}
+var parts = []string{"header", "tabs", "attention", "agents", "watches", "investigations", "threads", "recent", "knowledge", "roles", "playbooks", "connections", "health", "engine", "trends", "config", "docs"}
 
 // still are the parts that do not read the Town Hall snapshot: each reads its own data.
 var still = []string{"knowledge", "roles", "playbooks", "connections", "health", "engine", "trends", "config", "docs"}
@@ -64,10 +64,10 @@ func (h hallData) Need(group string) []client.Attention {
 	return out
 }
 
-// Work are the Cases the page lists (live or not yet seen: what the town works on now), or the standing ones.
-func (h hallData) Work(standing bool) []client.CaseRow {
-	var out []client.CaseRow
-	for _, t := range h.Cases {
+// Work are the Threads the page lists (live or not yet seen: what the town works on now), or the standing ones.
+func (h hallData) Work(standing bool) []client.ThreadRow {
+	var out []client.ThreadRow
+	for _, t := range h.Threads {
 		if t.Standing == standing {
 			out = append(out, t)
 		}
@@ -183,12 +183,12 @@ func word(key string) string {
 	return k
 }
 
-// case is the Case page: findings, plans, rounds and steps, results, answer, inbox rows.
-func (v *View) getCase(w http.ResponseWriter, r *http.Request) error {
-	p, err := v.Src.CasePage(r.Context(), r.PathValue("id"))
+// thread is the Thread page: findings, plans, rounds and steps, results, answer, inbox rows.
+func (v *View) getThread(w http.ResponseWriter, r *http.Request) error {
+	p, err := v.Src.ThreadPage(r.Context(), r.PathValue("id"))
 	if err != nil {
 		w.WriteHeader(http.StatusNotFound)
 		return v.render(w, "error", map[string]any{"Town": v.Name, "Error": err.Error()})
 	}
-	return v.render(w, "case", map[string]any{"Town": v.Name, "Title": p.Case.ID, "P": p})
+	return v.render(w, "thread", map[string]any{"Town": v.Name, "Title": p.Thread.ID, "P": p})
 }

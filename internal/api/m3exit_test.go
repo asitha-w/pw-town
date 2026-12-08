@@ -18,9 +18,9 @@ import (
 )
 
 // TestNormalDay walks a normal day with fake steps for claude: a watch's finding opens a
-// Case; the responder's investigation runs a worker whose prompt carries the respond text and what
+// Thread; the responder's investigation runs a worker whose prompt carries the respond text and what
 // Town knowledge holds about system/shop (the watch's nodes:); the judge answers; the answer lands on
-// system/shop's log; the watch stops printing the key, the signal clears and you close the Case.
+// system/shop's log; the watch stops printing the key, the signal clears and you close the Thread.
 func TestNormalDay(t *testing.T) {
 	l := startLiveTown(t, func(c *town.Config) {
 		c.Runners = append(c.Runners, town.Runner{Name: "watcher", Where: "docker", Serves: []string{"watches"}, ExecutorIDs: []string{"runner-x1"}})
@@ -46,34 +46,34 @@ func TestNormalDay(t *testing.T) {
 		"# respond: \"Find why the pod crash loops: its logs, its events, the last rollout. Change nothing.\"\ncat %s\n", out))
 	os.WriteFile(out, []byte(`{"key": "crashloop/shop/web", "summary": "CrashLoopBackOff, 14 restarts"}`+"\n"), 0o644)
 	tick(t, l, flow.WatchTickIn{Name: "crashloops", Kind: "tick"})
-	var caseID, inv, route string
-	if err := pool.QueryRow(ctx, `select t.id, t.investigation, i.route from town.cases t join town.investigations i on i.id = t.investigation
-		where t.key = 'crashloop/shop/web'`).Scan(&caseID, &inv, &route); err != nil || route != "responder" {
-		t.Fatalf("case %s, investigation %s, route %q: %v", caseID, inv, route, err)
+	var threadID, inv, route string
+	if err := pool.QueryRow(ctx, `select t.id, t.investigation, i.route from town.threads t join town.investigations i on i.id = t.investigation
+		where t.key = 'crashloop/shop/web'`).Scan(&threadID, &inv, &route); err != nil || route != "responder" {
+		t.Fatalf("thread %s, investigation %s, route %q: %v", threadID, inv, route, err)
 	}
 	if o := awaitInvestigation(t, l.srv.Core.F.Ctx, inv); o.Outcome != "answered" {
 		t.Fatalf("outcome %+v", o)
 	}
 	var state, answer string
-	pool.QueryRow(ctx, `select work, coalesce(answer, '') from town.cases where id = $1`, caseID).Scan(&state, &answer)
+	pool.QueryRow(ctx, `select work, coalesce(answer, '') from town.threads where id = $1`, threadID).Scan(&state, &answer)
 	es, _ := know.Entries(ctx, pool, "system/shop", "log", 0)
 	if state != "idle" || answer != found || len(es) != 1 || es[0].By != flow.Producer || !strings.Contains(es[0].Text, found) {
-		t.Fatalf("case %s %q; system/shop log %+v", state, answer, es)
+		t.Fatalf("thread %s %q; system/shop log %+v", state, answer, es)
 	}
 	os.WriteFile(out, nil, 0o644) // you fixed the config map
 	tick(t, l, flow.WatchTickIn{Name: "crashloops", Kind: "tick"})
 	var cleared bool
-	pool.QueryRow(ctx, `select gone_at is not null from town.cases where id = $1`, caseID).Scan(&cleared)
+	pool.QueryRow(ctx, `select gone_at is not null from town.threads where id = $1`, threadID).Scan(&cleared)
 	if !cleared {
 		t.Fatal("the signal did not clear")
 	}
-	if err := post(ctx, l.session, "/v1/cases/"+caseID+"/seen", map[string]string{}, nil); err != nil {
+	if err := post(ctx, l.session, "/v1/threads/"+threadID+"/seen", map[string]string{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var seen bool
-	pool.QueryRow(ctx, `select seen_at is not null from town.cases where id = $1`, caseID).Scan(&seen)
+	pool.QueryRow(ctx, `select seen_at is not null from town.threads where id = $1`, threadID).Scan(&seen)
 	if !seen {
-		t.Fatal("the case is not seen after pw case seen")
+		t.Fatal("the thread is not seen after pw thread seen")
 	}
 }
 
@@ -103,13 +103,13 @@ func TestAskStepCrash(t *testing.T) {
 			select {} // the core dies here
 		}
 	}
-	caseID, id := askCase(t, l, "why is checkout slow")
-	replyRow(t, l, waitRow(t, l, caseID, "question").ID, "shop-eu")
+	threadID, id := askThread(t, l, "why is checkout slow")
+	replyRow(t, l, waitRow(t, l, threadID, "question").ID, "shop-eu")
 	select {
 	case <-reached:
 	case <-time.After(90 * time.Second):
 		rs, _ := l.srv.Pool.Query(ctx, `select id, state, coalesce(fail_reason, '') from town.tasks union all
-			select id, kind || ' ' || state, coalesce(reply, '') from town.inbox where case_id = $1`, caseID)
+			select id, kind || ' ' || state, coalesce(reply, '') from town.inbox where thread_id = $1`, threadID)
 		for rs.Next() {
 			var a, b, c string
 			rs.Scan(&a, &b, &c)
@@ -134,7 +134,7 @@ func TestAskStepCrash(t *testing.T) {
 		t.Fatalf("steps ran twice: %v", tw)
 	}
 	var questions int
-	s2.Pool.QueryRow(ctx, `select count(*) from town.inbox where case_id = $1 and kind = 'question'`, caseID).Scan(&questions)
+	s2.Pool.QueryRow(ctx, `select count(*) from town.inbox where thread_id = $1 and kind = 'question'`, threadID).Scan(&questions)
 	if questions != 1 {
 		t.Fatalf("%d question rows, want 1 (not asked again after the crash)", questions)
 	}

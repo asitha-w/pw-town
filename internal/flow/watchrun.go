@@ -64,15 +64,15 @@ type ApplyIn struct {
 // KeepRuns is how many runs of each watch the history keeps.
 const KeepRuns = 20
 
-// WatchCaseKey starts the key of a watch's own Case: standing, one per watch, where its runs are.
-const WatchCaseKey = "watch/"
+// WatchThreadKey starts the key of a watch's own Thread: standing, one per watch, where its runs are.
+const WatchThreadKey = "watch/"
 
-// WatchCase is the id of a watch's own Case (recordRun makes it), the Case of its schedule, probe,
+// WatchThread is the id of a watch's own Thread (recordRun makes it), the Thread of its schedule, probe,
 // script and intake workflows.
-func WatchCase(name string) string { return "cs-w-" + name }
+func WatchThread(name string) string { return "th-w-" + name }
 
 // recordRun adds a run to the watch's history, drops what is older than the newest KeepRuns, and
-// says on the watch's own Case how the run went. The Case's words are built here from counts.
+// says on the watch's own Thread how the run went. The Thread's words are built here from counts.
 func recordRun(ctx context.Context, tx dbos.Tx, in ApplyIn, out ApplyOut) error {
 	if _, err := tx.Exec(ctx, `insert into town.watch_runs (id, name, version, kind, ok, findings, opened, resolved, error, output)
 		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (id) do nothing`,
@@ -88,10 +88,10 @@ func recordRun(ctx context.Context, tx dbos.Tx, in ApplyIn, out ApplyOut) error 
 	if !out.OK {
 		last = fmt.Sprintf("last run (%s): failed", in.Kind)
 	}
-	_, err := tx.Exec(ctx, `insert into town.cases (id, key, title, source, standing, summary, findings)
-		values ('cs-w-' || $1, $2 || $1, 'Watch ' || $1, 'watch', true, $3, $4)
-		on conflict (id) do update set summary = excluded.summary, findings = town.cases.findings + excluded.findings, last_seen_at = now()`,
-		in.Name, WatchCaseKey, last, out.Findings)
+	_, err := tx.Exec(ctx, `insert into town.threads (id, key, title, source, standing, summary, findings)
+		values ('th-w-' || $1, $2 || $1, 'Watch ' || $1, 'watch', true, $3, $4)
+		on conflict (id) do update set summary = excluded.summary, findings = town.threads.findings + excluded.findings, last_seen_at = now()`,
+		in.Name, WatchThreadKey, last, out.Findings)
 	return err
 }
 
@@ -107,8 +107,8 @@ type ApplyOut struct {
 	// Investigations are the runs of work the transaction created, started after it, or the one
 	// a signal resumed.
 	Investigations []Investigation `json:"investigations,omitempty"`
-	Case           string          `json:"case,omitempty"`    // a signal's Case
-	Outcome        string          `json:"outcome,omitempty"` // a signal's: started, running, resumed, no-case or cancelled
+	Thread         string          `json:"thread,omitempty"`  // a signal's Thread
+	Outcome        string          `json:"outcome,omitempty"` // a signal's: started, running, resumed, no-thread or cancelled
 }
 
 type watchDef struct {
@@ -123,13 +123,13 @@ type watchDef struct {
 func (c *Core) StartWatch(in WatchTickIn) (string, error) {
 	id := fmt.Sprintf("watch-%s-%s.%s", in.Name, in.Kind, strings.ToLower(inbox.NewID("")))
 	_, err := dbos.RunWorkflow(c.F.Ctx, c.probe, in, dbos.WithWorkflowID(id), dbos.WithQueue(c.F.Queues[QueueCore]),
-		dbos.WithWorkflowAttributes(attrs(WfProbe, WatchCase(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
+		dbos.WithWorkflowAttributes(attrs(WfProbe, WatchThread(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
 	return id, err
 }
 
 // probe is one run of a watch that StartWatch started.
 func (c *Core) probe(ctx dbos.Context, in WatchTickIn) (string, error) {
-	return c.runWatch(&run{c: c, ctx: ctx, wf: WfProbe, caseID: WatchCase(in.Name), watch: in.Name}, in)
+	return c.runWatch(&run{c: c, ctx: ctx, wf: WfProbe, threadID: WatchThread(in.Name), watch: in.Name}, in)
 }
 
 // AwaitWatch waits up to wait for a probe workflow; true when it has finished.
@@ -200,7 +200,7 @@ func (c *Core) runWatch(w *run, in WatchTickIn) (string, error) {
 	}
 	ah, err := dbos.RunWorkflow(ctx, c.intake, Signal{Kind: SigFindings, Run: &ApplyIn{Name: in.Name, Version: def.Version, Kind: in.Kind,
 		Run: id, Body: def.Body, Out: out}}, dbos.WithWorkflowID(id+".apply"), dbos.WithQueue(c.F.Queues[QueueCore]),
-		dbos.WithWorkflowAttributes(attrs(WfIntake, WatchCase(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
+		dbos.WithWorkflowAttributes(attrs(WfIntake, WatchThread(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
 	if err != nil {
 		return id, err
 	}
@@ -238,7 +238,7 @@ func (c *Core) script(ctx dbos.Context, in WatchTickIn, def watchDef) (string, W
 		Since: def.Since.UTC().Format(time.RFC3339)}
 	h, err := dbos.Enqueue[WatchRunOut](ctx, QueueWatches, WfScript, rin, dbos.WithEnqueueWorkflowID(run),
 		dbos.WithEnqueueQueuePartitionKey(in.Name), dbos.WithEnqueuePriority(uint(prio)), dbos.WithEnqueueTimeout(timeout+10*time.Minute),
-		dbos.WithEnqueueAttributes(attrs(WfScript, WatchCase(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
+		dbos.WithEnqueueAttributes(attrs(WfScript, WatchThread(in.Name), map[string]any{"watch": in.Name, "run": in.Kind})))
 	if err == nil {
 		out, err = h.GetResult(dbos.WithHandleTimeout(timeout + 10*time.Minute))
 	}
@@ -272,7 +272,7 @@ func (c *Core) watchConnections(s watch.Spec) []string {
 }
 
 // applyTx records a run in one transaction: a trial on its defs row; a tick in watch_state and the
-// watch's Cases, with the responder's investigations rows.
+// watch's Threads, with the responder's investigations rows.
 func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []watch.Finding, res ApplyOut) (ApplyOut, error) {
 	return dbos.RunAsTransaction(ctx, c.F.DS, func(tctx context.Context, tx dbos.Tx) (ApplyOut, error) {
 		if in.Kind == "trial" {
@@ -290,7 +290,7 @@ func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []w
 				return res, nil // a failed trial asks nobody: the Mayor fixes the script first
 			}
 			subject := fmt.Sprintf("def:watch/%s@%d", in.Name, in.Version)
-			_, err := inbox.Open(tctx, tx, inbox.Item{WaitKey: subject, Case: "cs-health", Kind: "approval", Addressee: "overseer",
+			_, err := inbox.Open(tctx, tx, inbox.Item{WaitKey: subject, Thread: "th-health", Kind: "approval", Addressee: "overseer",
 				Subject: subject, Body: approvalBody(s, res, in.Out.Output), Author: "core", Command: "pw watch approve " + in.Name})
 			res.Asked = err == nil
 			return res, err
@@ -308,20 +308,20 @@ func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []w
 			return res, err
 		}
 		out := res
-		if res.OK && s.Output == "cases" {
-			if err := c.applyCases(tctx, tx, in.Name, s, findings, &out); err != nil {
+		if res.OK && s.Output == "threads" {
+			if err := c.applyThreads(tctx, tx, in.Name, s, findings, &out); err != nil {
 				return out, err
 			}
 		}
 		if err := recordRun(tctx, tx, in, out); err != nil {
 			return out, err
 		}
-		_, err := tx.Exec(tctx, `insert into town.watch_state (name, version, last_run, last_run_at, last_ok, last_error, last_output, failures, live_cases)
+		_, err := tx.Exec(tctx, `insert into town.watch_state (name, version, last_run, last_run_at, last_ok, last_error, last_output, failures, live_threads)
 			values ($1, $2, $3, now(), $4, $5, $6, case when $4 then 0 else 1 end,
-				(select count(*) from town.cases where watch = $1 and not standing and gone_at is null))
+				(select count(*) from town.threads where watch = $1 and not standing and gone_at is null))
 			on conflict (name) do update set version = excluded.version, last_run = excluded.last_run, last_run_at = now(),
 				last_ok = excluded.last_ok, last_error = excluded.last_error, last_output = excluded.last_output, waiting_on = null,
-				failures = case when excluded.last_ok then 0 else town.watch_state.failures + 1 end, live_cases = excluded.live_cases`,
+				failures = case when excluded.last_ok then 0 else town.watch_state.failures + 1 end, live_threads = excluded.live_threads`,
 			in.Name, in.Version, in.Run, res.OK, nilIfEmpty(res.Error), runes.Cut(in.Out.Output, 4000, ""))
 		if err != nil {
 			return out, err
@@ -338,7 +338,7 @@ func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []w
 			return out, err
 		}
 		if failures == 3 { // one advice per version (wait key), not one per failure
-			_, err = inbox.Open(tctx, tx, inbox.Item{WaitKey: fmt.Sprintf("backoff:%s:%d", in.Name, in.Version), Case: "cs-health",
+			_, err = inbox.Open(tctx, tx, inbox.Item{WaitKey: fmt.Sprintf("backoff:%s:%d", in.Name, in.Version), Thread: "th-health",
 				Kind: "advice", Addressee: "session", Subject: "def:" + in.Name, Author: "core",
 				Body:    fmt.Sprintf("3 failed runs in a row; the next tick waits %s. Last error: %s", Backoff(every, failures), res.Error),
 				Command: "pw watch show " + in.Name})
@@ -348,18 +348,18 @@ func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []w
 	}, dbos.WithStepName("apply"))
 }
 
-// applyCases opens and feeds the watch's Cases and marks gone the ones whose key the run no longer
-// printed (watch.Plan), and creates the responder's investigations for the Cases it opens. A gone
-// Case whose key is printed again is live again and loses its seen mark.
-func (c *Core) applyCases(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, findings []watch.Finding, out *ApplyOut) error {
-	rows, err := tx.Query(ctx, `select id, key, gone_at is not null, grouped is not null from town.cases
+// applyThreads opens and feeds the watch's Threads and marks gone the ones whose key the run no longer
+// printed (watch.Plan), and creates the responder's investigations for the Threads it opens. A gone
+// Thread whose key is printed again is live again and loses its seen mark.
+func (c *Core) applyThreads(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, findings []watch.Finding, out *ApplyOut) error {
+	rows, err := tx.Query(ctx, `select id, key, gone_at is not null, grouped is not null from town.threads
 		where watch = $1 and not standing`, name)
 	if err != nil {
 		return err
 	}
-	var open []watch.Case
+	var open []watch.Thread
 	for rows.Next() {
-		var t watch.Case
+		var t watch.Thread
 		if err := rows.Scan(&t.ID, &t.Key, &t.Gone, &t.Flood); err != nil {
 			rows.Close()
 			return err
@@ -367,9 +367,9 @@ func (c *Core) applyCases(ctx context.Context, tx dbos.Tx, name string, s *watch
 		open = append(open, t)
 	}
 	rows.Close()
-	ch := watch.Plan(open, findings, true, c.Town.Cases.Flood)
+	ch := watch.Plan(open, findings, true, c.Town.Threads.Flood)
 	for id, f := range ch.Feed {
-		if _, err := tx.Exec(ctx, `update town.cases set findings = findings + 1, last_seen_at = now(), summary = $2,
+		if _, err := tx.Exec(ctx, `update town.threads set findings = findings + 1, last_seen_at = now(), summary = $2,
 			details = case when $3::jsonb is null then details else $3::jsonb || jsonb_build_object('_state', details->'_state') end,
 			`+backLive("")+` where id = $1`,
 			id, runes.Cut(f.Summary, 300, ""), nullJSON(f.Details)); err != nil {
@@ -384,7 +384,7 @@ func (c *Core) applyCases(ctx context.Context, tx dbos.Tx, name string, s *watch
 		if id == "" {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `update town.cases set gone_at = now() where id = $1`, id); err != nil {
+		if _, err := tx.Exec(ctx, `update town.threads set gone_at = now() where id = $1`, id); err != nil {
 			return err
 		}
 		out.Resolved++
@@ -393,38 +393,38 @@ func (c *Core) applyCases(ctx context.Context, tx dbos.Tx, name string, s *watch
 		keys := ch.Flood[:min(len(ch.Flood), 50)]
 		details, _ := json.Marshal(map[string]any{"keys": keys})
 		title := fmt.Sprintf("%s: %d findings at once", name, len(ch.Flood))
-		if ch.FloodCase != "" {
-			_, err := tx.Exec(ctx, `update town.cases set findings = findings + 1, grouped = $2, last_seen_at = now(),
-				summary = $3, details = $4 where id = $1`, ch.FloodCase, len(ch.Flood), title, details)
+		if ch.FloodThread != "" {
+			_, err := tx.Exec(ctx, `update town.threads set findings = findings + 1, grouped = $2, last_seen_at = now(),
+				summary = $3, details = $4 where id = $1`, ch.FloodThread, len(ch.Flood), title, details)
 			if err != nil {
 				return err
 			}
 			out.Refreshed++
 		} else {
 			f := watch.Finding{Key: name + "/flood", Summary: title, Details: details}
-			if err := c.openCase(ctx, tx, name, s, f, len(ch.Flood), out); err != nil {
+			if err := c.openThread(ctx, tx, name, s, f, len(ch.Flood), out); err != nil {
 				return err
 			}
 		}
 	}
 	for _, f := range ch.New {
-		if err := c.openCase(ctx, tx, name, s, f, 0, out); err != nil {
+		if err := c.openThread(ctx, tx, name, s, f, 0, out); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// backLive is the SET clause that makes a Case live, its columns read through prefix: a gone one
+// backLive is the SET clause that makes a Thread live, its columns read through prefix: a gone one
 // coming back also loses its seen mark (an update reads gone_at as it was before).
 func backLive(prefix string) string {
 	return strings.NewReplacer("%", prefix).Replace(`seen_at = case when %gone_at is null then %seen_at end,
 		seen_by = case when %gone_at is null then %seen_by end, gone_at = null`)
 }
 
-// openCase opens a Case for a finding, or feeds the one with its key that another source opened
-// (one Case per key). Only a Case it opens gets the watch's responder.
-func (c *Core) openCase(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, f watch.Finding, grouped int, out *ApplyOut) error {
+// openThread opens a Thread for a finding, or feeds the one with its key that another source opened
+// (one Thread per key). Only a Thread it opens gets the watch's responder.
+func (c *Core) openThread(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, f watch.Finding, grouped int, out *ApplyOut) error {
 	nodes := f.Nodes
 	if nodes == nil {
 		nodes = []string{}
@@ -435,12 +435,12 @@ func (c *Core) openCase(ctx context.Context, tx dbos.Tx, name string, s *watch.S
 	}
 	var id string
 	var inserted bool
-	err := tx.QueryRow(ctx, `insert into town.cases (id, key, title, source, watch, summary, details, nodes, findings, grouped)
+	err := tx.QueryRow(ctx, `insert into town.threads (id, key, title, source, watch, summary, details, nodes, findings, grouped)
 		values ($1, $2, $3, 'watch', $4, $5, coalesce($6::jsonb, '{}'), $7, 1, $8)
-		on conflict (key) do update set findings = town.cases.findings + 1, last_seen_at = now(),
-			summary = excluded.summary, `+backLive("town.cases.")+`
+		on conflict (key) do update set findings = town.threads.findings + 1, last_seen_at = now(),
+			summary = excluded.summary, `+backLive("town.threads.")+`
 		returning id, (xmax = 0)`,
-		inbox.NewID("cs-"), f.Key, runes.Cut(f.Summary, 120, ""), name, runes.Cut(f.Summary, 300, ""), nullJSON(f.Details), nodes, g).Scan(&id, &inserted)
+		inbox.NewID("th-"), f.Key, runes.Cut(f.Summary, 120, ""), name, runes.Cut(f.Summary, 300, ""), nullJSON(f.Details), nodes, g).Scan(&id, &inserted)
 	if err != nil {
 		return err
 	}
@@ -452,18 +452,18 @@ func (c *Core) openCase(ctx context.Context, tx dbos.Tx, name string, s *watch.S
 	return c.react(ctx, tx, name, s, id, f, true, out)
 }
 
-// react is what a finding asks for beyond feeding its Case. A new Case, or a finding whose state
-// has changed, takes the Case's seen mark away. A notice goes to the overseer, once per state.
-// The watch's responder starts for a new Case, and again when the finding's state has changed
-// since the last run, while no investigation of the Case is running and the watch's
+// react is what a finding asks for beyond feeding its Thread. A new Thread, or a finding whose state
+// has changed, takes the Thread's seen mark away. A notice goes to the overseer, once per state.
+// The watch's responder starts for a new Thread, and again when the finding's state has changed
+// since the last run, while no investigation of the Thread is running and the watch's
 // passes are not used up; after the last pass the overseer is told once.
-func (c *Core) react(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, caseID string, f watch.Finding, isNew bool, out *ApplyOut) error {
+func (c *Core) react(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec, threadID string, f watch.Finding, isNew bool, out *ApplyOut) error {
 	var prev string
 	var passes int
 	var running bool
-	if err := tx.QueryRow(ctx, `select coalesce(details->>'_state', ''), (select count(*) from town.investigations where case_id = $1 and started_by = $2),
-		exists(select 1 from town.investigations where case_id = $1 and outcome is null) from town.cases where id = $1`,
-		caseID, "watch:"+name).Scan(&prev, &passes, &running); err != nil {
+	if err := tx.QueryRow(ctx, `select coalesce(details->>'_state', ''), (select count(*) from town.investigations where thread_id = $1 and started_by = $2),
+		exists(select 1 from town.investigations where thread_id = $1 and outcome is null) from town.threads where id = $1`,
+		threadID, "watch:"+name).Scan(&prev, &passes, &running); err != nil {
 		return err
 	}
 	if running {
@@ -473,12 +473,12 @@ func (c *Core) react(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec
 	if !changed {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, `update town.cases set details = jsonb_set(details, '{_state}', to_jsonb($2::text)),
-		seen_at = null, seen_by = null where id = $1`, caseID, f.State); err != nil {
+	if _, err := tx.Exec(ctx, `update town.threads set details = jsonb_set(details, '{_state}', to_jsonb($2::text)),
+		seen_at = null, seen_by = null where id = $1`, threadID, f.State); err != nil {
 		return err
 	}
 	tell := func(key, text string) error {
-		_, err := inbox.Open(ctx, tx, inbox.Item{WaitKey: "notice:" + caseID + ":" + key, Case: caseID, Kind: "answer", Addressee: "session",
+		_, err := inbox.Open(ctx, tx, inbox.Item{WaitKey: "notice:" + threadID + ":" + key, Thread: threadID, Kind: "answer", Addressee: "session",
 			Subject: "notice:" + name, Body: text, Author: "core", Command: "pw inbox done {id}"})
 		return err
 	}
@@ -500,13 +500,13 @@ func (c *Core) react(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec
 	if nodes == nil {
 		nodes = []string{}
 	}
-	inv := Investigation{ID: inbox.NewID("ik"), Case: caseID}
+	inv := Investigation{ID: inbox.NewID("ik"), Thread: threadID}
 	inv.ID = inv.ID[:7]
-	if _, err := tx.Exec(ctx, `insert into town.investigations (id, case_id, started_by, goal, nodes, route) values ($1, $2, $3, $4, $5, 'responder')`,
-		inv.ID, caseID, "watch:"+name, s.Respond, nodes); err != nil {
+	if _, err := tx.Exec(ctx, `insert into town.investigations (id, thread_id, started_by, goal, nodes, route) values ($1, $2, $3, $4, $5, 'responder')`,
+		inv.ID, threadID, "watch:"+name, s.Respond, nodes); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `update town.cases set investigation = $2 where id = $1`, caseID, inv.ID); err != nil {
+	if _, err := tx.Exec(ctx, `update town.threads set investigation = $2 where id = $1`, threadID, inv.ID); err != nil {
 		return err
 	}
 	out.Investigations = append(out.Investigations, inv)
@@ -528,8 +528,8 @@ func nullJSON(b json.RawMessage) any {
 
 // Investigation is a responder investigation intake created.
 type Investigation struct {
-	ID   string `json:"id"`
-	Case string `json:"case"`
+	ID     string `json:"id"`
+	Thread string `json:"thread"`
 }
 
 func tail(stderr string) string {

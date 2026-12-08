@@ -214,13 +214,13 @@ func TestMayorRole(t *testing.T) {
 	}
 }
 
-// A town with a watermark tells its workers the line, with the Case's id; a town without says nothing.
+// A town with a watermark tells its workers the line, with the Thread's id; a town without says nothing.
 func TestWorkerPromptWatermark(t *testing.T) {
 	step := plan.Step{ID: "A", Prompt: "do"}
-	if p := plan.WorkerPrompt("g", step, nil, "", "cs-abc123", &town.Config{Watermark: "me:Platform Watch"}); !strings.Contains(p, "`me:Platform Watch:cs-abc123`") {
+	if p := plan.WorkerPrompt("g", step, nil, "", "th-abc123", &town.Config{Watermark: "me:Platform Watch"}); !strings.Contains(p, "`me:Platform Watch:th-abc123`") {
 		t.Errorf("no watermark line in\n%s", p)
 	}
-	if p := plan.WorkerPrompt("g", step, nil, "", "cs-abc123", &town.Config{}); strings.Contains(p, "watermark") {
+	if p := plan.WorkerPrompt("g", step, nil, "", "th-abc123", &town.Config{}); strings.Contains(p, "watermark") {
 		t.Errorf("a watermark in a town that has none:\n%s", p)
 	}
 }
@@ -250,7 +250,7 @@ func TestStepRole(t *testing.T) {
 	if err != nil || len(d.Steps[0].Uses) != 1 || d.Steps[0].Uses[0] != "kube" {
 		t.Fatalf("plan: %+v, %v", d, err)
 	}
-	if p := plan.WorkerPrompt("g", d.Steps[0], nil, "", "cs-1", cfg); !strings.Contains(p, "Your role: onboarder (version 3)") || !strings.Contains(p, "Do it like the last one.") {
+	if p := plan.WorkerPrompt("g", d.Steps[0], nil, "", "th-1", cfg); !strings.Contains(p, "Your role: onboarder (version 3)") || !strings.Contains(p, "Do it like the last one.") {
 		t.Errorf("brief:\n%s", p)
 	}
 	if o := plan.TownOffer(cfg); !strings.Contains(o, "- onboarder: Adds what is missing. Connections: kube.") {
@@ -261,7 +261,7 @@ func TestStepRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := plan.WorkerPrompt("g", d.Steps[0], nil, "", "cs-1", cfg); !strings.Contains(p, "part of the town's playbook playbook/stuck-sink (Sink stuck after restart)") || strings.Contains(p, "1. find it 2. restart") {
+	if p := plan.WorkerPrompt("g", d.Steps[0], nil, "", "th-1", cfg); !strings.Contains(p, "part of the town's playbook playbook/stuck-sink (Sink stuck after restart)") || strings.Contains(p, "1. find it 2. restart") {
 		t.Errorf("brief with a playbook:\n%s", p)
 	}
 	if o := plan.TownOffer(cfg); !strings.Contains(o, "- playbook/stuck-sink: Sink stuck after restart") {

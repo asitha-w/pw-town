@@ -88,7 +88,7 @@ func TestStepOnRunner(t *testing.T) {
 			once.Do(func() { panic(http.ErrAbortHandler) })
 		}
 	}
-	_, id := openCase(t, l, "shop/step")
+	_, id := openThread(t, l, "shop/step")
 	if out := awaitInvestigation(t, l.srv.Core.F.Ctx, id); out.Outcome != "answered" {
 		b, _ := os.ReadFile(sr.out)
 		t.Fatalf("outcome %+v\n%s", out, b)
@@ -131,7 +131,7 @@ func TestStepNoResult(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	startStepRunner(t, l, "")
-	_, id := openCase(t, l, "shop/noresult")
+	_, id := openThread(t, l, "shop/noresult")
 	if out := awaitInvestigation(t, l.srv.Core.F.Ctx, id); out.Outcome != "answered" {
 		t.Fatalf("outcome %+v", out)
 	}

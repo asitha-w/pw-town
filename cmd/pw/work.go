@@ -65,7 +65,7 @@ func newWork() *cobra.Command {
 			if l.Outcome != nil {
 				state = *l.Outcome
 			}
-			fmt.Fprintf(out, "%s on %s: %s\n%s · %d rounds · $%.2f\n", l.ID, l.Case, l.Goal, state, l.Rounds, l.CostUSD)
+			fmt.Fprintf(out, "%s on %s: %s\n%s · %d rounds · $%.2f\n", l.ID, l.Thread, l.Goal, state, l.Rounds, l.CostUSD)
 			for _, e := range l.Entries {
 				cost := ""
 				if e.USD > 0 {
@@ -80,7 +80,7 @@ func newWork() *cobra.Command {
 	logCmd.Flags().StringVar(&transcript, "transcript", "", "print this step's transcript")
 	w.AddCommand(logCmd, &cobra.Command{
 		Use:   "stop <inv>",
-		Short: "Stop an investigation now: it ends stopped, its steps are killed, its Case is free; or cancel the later look an ended one waits on",
+		Short: "Stop an investigation now: it ends stopped, its steps are killed, its Thread is free; or cancel the later look an ended one waits on",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var out struct{ Stopped string }

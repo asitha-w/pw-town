@@ -44,5 +44,5 @@ hitl:
   question_timeout: 4h
   on_question_timeout: assume
   max_questions_per_step: 2
-cases:
+threads:
   flood: 10

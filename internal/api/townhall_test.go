@@ -76,13 +76,13 @@ func getHall(t *testing.T, c *client.Client) client.TownHall {
 func TestTownHallSnapshot(t *testing.T) {
 	s, c := hallServer(t)
 	inboxRow := func(id, kind, addressee, subject, body, created string) string {
-		return `insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, body, author, created_at)
-			values ('` + id + `', '` + id + `', 'cs-health', '` + kind + `', '` + addressee + `', '` + subject + `', 'code title ` + id + `',
+		return `insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author, created_at)
+			values ('` + id + `', '` + id + `', 'th-health', '` + kind + `', '` + addressee + `', '` + subject + `', 'code title ` + id + `',
 			'` + body + `', 'task:ik1.v1.a.1', now() - interval '` + created + `')`
 	}
 	sqlExec(t, s,
-		`insert into town.cases (id, key, title, source, summary, work) values ('cs-a', 'k/a', 'pods in shop', 'watch', '`+hostile2+`', 'investigating')`,
-		`insert into town.investigations (id, case_id, started_by, goal) values ('ik1', 'cs-a', 'watch:w', 'why')`,
+		`insert into town.threads (id, key, title, source, summary, work) values ('th-a', 'k/a', 'pods in shop', 'watch', '`+hostile2+`', 'investigating')`,
+		`insert into town.investigations (id, thread_id, started_by, goal) values ('ik1', 'th-a', 'watch:w', 'why')`,
 		inboxRow("rq-note", "advice", "session", "town", hostile1, "2 days"), // older than every approval: still below them
 		inboxRow("rq-watch", "approval", "overseer", "def:watch/w@2", hostile1, "2 minutes"),
 		inboxRow("rq-ques", "question", "session", "task:ik1.v1.a.1", hostile1, "5 minutes"),
@@ -112,7 +112,7 @@ func TestTownHallSnapshot(t *testing.T) {
 		    now(), now() - interval '1 hour')`,
 		`insert into town.defs (kind, name, version, body, header, state, trial, proposed_by) values ('watch', 'w', 2,
 		   E'#!/bin/sh\n# pw-watch: w\npw x kubectl get pods -A\necho `+hostile1+`\n',
-		   '{"name": "w", "every": 3600000000000, "connections": ["kube"], "output": "cases"}', 'proposed', '{"ok": true, "findings": 2}', 'mayor')`,
+		   '{"name": "w", "every": 3600000000000, "connections": ["kube"], "output": "threads"}', 'proposed', '{"ok": true, "findings": 2}', 'mayor')`,
 	)
 	th := getHall(t, c)
 
@@ -148,7 +148,7 @@ func TestTownHallSnapshot(t *testing.T) {
 		}
 	}
 	cmds := map[string]string{"rq-watch": "pw watch approve w", "rq-ques": `pw reply rq-ques "<text>"`, "rq-plan": "pw plan submit ik1 <file>",
-		"rq-answ": "pw case seen cs-health", "rq-runr": "pw up", "rq-note": "pw inbox done rq-note", "rq-exp1": "",
+		"rq-answ": "pw thread seen th-health", "rq-runr": "pw up", "rq-note": "pw inbox done rq-note", "rq-exp1": "",
 		"watch-failing:watch:w": "pw watch show w", "town-stopped:town": "pw start"}
 	for id, cmd := range cmds {
 		if got[id].Command != cmd {
@@ -199,8 +199,8 @@ func TestTownHallSnapshot(t *testing.T) {
 			need++
 		}
 	}
-	if th.Town.NeedYou != need || th.Town.Cases != 1 || len(th.Cases) != 2 || th.Town.Health != "stopped" || th.Town.Runners < 1 {
-		t.Errorf("town line %+v (need %d, cases %d)", th.Town, need, len(th.Cases))
+	if th.Town.NeedYou != need || th.Town.Threads != 1 || len(th.Threads) != 2 || th.Town.Health != "stopped" || th.Town.Runners < 1 {
+		t.Errorf("town line %+v (need %d, threads %d)", th.Town, need, len(th.Threads))
 	}
 	ag := th.Agents
 	rows := map[string]client.AgentRow{}
@@ -213,14 +213,14 @@ func TestTownHallSnapshot(t *testing.T) {
 	if r := rows["ik1.v1.a.1"]; r.State != "parked" || r.WaitingOn != "rq-ques" {
 		t.Errorf("parked step: %+v", r)
 	}
-	if r := rows["ik1.v1.b.1"]; r.Last != hostile2 || !r.Quiet || r.Turns != 3 || r.Case != "cs-a" {
+	if r := rows["ik1.v1.b.1"]; r.Last != hostile2 || !r.Quiet || r.Turns != 3 || r.Thread != "th-a" {
 		t.Errorf("running step: %+v", r)
 	}
 	if rows["ik1.mayor.1"].Kind != "mayor" {
 		t.Errorf("mayor turn: %+v", rows["ik1.mayor.1"])
 	}
-	if th.Cases[1].ID != "cs-health" || th.Cases[0].Summary != hostile2 {
-		t.Errorf("cases %+v", th.Cases)
+	if th.Threads[1].ID != "th-health" || th.Threads[0].Summary != hostile2 {
+		t.Errorf("threads %+v", th.Threads)
 	}
 
 	// the Town Hall page renders this snapshot, the agents' text escaped
@@ -233,15 +233,15 @@ func TestTownHallSnapshot(t *testing.T) {
 	if strings.Contains(page, hostile1) || strings.Contains(page, hostile2) {
 		t.Error("the page shows agent text unescaped")
 	}
-	// and the Case page of cs-a: its investigation's steps and the summary, escaped
-	page = viewGet(t, s, "/cases/cs-a")
+	// and the Thread page of th-a: its investigation's steps and the summary, escaped
+	page = viewGet(t, s, "/threads/th-a")
 	for _, want := range []string{"Investigation ik1", "ik1.v1.b.1", "&#34;&gt;&lt;img src=x onerror=alert(2)&gt;"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("the Case page lacks %q", want)
+			t.Errorf("the Thread page lacks %q", want)
 		}
 	}
 	if strings.Contains(page, hostile2) {
-		t.Error("the Case page shows agent text unescaped")
+		t.Error("the Thread page shows agent text unescaped")
 	}
 }
 
@@ -298,7 +298,7 @@ func TestTownHallStream(t *testing.T) {
 		t.Fatalf("first event %q", ev)
 	}
 	start := time.Now()
-	if _, err := inbox.Open(ctx, inbox.Pgx(s.Pool), inbox.Item{WaitKey: "k1", Case: "cs-health", Kind: "advice", Addressee: "session",
+	if _, err := inbox.Open(ctx, inbox.Pgx(s.Pool), inbox.Item{WaitKey: "k1", Thread: "th-health", Kind: "advice", Addressee: "session",
 		Subject: "town", Author: "doctor"}); err != nil {
 		t.Fatal(err)
 	}
@@ -367,14 +367,14 @@ func TestInvestigationsTab(t *testing.T) {
 			id + `', 'step', '` + inv + `', '` + step + `', 'worker', 'agents', '` + token + `', '` + state + `', ` + progress + `, now() + interval '1 hour', now())`
 	}
 	sqlExec(t, s,
-		`insert into town.cases (id, key, title, source, work) values ('cs-a', 'k/a', '`+hostile1+`', 'watch', 'investigating'),
-		   ('cs-b', 'k/b', 'b', 'watch', 'investigating'), ('cs-c', 'k/c', 'c', 'watch', 'idle'), ('cs-d', 'k/d', 'd', 'watch', 'investigating')`,
-		`insert into town.investigations (id, case_id, started_by, goal, route, rounds, created_at) values
-		   ('ik1', 'cs-a', 'watch:w', '`+hostile2+`', 'mayor', 1, now() - interval '4 minutes'),
-		   ('ik2', 'cs-b', 'mayor', 'g2', 'responder', 0, now() - interval '3 minutes'),
-		   ('ik4', 'cs-d', 'overseer', 'g4', 'mayor', 1, now() - interval '1 minute')`,
-		`insert into town.investigations (id, case_id, started_by, goal, outcome, answer, closed_at, created_at)
-		   values ('ik3', 'cs-c', 'mayor', 'g3', 'answered', 'x', now(), now() - interval '10 minutes')`,
+		`insert into town.threads (id, key, title, source, work) values ('th-a', 'k/a', '`+hostile1+`', 'watch', 'investigating'),
+		   ('th-b', 'k/b', 'b', 'watch', 'investigating'), ('th-c', 'k/c', 'c', 'watch', 'idle'), ('th-d', 'k/d', 'd', 'watch', 'investigating')`,
+		`insert into town.investigations (id, thread_id, started_by, goal, route, rounds, created_at) values
+		   ('ik1', 'th-a', 'watch:w', '`+hostile2+`', 'mayor', 1, now() - interval '4 minutes'),
+		   ('ik2', 'th-b', 'mayor', 'g2', 'responder', 0, now() - interval '3 minutes'),
+		   ('ik4', 'th-d', 'overseer', 'g4', 'mayor', 1, now() - interval '1 minute')`,
+		`insert into town.investigations (id, thread_id, started_by, goal, outcome, answer, closed_at, created_at)
+		   values ('ik3', 'th-c', 'mayor', 'g3', 'answered', 'x', now(), now() - interval '10 minutes')`,
 		planOf("ik1", `{"id": "a", "do": "agent"}, {"id": "b", "do": "agent"}, {"id": "c", "do": "agent"}, {"id": "q", "do": "ask", "question": "which ns?"}, {"id": "e", "do": "agent"}`),
 		planOf("ik2", `{"id": "a", "do": "agent"}, {"id": "z", "do": "agent"}`),
 		planOf("ik3", `{"id": "a", "do": "agent"}`),
@@ -382,9 +382,9 @@ func TestInvestigationsTab(t *testing.T) {
 		task("ik1.b.1", "ik1", "b", "running", "x", `'{"last": "`+strings.ReplaceAll(hostile2, `"`, `\"`)+`"}'`),
 		task("ik1.mayor.1", "ik1", "mayor", "done", "x", "null"),
 		task("ik2.a.1", "ik2", "a", "running", "", "null"),
-		`insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, body, author) values
-		   ('rq-ask', 'ik1:question:1', 'cs-a', 'question', 'session', 'inv:ik1', 't', 'which ns?', 'mayor'),
-		   ('rq-more', 'ik4:plan:1', 'cs-d', 'plan', 'session', 'inv:ik4', 't', 'The Mayor wants another round: more', 'core')`,
+		`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author) values
+		   ('rq-ask', 'ik1:question:1', 'th-a', 'question', 'session', 'inv:ik1', 't', 'which ns?', 'mayor'),
+		   ('rq-more', 'ik4:plan:1', 'th-d', 'plan', 'session', 'inv:ik4', 't', 'The Mayor wants another round: more', 'core')`,
 		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, result, expires_at) values
 		   ('ik4.mayor.1', 'step', 'ik4', 'mayor', 'mayor', 'agents:staff', 'x', 'done',
 		    '{"verdict": "more", "why": "w", "steps": [{"id": "n", "do": "agent", "prompt": "next"}]}', now())`,
@@ -411,7 +411,7 @@ func TestInvestigationsTab(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	ik1 := invs["ik1"]
-	if ik1.Group != "waiting" || len(ik1.Waiting) != 1 || ik1.CaseTitle != hostile1 || ik1.Goal != hostile2 || ik1.CostUSD != 0.25 ||
+	if ik1.Group != "waiting" || len(ik1.Waiting) != 1 || ik1.ThreadTitle != hostile1 || ik1.Goal != hostile2 || ik1.CostUSD != 0.25 ||
 		ik1.Round != 1 || ik1.MaxRounds != s.Town.Limits.MaxRounds || ik1.Route != "mayor" {
 		t.Errorf("ik1: %+v", ik1)
 	}
@@ -432,7 +432,7 @@ func TestInvestigationsTab(t *testing.T) {
 	}
 
 	page := viewGet(t, s, "/")
-	for _, want := range []string{`<div id="p-investigations" class="sub">`, `href="#cases"`, "Investigations",
+	for _, want := range []string{`<div id="p-investigations" class="sub">`, `href="#threads"`, "Investigations",
 		"wait on you", "ended, the last ten", `class="step current st-running"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)
@@ -448,8 +448,8 @@ func TestInvestigationsTab(t *testing.T) {
 func TestShortIDs(t *testing.T) {
 	s, c := hallServer(t)
 	sqlExec(t, s,
-		`insert into town.cases (id, key, title, source, work) values ('cs-a', 'k/a', 'pods', 'watch', 'investigating')`,
-		`insert into town.investigations (id, case_id, started_by, goal) values ('ik1', 'cs-a', 'watch:w', 'why')`,
+		`insert into town.threads (id, key, title, source, work) values ('th-a', 'k/a', 'pods', 'watch', 'investigating')`,
+		`insert into town.investigations (id, thread_id, started_by, goal) values ('ik1', 'th-a', 'watch:w', 'why')`,
 		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, expires_at) values
 		   ('ik1.v1.a.1', 'step', 'ik1', 'a', 'worker', 'agents', 'x', 'running', now() + interval '1 hour')`,
 		`insert into town.tasks (id, kind, queue, token_hash, expires_at) values ('watch-w-1', 'watch', 'watches', 'x', now())`,

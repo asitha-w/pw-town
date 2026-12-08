@@ -67,8 +67,8 @@ func TestQuestionParks(t *testing.T) {
 	t.Cleanup(f.Shutdown)
 	l.srv.Pool.Exec(ctx, `insert into knowledge.nodes (id, type, title, updated_by) values ('system/shop', 'system', 'shop', 'test')`)
 
-	caseID, id := askCase(t, l, "why is checkout slow")
-	row := waitRow(t, l, caseID, "question")
+	threadID, id := askThread(t, l, "why is checkout slow")
+	row := waitRow(t, l, threadID, "question")
 	a := id + ".A.1"
 	if row.Subject != "task:"+a || !strings.Contains(row.Body, "Which namespace runs checkout?") || len(row.Options) != 2 {
 		t.Fatalf("question row %+v", row)
@@ -117,8 +117,8 @@ func TestQuestionParks(t *testing.T) {
 func TestQuestionLimitsAndTell(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
-	l.srv.Pool.Exec(ctx, `insert into town.cases (id, key, title, source) values ('cs-q', 'q', 'q', 'overseer')`)
-	l.srv.Pool.Exec(ctx, `insert into town.investigations (id, case_id, started_by, goal) values ('ikq0001', 'cs-q', 'overseer', 'g')`)
+	l.srv.Pool.Exec(ctx, `insert into town.threads (id, key, title, source) values ('th-q', 'q', 'q', 'overseer')`)
+	l.srv.Pool.Exec(ctx, `insert into town.investigations (id, thread_id, started_by, goal) values ('ikq0001', 'th-q', 'overseer', 'g')`)
 	l.srv.Pool.Exec(ctx, `insert into town.tasks (id, kind, investigation, step, attempt, queue, profile, token_hash, scope, expires_at, questions)
 		values ('ikq0001.A.1', 'step', 'ikq0001', 'A', 1, 'agents', 'worker', '', '{"connections": ["kube"]}', now() + interval '1 hour', 1),
 		       ('ikq0001.A.1.c1', 'step', 'ikq0001', 'A', 1, 'agents', 'worker', '', '{"connections": ["kube"]}', now() + interval '1 hour', 1)`)
@@ -160,9 +160,9 @@ func TestParkRecovery(t *testing.T) {
 				}
 				return result(map[string]any{"finding": in.Prompt, "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}, "confidence": 0.5})
 			})
-			caseID, id := askCase(t, l, "q")
+			threadID, id := askThread(t, l, "q")
 			if onTimeout == "" {
-				row := waitRow(t, l, caseID, "question")
+				row := waitRow(t, l, threadID, "question")
 				l.stop()
 				// the reply commits through another process of the app while the core is down
 				if err := inboxCloseVia(t, l, fs, row.ID, "shop-eu"); err != nil {

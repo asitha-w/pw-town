@@ -26,7 +26,7 @@ type Finding struct {
 }
 
 // Findings reads a run's output: one JSON object per line, or nothing. A line that is not such an
-// object, output over the cap or a non-zero exit fails the run, and a failed run changes no Case.
+// object, output over the cap or a non-zero exit fails the run, and a failed run changes no Thread.
 func (s Spec) Findings(stdout []byte, exit int) ([]Finding, error) {
 	if err := s.checkRun(stdout, exit); err != nil {
 		return nil, err

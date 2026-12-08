@@ -10,20 +10,20 @@ import (
 	"github.com/asitha-w/pw-town/internal/inbox"
 )
 
-// CasePage is what the View's Case page shows: the Case, its run trace, the work logs of its last
-// five investigations (newest first), its inbox rows and, for a watch's own Case, its runs.
-func (s *Server) CasePage(ctx context.Context, id string) (client.CasePage, error) {
-	var p client.CasePage
-	t := &p.Case
+// ThreadPage is what the View's Thread page shows: the Thread, its run trace, the work logs of its last
+// five investigations (newest first), its inbox rows and, for a watch's own Thread, its runs.
+func (s *Server) ThreadPage(ctx context.Context, id string) (client.ThreadPage, error) {
+	var p client.ThreadPage
+	t := &p.Thread
 	err := s.Pool.QueryRow(ctx, `select id, title, case when gone_at is null then 'live' else 'gone' end, seen_at is not null or standing, work,
 		coalesce(watch, ''), key, coalesce(summary, ''), findings, grouped, first_seen_at, coalesce(investigation, ''), standing,
-		coalesce(answer, ''), coalesce(answered_by, '') from town.cases where id = $1`, id).
+		coalesce(answer, ''), coalesce(answered_by, '') from town.threads where id = $1`, id).
 		Scan(&t.ID, &t.Title, &t.State, &t.Seen, &t.Work, &t.Watch, &t.Key, &t.Summary, &t.Findings, &t.Grouped, &t.Opened, &t.Investigation, &t.Standing,
 			&p.Answer, &p.AnsweredBy)
 	if err != nil {
-		return p, fmt.Errorf("no case %s", id)
+		return p, fmt.Errorf("no thread %s", id)
 	}
-	ids, err := collect[struct{ ID string }](ctx, s, `select id from town.investigations where case_id = $1 order by created_at desc limit 5`, id)
+	ids, err := collect[struct{ ID string }](ctx, s, `select id from town.investigations where thread_id = $1 order by created_at desc limit 5`, id)
 	if err != nil {
 		return p, err
 	}
@@ -34,7 +34,7 @@ func (s *Server) CasePage(ctx context.Context, id string) (client.CasePage, erro
 		}
 		p.Investigations = append(p.Investigations, l)
 	}
-	if name, ok := strings.CutPrefix(t.Key, flow.WatchCaseKey); ok {
+	if name, ok := strings.CutPrefix(t.Key, flow.WatchThreadKey); ok {
 		if p.Runs, err = s.watchRuns(ctx, name); err != nil {
 			return p, err
 		}
@@ -42,7 +42,7 @@ func (s *Server) CasePage(ctx context.Context, id string) (client.CasePage, erro
 	if p.Trace, err = s.trace(ctx, id); err != nil {
 		return p, err
 	}
-	rows, err := inbox.List(ctx, inbox.Pgx(s.Pool), inbox.Filter{All: true, Case: id})
+	rows, err := inbox.List(ctx, inbox.Pgx(s.Pool), inbox.Filter{All: true, Thread: id})
 	for _, r := range rows {
 		p.Inbox = append(p.Inbox, client.InboxLine{ID: r.ID, Kind: r.Kind, State: r.State, Title: r.Title, Body: r.Body, Author: r.Author,
 			Command: r.Command, At: r.CreatedAt, Reply: str(r.Reply), RepliedBy: str(r.RepliedBy)})

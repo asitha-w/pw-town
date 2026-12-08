@@ -28,8 +28,8 @@ import (
 
 // InvestigationIn is the investigation workflow's input.
 type InvestigationIn struct {
-	ID   string `json:"id"`
-	Case string `json:"case"`
+	ID     string `json:"id"`
+	Thread string `json:"thread"`
 }
 
 // InvestigationOut is how it ended.
@@ -132,7 +132,7 @@ type resumed struct {
 }
 
 func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (InvestigationOut, error) {
-	r := &inv{run: run{c: c, ctx: ctx, wf: WfWork, caseID: in.Case}, id: in.ID, results: map[string]any{}, status: map[string]string{},
+	r := &inv{run: run{c: c, ctx: ctx, wf: WfWork, threadID: in.Thread}, id: in.ID, results: map[string]any{}, status: map[string]string{},
 		fails: map[string]string{}, attempt: map[string]int{}, parks: map[string]parked{}, cont: map[string]resumed{}, prompts: map[string]string{}, ks: map[string]int{}}
 	// The start reads are the part a burst of investigations runs together: they wait for a start
 	// slot, so a hundred at once queue here and leave the pool to the API and the rest of the town.
@@ -187,7 +187,7 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 	if err := r.unit(Unit{Name: UnitKnow}, func(rec *Rec) error {
 		var err error
 		k, err = dbos.RunAsStep(ctx, func(sctx context.Context) (known, error) {
-			return c.knownNodes(sctx, r.id, r.caseID, r.brief.Goal, r.brief.Nodes, r.doc.Nodes)
+			return c.knownNodes(sctx, r.id, r.threadID, r.brief.Goal, r.brief.Nodes, r.doc.Nodes)
 		}, dbos.WithStepName("knowledge"))
 		rec.Labels["know"], rec.Measures["nodes"] = "load", float64(len(k.Nodes))
 		return err
@@ -276,7 +276,7 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 	}
 }
 
-// startInvestigation reads the investigation and its Case, routes it, and sets the Case to
+// startInvestigation reads the investigation and its Thread, routes it, and sets the Thread to
 // investigating, in one transaction.
 func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in InvestigationIn) (invStart, error) {
 	var st invStart
@@ -286,7 +286,7 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 	err := tx.QueryRow(ctx, `select i.outcome, i.route, i.goal, i.nodes, t.key, t.title, coalesce(t.summary,''),
 		t.source, coalesce(t.watch,''), coalesce((select array_agg(e->>'text') from jsonb_array_elements(t.details->'said') e), '{}'),
 		coalesce(t.details::text, '{}'), coalesce(i.follows, ''), i.uses
-		from town.investigations i join town.cases t on t.id = i.case_id where i.id = $1`, in.ID).
+		from town.investigations i join town.threads t on t.id = i.thread_id where i.id = $1`, in.ID).
 		Scan(&outcome, &route, &s.Goal, &s.Nodes, &key, &st.Brief.Title, &summary, &s.Source, &s.Watch, &st.Brief.Said, &details, &st.Follows, &st.Uses)
 	if err != nil {
 		return st, fmt.Errorf("investigation %s: %w", in.ID, err)
@@ -295,7 +295,7 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 		st.Closed = true
 		return st, nil
 	}
-	st.Brief.Case, st.Brief.Key, st.Brief.Summary, st.Brief.Goal, st.Brief.Nodes = in.Case, key, summary, s.Goal, s.Nodes
+	st.Brief.Thread, st.Brief.Key, st.Brief.Summary, st.Brief.Goal, st.Brief.Nodes = in.Thread, key, summary, s.Goal, s.Nodes
 	// on the transaction, never the pool: this transaction holds a connection, and a second one
 	// from the pool can wait for ever when every connection is held by such a transaction
 	if err := LoadPlaybooks(ctx, tx, c.Town); err != nil {
@@ -339,15 +339,15 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 	st.Plan, st.Route = plan.Route(s, c.Town)
 	_, err = tx.Exec(ctx, `update town.investigations set route = $2 where id = $1`, in.ID, st.Route)
 	if err == nil {
-		err = inbox.SetCaseWork(ctx, tx, in.Case, "investigating")
+		err = inbox.SetThreadWork(ctx, tx, in.Thread, "investigating")
 	}
 	return st, err
 }
 
 // later ends the investigation with a later look: intake, started as a child and delayed by the
-// turn's after, starts a new investigation on the same Case. That one may use only the connections
+// turn's after, starts a new investigation on the same Thread. That one may use only the connections
 // this one's steps used, and counts against the rounds and spend of the chain it continues. The
-// end comes first, so the look never finds its Case still held by this one. The delayed child is
+// end comes first, so the look never finds its Thread still held by this one. The delayed child is
 // DBOS's: it survives a restart and fires once (its id is this one's).
 func (r *inv) later(t *plan.Turn) (InvestigationOut, error) {
 	after, _ := plan.LaterAfter(t.After) // checked with the turn (plan.CheckTurn)
@@ -360,7 +360,7 @@ func (r *inv) later(t *plan.Turn) (InvestigationOut, error) {
 		}
 	}
 	slices.Sort(uses)
-	sig := Signal{Kind: SigLater, Case: r.caseID, By: "mayor", Follows: cmp.Or(r.follows, r.id), Uses: uses, After: r.id}
+	sig := Signal{Kind: SigLater, Thread: r.threadID, By: "mayor", Follows: cmp.Or(r.follows, r.id), Uses: uses, After: r.id}
 	out, err := r.end("unanswered", "later", nil)
 	if err != nil {
 		return out, err
@@ -368,7 +368,7 @@ func (r *inv) later(t *plan.Turn) (InvestigationOut, error) {
 	if err := r.unit(Unit{Name: UnitLater}, func(rec *Rec) error {
 		rec.Measures["after_s"], rec.Measures["connections"] = after.Seconds(), float64(len(uses))
 		_, err := dbos.RunWorkflow(r.ctx, r.c.intake, sig, dbos.WithWorkflowID(r.id+".later"), dbos.WithQueue(r.c.F.Queues[QueueCore]),
-			dbos.WithDelay(after), dbos.WithWorkflowAttributes(attrs(WfIntake, r.caseID, map[string]any{"signal": SigLater})))
+			dbos.WithDelay(after), dbos.WithWorkflowAttributes(attrs(WfIntake, r.threadID, map[string]any{"signal": SigLater})))
 		return err
 	}); err != nil {
 		return InvestigationOut{}, err
@@ -394,9 +394,9 @@ func (c *Core) narrow(uses []string) *town.Config {
 	return &n
 }
 
-// subjectSource is a Case's source as routing sees it: event, alert or question.
-func subjectSource(caseSource string) string {
-	switch caseSource {
+// subjectSource is a Thread's source as routing sees it: event, alert or question.
+func subjectSource(threadSource string) string {
+	switch threadSource {
 	case "watch":
 		return "event"
 	case "alert":
@@ -409,7 +409,7 @@ func (r *inv) attrs(round int) {
 	r.round = round
 	wf, err := dbos.GetWorkflowID(r.ctx)
 	if err == nil {
-		dbos.SetWorkflowAttributes(r.ctx, wf, attrs(WfWork, r.caseID, map[string]any{"round": round}), dbos.WithMergeAttributes())
+		dbos.SetWorkflowAttributes(r.ctx, wf, attrs(WfWork, r.threadID, map[string]any{"round": round}), dbos.WithMergeAttributes())
 	}
 }
 
@@ -441,7 +441,7 @@ func (r *inv) savePlan(by string) error {
 	})
 }
 
-// mayorPlan is the first Mayor turn; when it gives no valid plan, the Case waits on you for one
+// mayorPlan is the first Mayor turn; when it gives no valid plan, the Thread waits on you for one
 // (pw plan submit), up to three times; pw plan stop ends the investigation (no-plan).
 func (r *inv) mayorPlan() (*plan.Doc, error) {
 	t, err := r.mayorTurn(plan.PlanPrompt(r.brief), 0)
@@ -486,7 +486,7 @@ func (r *inv) check(name string, f func() (*plan.Doc, error)) (checked, error) {
 }
 
 // name is <domain>-<goal> for an agent step the plan did not name. The domain is the watch that
-// opened the Case, else the first system the Case is about, else the first connection the step
+// opened the Thread, else the first system the Thread is about, else the first connection the step
 // uses. The goal is the finding's key for a watch's responder, the step id when it is a word, else
 // the first words of the prompt.
 func (r *inv) name(id, prompt string, uses []string) string {
@@ -608,7 +608,7 @@ func (r *inv) startStep(task string, in StepIn, queue, step string, attempt int,
 		return nil, err
 	}
 	return dbos.Enqueue[StepOut](r.ctx, queue, WfAgent, in, dbos.WithEnqueueWorkflowID(task), dbos.WithEnqueueTimeout(StepDeadline),
-		dbos.WithEnqueueAttributes(attrs(WfAgent, r.caseID, map[string]any{"investigation": r.id, "step": step,
+		dbos.WithEnqueueAttributes(attrs(WfAgent, r.threadID, map[string]any{"investigation": r.id, "step": step,
 			"attempt": attempt, "name": name, "profile": in.Profile})))
 }
 
@@ -710,7 +710,7 @@ func (r *inv) batch(run []plan.Step) error {
 					set.Model = role.Model
 				}
 			}
-			prompt := plan.WorkerPrompt(r.doc.Goal, s, inputs, r.known, r.caseID, r.cfg)
+			prompt := plan.WorkerPrompt(r.doc.Goal, s, inputs, r.known, r.threadID, r.cfg)
 			if resume {
 				prompt = c.Prompt
 			} else {
@@ -765,7 +765,7 @@ func (r *inv) batch(run []plan.Step) error {
 }
 
 // awaitRunners checks that every connection the steps need has a live runner; if one has not, the
-// Case waits on you (start it) and the check runs again when a runner heartbeats.
+// Thread waits on you (start it) and the check runs again when a runner heartbeats.
 func (r *inv) awaitRunners(steps []plan.Step) (bool, error) {
 	for {
 		missing, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) ([]string, error) {
@@ -822,7 +822,7 @@ func (r *inv) confirm(t *plan.Turn) ([]plan.Step, bool, error) {
 	return d.Steps, false, nil
 }
 
-// wait opens an inbox row on the Case and waits for its reply (WaitForPerson).
+// wait opens an inbox row on the Thread and waits for its reply (WaitForPerson).
 func (r *inv) wait(kind, body, msg string, timeout time.Duration, onTimeout string) (string, bool, error) {
 	r.waits++
 	key := fmt.Sprintf("%s:%s:%d", r.id, kind, r.waits)
@@ -830,7 +830,7 @@ func (r *inv) wait(kind, body, msg string, timeout time.Duration, onTimeout stri
 		msg += key
 	}
 	cmd := map[string]string{"plan": "pw plan submit " + r.id + " <file>", "question": `pw reply {id} "<text>"`, "runner": "pw up"}[kind]
-	it := inbox.Item{WaitKey: key, Case: r.caseID, Kind: kind, Addressee: "session", Subject: "inv:" + r.id, Body: runes.Cut(body, 4000, ""),
+	it := inbox.Item{WaitKey: key, Thread: r.threadID, Kind: kind, Addressee: "session", Subject: "inv:" + r.id, Body: runes.Cut(body, 4000, ""),
 		Author: "core", Command: cmd, Message: msg, OnTimeout: onTimeout}
 	if kind == "question" {
 		it.Author = "mayor"
@@ -884,7 +884,7 @@ func (r *inv) ruleAnswer() string {
 	return runes.Cut(strings.Join(parts, "\n"), 4000, "")
 }
 
-// answer writes the answer to the investigation and the Case and opens the answer row, in one
+// answer writes the answer to the investigation and the Thread and opens the answer row, in one
 // transaction; then the answer goes onto the investigation's knowledge nodes, and what the Mayor
 // learned about a playbook into that playbook.
 func (r *inv) answer(text string, ev []plan.Evidence, by string, learn *plan.Learn) (InvestigationOut, error) {
@@ -912,7 +912,7 @@ func (r *inv) answer(text string, ev []plan.Evidence, by string, learn *plan.Lea
 		if learn != nil && learn.None == "" {
 			if err := r.unit(Unit{Name: UnitLearn}, func(rec *Rec) error {
 				_, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) (bool, error) {
-					return true, r.c.learn(ctx, r.id, r.caseID, r.brief.Nodes, learn)
+					return true, r.c.learn(ctx, r.id, r.threadID, r.brief.Nodes, learn)
 				}, dbos.WithStepName("answer-playbook"))
 				return err
 			}); err != nil {
@@ -933,20 +933,20 @@ func (r *inv) answerTx(text string, ev []plan.Evidence, by string) (bool, error)
 			return false, err
 		}
 		if n, _ := tag.RowsAffected(); n == 0 {
-			return false, nil // ended already (pw answer): the Case keeps that answer
+			return false, nil // ended already (pw answer): the Thread keeps that answer
 		}
 		if err := abandonParked(ctx, tx, r.id); err != nil {
 			return false, err
 		}
-		if _, err := tx.Exec(ctx, `update town.cases set work = 'idle', answer = $2, answered_by = $3,
-			details = jsonb_set(details, '{evidence}', $4::jsonb) where id = $1`, r.caseID, text, by, evj); err != nil {
+		if _, err := tx.Exec(ctx, `update town.threads set work = 'idle', answer = $2, answered_by = $3,
+			details = jsonb_set(details, '{evidence}', $4::jsonb) where id = $1`, r.threadID, text, by, evj); err != nil {
 			return false, err
 		}
 		if r.watch != "" && len(r.doc.Steps) == 1 && r.c.Town.Roles[r.doc.Steps[0].Role].Quiet {
-			return true, nil // a quiet responder: its answer is on the Case, the watch says when you are needed
+			return true, nil // a quiet responder: its answer is on the Thread, the watch says when you are needed
 		}
-		_, err = inbox.Open(ctx, tx, inbox.Item{WaitKey: r.id + ":answer", Case: r.caseID, Kind: "answer", Addressee: "session",
-			Subject: "inv:" + r.id, Body: runes.Cut(text, 4000, ""), Author: by, Command: "pw case seen " + r.caseID})
+		_, err = inbox.Open(ctx, tx, inbox.Item{WaitKey: r.id + ":answer", Thread: r.threadID, Kind: "answer", Addressee: "session",
+			Subject: "inv:" + r.id, Body: runes.Cut(text, 4000, ""), Author: by, Command: "pw thread seen " + r.threadID})
 		return true, err
 	}, dbos.WithStepName("answer"))
 }
@@ -961,7 +961,7 @@ func (r *inv) unanswered(reason string, err error) (InvestigationOut, error) {
 	return out, err
 }
 
-// end closes the investigation without an answer; the town's work on the Case goes back to idle.
+// end closes the investigation without an answer; the town's work on the Thread goes back to idle.
 func (r *inv) end(outcome, reason string, err error) (InvestigationOut, error) {
 	if err != nil {
 		return InvestigationOut{}, err
@@ -984,7 +984,7 @@ func (r *inv) endTx(outcome, reason string) error {
 		if err := abandonParked(ctx, tx, r.id); err != nil {
 			return false, err
 		}
-		_, err := tx.Exec(ctx, `update town.cases set work = 'idle' where id = $1 and not standing`, r.caseID)
+		_, err := tx.Exec(ctx, `update town.threads set work = 'idle' where id = $1 and not standing`, r.threadID)
 		return true, err
 	}, dbos.WithStepName("end"))
 	return err

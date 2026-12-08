@@ -74,7 +74,7 @@ func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
 		dbos.WithFilterSortDesc(), dbos.WithFilterLimit(10), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 	for _, w := range ws {
 		f := client.FailureRow{ID: w.ID, Name: w.Name, At: w.UpdatedAt}
-		f.Case, _ = w.Attributes["case"].(string)
+		f.Thread, _ = w.Attributes["thread"].(string)
 		if w.Error != nil {
 			f.Error = runes.Cut(w.Error.Error(), 200, "…")
 		}

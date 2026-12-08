@@ -31,7 +31,7 @@ func TestStepDeadline(t *testing.T) {
 		}
 		return finding("seen", 0.9)
 	})
-	_, id := openCase(t, l, "shop/deadline")
+	_, id := openThread(t, l, "shop/deadline")
 	if out := awaitInvestigation(t, l.srv.Core.F.Ctx, id); out.Outcome != "answered" {
 		t.Fatalf("outcome %+v", out)
 	}

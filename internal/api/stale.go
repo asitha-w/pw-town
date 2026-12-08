@@ -11,7 +11,7 @@ import (
 
 // sweepStale ends the unfinished work of any application version other than this one. DBOS
 // recovers and dequeues only workflows of the version it runs, and a town has one core, so such a
-// workflow would wait for good and its investigation would hold its Case. Its investigations end
+// workflow would wait for good and its investigation would hold its Thread. Its investigations end
 // as stopped (stale-version), their tasks fail and their inbox rows are withdrawn; then each of
 // those workflows is cancelled with its children. It returns how many workflows it cancelled.
 func sweepStale(ctx context.Context, pool *pgxpool.Pool, d dbos.Context) (int, error) {

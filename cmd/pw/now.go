@@ -20,10 +20,10 @@ func newNow() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "now [--json]",
-		Short: "The Town Hall in the terminal: what needs you, trouble, what is running now, open Cases",
+		Short: "The Town Hall in the terminal: what needs you, trouble, what is running now, open Threads",
 		Long: "Reads GET /v1/townhall, the snapshot the View's Town Hall shows: Needs you,\n" +
 			"Trouble and notes in their order, each with the command that settles it, then the agents and the\n" +
-			"watches running now and the open Cases. --json prints the snapshot.",
+			"watches running now and the open Threads. --json prints the snapshot.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var th client.TownHall
@@ -70,8 +70,8 @@ func tag(short string, name ...string) string {
 
 func printNow(w io.Writer, th client.TownHall) {
 	t := th.Town
-	fmt.Fprintf(w, "%s · %s · runners %d/%d · %d need you · %d cases live · $%.2f of $%.2f today\n",
-		t.Name, t.Health, t.Seen, t.Runners, t.NeedYou, t.Cases, t.TodayUSD, t.LimitUSD)
+	fmt.Fprintf(w, "%s · %s · runners %d/%d · %d need you · %d threads live · $%.2f of $%.2f today\n",
+		t.Name, t.Health, t.Seen, t.Runners, t.NeedYou, t.Threads, t.TodayUSD, t.LimitUSD)
 	groups := []struct{ name, sev string }{{"Needs you", "blocked"}, {"Trouble", "broken degraded"}, {"Notes", "note"}}
 	for _, g := range groups {
 		var rows []client.Attention
@@ -104,7 +104,7 @@ func printNow(w io.Writer, th client.TownHall) {
 	for _, r := range ag.Rows {
 		switch {
 		case r.Task == "":
-			fmt.Fprintf(w, "    %s%s · %s · case %s · %s\n", tag(r.Short), r.Investigation, r.State, r.Case, ago(r.Started))
+			fmt.Fprintf(w, "    %s%s · %s · thread %s · %s\n", tag(r.Short), r.Investigation, r.State, r.Thread, ago(r.Started))
 		case r.State == "parked":
 			fmt.Fprintf(w, "    %s%s · %s · parked %s · waiting on %s\n", tag(r.Short, r.Name), r.Task, r.Kind, ago(r.Started), cmp.Or(r.WaitingOn, "the Mayor"))
 		default:
@@ -138,12 +138,12 @@ func printNow(w io.Writer, th client.TownHall) {
 	for _, q := range lane.Queues {
 		fmt.Fprintf(w, "    queue %s: %d waiting · %d running · oldest %ds\n", q.Name, q.Waiting, q.Running, q.OldestS)
 	}
-	fmt.Fprintf(w, "\nCases (%d)\n", len(th.Cases))
-	for _, tp := range th.Cases {
+	fmt.Fprintf(w, "\nThreads (%d)\n", len(th.Threads))
+	for _, tp := range th.Threads {
 		inv := ""
 		if tp.Investigation != "" {
 			inv = " · " + tp.Investigation
 		}
-		fmt.Fprintf(w, "  %-10s %s · %s%s\n", tp.ID, clean(tp.Title, 80), caseMarks(tp.State, tp.Seen, tp.Work), inv)
+		fmt.Fprintf(w, "  %-10s %s · %s%s\n", tp.ID, clean(tp.Title, 80), threadMarks(tp.State, tp.Seen, tp.Work), inv)
 	}
 }

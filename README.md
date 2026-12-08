@@ -34,9 +34,9 @@ Cheap when it's quiet, careful when it's not.
 Five steps. You only show up for the last one.
 
 ```
-  1 something looks off       2 a Case opens           3 the Mayor plans
+  1 something looks off       2 a Thread opens           3 the Mayor plans
   ┌──────────┐                ┌──────────┐             ┌──────────┐
-  │ watch.py │ ── finding ──▶ │   Case   │ ── goal ──▶ │  Mayor   │
+  │ watch.py │ ── finding ──▶ │   Thread   │ ── goal ──▶ │  Mayor   │
   └──────────┘     $0         └──────────┘             └────┬─────┘
                                                              │ plan, or a playbook
                                               ┌──────────────┼──────────────┐
@@ -52,7 +52,7 @@ Five steps. You only show up for the last one.
 ```
 
 - **Watches** are plain scripts you approve. They run on a schedule and print findings. No model.
-- A new finding opens a **Case** and, when the watch says so, starts an **investigation**.
+- A new finding opens a **Thread** and, when the watch says so, starts an **investigation**.
 - The **Mayor** (Claude) plans the investigation; **workers** (Claude) carry out its steps with the
   real tools: `kubectl`, `az`, `gh`, `gcx`, `git`.
 - The answer waits in your **inbox**. Nothing that gives the town more reach happens without your yes.
@@ -123,7 +123,7 @@ takes `--help`.
 | To | Commands |
 |---|---|
 | set up and run | `init`, `skill install`, `secret claude`, `connection add\|login\|list\|check`, `config get\|set\|validate\|diff\|apply`, `up`, `down`, `doctor`, `stop`, `start` |
-| see | `status`, `now`, `view`, `inbox`, `cases`, `case`, `work`, `know`, `id` |
+| see | `status`, `now`, `view`, `inbox`, `threads`, `thread`, `work`, `know`, `id` |
 | work | `ask`, `reply`, `plan`, `answer`, `x`, `role`, `watch` |
 
 ```sh

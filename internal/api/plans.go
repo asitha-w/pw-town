@@ -46,10 +46,10 @@ func (s *Server) investigationPlan(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, row)
 }
 
-// phase says where an investigation is, for a refusal: its outcome, else the town's work on its Case.
+// phase says where an investigation is, for a refusal: its outcome, else the town's work on its Thread.
 func (s *Server) phase(ctx context.Context, id string) string {
 	var p string
-	if s.Pool.QueryRow(ctx, `select coalesce(i.outcome, t.work) from town.investigations i join town.cases t on t.id = i.case_id
+	if s.Pool.QueryRow(ctx, `select coalesce(i.outcome, t.work) from town.investigations i join town.threads t on t.id = i.thread_id
 		where i.id = $1`, id).Scan(&p) != nil {
 		return "not found"
 	}
@@ -141,9 +141,9 @@ func (s *Server) investigationAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, id := r.Context(), r.PathValue("id")
-	var caseID string
+	var threadID string
 	var running bool
-	err := s.Pool.QueryRow(ctx, `select case_id, outcome is null from town.investigations where id = $1`, id).Scan(&caseID, &running)
+	err := s.Pool.QueryRow(ctx, `select thread_id, outcome is null from town.investigations where id = $1`, id).Scan(&threadID, &running)
 	if err != nil {
 		fail(w, http.StatusNotFound, "no investigation "+id)
 		return
@@ -160,8 +160,8 @@ func (s *Server) investigationAnswer(w http.ResponseWriter, r *http.Request) {
 			stop_reason = null, closed_at = coalesce(closed_at, now()) where id = $1`, id, runes.Cut(in.Text, 4000, "")); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `update town.cases set work = 'idle', answer = $2, answered_by = 'session',
-			details = jsonb_set(details, '{decide}', to_jsonb($3::bool)) where id = $1`, caseID, runes.Cut(in.Text, 4000, ""), in.Decide)
+		_, err := tx.Exec(ctx, `update town.threads set work = 'idle', answer = $2, answered_by = 'session',
+			details = jsonb_set(details, '{decide}', to_jsonb($3::bool)) where id = $1`, threadID, runes.Cut(in.Text, 4000, ""), in.Decide)
 		if err != nil {
 			return err
 		}
@@ -181,7 +181,7 @@ func (s *Server) investigationAnswer(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "answered, but writing it to knowledge failed (run pw answer again): "+err.Error())
 		return
 	}
-	s.reply(w, r, http.StatusOK, map[string]any{"investigation": id, "case": caseID, "state": "answered", "decide": in.Decide})
+	s.reply(w, r, http.StatusOK, map[string]any{"investigation": id, "thread": threadID, "state": "answered", "decide": in.Decide})
 }
 
 // endWork, in tx, fails an investigation's running and parked tasks (their tokens stop working)

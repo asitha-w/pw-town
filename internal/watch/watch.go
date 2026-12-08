@@ -1,7 +1,7 @@
 // Package watch is the town's watches: a small script with a
 // header saying what it is, how often it runs and what to do with what it finds. No model runs
 // inside a watch: each line it prints is one thing wrong right now, keyed, and tokens are spent
-// only when a Case gets an investigation.
+// only when a Thread gets an investigation.
 package watch
 
 import (
@@ -25,7 +25,7 @@ const (
 	MaxScriptSize  = 64 << 10
 	DefaultOutput  = 64 << 10
 	MaxOutputCap   = 1 << 20
-	MaxFindings    = 50 // more in one run is a flood: one Case for the run
+	MaxFindings    = 50 // more in one run is a flood: one Thread for the run
 	MaxRespond     = 500
 )
 
@@ -40,7 +40,7 @@ type Spec struct {
 	Name        string        `json:"name"`
 	Every       time.Duration `json:"every"`
 	Timeout     time.Duration `json:"timeout"`
-	Output      string        `json:"output"` // cases | knowledge
+	Output      string        `json:"output"` // threads | knowledge
 	MaxOutput   int           `json:"max_output"`
 	Nodes       []string      `json:"nodes,omitempty"`
 	Respond     string        `json:"respond,omitempty"`
@@ -60,7 +60,7 @@ func Parse(script string) (*Spec, error) {
 		return nil, fmt.Errorf("the script is %d bytes; a watch is at most %d", len(script), MaxScriptSize)
 	}
 	lines := strings.Split(script, "\n")
-	s := &Spec{Script: script, Timeout: DefaultTimeout, Output: "cases", MaxOutput: DefaultOutput}
+	s := &Spec{Script: script, Timeout: DefaultTimeout, Output: "threads", MaxOutput: DefaultOutput}
 	switch first := strings.TrimSpace(lines[0]); {
 	case first == "#!/usr/bin/env python3" || first == "#!/usr/bin/python3":
 		s.Lang = "python3"
@@ -137,8 +137,8 @@ func Parse(script string) (*Spec, error) {
 	} else if s.Every > 0 && s.Timeout >= s.Every {
 		bad("timeout: shorter than every")
 	}
-	if s.Output != "cases" && s.Output != "knowledge" {
-		bad("output: cases or knowledge")
+	if s.Output != "threads" && s.Output != "knowledge" {
+		bad("output: threads or knowledge")
 	}
 	if s.MaxOutput <= 0 || s.MaxOutput > MaxOutputCap {
 		bad("max_output: at most 1mb")

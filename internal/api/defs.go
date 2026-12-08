@@ -60,7 +60,7 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		var j town.Job
 		j, err = town.ParseJob(in.Body, s.Town)
 		spec, name = j, j.Name
-		ask = fmt.Sprintf("A job: every %s a worker of role %s works on this goal, on its own Case (cs-j-%s).\n%s", j.Every, j.Role, j.Name, j.Goal)
+		ask = fmt.Sprintf("A job: every %s a worker of role %s works on this goal, on its own Thread (th-j-%s).\n%s", j.Every, j.Role, j.Name, j.Goal)
 	} else {
 		in.Kind = watch.Kind
 		var ws *watch.Spec
@@ -106,7 +106,7 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs where kind = $1 and name = $2 order by version desc limit 1`, in.Kind, name))
 	if err == nil && ask != "" && !same {
 		subject := fmt.Sprintf("def:%s/%s@%d", d.Kind, d.Name, d.Version)
-		_, err = inbox.Open(ctx, inbox.Pgx(tx), inbox.Item{WaitKey: subject, Case: "cs-health", Kind: "approval", Addressee: "overseer",
+		_, err = inbox.Open(ctx, inbox.Pgx(tx), inbox.Item{WaitKey: subject, Thread: "th-health", Kind: "approval", Addressee: "overseer",
 			Subject: subject, Body: ask, Author: "core", Command: "pw job approve " + d.Name})
 	}
 	if err == nil {
@@ -141,15 +141,15 @@ func (s *Server) defList(w http.ResponseWriter, r *http.Request) {
 
 // WatchState is a watch's last run and backoff (town.watch_state).
 type WatchState struct {
-	Version    int        `json:"version"`
-	LastRun    *string    `json:"last_run"`
-	LastRunAt  *time.Time `json:"last_run_at"`
-	LastOK     *bool      `json:"last_ok"`
-	LastError  *string    `json:"last_error"`
-	LastOutput *string    `json:"last_output"`
-	Failures   int        `json:"failures"`
-	DelayS     int        `json:"delay_s"`
-	LiveCases  int        `json:"live_cases"`
+	Version     int        `json:"version"`
+	LastRun     *string    `json:"last_run"`
+	LastRunAt   *time.Time `json:"last_run_at"`
+	LastOK      *bool      `json:"last_ok"`
+	LastError   *string    `json:"last_error"`
+	LastOutput  *string    `json:"last_output"`
+	Failures    int        `json:"failures"`
+	DelayS      int        `json:"delay_s"`
+	LiveThreads int        `json:"live_threads"`
 }
 
 // defGet is one definition: every version (newest first), and for a watch its state and last runs.
@@ -172,9 +172,9 @@ func (s *Server) defGet(w http.ResponseWriter, r *http.Request) {
 		Runs     []client.WatchRun `json:"runs"`
 	}{Versions: ds, Runs: []client.WatchRun{}}
 	var st WatchState
-	if s.Pool.QueryRow(ctx, `select version, last_run, last_run_at, last_ok, last_error, last_output, failures, delay_s, live_cases
+	if s.Pool.QueryRow(ctx, `select version, last_run, last_run_at, last_ok, last_error, last_output, failures, delay_s, live_threads
 		from town.watch_state where name = $1`, name).Scan(&st.Version, &st.LastRun, &st.LastRunAt, &st.LastOK, &st.LastError,
-		&st.LastOutput, &st.Failures, &st.DelayS, &st.LiveCases) == nil {
+		&st.LastOutput, &st.Failures, &st.DelayS, &st.LiveThreads) == nil {
 		out.State = &st
 	}
 	if rs, err := s.watchRuns(ctx, name); err == nil && kind == watch.Kind {
@@ -280,14 +280,14 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 }
 
 // goneWithoutRuns: a watch with no active version (paused, or none approved) runs no more, so no
-// run will drop the keys it printed: its finding Cases are gone now, its own standing Case stays.
-// When it runs again, a key it still prints makes its Case live again, as any key that comes back.
+// run will drop the keys it printed: its finding Threads are gone now, its own standing Thread stays.
+// When it runs again, a key it still prints makes its Thread live again, as any key that comes back.
 func goneWithoutRuns(ctx context.Context, tx pgx.Tx, name string) error {
 	_, err := tx.Exec(ctx, `with stopped as (select not exists (select 1 from town.defs where kind = 'watch' and name = $1
 		and state = 'active') as yes)
-		update town.cases set gone_at = now() where watch = $1 and not standing and gone_at is null and (select yes from stopped)`, name)
+		update town.threads set gone_at = now() where watch = $1 and not standing and gone_at is null and (select yes from stopped)`, name)
 	if err == nil {
-		_, err = tx.Exec(ctx, `update town.watch_state set live_cases = (select count(*) from town.cases
+		_, err = tx.Exec(ctx, `update town.watch_state set live_threads = (select count(*) from town.threads
 			where watch = $1 and not standing and gone_at is null) where name = $1`, name)
 	}
 	return err

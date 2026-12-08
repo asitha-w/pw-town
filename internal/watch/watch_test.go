@@ -10,7 +10,7 @@ const script = `#!/usr/bin/env python3
 # pw-watch: crashloops
 # every: 1m          # guard: minimum 1m
 # timeout: 20s
-# output: cases
+# output: threads
 # nodes: system/shop, service/web
 # max_output: 64kb
 # respond: "Find why the pod crash loops; check logs, events, last rollout."
@@ -24,15 +24,15 @@ func TestParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.Name != "crashloops" || s.Lang != "python3" || s.Every != time.Minute || s.Timeout != 20*time.Second ||
-		s.Output != "cases" || s.MaxOutput != 64<<10 || len(s.Nodes) != 2 || s.Nodes[1] != "service/web" ||
+		s.Output != "threads" || s.MaxOutput != 64<<10 || len(s.Nodes) != 2 || s.Nodes[1] != "service/web" ||
 		!strings.HasPrefix(s.Respond, "Find why") || s.CallsPerHour() != 60 {
 		t.Fatalf("parsed %+v", s)
 	}
 	min, _ := Parse("#!/bin/sh\n# pw-watch: disk\n# every: 5m\necho\n")
-	if min == nil || min.Timeout != DefaultTimeout || min.Output != "cases" || min.Respond != "" {
+	if min == nil || min.Timeout != DefaultTimeout || min.Output != "threads" || min.Respond != "" {
 		t.Fatalf("defaults %+v", min)
 	}
-	k, err := Parse(strings.Replace(script, "# output: cases", "# output: knowledge", 1))
+	k, err := Parse(strings.Replace(script, "# output: threads", "# output: knowledge", 1))
 	if err != nil || k.Output != "knowledge" {
 		t.Fatalf("knowledge: %v", err)
 	}
@@ -47,13 +47,13 @@ func TestParseGuards(t *testing.T) {
 		"timeout >= every": {"# timeout: 20s", "# timeout: 1m"},
 		"no shebang":       {"#!/usr/bin/env python3\n", ""},
 		"bash":             {"#!/usr/bin/env python3", "#!/bin/bash"},
-		"unknown key":      {"# output: cases", "# output: cases\n# evry: 2m"},
-		"bad output":       {"# output: cases", "# output: events"},
+		"unknown key":      {"# output: threads", "# output: threads\n# evry: 2m"},
+		"bad output":       {"# output: threads", "# output: events"},
 		"bad name":         {"# pw-watch: crashloops", "# pw-watch: Crash Loops"},
 		"no every":         {"# every: 1m          # guard: minimum 1m\n", ""},
 		"bad node":         {"system/shop", "System Shop"},
 		"output cap":       {"# max_output: 64kb", "# max_output: 2mb"},
-		"twice":            {"# output: cases", "# output: cases\n# output: cases"},
+		"twice":            {"# output: threads", "# output: threads\n# output: threads"},
 		"long respond":     {"Find why the pod", strings.Repeat("x", 600)},
 	} {
 		if _, err := Parse(strings.Replace(script, tc.from, tc.to, 1)); err == nil {

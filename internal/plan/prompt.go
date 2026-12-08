@@ -15,8 +15,8 @@ import (
 
 // WorkerPrompt is what a worker on one agent step is told: the goal, its step, and the results of
 // the steps named in its after, and what Town knowledge holds about the investigation's nodes.
-// caseID goes into the town's watermark.
-func WorkerPrompt(goal string, s Step, inputs map[string]any, known, caseID string, cfg *town.Config) string {
+// threadID goes into the town's watermark.
+func WorkerPrompt(goal string, s Step, inputs map[string]any, known, threadID string, cfg *town.Config) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Investigation goal: %s\n\nYour step (%s): %s\n", goal, s.ID, s.Prompt)
 	if role, ok := cfg.Roles[s.Role]; ok {
@@ -41,7 +41,7 @@ func WorkerPrompt(goal string, s Step, inputs map[string]any, known, caseID stri
 		fmt.Fprintf(&b, "\nThe town's environment, from the overseer (their machine, their way of working):\n%s\n", strings.TrimSpace(cfg.Environment))
 	}
 	if cfg.Watermark != "" {
-		fmt.Fprintf(&b, "\nThe town's watermark. Whatever you open or write where other people read it (a pull request, an issue, a comment) ends with this one line, and carries no other line about who or what made it:\n`%s`\n", strings.TrimSuffix(cfg.Watermark+":"+caseID, ":"))
+		fmt.Fprintf(&b, "\nThe town's watermark. Whatever you open or write where other people read it (a pull request, an issue, a comment) ends with this one line, and carries no other line about who or what made it:\n`%s`\n", strings.TrimSuffix(cfg.Watermark+":"+threadID, ":"))
 	}
 	if len(inputs) > 0 {
 		in, _ := json.MarshalIndent(inputs, "", "  ")
@@ -57,15 +57,15 @@ func WorkerPrompt(goal string, s Step, inputs map[string]any, known, caseID stri
 // MayorRole is the role that holds the overseer's instructions for the Mayor. No step may name it.
 const MayorRole = "mayor"
 
-// Brief is what a Mayor turn reads about the Case, and what the town offers a plan.
+// Brief is what a Mayor turn reads about the Thread, and what the town offers a plan.
 type Brief struct {
-	Case, Key, Title, Summary, Goal string
-	Nodes                           []string
-	Known                           string   // describe text of the nodes, as workers get it
-	Said                            []string // what you said on the Case (pw case say), oldest first
-	Town                            string   // TownOffer: the Mayor has no town.yaml to read
-	Playbook                        string   // the playbook that matches the goal best, in full
-	Finding                         string   // a watch's Case: the finding it is about (key, summary, details)
+	Thread, Key, Title, Summary, Goal string
+	Nodes                             []string
+	Known                             string   // describe text of the nodes, as workers get it
+	Said                              []string // what you said on the Thread (pw thread say), oldest first
+	Town                              string   // TownOffer: the Mayor has no town.yaml to read
+	Playbook                          string   // the playbook that matches the goal best, in full
+	Finding                           string   // a watch's Thread: the finding it is about (key, summary, details)
 }
 
 // TownOffer lists what a plan step may name: connections a runner serves (with their tool), agent
@@ -149,7 +149,7 @@ type Park struct {
 // JudgePrompt asks the Mayor for a verdict on the rounds so far.
 func JudgePrompt(br Brief, d *Doc, results map[string]any, status map[string]string, fails map[string]string, qa []Exchange, note string, parks map[string]Park) string {
 	var b strings.Builder
-	b.WriteString("Judge this investigation and submit a verdict with pw result --verdict: answer, more (new steps), ask, or later (look at this Case again after a wait).\n\n")
+	b.WriteString("Judge this investigation and submit a verdict with pw result --verdict: answer, more (new steps), ask, or later (look at this Thread again after a wait).\n\n")
 	br.write(&b)
 	pl, _ := json.MarshalIndent(d, "", "  ")
 	fmt.Fprintf(&b, "\nThe plan so far:\n%s\n\nSteps:\n", pl)
@@ -194,7 +194,7 @@ func JudgePrompt(br Brief, d *Doc, results map[string]any, status map[string]str
 }
 
 func (br Brief) write(b *strings.Builder) {
-	fmt.Fprintf(b, "Case %s (%s): %s\nGoal: %s\n", br.Case, br.Key, br.Title, br.Goal)
+	fmt.Fprintf(b, "Thread %s (%s): %s\nGoal: %s\n", br.Thread, br.Key, br.Title, br.Goal)
 	if br.Summary != "" {
 		fmt.Fprintf(b, "Latest finding: %s\n", br.Summary)
 	}

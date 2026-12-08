@@ -37,8 +37,8 @@ func (s *Server) workLog(ctx context.Context, id string) (WorkLog, error) {
 	var closed *time.Time
 	var route, reason, answeredBy *string
 	var startedBy string
-	err := s.Pool.QueryRow(ctx, `select case_id, goal, outcome, answer, rounds, created_at, closed_at, route, stop_reason,
-		answered_by, started_by from town.investigations where id = $1`, id).Scan(&l.Case, &l.Goal, &l.Outcome, &l.Answer, &l.Rounds,
+	err := s.Pool.QueryRow(ctx, `select thread_id, goal, outcome, answer, rounds, created_at, closed_at, route, stop_reason,
+		answered_by, started_by from town.investigations where id = $1`, id).Scan(&l.Thread, &l.Goal, &l.Outcome, &l.Answer, &l.Rounds,
 		&created, &closed, &route, &reason, &answeredBy, &startedBy)
 	if err != nil {
 		return l, fmt.Errorf("no investigation %s", id)
@@ -47,7 +47,7 @@ func (s *Server) workLog(ctx context.Context, id string) (WorkLog, error) {
 	add(WorkEntry{At: created, Kind: "start", Ref: id, By: startedBy, Text: fmt.Sprintf("goal: %s; route %s", l.Goal, str(route))})
 	var nodes, dropped []string // the knowledge nodes it concerns, and ids with no node
 	s.Pool.QueryRow(ctx, `select i.nodes, coalesce((select array_agg(x) from jsonb_array_elements_text(t.details->'nodes_dropped'->i.id) x), '{}')
-		from town.investigations i join town.cases t on t.id = i.case_id where i.id = $1`, id).Scan(&nodes, &dropped)
+		from town.investigations i join town.threads t on t.id = i.thread_id where i.id = $1`, id).Scan(&nodes, &dropped)
 	if len(nodes)+len(dropped) > 0 {
 		add(WorkEntry{At: created, Kind: "knowledge", Ref: id, By: "core", Text: fmt.Sprintf("nodes: %s; dropped (no such node): %s",
 			strings.Join(nodes, ", "), strings.Join(dropped, ", "))})

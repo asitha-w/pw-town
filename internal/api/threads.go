@@ -18,9 +18,9 @@ import (
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
-// Case is a row of town.cases as the routes return it. State is where its finding is, live or
+// Thread is a row of town.threads as the routes return it. State is where its finding is, live or
 // gone, which nobody sets by hand; Seen is the overseer's mark that they have read it.
-type Case struct {
+type Thread struct {
 	ID            string          `json:"id"`
 	Key           string          `json:"key"`
 	Title         string          `json:"title"`
@@ -37,28 +37,28 @@ type Case struct {
 	GoneAt        *time.Time      `json:"gone_at,omitempty"` // the watch stopped printing the key
 	SeenAt        *time.Time      `json:"seen_at,omitempty"`
 	Investigation *string         `json:"investigation,omitempty"`
-	Note          string          `json:"note,omitempty"` // pw case open --ask: why the ask started nothing
+	Note          string          `json:"note,omitempty"` // pw thread open --ask: why the ask started nothing
 	Answer        *string         `json:"answer,omitempty"`
 }
 
-const caseCols = `id, key, title, source, work, standing, summary, details, findings, first_seen_at, last_seen_at,
+const threadCols = `id, key, title, source, work, standing, summary, details, findings, first_seen_at, last_seen_at,
 	gone_at, seen_at, investigation, answer`
 
-func scanCase(r pgx.Row) (Case, error) {
-	var t Case
+func scanThread(r pgx.Row) (Thread, error) {
+	var t Thread
 	err := r.Scan(&t.ID, &t.Key, &t.Title, &t.Source, &t.Work, &t.Standing, &t.Summary, &t.Details, &t.Findings,
 		&t.FirstSeen, &t.LastSeen, &t.GoneAt, &t.SeenAt, &t.Investigation, &t.Answer)
-	t.State, t.Seen = "live", t.SeenAt != nil || t.Standing // a standing Case is never to be read as a whole
+	t.State, t.Seen = "live", t.SeenAt != nil || t.Standing // a standing Thread is never to be read as a whole
 	if t.GoneAt != nil {
 		t.State = "gone"
 	}
 	return t, err
 }
 
-// caseList is the Cases, newest first: ?state=live or gone, ?seen=true or false. With neither,
-// the ones that still matter: live, or not yet seen. A standing Case counts as seen: its items
+// threadList is the Threads, newest first: ?state=live or gone, ?seen=true or false. With neither,
+// the ones that still matter: live, or not yet seen. A standing Thread counts as seen: its items
 // are settled one by one in the inbox.
-func (s *Server) caseList(w http.ResponseWriter, r *http.Request) {
+func (s *Server) threadList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	states, seen := []string{"live", "gone"}, q.Get("seen")
 	if v := q.Get("state"); v != "" {
@@ -69,7 +69,7 @@ func (s *Server) caseList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	matter := q.Get("state") == "" && seen == ""
-	rows, err := s.Pool.Query(r.Context(), `select `+caseCols+` from town.cases
+	rows, err := s.Pool.Query(r.Context(), `select `+threadCols+` from town.threads
 		where (case when gone_at is null then 'live' else 'gone' end) = any($1)
 		and ($2 = '' or (seen_at is not null or standing) = ($2 = 'true'))
 		and (not $3 or gone_at is null or (seen_at is null and not standing))
@@ -78,7 +78,7 @@ func (s *Server) caseList(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Case, error) { return scanCase(r) })
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Thread, error) { return scanThread(r) })
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
@@ -86,33 +86,33 @@ func (s *Server) caseList(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, out)
 }
 
-func (s *Server) getCase(ctx context.Context, id string) (Case, error) {
-	return scanCase(s.Pool.QueryRow(ctx, `select `+caseCols+` from town.cases where id = $1`, id))
+func (s *Server) getThread(ctx context.Context, id string) (Thread, error) {
+	return scanThread(s.Pool.QueryRow(ctx, `select `+threadCols+` from town.threads where id = $1`, id))
 }
 
-// taskCase: a task token reads only the Case its investigation belongs to.
-func (s *Server) taskMayRead(ctx context.Context, r *http.Request, caseID string) bool {
+// taskThread: a task token reads only the Thread its investigation belongs to.
+func (s *Server) taskMayRead(ctx context.Context, r *http.Request, threadID string) bool {
 	p := Who(r)
 	if p.Role != Task {
 		return true
 	}
 	var n int
 	s.Pool.QueryRow(ctx, `select count(*) from town.tasks t join town.investigations i on i.id = t.investigation
-		where t.id = $1 and i.case_id = $2`, p.Task, caseID).Scan(&n)
+		where t.id = $1 and i.thread_id = $2`, p.Task, threadID).Scan(&n)
 	return n > 0
 }
 
-func (s *Server) caseGet(w http.ResponseWriter, r *http.Request) {
+func (s *Server) threadGet(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	t, err := s.getCase(r.Context(), id)
+	t, err := s.getThread(r.Context(), id)
 	if err != nil || !s.taskMayRead(r.Context(), r, id) {
-		fail(w, http.StatusNotFound, "no case "+id)
+		fail(w, http.StatusNotFound, "no thread "+id)
 		return
 	}
 	s.reply(w, r, http.StatusOK, t)
 }
 
-// logEntry is one line of a Case's log: what was said, what waited on a person, investigations.
+// logEntry is one line of a Thread's log: what was said, what waited on a person, investigations.
 type logEntry struct {
 	At     time.Time `json:"at"`
 	Kind   string    `json:"kind"` // said | inbox | investigation
@@ -127,11 +127,11 @@ type said struct {
 	Text string    `json:"text"`
 }
 
-func (s *Server) caseLog(w http.ResponseWriter, r *http.Request) {
+func (s *Server) threadLog(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("id")
-	t, err := s.getCase(ctx, id)
+	t, err := s.getThread(ctx, id)
 	if err != nil {
-		fail(w, http.StatusNotFound, "no case "+id)
+		fail(w, http.StatusNotFound, "no thread "+id)
 		return
 	}
 	var d struct {
@@ -142,11 +142,11 @@ func (s *Server) caseLog(w http.ResponseWriter, r *http.Request) {
 	for _, x := range d.Said {
 		out = append(out, logEntry{At: x.At, Kind: "said", Author: x.By, Text: x.Text})
 	}
-	rows, _ := inbox.List(ctx, inbox.Pgx(s.Pool), inbox.Filter{All: true, Case: id})
+	rows, _ := inbox.List(ctx, inbox.Pgx(s.Pool), inbox.Filter{All: true, Thread: id})
 	for _, x := range rows {
 		out = append(out, logEntry{At: x.CreatedAt, Kind: "inbox", Ref: x.ID, Author: x.Author, Text: x.Title + " (" + x.State + ")"})
 	}
-	irows, err := s.Pool.Query(ctx, `select id, created_at, started_by, goal from town.investigations where case_id = $1`, id)
+	irows, err := s.Pool.Query(ctx, `select id, created_at, started_by, goal from town.investigations where thread_id = $1`, id)
 	if err == nil {
 		for irows.Next() {
 			var e logEntry
@@ -160,10 +160,10 @@ func (s *Server) caseLog(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, out)
 }
 
-// caseOpen opens a Case from your session, or returns the one with the same key (one per key). With an
-// ask (pw ask) the Case and the ask's signal to intake commit together, unless an investigation
+// threadOpen opens a Thread from your session, or returns the one with the same key (one per key). With an
+// ask (pw ask) the Thread and the ask's signal to intake commit together, unless an investigation
 // already runs; the reply waits for the investigation intake starts.
-func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
+func (s *Server) threadOpen(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Key   string   `json:"key"`
 		Title string   `json:"title"`
@@ -175,9 +175,9 @@ func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Title = runes.Cut(in.Title, 120, "")
-	id := inbox.NewID("cs-")
+	id := inbox.NewID("th-")
 	if in.Key == "" {
-		in.Key = "ask/" + strings.TrimPrefix(id, "cs-")
+		in.Key = "ask/" + strings.TrimPrefix(id, "th-")
 	}
 	details := map[string]any{}
 	if in.Ask != "" {
@@ -185,33 +185,33 @@ func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	db, _ := json.Marshal(details)
 	ctx := r.Context()
-	var t Case
+	var t Thread
 	var sent string
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `insert into town.cases (id, key, title, source, details, nodes) values ($1,$2,$3,'overseer',$4,
+		if _, err := tx.Exec(ctx, `insert into town.threads (id, key, title, source, details, nodes) values ($1,$2,$3,'overseer',$4,
 			coalesce($5::text[], '{}')) on conflict (key) do nothing`, id, in.Key, in.Title, db, in.Nodes); err != nil {
 			return err
 		}
 		var err error
-		if t, err = scanCase(tx.QueryRow(ctx, `select `+caseCols+` from town.cases where key = $1`, in.Key)); err != nil {
+		if t, err = scanThread(tx.QueryRow(ctx, `select `+threadCols+` from town.threads where key = $1`, in.Key)); err != nil {
 			return err
 		}
 		var running bool
-		tx.QueryRow(ctx, `select exists (select 1 from town.investigations where case_id = $1 and outcome is null)`, t.ID).Scan(&running)
+		tx.QueryRow(ctx, `select exists (select 1 from town.investigations where thread_id = $1 and outcome is null)`, t.ID).Scan(&running)
 		if running && in.Ask != "" {
-			t.Note = "An investigation is already running on this Case, so the ask started nothing. Tell it: pw case say " + t.ID + ` "<text>"`
+			t.Note = "An investigation is already running on this Thread, so the ask started nothing. Tell it: pw thread say " + t.ID + ` "<text>"`
 		}
 		if in.Ask == "" || running {
 			return nil
 		}
-		sent, err = s.Core.Send(tx, flow.Signal{Kind: flow.SigAsk, Case: t.ID, By: "overseer", Goal: in.Ask})
+		sent, err = s.Core.Send(tx, flow.Signal{Kind: flow.SigAsk, Thread: t.ID, By: "overseer", Goal: in.Ask})
 		return err
 	})
 	if err == nil && sent != "" {
 		var inv string
 		switch inv, err = s.Core.Await(sent); {
 		case errors.Is(err, flow.ErrQueued): // committed: the investigation starts when the core takes it
-			err, t.Note = nil, "The ask is queued; its investigation starts when the core takes it. Follow it: pw case show "+t.ID
+			err, t.Note = nil, "The ask is queued; its investigation starts when the core takes it. Follow it: pw thread show "+t.ID
 		case err == nil:
 			t.Investigation = &inv
 		}
@@ -223,9 +223,9 @@ func (s *Server) caseOpen(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, t)
 }
 
-// caseSay adds what you (or the Doctor, on Town Health only) said; the Mayor's next turn reads
+// threadSay adds what you (or the Doctor, on Town Health only) said; the Mayor's next turn reads
 // it. Kept in details.said, the last 50.
-func (s *Server) caseSay(w http.ResponseWriter, r *http.Request) {
+func (s *Server) threadSay(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text string `json:"text"`
 	}
@@ -235,7 +235,7 @@ func (s *Server) caseSay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry, _ := json.Marshal([]said{{At: time.Now().UTC(), By: p.Role, Text: runes.Cut(in.Text, 4000, "")}})
-	tag, err := s.Pool.Exec(r.Context(), `update town.cases set details = jsonb_set(details, '{said}',
+	tag, err := s.Pool.Exec(r.Context(), `update town.threads set details = jsonb_set(details, '{said}',
 		coalesce((select jsonb_agg(e) from (select e from jsonb_array_elements(details->'said') e
 		  offset greatest(jsonb_array_length(coalesce(details->'said','[]')) - 49, 0)) x), '[]') || $2::jsonb)
 		where id = $1`, id, entry)
@@ -244,15 +244,15 @@ func (s *Server) caseSay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		fail(w, http.StatusNotFound, "no case "+id)
+		fail(w, http.StatusNotFound, "no thread "+id)
 		return
 	}
-	t, _ := s.getCase(r.Context(), id)
+	t, _ := s.getThread(r.Context(), id)
 	s.reply(w, r, http.StatusOK, t)
 }
 
-// caseReinvestigate hands intake a signal to start a new investigation on a Case; one may run at a time.
-func (s *Server) caseReinvestigate(w http.ResponseWriter, r *http.Request) {
+// threadReinvestigate hands intake a signal to start a new investigation on a Thread; one may run at a time.
+func (s *Server) threadReinvestigate(w http.ResponseWriter, r *http.Request) {
 	s.steered(w, r, "reinvestigate", r.PathValue("id"), func(w http.ResponseWriter) string {
 		s.reinvestigate(w, r)
 		return flow.WfWork
@@ -268,7 +268,7 @@ func (s *Server) reinvestigate(w http.ResponseWriter, r *http.Request) {
 	json.NewDecoder(r.Body).Decode(&in)
 	var id string
 	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) (err error) {
-		id, err = s.Core.Send(tx, flow.Signal{Kind: flow.SigReinvestigate, Case: r.PathValue("id"), By: "overseer", Goal: in.Goal})
+		id, err = s.Core.Send(tx, flow.Signal{Kind: flow.SigReinvestigate, Thread: r.PathValue("id"), By: "overseer", Goal: in.Goal})
 		return err
 	})
 	if err == nil {
@@ -277,7 +277,7 @@ func (s *Server) reinvestigate(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, flow.ErrQueued): // committed: the investigation starts when the core takes it
 		s.reply(w, r, http.StatusAccepted, map[string]any{"queued": true})
-	case errors.Is(err, flow.ErrRunning), errors.Is(err, flow.ErrNoCase):
+	case errors.Is(err, flow.ErrRunning), errors.Is(err, flow.ErrNoThread):
 		fail(w, http.StatusConflict, err.Error())
 	case err != nil:
 		fail(w, http.StatusInternalServerError, err.Error())
@@ -314,38 +314,38 @@ func (s *Server) wakeRunnerWaits(ctx context.Context, hb client.Heartbeat) {
 	}
 }
 
-// caseSeen is pw case seen (or close): the overseer has read the Case. The mark stays while the
-// Case is live and its finding's state holds; the town takes it away when there is something new
-// to read. The Case's open inbox rows that nothing waits on are read with it (an answer accepted,
+// threadSeen is pw thread seen (or close): the overseer has read the Thread. The mark stays while the
+// Thread is live and its finding's state holds; the town takes it away when there is something new
+// to read. The Thread's open inbox rows that nothing waits on are read with it (an answer accepted,
 // a notice withdrawn); a question or plan an investigation waits on stays open, and a running
-// investigation goes on: seeing a Case is not stopping its work (pw answer does that).
-func (s *Server) caseSeen(w http.ResponseWriter, r *http.Request) {
+// investigation goes on: seeing a Thread is not stopping its work (pw answer does that).
+func (s *Server) threadSeen(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("id")
-	t, err := s.getCase(ctx, id)
+	t, err := s.getThread(ctx, id)
 	switch {
 	case err != nil:
-		fail(w, http.StatusNotFound, "no case "+id)
+		fail(w, http.StatusNotFound, "no thread "+id)
 		return
 	case t.Standing:
 		fail(w, http.StatusConflict, t.Title+" is never seen as a whole: answer its items in the inbox")
 		return
 	}
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `update town.cases set seen_at = coalesce(seen_at, now()), seen_by = coalesce(seen_by, 'session')
+		if _, err := tx.Exec(ctx, `update town.threads set seen_at = coalesce(seen_at, now()), seen_by = coalesce(seen_by, 'session')
 			where id = $1`, id); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `update town.inbox set state = case when kind = 'answer' then 'replied' else 'withdrawn' end,
 			reply = case when kind = 'answer' then 'accepted' else 'seen' end,
 			replied_by = 'session', replied_at = now()
-			where case_id = $1 and state = 'open' and wf_id is null and addressee in ('session', 'overseer')`, id)
+			where thread_id = $1 and state = 'open' and wf_id is null and addressee in ('session', 'overseer')`, id)
 		return err
 	})
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	t, _ = s.getCase(ctx, id)
+	t, _ = s.getThread(ctx, id)
 	s.reply(w, r, http.StatusOK, t)
 }
 

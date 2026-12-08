@@ -31,7 +31,7 @@ func TestRunnerDiesMidStep(t *testing.T) {
 		}
 	}
 	before := startFakeSteps(t, l, script(true))
-	_, id := openCase(t, l, "shop/runner")
+	_, id := openThread(t, l, "shop/runner")
 	select {
 	case <-started:
 	case <-time.After(60 * time.Second):

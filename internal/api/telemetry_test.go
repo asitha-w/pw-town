@@ -19,7 +19,7 @@ import (
 
 // unitRecords counts a run's town.telemetry records by unit, and fails on two records of one unit
 // run (the same unit over the same steps) or on a record that is not the run's.
-func unitRecords(t *testing.T, pool *pgxpool.Pool, run, caseID, wf string) map[string]int {
+func unitRecords(t *testing.T, pool *pgxpool.Pool, run, threadID, wf string) map[string]int {
 	t.Helper()
 	ctx := context.Background()
 	var twice int
@@ -28,7 +28,7 @@ func unitRecords(t *testing.T, pool *pgxpool.Pool, run, caseID, wf string) map[s
 	if twice > 0 {
 		t.Fatalf("%d units of %s have more than one record", twice, run)
 	}
-	rows, err := pool.Query(ctx, `select name, kind, coalesce(case_id, ''), labels->>'workflow' from town.telemetry where run = $1`, run)
+	rows, err := pool.Query(ctx, `select name, kind, coalesce(thread_id, ''), labels->>'workflow' from town.telemetry where run = $1`, run)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +39,8 @@ func unitRecords(t *testing.T, pool *pgxpool.Pool, run, caseID, wf string) map[s
 		if err := rows.Scan(&name, &kind, &c, &w); err != nil {
 			t.Fatal(err)
 		}
-		if kind != flow.TelemetryUnit || c != caseID || w != wf {
-			t.Fatalf("record %s of %s: kind %q, case %q, workflow %q; want %q, %q, %q", name, run, kind, c, w, flow.TelemetryUnit, caseID, wf)
+		if kind != flow.TelemetryUnit || c != threadID || w != wf {
+			t.Fatalf("record %s of %s: kind %q, thread %q, workflow %q; want %q, %q, %q", name, run, kind, c, w, flow.TelemetryUnit, threadID, wf)
 		}
 		got[name]++
 	}
@@ -76,7 +76,7 @@ func TestTelemetryReplay(t *testing.T) {
 			select {} // the core dies here
 		}
 	}
-	caseID, id := openCase(t, l, "shop/telemetry")
+	threadID, id := openThread(t, l, "shop/telemetry")
 	select {
 	case <-reached:
 	case <-time.After(90 * time.Second):
@@ -98,7 +98,7 @@ func TestTelemetryReplay(t *testing.T) {
 	}
 	// the plan turn and the judge turn, each with its agent; A's agent; the plan stored once; the
 	// nodes loaded and the answer written to them
-	sameCounts(t, "investigation", unitRecords(t, s2.Pool, id, caseID, flow.WfWork), map[string]int{flow.UnitRoute: 1, flow.UnitPlaybook: 1,
+	sameCounts(t, "investigation", unitRecords(t, s2.Pool, id, threadID, flow.WfWork), map[string]int{flow.UnitRoute: 1, flow.UnitPlaybook: 1,
 		flow.UnitJudge: 2, flow.UnitAgent: 3, flow.UnitRecord: 1, flow.UnitKnow: 2, flow.UnitRounds: 1, flow.UnitAnswer: 1})
 	var waited, ran *float64
 	var runner, role, profile, step string
@@ -115,8 +115,8 @@ func TestTelemetryReplay(t *testing.T) {
 	}
 }
 
-// TestTelemetryWatchTick: a watch's schedule fires and starts its probe, which runs the script; intake opens a Case
-// and starts the responder, which answers. Every workflow of the chain carries its kind and Case,
+// TestTelemetryWatchTick: a watch's schedule fires and starts its probe, which runs the script; intake opens a Thread
+// and starts the responder, which answers. Every workflow of the chain carries its kind and Thread,
 // and each leaves its records, none with a word of the finding or the prompt.
 func TestTelemetryWatchTick(t *testing.T) {
 	l := startLiveTown(t)
@@ -142,8 +142,8 @@ func TestTelemetryWatchTick(t *testing.T) {
 	if err != nil || script == "" {
 		t.Fatalf("tick: %q %v", script, err)
 	}
-	var caseID, inv string
-	l.srv.Pool.QueryRow(ctx, `select c.id, i.id from town.cases c join town.investigations i on i.case_id = c.id where c.key = 'shop/zebra'`).Scan(&caseID, &inv)
+	var threadID, inv string
+	l.srv.Pool.QueryRow(ctx, `select c.id, i.id from town.threads c join town.investigations i on i.thread_id = c.id where c.key = 'shop/zebra'`).Scan(&threadID, &inv)
 	if inv == "" {
 		t.Fatal("the tick opened no investigation")
 	}
@@ -151,20 +151,20 @@ func TestTelemetryWatchTick(t *testing.T) {
 		t.Fatalf("outcome %+v", o)
 	}
 
-	own := flow.WatchCase("zoo")
+	own := flow.WatchThread("zoo")
 	intake, probe := script+".apply", h.GetWorkflowID()+".probe"
 	agents, err := dbos.ListWorkflows(d, dbos.WithFilterParentWorkflowID(inv), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 	if err != nil || len(agents) != 2 { // the responder's step and the judge's turn
 		t.Fatalf("agents of %s: %d %v", inv, len(agents), err)
 	}
 	for id, want := range map[string][2]string{h.GetWorkflowID(): {flow.WfSchedule, own}, probe: {flow.WfProbe, own}, script: {flow.WfScript, own},
-		intake: {flow.WfIntake, own}, inv: {flow.WfWork, caseID}, agents[0].ID: {flow.WfAgent, caseID}, agents[1].ID: {flow.WfAgent, caseID}} {
+		intake: {flow.WfIntake, own}, inv: {flow.WfWork, threadID}, agents[0].ID: {flow.WfAgent, threadID}, agents[1].ID: {flow.WfAgent, threadID}} {
 		ws, err := dbos.ListWorkflows(d, dbos.WithFilterWorkflowIDs(id), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 		if err != nil || len(ws) != 1 {
 			t.Fatalf("workflow %s: %v", id, err)
 		}
-		if ws[0].Name != want[0] || ws[0].Attributes["kind"] != want[0] || ws[0].Attributes["case"] != want[1] {
-			t.Fatalf("workflow %s: name %q, attributes %v; want kind and name %q, case %q", id, ws[0].Name, ws[0].Attributes, want[0], want[1])
+		if ws[0].Name != want[0] || ws[0].Attributes["kind"] != want[0] || ws[0].Attributes["thread"] != want[1] {
+			t.Fatalf("workflow %s: name %q, attributes %v; want kind and name %q, thread %q", id, ws[0].Name, ws[0].Attributes, want[0], want[1])
 		}
 	}
 
@@ -177,19 +177,47 @@ func TestTelemetryWatchTick(t *testing.T) {
 		t.Fatalf("fire record: target %q, watch %q, late %v", target, fired, late)
 	}
 	sameCounts(t, "probe", unitRecords(t, l.srv.Pool, probe, own, flow.WfProbe), map[string]int{flow.UnitScript: 1})
-	sameCounts(t, "intake", unitRecords(t, l.srv.Pool, intake, own, flow.WfIntake), map[string]int{flow.UnitCases: 1})
-	sameCounts(t, "work", unitRecords(t, l.srv.Pool, inv, caseID, flow.WfWork), map[string]int{flow.UnitRoute: 1, flow.UnitPlaybook: 1,
+	sameCounts(t, "intake", unitRecords(t, l.srv.Pool, intake, own, flow.WfIntake), map[string]int{flow.UnitThreads: 1})
+	sameCounts(t, "work", unitRecords(t, l.srv.Pool, inv, threadID, flow.WfWork), map[string]int{flow.UnitRoute: 1, flow.UnitPlaybook: 1,
 		flow.UnitRecord: 1, flow.UnitKnow: 2, flow.UnitRounds: 1, flow.UnitAgent: 2, flow.UnitJudge: 1, flow.UnitAnswer: 1})
 	var outcome, runner, watchLabel string
 	var opened float64
 	l.srv.Pool.QueryRow(ctx, `select s.labels->>'outcome', s.labels->>'runner', s.labels->>'watch', (c.measures->>'new')::float8
 		from town.telemetry s, town.telemetry c where s.run = $1 and c.run = $2`, probe, intake).Scan(&outcome, &runner, &watchLabel, &opened)
 	if outcome != "ok" || runner != "runner-l1" || watchLabel != "zoo" || opened != 1 {
-		t.Fatalf("script record: outcome %q, runner %q, watch %q; cases record: %v opened", outcome, runner, watchLabel, opened)
+		t.Fatalf("script record: outcome %q, runner %q, watch %q; threads record: %v opened", outcome, runner, watchLabel, opened)
 	}
 	var leaked int
 	l.srv.Pool.QueryRow(ctx, `select count(*) from town.telemetry where labels::text ~* 'zebra|rescheduled|find why'`).Scan(&leaked)
 	if leaked > 0 {
 		t.Fatalf("%d records carry words of the finding, the prompt or the answer", leaked)
+	}
+
+	// A run recorded before Threads were named so (no patch step; its record step telemetry:cases:1)
+	// replays the old path: DBOS matches every recorded step by name, and nothing is written again.
+	old := intake + ".old"
+	if _, err := l.srv.Pool.Exec(ctx, fmt.Sprintf(`
+		create temp table ws as select * from dbos.workflow_status where workflow_uuid = '%[1]s';
+		update ws set workflow_uuid = '%[2]s', status = 'MAX_RECOVERY_ATTEMPTS_EXCEEDED';
+		insert into dbos.workflow_status select * from ws;
+		insert into dbos.workflow_input select '%[2]s', inputs, retention_timestamp from dbos.workflow_input where workflow_uuid = '%[1]s';
+		create temp table oo as select * from dbos.operation_outputs where workflow_uuid = '%[1]s' and function_name <> 'DBOS.patch-threads';
+		update oo set workflow_uuid = '%[2]s', function_name = replace(function_name, 'telemetry:threads:', 'telemetry:cases:'),
+			function_id = function_id - case when function_id > (select function_id from dbos.operation_outputs
+				where workflow_uuid = '%[1]s' and function_name = 'DBOS.patch-threads') then 1 else 0 end;
+		insert into dbos.operation_outputs select * from oo;`, intake, old)); err != nil {
+		t.Fatal(err)
+	}
+	rh, err := dbos.ResumeWorkflow[flow.ApplyOut](d, old, dbos.WithResumeQueue(flow.QueueCore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again int
+	if _, err := rh.GetResult(dbos.WithHandleTimeout(30 * time.Second)); err != nil {
+		t.Fatalf("an old run's replay: %v", err)
+	}
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.telemetry where run = $1`, old).Scan(&again)
+	if again != 0 {
+		t.Fatalf("the replay wrote %d records", again)
 	}
 }

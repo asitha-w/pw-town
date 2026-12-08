@@ -15,30 +15,30 @@ import (
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
-// maxTrace caps the workflows of the Case a trace reads in full: its newest. A watch's or job's own
-// Case gains some every tick; the older ones are counted, not shown.
+// maxTrace caps the workflows of the Thread a trace reads in full: its newest. A watch's or job's own
+// Thread gains some every tick; the older ones are counted, not shown.
 var maxTrace = 40
 
-// trace is the run trace of a Case, read from DBOS through its client and from town.telemetry:
-// the workflows whose case attribute is the Case, the ancestors that led there from another Case
-// (on a finding's Case: the watch's intake, probe and fire), and under each its recorded steps,
+// trace is the run trace of a Thread, read from DBOS through its client and from town.telemetry:
+// the workflows whose thread attribute is the Thread, the ancestors that led there from another Thread
+// (on a finding's Thread: the watch's intake, probe and fire), and under each its recorded steps,
 // grouped by the unit whose record spans them. Per load: one ListWorkflows by attribute (the
-// newest maxTrace; one count of the Case's workflows when there are that many), one per
+// newest maxTrace; one count of the Thread's workflows when there are that many), one per
 // level of ancestors (at most three), one GetWorkflowSteps per workflow, and two queries on the
 // town's tables (the unit records, the open inbox rows that wait on a person).
-func (s *Server) trace(ctx context.Context, caseID string) (client.Trace, error) {
+func (s *Server) trace(ctx context.Context, threadID string) (client.Trace, error) {
 	tr := client.Trace{Rows: []client.TraceRow{}}
 	if s.Core == nil || s.Core.F == nil {
 		return tr, nil
 	}
 	d := s.Core.F.Ctx
 	opt := []dbos.ListWorkflowsOption{dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false)}
-	ws, err := dbos.ListWorkflows(d, append(opt, dbos.WithFilterAttributes(map[string]any{"case": caseID}), dbos.WithFilterSortDesc(), dbos.WithFilterLimit(maxTrace))...)
+	ws, err := dbos.ListWorkflows(d, append(opt, dbos.WithFilterAttributes(map[string]any{"thread": threadID}), dbos.WithFilterSortDesc(), dbos.WithFilterLimit(maxTrace))...)
 	if err != nil {
 		return tr, err
 	}
 	if len(ws) == maxTrace {
-		n, err := dbos.GetWorkflowAggregates(d, dbos.GetWorkflowAggregatesInput{GroupByStatus: true, SelectCount: true, Attributes: map[string]any{"case": caseID}})
+		n, err := dbos.GetWorkflowAggregates(d, dbos.GetWorkflowAggregatesInput{GroupByStatus: true, SelectCount: true, Attributes: map[string]any{"thread": threadID}})
 		if err != nil {
 			return tr, err
 		}
@@ -50,7 +50,7 @@ func (s *Server) trace(ctx context.Context, caseID string) (client.Trace, error)
 	for _, w := range ws {
 		by[w.ID] = w
 	}
-	for range 3 { // the ancestors in another Case
+	for range 3 { // the ancestors in another Thread
 		var up []string
 		for _, w := range by {
 			if p := w.ParentWorkflowID; p != "" && by[p].ID == "" && !slices.Contains(up, p) {
@@ -68,13 +68,13 @@ func (s *Server) trace(ctx context.Context, caseID string) (client.Trace, error)
 			by[p.ID] = p
 		}
 	}
-	for _, w := range by { // an ancestor may be of the Case too: shown, so not older
-		if tr.Older > 0 && w.Attributes["case"] == caseID {
+	for _, w := range by { // an ancestor may be of the Thread too: shown, so not older
+		if tr.Older > 0 && w.Attributes["thread"] == threadID {
 			tr.Older--
 		}
 	}
 	if len(by) == 0 {
-		err = s.Pool.QueryRow(ctx, `select exists (select 1 from town.investigations where case_id = $1)`, caseID).Scan(&tr.Old)
+		err = s.Pool.QueryRow(ctx, `select exists (select 1 from town.investigations where thread_id = $1)`, threadID).Scan(&tr.Old)
 		return tr, err
 	}
 	ids := make([]string, 0, len(by))
@@ -136,13 +136,13 @@ func (s *Server) steer(ctx context.Context, rows []client.TraceRow) error {
 		ids = append(ids, r.ID, strings.TrimSuffix(r.ID, ".later"))
 	}
 	invs := map[string]invState{}
-	q, err := s.Pool.Query(ctx, `select id, case_id, outcome is null, coalesce(stop_reason, '') from town.investigations where id = any($1)`, ids)
+	q, err := s.Pool.Query(ctx, `select id, thread_id, outcome is null, coalesce(stop_reason, '') from town.investigations where id = any($1)`, ids)
 	if err != nil {
 		return err
 	}
 	var id string
 	var x invState
-	if _, err := pgx.ForEachRow(q, []any{&id, &x.Case, &x.Open, &x.Reason}, func() error {
+	if _, err := pgx.ForEachRow(q, []any{&id, &x.Thread, &x.Open, &x.Reason}, func() error {
 		invs[id] = x
 		return nil
 	}); err != nil {

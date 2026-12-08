@@ -39,7 +39,7 @@ type Server struct {
 	Core     *flow.Core   // the core's workflows
 	Town     *town.Config // town.yaml as the core loaded it
 	Dir      string       // the town folder
-	// OnHeartbeat runs after a runner's heartbeat is stored (M3: wake Cases waiting for it).
+	// OnHeartbeat runs after a runner's heartbeat is stored (M3: wake Threads waiting for it).
 	OnHeartbeat func(context.Context, client.Heartbeat)
 	Started     time.Time  // when the core started serving
 	hall        hall       // the Town Hall's cache and stream (townhall.go)
@@ -68,13 +68,13 @@ var routes = []route{
 	{"GET /v1/inbox/{id}", []string{Session, View}, (*Server).inboxGet},
 	{"POST /v1/inbox/{id}/reply", []string{Session}, (*Server).inboxReply},
 	{"POST /v1/inbox/{id}/done", []string{Session}, (*Server).inboxDone},
-	{"GET /v1/cases", []string{Session, View, Task}, (*Server).caseList},
-	{"GET /v1/cases/{id}", []string{Session, View, Task}, (*Server).caseGet},
-	{"GET /v1/cases/{id}/log", []string{Session, View}, (*Server).caseLog},
-	{"POST /v1/cases", []string{Session}, (*Server).caseOpen},
-	{"POST /v1/cases/{id}/say", []string{Session}, (*Server).caseSay},
-	{"POST /v1/cases/{id}/reinvestigate", []string{Session}, (*Server).caseReinvestigate},
-	{"POST /v1/cases/{id}/seen", []string{Session}, (*Server).caseSeen},
+	{"GET /v1/threads", []string{Session, View, Task}, (*Server).threadList},
+	{"GET /v1/threads/{id}", []string{Session, View, Task}, (*Server).threadGet},
+	{"GET /v1/threads/{id}/log", []string{Session, View}, (*Server).threadLog},
+	{"POST /v1/threads", []string{Session}, (*Server).threadOpen},
+	{"POST /v1/threads/{id}/say", []string{Session}, (*Server).threadSay},
+	{"POST /v1/threads/{id}/reinvestigate", []string{Session}, (*Server).threadReinvestigate},
+	{"POST /v1/threads/{id}/seen", []string{Session}, (*Server).threadSeen},
 	{"POST /v1/defs", []string{Session}, (*Server).defPropose},
 	{"GET /v1/defs", []string{Session, View}, (*Server).defList},
 	{"GET /v1/defs/{kind}/{name}", []string{Session, View}, (*Server).defGet},
@@ -283,12 +283,12 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 		pool.Close()
 		return nil, nil, err
 	}
-	if old, err := store.OldCaseShape(ctx, pool); err != nil || old {
+	if old, err := store.OldThreadShape(ctx, pool); err != nil || old {
 		if err == nil {
 			if c.Log != nil {
-				c.Log.Info("town.cases has the old shape (state set by hand): moving it to live/gone and seen, once")
+				c.Log.Info("the town keeps its threads under their old name (town.cases): moving them to town.threads, once")
 			}
-			err = store.MoveCaseSeen(ctx, pool)
+			err = store.MoveThreads(ctx, pool)
 		}
 		if err != nil {
 			pool.Close()

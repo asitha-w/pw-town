@@ -18,7 +18,7 @@ import (
 // inboxRow is a row as GET /v1/inbox returns it.
 type inboxRow struct {
 	ID        string    `json:"id"`
-	Case      string    `json:"case"`
+	Thread    string    `json:"thread"`
 	Kind      string    `json:"kind"`
 	Addressee string    `json:"addressee"`
 	Title     string    `json:"title"`
@@ -140,7 +140,7 @@ func newInbox() *cobra.Command {
 				return err
 			}
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "%s  %s  %s  case %s  %s ago\n%s\n", r.ID, r.Kind, r.State, r.Case, age(r.CreatedAt), r.Title)
+			fmt.Fprintf(w, "%s  %s  %s  thread %s  %s ago\n%s\n", r.ID, r.Kind, r.State, r.Thread, age(r.CreatedAt), r.Title)
 			if r.Body != "" {
 				fmt.Fprintf(w, "\n--- written by %s ---\n%s\n--- end ---\n", r.Author, r.Body)
 			}
@@ -171,7 +171,7 @@ func newReply() *cobra.Command {
 	}
 }
 
-type caseRow struct {
+type threadRow struct {
 	ID       string          `json:"id"`
 	Key      string          `json:"key"`
 	Title    string          `json:"title"`
@@ -188,8 +188,8 @@ type caseRow struct {
 	Note          string  `json:"note"`
 }
 
-// caseMarks is how a Case reads in a list: live or gone, seen or unseen, and the town's work on it.
-func caseMarks(state string, seen bool, work string) string {
+// threadMarks is how a Thread reads in a list: live or gone, seen or unseen, and the town's work on it.
+func threadMarks(state string, seen bool, work string) string {
 	s := state + " · unseen"
 	if seen {
 		s = state + " · seen"
@@ -200,13 +200,13 @@ func caseMarks(state string, seen bool, work string) string {
 	return s
 }
 
-func newCases() *cobra.Command {
+func newThreads() *cobra.Command {
 	var state string
 	var unseen, asJSON bool
 	cmd := &cobra.Command{
-		Use: "cases [--state live|gone] [--unseen]", Short: "The Cases: incidents and questions the town works on", Args: cobra.NoArgs,
+		Use: "threads [--state live|gone] [--unseen]", Short: "The Threads: incidents and questions the town works on", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			var ts []caseRow
+			var ts []threadRow
 			q := url.Values{}
 			if state != "" {
 				q.Set("state", state)
@@ -214,7 +214,7 @@ func newCases() *cobra.Command {
 			if unseen {
 				q.Set("seen", "false")
 			}
-			path := "/v1/cases"
+			path := "/v1/threads"
 			if len(q) > 0 {
 				path += "?" + q.Encode()
 			}
@@ -225,28 +225,28 @@ func newCases() *cobra.Command {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(ts)
 			}
 			if len(ts) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "No Cases.")
+				fmt.Fprintln(cmd.OutOrStdout(), "No Threads.")
 			}
 			for _, t := range ts {
-				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-28s %4s  %s  (%s)\n", t.ID, caseMarks(t.State, t.Seen, t.Work), age(t.LastSeen), t.Title, t.Key)
+				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-28s %4s  %s  (%s)\n", t.ID, threadMarks(t.State, t.Seen, t.Work), age(t.LastSeen), t.Title, t.Key)
 			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&state, "state", "", "live or gone, comma-separated (default: the live ones and the ones not yet seen)")
-	cmd.Flags().BoolVar(&unseen, "unseen", false, "only the Cases you have not seen")
+	cmd.Flags().BoolVar(&unseen, "unseen", false, "only the Threads you have not seen")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	return cmd
 }
 
-func newCase() *cobra.Command {
-	caseID := &cobra.Command{Use: "case", Short: "One Case: show, say something to the Mayor in it, mark it seen, open"}
-	postCase := func(cmd *cobra.Command, path string, body any) error {
-		var t caseRow
+func newThread() *cobra.Command {
+	threadID := &cobra.Command{Use: "thread", Short: "One Thread: show, say something to the Mayor in it, mark it seen, open"}
+	postThread := func(cmd *cobra.Command, path string, body any) error {
+		var t threadRow
 		if err := do(cmd, http.MethodPost, path, body, &t); err != nil {
 			return err
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s\n", t.ID, caseMarks(t.State, t.Seen, t.Work), t.Title)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s\n", t.ID, threadMarks(t.State, t.Seen, t.Work), t.Title)
 		if t.Note != "" {
 			fmt.Fprintln(cmd.OutOrStdout(), t.Note)
 		}
@@ -254,21 +254,21 @@ func newCase() *cobra.Command {
 	}
 	var key, ask string
 	open := &cobra.Command{
-		Use: "open \"<title>\" [--key k] [--ask \"...\"]", Short: "Open a Case (or get the one with the same key)", Args: cobra.ExactArgs(1),
+		Use: "open \"<title>\" [--key k] [--ask \"...\"]", Short: "Open a Thread (or get the one with the same key)", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return postCase(cmd, "/v1/cases", map[string]string{"title": args[0], "key": key, "ask": ask})
+			return postThread(cmd, "/v1/threads", map[string]string{"title": args[0], "key": key, "ask": ask})
 		},
 	}
-	open.Flags().StringVar(&key, "key", "", "the Case's key (default ask/<id>)")
+	open.Flags().StringVar(&key, "key", "", "the Thread's key (default ask/<id>)")
 	open.Flags().StringVar(&ask, "ask", "", "what you want to know")
-	caseID.AddCommand(&cobra.Command{
-		Use: "show <case>", Short: "A Case and its log", Args: cobra.ExactArgs(1),
+	threadID.AddCommand(&cobra.Command{
+		Use: "show <thread>", Short: "A Thread and its log", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := coreClient()
 			if err != nil {
 				return err
 			}
-			var t caseRow
+			var t threadRow
 			var log []struct {
 				At     time.Time `json:"at"`
 				Kind   string    `json:"kind"`
@@ -277,12 +277,12 @@ func newCase() *cobra.Command {
 				Text   string    `json:"text"`
 			}
 			ctx, id := cmd.Context(), url.PathEscape(args[0])
-			if _, err := c.Do(ctx, http.MethodGet, "/v1/cases/"+id, nil, &t); err != nil {
+			if _, err := c.Do(ctx, http.MethodGet, "/v1/threads/"+id, nil, &t); err != nil {
 				return err
 			}
-			c.Do(ctx, http.MethodGet, "/v1/cases/"+id+"/log", nil, &log)
+			c.Do(ctx, http.MethodGet, "/v1/threads/"+id+"/log", nil, &log)
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "%s  %s  %s\nkey %s · %d findings · last found %s ago\n", t.ID, caseMarks(t.State, t.Seen, t.Work), t.Title, t.Key, t.Findings, age(t.LastSeen))
+			fmt.Fprintf(w, "%s  %s  %s\nkey %s · %d findings · last found %s ago\n", t.ID, threadMarks(t.State, t.Seen, t.Work), t.Title, t.Key, t.Findings, age(t.LastSeen))
 			if t.Answer != nil {
 				fmt.Fprintf(w, "\nAnswer:\n%s\n", *t.Answer)
 			}
@@ -292,33 +292,33 @@ func newCase() *cobra.Command {
 			return nil
 		},
 	}, &cobra.Command{
-		Use: "say <case> \"<text>\"", Short: "Say something in a Case; the Mayor's next turn reads it", Args: cobra.ExactArgs(2),
+		Use: "say <thread> \"<text>\"", Short: "Say something in a Thread; the Mayor's next turn reads it", Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return postCase(cmd, "/v1/cases/"+url.PathEscape(args[0])+"/say", map[string]string{"text": args[1]})
+			return postThread(cmd, "/v1/threads/"+url.PathEscape(args[0])+"/say", map[string]string{"text": args[1]})
 		},
 	}, &cobra.Command{
-		Use: "seen <case>", Aliases: []string{"close"}, Args: cobra.ExactArgs(1),
-		Short: "Mark a Case seen: out of your inbox until its finding changes or comes back (accepts its answer)",
+		Use: "seen <thread>", Aliases: []string{"close"}, Args: cobra.ExactArgs(1),
+		Short: "Mark a Thread seen: out of your inbox until its finding changes or comes back (accepts its answer)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return postCase(cmd, "/v1/cases/"+url.PathEscape(args[0])+"/seen", nil)
+			return postThread(cmd, "/v1/threads/"+url.PathEscape(args[0])+"/seen", nil)
 		},
 	}, &cobra.Command{
-		Use: "reinvestigate <case>", Short: "Start a new investigation on a Case", Args: cobra.ExactArgs(1),
+		Use: "reinvestigate <thread>", Short: "Start a new investigation on a Thread", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var out struct {
 				Investigation string
 				Queued        bool
 			}
-			if err := do(cmd, http.MethodPost, "/v1/cases/"+url.PathEscape(args[0])+"/reinvestigate", nil, &out); err != nil {
+			if err := do(cmd, http.MethodPost, "/v1/threads/"+url.PathEscape(args[0])+"/reinvestigate", nil, &out); err != nil {
 				return err
 			}
 			if out.Queued {
-				fmt.Fprintf(cmd.OutOrStdout(), "queued: the investigation starts when the core takes it; follow it: pw case show %s\n", args[0])
+				fmt.Fprintf(cmd.OutOrStdout(), "queued: the investigation starts when the core takes it; follow it: pw thread show %s\n", args[0])
 				return nil
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s\ncase %s; follow it: pw work log %s\n", out.Investigation, args[0], out.Investigation)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s\nthread %s; follow it: pw work log %s\n", out.Investigation, args[0], out.Investigation)
 			return nil
 		},
 	}, open)
-	return caseID
+	return threadID
 }

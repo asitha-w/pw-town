@@ -83,7 +83,7 @@ longer works.`,
 	f.StringVar(&steps, "steps", "", "with --verdict more: the new steps (YAML or JSON list, or {steps: [...]})")
 	f.StringVar(&question, "question", "", "with --verdict ask: your question to the overseer")
 	f.StringVar(&why, "why", "", "with --verdict more, ask or later: why")
-	f.StringVar(&after, "after", "", "with --verdict later: how long to wait before the Case is looked at again (30m, 6h, 2d)")
+	f.StringVar(&after, "after", "", "with --verdict later: how long to wait before the Thread is looked at again (30m, 6h, 2d)")
 	f.StringArrayVar(&replies, "reply", nil, "with --verdict more: <parked step>=<reply to its worker>; repeat for each")
 	f.StringVar(&forStep, "for", "", "with --verdict ask: the parked step whose question goes to the overseer")
 	f.StringVar(&playbook, "playbook", "", "with --verdict answer: what you learned about a playbook, as YAML (id, worked, note; title, summary, when, goal, steps, limits to write or change one)")

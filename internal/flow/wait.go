@@ -12,9 +12,9 @@ import (
 )
 
 // WaitForPerson is the only place a core workflow waits for a person. It opens the
-// inbox row (a no-op when the API already opened it under the same wait key) and sets its Case
+// inbox row (a no-op when the API already opened it under the same wait key) and sets its Thread
 // to waiting in one transaction, waits for the reply on item.Message, and on timeout expires the
-// row. Either way the Case goes back to investigating.
+// row. Either way the Thread goes back to investigating.
 func WaitForPerson[R any](ctx dbos.Context, c *Core, item inbox.Item, timeout time.Duration) (reply R, timedOut bool, err error) {
 	ds := c.F.DS
 	wfID, err := dbos.GetWorkflowID(ctx)
@@ -32,7 +32,7 @@ func WaitForPerson[R any](ctx dbos.Context, c *Core, item inbox.Item, timeout ti
 	if _, err = dbos.RunAsTransaction(ctx, ds, func(tctx context.Context, tx dbos.Tx) (string, error) {
 		id, err := inbox.Open(tctx, tx, item)
 		if err == nil {
-			err = inbox.SetCaseWork(tctx, tx, item.Case, "waiting")
+			err = inbox.SetThreadWork(tctx, tx, item.Thread, "waiting")
 		}
 		return id, err
 	}, dbos.WithStepName("wait-open")); err != nil {
@@ -58,7 +58,7 @@ func WaitForPerson[R any](ctx dbos.Context, c *Core, item inbox.Item, timeout ti
 			}
 			tx.QueryRow(tctx, `select reply from town.inbox where wait_key = $1 and state = 'replied'`, item.WaitKey).Scan(&late)
 		}
-		return late, inbox.SetCaseWork(tctx, tx, item.Case, "investigating")
+		return late, inbox.SetThreadWork(tctx, tx, item.Thread, "investigating")
 	}, dbos.WithStepName("wait-close"))
 	if err != nil || late == nil {
 		return reply, timedOut, err

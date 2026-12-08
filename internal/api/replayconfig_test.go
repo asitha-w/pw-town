@@ -28,8 +28,8 @@ func TestReplayKeepsStartSettings(t *testing.T) {
 		}
 		return finding("pods are fine", 0.9)
 	})
-	caseID, id := openCase(t, l, "shop/replay")
-	waitRow(t, l, caseID, "plan")
+	threadID, id := openThread(t, l, "shop/replay")
+	waitRow(t, l, threadID, "plan")
 	l.stop()
 
 	c, err := town.Load(l.dir)
@@ -48,7 +48,7 @@ func TestReplayKeepsStartSettings(t *testing.T) {
 	}
 	defer stop2()
 	l.srv = s2
-	row := waitRow(t, l, caseID, "plan")
+	row := waitRow(t, l, threadID, "plan")
 	if _, _, err := s2.closeRow(ctx, row.ID, "ok", "session", func(inbox.Row) error { return nil }); err != nil {
 		t.Fatal(err)
 	}

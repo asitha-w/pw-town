@@ -66,7 +66,7 @@ func Learned(l *plan.Learn) know.Learned {
 // learn writes what the Mayor's answer says about a playbook. What Town knowledge refuses (the
 // API checked it when the turn came in, so only a change in between can) is dropped: an answer
 // is never lost to its playbook.
-func (c *Core) learn(ctx context.Context, inv, caseID string, nodes []string, l *plan.Learn) error {
+func (c *Core) learn(ctx context.Context, inv, threadID string, nodes []string, l *plan.Learn) error {
 	var systems []string
 	for _, n := range nodes {
 		if strings.HasPrefix(n, "system/") {
@@ -74,7 +74,7 @@ func (c *Core) learn(ctx context.Context, inv, caseID string, nodes []string, l 
 		}
 	}
 	err := pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
-		return know.Learn(ctx, tx, inv, "work/"+caseID, systems, Learned(l))
+		return know.Learn(ctx, tx, inv, "work/"+threadID, systems, Learned(l))
 	})
 	for _, refused := range []error{know.ErrInvalid, know.ErrNotOwner, know.ErrUndeclared, know.ErrConflict, know.ErrNotFound} {
 		if errors.Is(err, refused) {

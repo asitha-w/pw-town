@@ -32,7 +32,7 @@ var hallTable = map[string][3]string{
 	"inbox:approval:def/watch":   {"blocked", "pw watch approve <name>", "more reach"},
 	"inbox:question":             {"blocked", `pw reply <rq> "<text>"`, "reply"},
 	"inbox:plan":                 {"blocked", "pw plan submit <inv> <file>", "reply"},
-	"inbox:answer":               {"blocked", "pw case seen <case>", "to read"},
+	"inbox:answer":               {"blocked", "pw thread seen <thread>", "to read"},
 	"inbox:runner":               {"blocked", "pw up", "repair"},
 	"problem:core-down":          {"broken", "pw doctor", "repair"},
 	"problem:postgres-down":      {"broken", "pw up", "repair"},
@@ -47,7 +47,7 @@ var hallTable = map[string][3]string{
 	"problem:watch-failing":      {"degraded", "pw watch show <name>", "to read"},
 	"problem:queue-backed-up":    {"degraded", "pw config set runners.<n>.count <k>", "repair"},
 	"problem:workflow-stuck":     {"degraded", "pw down, then pw up", "repair"},
-	"problem:investigation-dead": {"degraded", "pw case reinvestigate <case>", "repair"},
+	"problem:investigation-dead": {"degraded", "pw thread reinvestigate <thread>", "repair"},
 	"problem:config-drift":       {"degraded", "pw config apply", "repair"},
 	"problem:disk-low":           {"degraded", "free disk space", "repair"},
 	"problem:claude-limited":     {"note", "wait", "to read"},
@@ -107,12 +107,12 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 	q("attention", func() (e error) { th.Attention, e = s.attention(ctx, s.Problems(ctx)); return })
 	q("agents", func() (e error) { th.Agents, e = s.agents(ctx); return })
 	q("watches", func() (e error) { th.Watches, e = s.watchLane(ctx); return })
-	q("cases", func() (e error) {
-		// what the town works on now: the live ones and the ones not yet seen. A gone Case you have
+	q("threads", func() (e error) {
+		// what the town works on now: the live ones and the ones not yet seen. A gone Thread you have
 		// seen is finished: Town knowledge holds what it found, and upkeep lets go of it
-		th.Cases, e = collect[client.CaseRow](ctx, s, `select id, title, case when gone_at is null then 'live' else 'gone' end,
+		th.Threads, e = collect[client.ThreadRow](ctx, s, `select id, title, case when gone_at is null then 'live' else 'gone' end,
 			seen_at is not null or standing, work, coalesce(watch, ''), key, coalesce(summary, ''), findings, grouped, first_seen_at,
-			coalesce(investigation, ''), standing from town.cases
+			coalesce(investigation, ''), standing from town.threads
 			where gone_at is null or seen_at is null
 			order by standing, gone_at is not null, first_seen_at desc limit 200`)
 		return
@@ -120,13 +120,13 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 	// Just happened
 	q("recent", func() (e error) {
 		th.Recent, e = collect[client.Recent](ctx, s, `select * from (
-			select t.ended_at, 'finding', left(t.result->>'finding', 300), 'task:' || t.id, coalesce(i.case_id, '') from town.tasks t
+			select t.ended_at, 'finding', left(t.result->>'finding', 300), 'task:' || t.id, coalesce(i.thread_id, '') from town.tasks t
 				left join town.investigations i on i.id = t.investigation
 				where t.kind = 'step' and t.state = 'done' and t.ended_at is not null and t.result->>'finding' is not null
-			union all select gone_at, 'gone', title, coalesce('watch:' || watch, ''), id from town.cases where gone_at is not null
+			union all select gone_at, 'gone', title, coalesce('watch:' || watch, ''), id from town.threads where gone_at is not null
 			union all select closed_at, coalesce(outcome, 'closed'), left(coalesce(answer, stop_reason, ''), 300), coalesce(answered_by, ''),
-				case_id from town.investigations where closed_at is not null
-			union all select seen_at, 'seen', title, coalesce(seen_by, ''), id from town.cases where seen_at is not null
+				thread_id from town.investigations where closed_at is not null
+			union all select seen_at, 'seen', title, coalesce(seen_by, ''), id from town.threads where seen_at is not null
 			union all select approved_at, 'approved', kind || ' ' || name || ' v' || version, 'overseer', '' from town.defs
 				where approved_at is not null) x order by 1 desc limit 20`)
 		return
@@ -151,9 +151,9 @@ func collect[T any](ctx context.Context, s *Server, sql string, args ...any) ([]
 
 func (s *Server) townLine(ctx context.Context, th client.TownHall) (client.TownLine, error) {
 	t := client.TownLine{Health: "running"}
-	for _, tp := range th.Cases { // a standing Case (a watch's own, Town Health) is not a finding
+	for _, tp := range th.Threads { // a standing Thread (a watch's own, Town Health) is not a finding
 		if !tp.Standing && tp.State == "live" {
-			t.Cases++
+			t.Threads++
 		}
 	}
 	if s.Town != nil {
@@ -192,8 +192,8 @@ func (s *Server) attention(ctx context.Context, ps []town.Issue) ([]client.Atten
 	}
 	// Until mapped below, Key holds "<kind> <subject>" and Severity the row's state.
 	rows, err := collect[client.Attention](ctx, s, `select id, 'inbox', kind || ' ' || subject, state, title, body, author,
-		coalesce(command, ''), addressee = 'overseer', case_id, created_at, expires_at, on_timeout, kind, subject, '', '', '', null::jsonb,
-		coalesce((select tp.title from town.cases tp where tp.id = b.case_id and not tp.standing), '') from town.inbox b
+		coalesce(command, ''), addressee = 'overseer', thread_id, created_at, expires_at, on_timeout, kind, subject, '', '', '', null::jsonb,
+		coalesce((select tp.title from town.threads tp where tp.id = b.thread_id and not tp.standing), '') from town.inbox b
 		where addressee in ('session', 'overseer') and (state = 'open' or (state = 'expired' and expires_at > now() - interval '24 hours'))`)
 	if err != nil {
 		return nil, err
@@ -224,7 +224,7 @@ func (s *Server) attention(ctx context.Context, ps []town.Issue) ([]client.Atten
 		}
 		if a.Command == "" && a.Key != "expired" {
 			inv, _ := strings.CutPrefix(subject, "inv:")
-			a.Command = strings.NewReplacer("<rq>", a.ID, "<case>", a.Case, "<inv>", inv, "<id>", sid).Replace(row[1])
+			a.Command = strings.NewReplacer("<rq>", a.ID, "<thread>", a.Thread, "<inv>", inv, "<id>", sid).Replace(row[1])
 		}
 		a.Command = strings.ReplaceAll(a.Command, "{id}", a.ID)
 		out = append(out, a)
@@ -272,20 +272,20 @@ func inboxKey(kind, subject string) string {
 // quietAfter: a running step whose last progress is older is marked quiet.
 const quietAfter = 2 * time.Minute
 
-// agents: running and parked tasks, and investigations with no live task (State is their Case's).
+// agents: running and parked tasks, and investigations with no live task (State is their Thread's).
 func (s *Server) agents(ctx context.Context) (client.Agents, error) {
 	a := client.Agents{Rows: []client.AgentRow{}}
 	rows, err := s.Pool.Query(ctx, `select t.id, case when t.profile = 'mayor' then 'mayor' else t.kind end, t.state,
-		coalesce(t.investigation, ''), coalesce(i.case_id, ''), coalesce(t.step, ''), coalesce(t.profile, ''), '',
+		coalesce(t.investigation, ''), coalesce(i.thread_id, ''), coalesce(t.step, ''), coalesce(t.profile, ''), '',
 		t.started_at, coalesce(t.progress, '{}'), coalesce((select b.id from town.inbox b where b.subject = 'task:' || t.id
 		and b.state = 'open' and b.addressee in ('session', 'overseer') order by b.created_at desc limit 1), ''),
 		coalesce((select short from town.short_ids s where s.kind = 'agent' and s.ref = t.id), ''), coalesce(t.name, ''), coalesce(tp.title, '')
 		from town.tasks t left join town.investigations i on i.id = t.investigation
-		left join town.cases tp on tp.id = i.case_id
+		left join town.threads tp on tp.id = i.thread_id
 		where t.kind = 'step' and t.state in ('running', 'parked')
-		union all select '', 'investigation', tp.work, i.id, i.case_id, '', '', '', i.created_at, '{}', '',
+		union all select '', 'investigation', tp.work, i.id, i.thread_id, '', '', '', i.created_at, '{}', '',
 		coalesce((select short from town.short_ids s where s.kind = 'investigation' and s.ref = i.id), ''), '', tp.title from town.investigations i
-		join town.cases tp on tp.id = i.case_id where i.outcome is null
+		join town.threads tp on tp.id = i.thread_id where i.outcome is null
 		and not exists (select 1 from town.tasks t where t.investigation = i.id and t.state in ('running', 'parked'))
 		order by 9 desc`)
 	if err != nil {
@@ -294,7 +294,7 @@ func (s *Server) agents(ctx context.Context) (client.Agents, error) {
 	for rows.Next() {
 		var x client.AgentRow
 		var progress json.RawMessage
-		if err := rows.Scan(&x.Task, &x.Kind, &x.State, &x.Investigation, &x.Case, &x.Step, &x.Profile, &x.Runner, &x.Started,
+		if err := rows.Scan(&x.Task, &x.Kind, &x.State, &x.Investigation, &x.Thread, &x.Step, &x.Profile, &x.Runner, &x.Started,
 			&progress, &x.WaitingOn, &x.Short, &x.Name, &x.Title); err != nil {
 			rows.Close()
 			return a, err
@@ -452,7 +452,7 @@ func runningWatch(w dbos.WorkflowStatus) client.RunningWatch {
 // The stream. hallParts maps a town_changed payload (a table) to the parts it changes.
 var hallParts = map[string][]string{
 	"inbox": {"header", "attention", "investigations"}, "settings": {"header", "attention", "agents"}, "runners": {"header", "attention"},
-	"tasks": {"agents", "recent", "investigations"}, "cases": {"header", "cases", "recent", "agents", "investigations"},
+	"tasks": {"agents", "recent", "investigations"}, "threads": {"header", "threads", "recent", "agents", "investigations"},
 	"defs": {"watches", "recent"}, "health": {"header", "tabs", "attention", "watches"},
 }
 
