@@ -53,57 +53,31 @@ var trends = []trend{
 		unitIs + "f.name in ('agent', 'script')", "ms"},
 	{"run-profile", "Agent run time by role", "Mean time an agent ran (ran_ms), by profile.", "", "coalesce(" + lbl("profile") + ", '-')", sumOf("ran_ms") + " / nullif(" + sumOf("n") + ", 0)",
 		unitIs + "f.name = 'agent'", "ms"},
-	{"asks", "Asks per investigation ended", "Questions, plans and runner asks put to a person, over the investigations that ended (answered, unanswered or stopped).", "asks", "''",
-		"coalesce(" + sumOf("n") + " filter (where f.name = 'ask'), 0) / nullif(" + sumOf("n") + " filter (where f.name = 'answer'), 0)", unitIs + "f.name in ('ask', 'answer')", "num"},
 	{"parked", "Time parked on a person", "The asks' waited_ms, added up.", "parked", "''", sumOf("waited_ms"), unitIs + "f.name = 'ask'", "ms"},
-	{"turns", "Mayor turns per answer", "Mean Mayor turns of an answered investigation.", "turns", "''", sumOf("turns") + " / nullif(" + sumOf("n") + ", 0)", unitIs + answered, "num"},
-	{"rounds", "Rounds per answer", "Mean judge round an investigation was answered at (0: answered by the done: rule after the first agents).", "rounds", "''",
-		sumOf("round") + " / nullif(" + sumOf("n") + ", 0)", unitIs + answered, "num"},
-	{"findings", "Findings per probe run", "Findings a watch script's output gave, per run (tick or trial).", "findings", "''", sumOf("findings") + " / nullif(" + sumOf("n") + ", 0)",
-		unitIs + "f.name = 'cases'", "num"},
-	{"opened", "Cases opened by watch runs", "New Cases from a watch run's findings.", "Cases", "''", "coalesce(" + sumOf("new") + ", 0)",
+	{"found-watch", "Findings by watch", "Findings the watch runs printed (ticks and trials), by watch. A finding that stays is printed again at every run.", "", "coalesce(" + lbl("watch") + ", 'no watch')",
+		"coalesce(" + sumOf("findings") + ", 0)", unitIs + "f.name = 'cases'", "int"},
+	{"opened-watch", "Cases opened by watch", "New Cases from the watch runs' findings, by watch.", "", "coalesce(" + lbl("watch") + ", 'no watch')", "coalesce(" + sumOf("new") + ", 0)",
 		unitIs + "f.name = 'cases'", "int"},
-	{"closed-by", "Answers by the done: rule and by a judge turn", "Share of the answered investigations, by what closed them.", "", "coalesce(" + lbl("by") + ", '-')",
-		"100 * " + sumOf("n") + " / sum(" + sumOf("n") + ")" + perPeriodOf, unitIs + answered, "pct"},
-	{"first-round", "First-round answers, with a playbook and without", "Share of answered investigations answered at round 0 or 1, by whether the Mayor planned from a playbook.", "",
-		"coalesce(" + lbl("playbook") + ", '-')", "100 * coalesce(" + sumOf("first_round") + ", 0) / " + sumOf("n"), unitIs + answered, "pct"},
-	{"fail-profile", "Failures by role", "Agent runs that failed, by profile.", "", "coalesce(" + lbl("profile") + ", '-')", sumOf("n"), unitIs + "f.name = 'agent' and " + lbl("outcome") + " = 'failed'", "int"},
-	{"deadline-profile", "Deadlines by role", "Agent runs ended by their deadline, by profile.", "", "coalesce(" + lbl("profile") + ", '-')", sumOf("n"),
-		unitIs + "f.name = 'agent' and " + lbl("reason") + " = 'deadline'", "int"},
-	{"retry-profile", "Retries by role", "Agent runs that were a step's second or later attempt, by profile.", "", "coalesce(" + lbl("profile") + ", '-')", "coalesce(" + sumOf("retried") + ", 0)",
-		unitIs + "f.name = 'agent'", "int"},
-	{"fail-runner", "Failures by runner", "Agent runs and watch scripts that failed, by the runner (DBOS executor) that ran them.", "", "coalesce(" + lbl("runner") + ", '-')", sumOf("n"),
-		unitIs + "f.name in ('agent', 'script') and " + lbl("outcome") + " = 'failed'", "int"},
-	{"deadline-runner", "Deadlines by runner", "Agent runs ended by their deadline, by runner.", "", "coalesce(" + lbl("runner") + ", '-')", sumOf("n"),
-		unitIs + "f.name = 'agent' and " + lbl("reason") + " = 'deadline'", "int"},
-	{"retry-runner", "Retries by runner", "Agent runs that were a second or later attempt, by runner.", "", "coalesce(" + lbl("runner") + ", '-')", "coalesce(" + sumOf("retried") + ", 0)",
-		unitIs + "f.name = 'agent'", "int"},
-	{"fires", "Schedule fires", "Fires of watch and job schedules, started or skipped (town stopped, job not active).", "", "coalesce(" + lbl("outcome") + ", '-')", sumOf("n"), unitIs + "f.name = 'fire'", "int"},
-	{"late", "Late fires", "Fires that started more than one minute (late_ms over 60 000) after their cron time.", "late", "''", "coalesce(" + sumOf("late") + ", 0)", unitIs + "f.name = 'fire'", "int"},
-	{"controls", "Controls used", "Commands that steered the runtime, by name.", "", "f.name", sumOf("n"), "f.labels->>'kind' = 'control' and f.name in ('stop', 'reinvestigate', 'fire', 'pause', 'resume')", "int"},
+	{"convert-watch", "Findings that opened a Case", "Of the findings a watch's runs printed, the share that opened a new Case; the rest fed a Case already open.", "", "coalesce(" + lbl("watch") + ", 'no watch')",
+		"100 * coalesce(" + sumOf("new") + ", 0) / nullif(" + sumOf("findings") + ", 0)", unitIs + "f.name = 'cases'", "pct"},
 }
 
 // trendsLeft are the figures asked for that the records cannot give honestly.
 var trendsLeft = []client.TrendLeft{
+	{Figure: "Cases that became a GitHub issue or pull request", Needs: "A Case holds no issue or pull request: a worker's watermark puts the Case's id on what it writes on GitHub, and nothing brings the address back. Needs the address on the step's result, kept on the Case and as a record when it is written."},
 	{Figure: "Time from signal to answer", Needs: "No record holds it: a day's totals keep no Case, so pairing intake's record with the answer's would change at a roll-up. Needs a measure on the answer record: the time since the signal that started the work."},
 	{Figure: "Refused plans", Needs: "A plan the checks refuse leaves the judge record's outcome at plan. Needs an outcome (refused) on the judge record, or a unit for the plan check."},
 	{Figure: "Failures, deadlines and retries by connection", Needs: "No record names the connection a step used (the later record counts them only). Needs a connection label on the agent record."},
 	{Figure: "Missed schedule fires", Needs: "A fire leaves a record only when it fires. Needs the schedule's cron and when it was active (approved, paused, resumed, the town stopped) as records."},
 	{Figure: "Cases opened by an alert, the overseer, the Mayor or the Doctor", Needs: "An alert's intake record does not say whether it opened the Case or fed it; the others open Cases outside a unit. Needs a label on intake's record and a record when a Case opens."},
-	{Figure: "Asks per Case", Needs: "Shown per investigation ended: a count of distinct Cases does not survive a day's totals. Needs nothing more if per investigation will do."},
-	{Figure: "Workflow errors by role and runner", Needs: "Failures by role and by runner count agent runs whose outcome is failed, not workflows that ended in an error: DBOS and the Engine tab hold those. Needs a record when a workflow ends in an error."},
 }
 
 // trendAspects name the side of the town each figure shows (the name, then its figures' keys), in
 // the order the tab lists them.
 var trendAspects = [][]string{
 	{"Cost", "cost-answer", "cost-profile", "cost-model", "cost-watch"},
-	{"Speed", "queue-wait", "run-profile"},
-	{"Your time", "asks", "parked"},
-	{"Judgement", "turns", "rounds", "closed-by", "first-round"},
-	{"Watches", "findings", "opened"},
-	{"Reliability", "fail-profile", "deadline-profile", "retry-profile", "fail-runner", "deadline-runner", "retry-runner"},
-	{"Schedules and controls", "fires", "late", "controls"},
+	{"Time", "queue-wait", "run-profile", "parked"},
+	{"Watch to Case", "found-watch", "opened-watch", "convert-watch"},
 }
 
 func (t trend) aspect() string {
@@ -115,10 +89,10 @@ func (t trend) aspect() string {
 	return "Other"
 }
 
-// chart is bars for a figure whose columns add up to a whole (money, counts, shares of one total)
+// chart is bars for a figure whose columns add up to a whole (money, counts)
 // and lines for the rest (means and rates, which do not add).
 func (t trend) chart() string {
-	if t.form == "usd" || t.form == "int" || t.key == "closed-by" {
+	if t.form == "usd" || t.form == "int" {
 		return "bars"
 	}
 	return "lines"

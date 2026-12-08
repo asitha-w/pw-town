@@ -153,8 +153,8 @@ func TestTrends(t *testing.T) {
 		add("control", "stop", ago, `{"target":"work","outcome":"done"}`, `{}`)
 	}
 	before := sameAsStatements(t, s, pool)
-	if tr, err := s.Trends(ctx); err != nil || !slices.ContainsFunc(tr.Left, func(l client.TrendLeft) bool { return strings.HasPrefix(l.Figure, "Workflow errors") }) {
-		t.Fatalf("Not shown does not say failures are agent outcomes: %v", err)
+	if tr, err := s.Trends(ctx); err != nil || !slices.ContainsFunc(tr.Left, func(l client.TrendLeft) bool { return strings.Contains(l.Figure, "GitHub") }) {
+		t.Fatalf("Not shown does not say a Case holds no issue or pull request: %v", err)
 	}
 	today := "day|" + time.Now().UTC().Format(time.DateOnly) + "|"
 	if time.Now().UTC().Hour() == 0 && time.Now().UTC().Minute() < 2 {
@@ -163,8 +163,7 @@ func TestTrends(t *testing.T) {
 	for fig, want := range map[string]map[string]string{
 		"cost-answer": {"USD": "$0.50"}, "cost-model": {"m1": "$0.75", "m2": "$0.25"},
 		"cost-profile": {"sre": "$0.75", "mayor": "$0.25"}, "cost-watch": {"w1": "$0.50", "no watch": "$0.50"}, "queue-wait": {"agent": "200ms", "script": "100ms"},
-		"asks": {"asks": "0.33"}, "turns": {"turns": "2.00"}, "closed-by": {"rule": "50%", "judge": "50%"}, "first-round": {"yes": "100%", "no": "0%"},
-		"retry-profile": {"mayor": "1", "sre": "0"}, "fail-runner": {"r1": "1", "r2": "1"}, "late": {"late": "1"}, "controls": {"stop": "1"},
+		"parked": {"parked": "1m0s"}, "found-watch": {"w1": "3"}, "opened-watch": {"w1": "1"}, "convert-watch": {"w1": "33%"},
 	} {
 		for col, v := range want {
 			if got := before[fig][today+col]; got != v {
