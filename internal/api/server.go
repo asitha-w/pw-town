@@ -159,7 +159,12 @@ func (s *Server) mux(rs []route) http.Handler {
 	}
 	m := http.NewServeMux()
 	for _, rt := range rs {
-		m.HandleFunc(rt.pattern, s.guard(rt.roles, func(w http.ResponseWriter, r *http.Request) { rt.handle(s, w, r) }))
+		m.HandleFunc(rt.pattern, s.guard(rt.roles, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(rt.pattern[strings.IndexByte(rt.pattern, ' ')+1:], "/v1/threads/{id}") {
+				r.SetPathValue("id", s.threadByName(r.Context(), r.PathValue("id")))
+			}
+			rt.handle(s, w, r)
+		}))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}

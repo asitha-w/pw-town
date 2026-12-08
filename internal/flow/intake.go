@@ -174,9 +174,13 @@ func (c *Core) signalTx(ctx context.Context, tx dbos.Tx, sig Signal, open openWo
 	switch sig.Kind {
 	case SigAlert:
 		var opened bool
+		var id string
+		if id, err = inbox.ThreadID(ctx, tx, sig.Key, sig.Title, ""); err != nil {
+			return res, err
+		}
 		err = tx.QueryRow(ctx, `insert into town.threads (id, key, title, source, nodes, findings) values ($1, $2, $3, 'alert', $4, 1)
 			on conflict (key) do update set findings = town.threads.findings + 1, last_seen_at = now(), `+backLive("town.threads.")+`
-			returning id, (xmax = 0)`, inbox.NewID("th-"), sig.Key, runes.Cut(sig.Title, 120, ""), nodes).Scan(&res.Thread, &opened)
+			returning id, (xmax = 0)`, id, sig.Key, runes.Cut(sig.Title, 120, ""), nodes).Scan(&res.Thread, &opened)
 		if opened {
 			res.Opened = []string{res.Thread}
 		}

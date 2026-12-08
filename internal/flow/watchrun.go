@@ -431,14 +431,17 @@ func (c *Core) openThread(ctx context.Context, tx dbos.Tx, name string, s *watch
 	if grouped > 0 {
 		g = grouped
 	}
-	var id string
+	id, err := inbox.ThreadID(ctx, tx, f.Key, f.Summary, name)
+	if err != nil {
+		return err
+	}
 	var inserted bool
-	err := tx.QueryRow(ctx, `insert into town.threads (id, key, title, source, watch, summary, details, nodes, findings, grouped)
+	err = tx.QueryRow(ctx, `insert into town.threads (id, key, title, source, watch, summary, details, nodes, findings, grouped)
 		values ($1, $2, $3, 'watch', $4, $5, coalesce($6::jsonb, '{}'), $7, 1, $8)
 		on conflict (key) do update set findings = town.threads.findings + 1, last_seen_at = now(),
 			summary = excluded.summary, `+backLive("town.threads.")+`
 		returning id, (xmax = 0)`,
-		inbox.NewID("th-"), f.Key, runes.Cut(f.Summary, 120, ""), name, runes.Cut(f.Summary, 300, ""), nullJSON(f.Details), nodes, g).Scan(&id, &inserted)
+		id, f.Key, runes.Cut(f.Summary, 120, ""), name, runes.Cut(f.Summary, 300, ""), nullJSON(f.Details), nodes, g).Scan(&id, &inserted)
 	if err != nil {
 		return err
 	}

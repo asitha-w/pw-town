@@ -41,7 +41,7 @@ func age(t time.Time) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// line is one row in one line: `rq-7k2m9q direction 12m "<title>" → <command>`.
+// line is one row in one line: `direction-shop-12 direction 12m "<title>" → <command>`.
 func (r inboxRow) line() string {
 	s := fmt.Sprintf("%s %s %s %q", r.ID, r.Kind, age(r.CreatedAt), r.Title)
 	if r.State != "open" {

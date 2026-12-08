@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -57,8 +56,12 @@ func TestInbox(t *testing.T) {
 	it := inbox.Item{WaitKey: "x:power", Thread: "th-health", Kind: "approval", Addressee: "session", Subject: "config:1", Author: "core", Body: "b"}
 	a, err1 := inbox.Open(ctx, inbox.Pgx(s.Pool), it)
 	b, err2 := inbox.Open(ctx, inbox.Pgx(s.Pool), it)
-	if err1 != nil || err2 != nil || a != b || !strings.HasPrefix(a, "rq-") || len(a) != 9 {
+	if err1 != nil || err2 != nil || a != b || a != "approve-power-1" {
 		t.Fatalf("open twice: %s %s %v %v", a, b, err1, err2)
+	}
+	it.WaitKey = "x:power:again" // the same name taken: the next free one
+	if c, err := inbox.Open(ctx, inbox.Pgx(s.Pool), it); err != nil || c != "approve-power-1-2" {
+		t.Fatalf("a second row about the same thing: %s %v", c, err)
 	}
 
 	// a long poll returns within 2 s of a new row

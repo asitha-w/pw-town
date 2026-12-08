@@ -49,7 +49,10 @@ inbox: mention it among the unread Threads.
 Short ids make things easy to name: `A12` an agent's task, `R7` a watch run, `W3` a watch, `I4` an
 investigation, `C2` a connection, `H9` a health report. Use them when you speak to the overseer, beside the agent's name
 (`<domain>-<goal>`). `pw id <short>` says what one stands for; `plan`, `work`, `watch` and `answer`
-take one in place of the long id.
+take one in place of the long id. Threads and inbox items carry ids that say what they are: a Thread
+`th-shop-12` (repository and number of a pull request or issue; a watch's finding or a title
+otherwise), an item `merge-shop-12`, `approve-watch-gh-old`, `direction-shop-12`. Use those as
+they are; thread commands also take a Thread's id without `th-`.
 
 ## "What can you see?"
 

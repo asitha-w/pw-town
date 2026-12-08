@@ -84,7 +84,7 @@ create index watch_runs_by on town.watch_runs (name, at desc);
 -- seen is the overseer's own mark, "I have read this", which the Thread loses when there is
 -- something new to read.
 create table town.threads (
-  id            text primary key,       -- 'th-' + 6 base32; 'th-health' for Town Health
+  id            text primary key,       -- th-<repo>-<n>, th-<watch>-<what>, th-<title> (inbox.ThreadName); th-health, th-w-<watch>, th-j-<job>
   key           text not null unique,   -- from the finding ('ingress/302/shop-api'), or 'ask/<id>'
   title         text not null,          -- capped 120 chars; from the finding's summary or the asker
   source        text not null check (source in ('watch','mayor','overseer','doctor','alert','job')),
@@ -234,7 +234,7 @@ create index telemetry_run on town.telemetry (run);
 
 -- inbox: what waits on a person, every row under a Thread
 create table town.inbox (
-  id          text primary key,          -- 'rq-' + 6 chars of Crockford base32: short enough to type
+  id          text primary key,          -- what it asks and about what: merge-<repo>-<n>, approve-watch-<name> (inbox.RowName)
   wait_key    text not null unique,      -- idempotency: '<workflow id>:<purpose>[:<n>]'
   thread_id     text not null references town.threads,
   kind        text not null check (kind in ('approval','merge','direction','tell')), -- what it asks of the overseer; tell: a message to a worker

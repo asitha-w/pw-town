@@ -1,6 +1,6 @@
 #!/bin/sh
-# One-off: moves a town made before Threads (when they were called Cases) to the new words, and its
-# inbox to the three kinds approval, merge and direction.
+# One-off: moves a town made before Threads (when they were called Cases) to the new words, its
+# Threads and open inbox rows to semantic ids, and its inbox to the kinds approval, merge, direction.
 #
 #   sh scripts/move-thread.sh <town folder>            say what would change, change nothing
 #   sh scripts/move-thread.sh <town folder> --apply    change it
@@ -48,8 +48,9 @@ if [ "$apply" != "--apply" ]; then
 			echo "select 'knowledge nodes moved ' || count(*) from knowledge.nodes where id like 'work/th-%';"
 			echo "select 'workflows with a thread ' || count(*) from dbos.workflow_status where attributes ? 'thread';"
 			echo "select 'watch definitions moved ' || count(*) from town.defs where header->>'output' = 'threads';"
-			echo "select 'inbox ' || id || ': ' || was || ' -> ' || case kind when 'closed' then 'closed (asks nothing)' else kind end || '  ' || title"
-			echo "  from inbox_moves where state = 'open' order by kind, id;"
+			echo "select 'thread ' || old || ' -> ' || new from thread_ids order by new;"
+			echo "select 'inbox ' || id || ': ' || was || ' -> ' || case kind when 'closed' then 'closed (asks nothing)' else kind || ', id ' || new_id end"
+			echo "  || '  ' || title from inbox_moves where state = 'open' order by kind, id;"
 			echo "select 'inbox history (closed rows) re-kinded ' || count(*) from inbox_moves where state <> 'open';"
 			echo "rollback;"
 		} | docker exec -i "$pg" psql -U postgres -d pwtown -v ON_ERROR_STOP=1 -qAt

@@ -419,6 +419,14 @@ func TestWatchStates(t *testing.T) {
 	if body != "PR 1 is mergeable" || title != "Merge: watch prs has a pull request for you" || state != "withdrawn" {
 		t.Fatalf("the notice: %q %q %s", title, body, state)
 	}
+	// semantic ids: the Thread is named by its watch and title, the row by its kind and Thread, and
+	// a command names the Thread without th-
+	var id string
+	l.srv.Pool.QueryRow(ctx, `select id from town.inbox where wait_key like 'notice:%:mergeable'`).Scan(&id)
+	var th Thread
+	if _, err := l.session.Do(ctx, http.MethodGet, "/v1/threads/prs-pr-1", nil, &th); err != nil || th.ID != "th-prs-pr-1" || id != "merge-prs-pr-1" {
+		t.Fatalf("ids: thread %q (%v), row %q", th.ID, err, id)
+	}
 }
 
 // TestWatchThreadSeen: seen is the overseer's mark and the watch never undoes it by printing the

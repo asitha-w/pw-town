@@ -92,6 +92,19 @@ func (s *Server) getThread(ctx context.Context, id string) (Thread, error) {
 	return scanThread(s.Pool.QueryRow(ctx, `select `+threadCols+` from town.threads where id = $1`, id))
 }
 
+// threadByName is a Thread's id from what a command names it by: its id, or its id without th-
+// (masshaul-2083 for th-masshaul-2083).
+func (s *Server) threadByName(ctx context.Context, name string) string {
+	if strings.HasPrefix(name, "th-") {
+		return name
+	}
+	var id string
+	if s.Pool.QueryRow(ctx, `select id from town.threads where id = $1`, "th-"+name).Scan(&id) == nil {
+		return id
+	}
+	return name
+}
+
 // taskThread: a task token reads only the Thread its investigation belongs to.
 func (s *Server) taskMayRead(ctx context.Context, r *http.Request, threadID string) bool {
 	p := Who(r)
@@ -177,10 +190,6 @@ func (s *Server) threadOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Title = runes.Cut(in.Title, 120, "")
-	id := inbox.NewID("th-")
-	if in.Key == "" {
-		in.Key = "ask/" + strings.TrimPrefix(id, "th-")
-	}
 	details := map[string]any{}
 	if in.Ask != "" {
 		details["said"] = []said{{At: time.Now().UTC(), By: "session", Text: runes.Cut(in.Ask, 4000, "")}}
@@ -190,11 +199,17 @@ func (s *Server) threadOpen(w http.ResponseWriter, r *http.Request) {
 	var t Thread
 	var sent string
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		id, err := inbox.ThreadID(ctx, inbox.Pgx(tx), in.Key, in.Title, "")
+		if err != nil {
+			return err
+		}
+		if in.Key == "" {
+			in.Key = "ask/" + strings.TrimPrefix(id, "th-")
+		}
 		if _, err := tx.Exec(ctx, `insert into town.threads (id, key, title, source, details, nodes) values ($1,$2,$3,'overseer',$4,
 			coalesce($5::text[], '{}')) on conflict (key) do nothing`, id, in.Key, in.Title, db, in.Nodes); err != nil {
 			return err
 		}
-		var err error
 		if t, err = scanThread(tx.QueryRow(ctx, `select `+threadCols+` from town.threads where key = $1`, in.Key)); err != nil {
 			return err
 		}

@@ -132,7 +132,8 @@ func NewID(prefix string) string {
 	return prefix + string(b)
 }
 
-// Open inserts the row, or returns the id of the row already opened under its wait key.
+// Open inserts the row under its semantic id (RowName, made free), or returns the id of the row
+// already opened under its wait key.
 func Open(ctx context.Context, q Q, it Item) (string, error) {
 	title, err := Title(it.Kind, it.What, it.Subject, it.TitleFacts...)
 	if err != nil {
@@ -152,8 +153,16 @@ func Open(ctx context.Context, q Q, it Item) (string, error) {
 	if it.WfID != "" {
 		wf, msg = it.WfID, it.Message
 	}
+	var have string
+	if err := q.QueryRow(ctx, `select id from town.inbox where wait_key = $1`, it.WaitKey).Scan(&have); err == nil {
+		return have, nil
+	}
+	base := RowName(it.Kind, it.Subject, it.Thread)
 	for range 5 {
-		id := NewID("rq-")
+		id, err := Free(ctx, q, "town.inbox", base)
+		if err != nil {
+			return "", err
+		}
 		res, err := q.Exec(ctx, `insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author,
 			options, command, wf_id, message, on_timeout, expires_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 			on conflict do nothing`, id, it.WaitKey, it.Thread, it.Kind, it.Addressee, it.Subject, title, it.Body, it.Author,
@@ -170,11 +179,10 @@ func Open(ctx context.Context, q Q, it Item) (string, error) {
 			}
 			return id, nil
 		}
-		var have string
 		if err := q.QueryRow(ctx, `select id from town.inbox where wait_key = $1`, it.WaitKey).Scan(&have); err == nil {
 			return have, nil
 		}
-		// the id collided: try another
+		// another row took the id meanwhile: the next free one
 	}
 	return "", errors.New("inbox: no free id after 5 tries")
 }

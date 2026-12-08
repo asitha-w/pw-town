@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"testing"
 
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/store"
 	"github.com/asitha-w/pw-town/internal/store/storetest"
 )
@@ -65,7 +66,9 @@ func TestMoveThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-	insert into town.cases (id, key, title, source, watch, nodes) values ('cs-a', 'w/a', 'a', 'watch', 'w', '{work/cs-a,system/shop}');
+	insert into town.cases (id, key, title, source, watch, nodes) values ('cs-a', 'https://github.com/acme/k8s-app-billing-configurations/pull/2083', 'a', 'watch', 'w', '{work/cs-a,system/shop}'),
+	  ('cs-b', 'disk/vol-1', 'Volume data-1 is 91% full', 'watch', 'disk-filling', '{}'), ('cs-c', 'ask/c', 'Volume data-1 is 91% full', 'overseer', null, '{}'),
+	  ('cs-d', 'ask/d', 'Volume data-1 is 91% full', 'overseer', null, '{}');
 	insert into town.investigations (id, case_id, started_by, goal, nodes) values ('ik-a', 'cs-a', 'watch:w', 'g', '{work/cs-a}');
 	insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, author, command)
 	  values ('rq-a', 'ik-a:answer', 'cs-a', 'answer', 'session', 'inv:ik-a', 't', 'core', 'pw case seen cs-a');
@@ -119,7 +122,8 @@ func TestMoveThreads(t *testing.T) {
 
 	got := map[string]string{}
 	for name, q := range map[string]string{
-		"thread":    `select id || ' ' || array_to_string(nodes, ',') from town.threads where key = 'w/a'`,
+		"thread":    `select id || ' ' || array_to_string(nodes, ',') from town.threads where key like 'https:%'`,
+		"names":     `select string_agg(id, ' ' order by id) from town.threads where key not like 'https:%' and not standing`,
 		"health":    `select id || ' ' || theme || ' ' || theme_by from town.threads where key = 'town/health'`,
 		"inv":       `select thread_id || ' ' || array_to_string(nodes, ',') from town.investigations`,
 		"inbox":     `select thread_id || ' ' || command from town.inbox where id = 'rq-a'`,
@@ -142,15 +146,17 @@ func TestMoveThreads(t *testing.T) {
 		got[name] = s
 	}
 	want := map[string]string{
-		"thread": "th-a work/th-a,system/shop", "health": "th-health Town town", "inv": "th-a work/th-a",
-		"inbox": "th-a pw thread seen th-a",
-		"kinds": "rq-a direction withdrawn t | rq-d direction withdrawn Watch w needs a look | " +
-			"rq-m merge open Merge: watch w has a pull request for you | rq-o direction replied Investigation ik-o has an answer | " +
-			"rq-p direction open Direction: investigation ik-a needs a plan", "usage": "th-a", "telemetry": `th-a threads {"threads": 2}`,
-		"def": "threads true", "node": "system/shop,work/th-a", "entry": "work/th-a thread:th-a:closed",
-		"edge": "work/th-a system/shop", "attrs": `{"kind": "work", "thread": "th-a"}`,
-		"input": `{"id":"ik-a","thread":"th-a"}`, "nil": "__DBOS_NIL",
-		"outputs": b64(`{"threads":[{"thread_id":"th-a","nodes":["work/th-a"]}]}`) + " | not base64 at all",
+		"thread": "th-billing-2083 work/th-billing-2083,system/shop", "health": "th-health Town town", "inv": "th-billing-2083 work/th-billing-2083",
+		"inbox": "th-billing-2083 pw thread seen th-billing-2083",
+		"kinds": "direction-billing-2083 direction open Direction: investigation ik-a needs a plan | " +
+			"merge-billing-2083 merge open Merge: watch w has a pull request for you | rq-a direction withdrawn t | " +
+			"rq-d direction withdrawn Watch w needs a look | rq-o direction replied Investigation ik-o has an answer",
+		"names": "th-" + inbox.ThreadName("disk/vol-1", "Volume data-1 is 91% full", "disk-filling") + " th-" +
+			inbox.ThreadName("ask/c", "Volume data-1 is 91% full", "") + " th-" + inbox.ThreadName("ask/d", "Volume data-1 is 91% full", "") + "-2", "usage": "th-billing-2083", "telemetry": `th-billing-2083 threads {"threads": 2}`,
+		"def": "threads true", "node": "system/shop,work/th-billing-2083", "entry": "work/th-billing-2083 thread:th-billing-2083:closed",
+		"edge": "work/th-billing-2083 system/shop", "attrs": `{"kind": "work", "thread": "th-billing-2083"}`,
+		"input": `{"id":"ik-a","thread":"th-billing-2083"}`, "nil": "__DBOS_NIL",
+		"outputs": b64(`{"threads":[{"thread_id":"th-billing-2083","nodes":["work/th-billing-2083"]}]}`) + " | not base64 at all",
 	}
 	for k, w := range want {
 		if got[k] != w {

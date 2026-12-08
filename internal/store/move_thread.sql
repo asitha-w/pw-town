@@ -4,7 +4,11 @@
 -- town's tables, Town knowledge (work/<thread> nodes), the inbox's commands, watch definitions
 -- (# output: threads) and DBOS's own record (the thread attribute of each workflow, and the
 -- recorded inputs, outputs, messages and events, so a workflow that waits or is revived later
--- replays with the new words). The inbox moves to its three kinds (approval, merge, direction; tell
+-- replays with the new words). Each Thread's id becomes the semantic one a new Thread gets
+-- (inbox.ThreadName: th-<repo>-<n> for a pull request or an issue, th-<watch>-<what> for a
+-- watch's finding, th-<title> otherwise; the town's own keep th-health, th-w-<watch>,
+-- th-j-<job>), and each open inbox row's id the one inbox.RowName gives (merge-<repo>-<n>,
+-- approve-watch-<name>, direction-<thread>); closed rows keep theirs. The inbox moves to its three kinds (approval, merge, direction; tell
 -- stays the message to a worker): an open row that asks the overseer for something keeps it under
 -- its kind and a title that opens with it; an open answer or advice that asks nothing is closed
 -- (withdrawn, "moved: asks nothing"). pg_temp.inbox_moves keeps what was done to each row, for the
@@ -28,15 +32,74 @@ begin
   j := regexp_replace(j, '"(live_)?cases":', '"\1threads":', 'g');
   j := regexp_replace(j, '"case(_id|_title)?":', '"thread\1":', 'g');
   j := regexp_replace(j, '"cases_live":', '"threads_live":', 'g');
-  j := regexp_replace(j, '"(work/)?cs-', '"\1th-', 'g');
+  if j ~ '"(work/)?cs-' then
+    j := pg_temp.ids(j);
+  end if;
   return replace(encode(convert_to(j, 'UTF8'), 'base64'), E'\n', '');
 exception when others then
   return s;
 end $f$;
 
--- pg_temp.th is an id with the new prefix.
-create or replace function pg_temp.th(id text) returns text language sql immutable as $f$
-  select case when id like 'cs-%' then 'th-' || substr(id, 4) else id end $f$;
+-- thread_ids: each old Thread id and its new one, filled in the move below.
+create temp table if not exists thread_ids (old text primary key, new text not null) on commit drop;
+
+-- pg_temp.th is a Thread's new id.
+create or replace function pg_temp.th(id text) returns text language sql stable as $f$
+  select coalesce((select new from thread_ids where old = id), id) $f$;
+
+-- pg_temp.ids is a text with every old Thread id in it replaced by its new one, longest first.
+create or replace function pg_temp.ids(s text) returns text language plpgsql as $f$
+declare
+  r record;
+begin
+  for r in select old, new from thread_ids where position(old in s) > 0 order by length(old) desc loop
+    s := replace(s, r.old, r.new);
+  end loop;
+  return s;
+end $f$;
+
+-- pg_temp.slug and pg_temp.repo_short are inbox.Slug and inbox.RepoShort.
+create or replace function pg_temp.slug(s text, max int) returns text language plpgsql immutable as $f$
+declare
+  i int;
+begin
+  s := trim(both '-' from regexp_replace(lower(coalesce(s, '')), '[^a-z0-9]+', '-', 'g'));
+  if length(s) <= max then
+    return s;
+  end if;
+  if substr(s, max + 1, 1) = '-' then
+    return left(s, max);
+  end if;
+  s := left(s, max);
+  i := position('-' in reverse(s));
+  if i > 0 and length(s) - i + 1 > max / 2 then
+    s := left(s, length(s) - i);
+  end if;
+  return trim(both '-' from s);
+end $f$;
+
+create or replace function pg_temp.repo_short(owner text, repo text) returns text language sql immutable as $f$
+  select coalesce(nullif(pg_temp.slug(string_agg(w, '-' order by n), 32), ''), pg_temp.slug(repo, 32))
+  from regexp_split_to_table(regexp_replace(lower(repo), '[^a-z0-9]+', '-', 'g'), '-') with ordinality t(w, n)
+  where length(w) > 1 and w not in ('k8s', 'app', 'apps', 'config', 'configs', 'configuration', 'configurations',
+    'service', 'services', 'repo') and lower(owner) not like w || '%' $f$;
+
+-- pg_temp.thread_name is inbox.ThreadName.
+create or replace function pg_temp.thread_name(key text, title text, watch text) returns text language plpgsql immutable as $f$
+declare
+  m text[];
+begin
+  m := coalesce(regexp_match(key, 'github\.com/([^/\s]+)/([^/\s]+)/(?:pull|issues)/(\d+)'),
+    regexp_match(title, 'github\.com/([^/\s]+)/([^/\s]+)/(?:pull|issues)/(\d+)'));
+  if m is not null then
+    return pg_temp.repo_short(m[1], m[2]) || '-' || m[3];
+  end if;
+  m[1] := coalesce(nullif(pg_temp.slug(case when watch <> '' then watch || '-' else '' end || title, 32), ''), 'thread');
+  if m[1] = 'health' or m[1] like 'w-%' or m[1] like 'j-%' then
+    return 't-' || m[1];
+  end if;
+  return m[1];
+end $f$;
 
 do $$
 begin
@@ -44,6 +107,17 @@ begin
     raise notice 'town.threads is already there: nothing to move';
     return;
   end if;
+
+  -- the new ids: the town's own keep their names; the rest are named from what they are about,
+  -- oldest first, with -2, -3 on a name taken
+  insert into thread_ids (old, new)
+    select id, case when id = 'cs-health' or id like 'cs-w-%' or id like 'cs-j-%' then 'th-' || substr(id, 4)
+      when n = 1 then 'th-' || name else 'th-' || name || '-' || n end
+    from (select id, name, row_number() over (partition by name order by first_seen_at, id) n
+      from (select id, first_seen_at, pg_temp.thread_name(key, title, case when source = 'watch' then watch end) name
+        from town.cases) c) x;
+  update thread_ids t set new = t.new || '-' || substr(t.old, 4)
+    where (select count(*) from thread_ids u where u.new = t.new) > 1 and t.old not like 'cs-_-%' and t.old <> 'cs-health';
 
   -- the table, its columns and the names Postgres gave their constraints, indexes and trigger
   alter table town.investigations drop constraint investigations_case_id_fkey;
@@ -64,11 +138,11 @@ begin
 
   -- the ids
   update town.threads set id = pg_temp.th(id),
-    nodes = array(select regexp_replace(n, '^work/cs-', 'work/th-') from unnest(nodes) n);
+    nodes = array(select case when n like 'work/cs-%' then 'work/' || pg_temp.th(substr(n, 6)) else n end from unnest(nodes) n);
   update town.investigations set thread_id = pg_temp.th(thread_id),
-    nodes = array(select regexp_replace(n, '^work/cs-', 'work/th-') from unnest(nodes) n);
+    nodes = array(select case when n like 'work/cs-%' then 'work/' || pg_temp.th(substr(n, 6)) else n end from unnest(nodes) n);
   update town.inbox set thread_id = pg_temp.th(thread_id),
-    command = regexp_replace(regexp_replace(command, '\mpw case\M', 'pw thread', 'g'), '\mcs-', 'th-', 'g')
+    command = pg_temp.ids(regexp_replace(command, '\mpw case\M', 'pw thread', 'g'))
     where command is not null or thread_id like 'cs-%';
   update town.usage set thread_id = pg_temp.th(thread_id) where thread_id like 'cs-%';
   update town.telemetry set thread_id = pg_temp.th(thread_id) where thread_id like 'cs-%';
@@ -88,13 +162,14 @@ begin
 
   -- Town knowledge: work/cs-<id> nodes become work/th-<id>, their entries and edges with them
   insert into knowledge.nodes (id, type, title, state, fields, version, created_at, updated_at, updated_by, embedding, embedded_at)
-    select 'work/th-' || substr(id, 9), type, title, state, fields, version, created_at, updated_at, updated_by, embedding, embedded_at
+    select 'work/' || pg_temp.th(substr(id, 6)), type, title, state, fields, version, created_at, updated_at, updated_by, embedding, embedded_at
     from knowledge.nodes where id like 'work/cs-%'
     on conflict (id) do nothing;
-  update knowledge.entries set node_id = 'work/th-' || substr(node_id, 9) where node_id like 'work/cs-%';
-  update knowledge.entries set key = 'thread:th-' || substr(key, 9) where key like 'case:cs-%';
+  update knowledge.entries set node_id = 'work/' || pg_temp.th(substr(node_id, 6)) where node_id like 'work/cs-%';
+  update knowledge.entries set key = 'thread:' || pg_temp.ids(substr(key, 6)) where key like 'case:cs-%';
   insert into knowledge.edges (src, rel, dst, by, at)
-    select regexp_replace(src, '^work/cs-', 'work/th-'), rel, regexp_replace(dst, '^work/cs-', 'work/th-'), by, at
+    select case when src like 'work/cs-%' then 'work/' || pg_temp.th(substr(src, 6)) else src end, rel,
+      case when dst like 'work/cs-%' then 'work/' || pg_temp.th(substr(dst, 6)) else dst end, by, at
     from knowledge.edges where src like 'work/cs-%' or dst like 'work/cs-%'
     on conflict do nothing;
   delete from knowledge.nodes where id like 'work/cs-%';
@@ -105,7 +180,7 @@ begin
   -- (a failing watch and a spend limit are problems on the Town Hall now). Closed rows are history:
   -- they take the kind nearest to what they were.
   create temp table inbox_moves on commit drop as
-    select id, state, kind as was, subject, title, case
+    select id, null::text as new_id, state, kind as was, subject, title, case
       when kind in ('plan', 'question', 'runner') then 'direction'
       when kind in ('approval', 'tell') then kind
       when state <> 'open' then 'direction'
@@ -133,6 +208,18 @@ begin
     from inbox_moves m where m.id = b.id and m.kind = 'closed';
   alter table town.inbox add constraint inbox_kind_check
     check (kind in ('approval', 'merge', 'direction', 'tell'));
+  -- the open rows' semantic ids (inbox.RowName), oldest first, with -2, -3 on an id taken
+  update inbox_moves m set new_id = x.base || case when x.n > 1 then '-' || x.n else '' end
+    from (select id, base, row_number() over (partition by base order by created_at, id) n from (
+      select id, created_at, case kind when 'approval' then 'approve' else kind end || '-' || pg_temp.slug(
+        case split_part(subject, ':', 1) when 'def' then split_part(split_part(subject, ':', 2), '@', 1)
+          when 'config' then 'power-' || split_part(subject, ':', 2) when 'call' then 'call-' || split_part(subject, ':', 2)
+          when 'task' then case when kind = 'tell' then split_part(subject, ':', 2) else substr(thread_id, 4) end
+          else substr(thread_id, 4) end, 32) base
+      from town.inbox where state = 'open') y) x
+    where x.id = m.id;
+  update town.inbox b set id = m.new_id, command = replace(b.command, b.id, m.new_id)
+    from inbox_moves m where m.id = b.id and m.new_id is not null;
 
   -- DBOS's record: the thread attribute, and the payloads a replay reads
   if to_regclass('dbos.workflow_status') is not null then
