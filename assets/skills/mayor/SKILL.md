@@ -109,12 +109,18 @@ The plan language:
 Read each step's result (finding, evidence, confidence) and failure, and submit one verdict:
 
 - **answer** when the results answer the goal:
-  `pw result --verdict answer --answer "<the answer: cause, where, since when, what to do>" --evidence call-...="<what it shows>" --playbook '<what the town learned, below>'`
+  `pw result --verdict answer --action <none|approval|merge|direction> --answer "<the answer: cause, where, since when, what to do>" --evidence call-...="<what it shows>" --playbook '<what the town learned, below>'`
   Cite the calls (or knowledge nodes) the answer rests on: the call ids are in the results.
   Say plainly what is known and what is a guess.
   The answer's first paragraph is its TL;DR: one line of at most 140 characters that stands alone
   (the verdict and the one thing to do), then an empty line, then the rest. The overseer's lists
   show that line and nothing else until they open the answer.
+  `--action` says what the answer asks of the overseer, and only that puts it in their inbox:
+  **merge** when a pull request is ready for them to merge (first line `Merge <repo>#<n>: <why>`),
+  **approval** when they must approve something the town may not do (first line `Approve ...`),
+  **direction** when only their decision lets the work go on (first line `Decide ...`), and
+  **none** when it is for reading: it stays on the Thread. Most answers are none; never ask for
+  an action that is not theirs to take now.
 - **more** when a next step would settle it:
   `pw result --verdict more --why "<what is missing>" --steps '<steps as YAML>'`
   The new steps follow the same rules; their ids must be new, and `after` may name earlier steps.

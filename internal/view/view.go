@@ -151,6 +151,7 @@ var funcs = template.FuncMap{
 	"slug":       func(s string) string { return strings.ReplaceAll(s, " ", "-") },
 	"day":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
 	"word":       word,
+	"answered":   answered,
 	"ago":        func(t time.Time) string { return time.Since(t).Round(time.Second).String() },
 	"iso":        func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
 	"clock":      func(t time.Time) string { return t.Local().Format("15:04:05") },

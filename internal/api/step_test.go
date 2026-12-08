@@ -61,7 +61,7 @@ func startStepRunner(t *testing.T, l *liveTown, workerResult string) stepRunner 
 	steps := &runner.Steps{Env: env, Claude: []string{claude}, Pw: pwBinary(t), Scratch: sr.scratch, Settings: settings,
 		ExtraEnv: []string{"FAKE_COUNT=" + sr.count, "FAKE_OUT=" + sr.out, "FAKE_PLAN=" + plan, "FAKECLAUDE=" + fake,
 			"FAKECLAUDE_FIXTURE=finding", "FAKE_RESULT=" + workerResult,
-			`FAKE_VERDICT={"verdict": "answer", "answer": "pods are fine", "evidence": [{"node": "system/shop", "note": "n"}], "playbook": {"none": "a one-off look"}}`}}
+			`FAKE_VERDICT={"verdict": "answer", "action": "none", "answer": "pods are fine", "evidence": [{"node": "system/shop", "note": "n"}], "playbook": {"none": "a one-off look"}}`}}
 	f, err := flow.Launch(context.Background(), flow.Options{ExecutorID: "steps-test", DatabaseURL: l.dbURL,
 		Listen: []string{flow.QueueAgents, flow.QueueStaff}, Town: cfg, Logger: slog.New(slog.DiscardHandler), Register: steps.Register})
 	if err != nil {

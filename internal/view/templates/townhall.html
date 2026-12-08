@@ -251,7 +251,7 @@ written by people, producers and agents: shown as data. */}}
 {{define "part-attention"}}
 <h2>Inbox ({{len (.Severity "blocked")}})</h2>
 {{with .Need "decide"}}<h3>Decide <span class="muted">({{len .}}) · newest first</span></h3>{{template "rows" .}}{{end}}
-{{with .Need "read"}}<h3>Read <span class="muted">({{len .}}) · newest first</span></h3>{{template "rows" .}}{{end}}
+{{with .Need "act"}}<h3>Act <span class="muted">({{len .}}) · newest first</span></h3>{{template "rows" .}}{{end}}
 {{if not (.Severity "blocked")}}<p class="muted">Nothing waits for you.</p>{{end}}
 <h2>Trouble ({{len (.Severity "broken" "degraded")}})</h2>
 {{with .Severity "broken" "degraded"}}{{template "rows" .}}{{else}}<p class="muted">No trouble.</p>{{end}}
@@ -262,8 +262,8 @@ written by people, producers and agents: shown as data. */}}
 {{range .}}{{template "row" .}}{{end}}</div>{{end}}
 
 {{define "row"}}<details class="item" data-k="at/{{.ID}}">
-<summary><span><b class="badge b-{{if eq .Key "inbox:answer"}}read{{else if eq .Severity "blocked"}}decide{{else}}{{.Severity}}{{end}}">{{if eq .Severity "blocked"}}{{word .Key}}{{else}}{{.Severity}}{{end}}</b></span>
-  <span class="t">{{if .About}}{{headline .About}}{{else}}{{.Title}}{{end}}{{if eq .Key "inbox:answer"}}{{with lead .Body}}<span class="sub">{{.}}</span>{{end}}{{end}}</span>
+<summary><span><b class="badge b-{{if answered .Key}}read{{else if eq .Severity "blocked"}}decide{{else}}{{.Severity}}{{end}}">{{if eq .Severity "blocked"}}{{word .Key}}{{else}}{{.Severity}}{{end}}</b></span>
+  <span class="t">{{if .About}}{{headline .About}}{{else}}{{.Title}}{{end}}{{if answered .Key}}{{with lead .Body}}<span class="sub">{{.}}</span>{{end}}{{end}}</span>
   <span class="c">{{.Effect}}</span>
   <span class="c">{{or .Asker .Author}}</span>
   <span class="c">{{if not .Since.IsZero}}{{template "since" .Since}}{{end}}</span></summary>
@@ -272,15 +272,15 @@ written by people, producers and agents: shown as data. */}}
   {{if eq .Severity "blocked"}}<div class="asked">asked by <b>{{or .Asker .Author}}</b>{{with .Investigation}} · investigation {{.}}{{end}}{{with .Thread}} · thread <a href="/threads/{{.}}">{{.}}</a>{{end}}</div>
   {{with .What}}{{template "what" $}}{{end}}
   <p class="means">{{template "means" .}}</p>{{end}}
-  {{if eq .Key "inbox:answer"}}{{with .Body}}<div class="label">the answer, as {{$.Author}} wrote it:</div>{{template "answer" (cut 3000 .)}}{{if and (gt (len .) 3000) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}
-  {{else if not (and .What (eq .Key "inbox:plan"))}}{{with .Body}}<div class="label">{{if eq $.Key "inbox:approval:def/watch"}}its trial, as the core recorded it ({{$.Author}}):{{else}}{{$.Author}} wrote:{{end}}</div><pre class="quote">{{cut 600 .}}</pre>{{if and (gt (len .) 600) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}{{end}}
+  {{if answered .Key}}{{with .Body}}<div class="label">the answer, as {{$.Author}} wrote it:</div>{{template "answer" (cut 3000 .)}}{{if and (gt (len .) 3000) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}
+  {{else if not (and .What (eq .Key "inbox:direction:plan"))}}{{with .Body}}<div class="label">{{if eq $.Key "inbox:approval:def/watch"}}its trial, as the core recorded it ({{$.Author}}):{{else}}{{$.Author}} wrote:{{end}}</div><pre class="quote">{{cut 600 .}}</pre>{{if and (gt (len .) 600) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}{{end}}
   {{with .Command}}<div class="label">in your session or terminal</div>
   <div class="copybox"><code>{{.}}</code> <button class="copy" type="button">copy</button></div>{{end}}
 </div></details>{{end}}
 
 {{/* what: the thing a blocked row asks about. Names from code and town.yaml are plain; what the asker wrote is quoted and labelled. */}}
 {{define "what"}}{{$by := or .Asker .Author}}{{with .What}}<div class="what">
-  {{- if eq $.Key "inbox:plan"}}
+  {{- if eq $.Key "inbox:direction:plan"}}
   {{with .Reason}}<div class="label">why another round, as {{$by}} wrote it:</div><pre class="quote">{{cut 600 .}}</pre>{{end}}
   <div class="label">the proposed round ({{len .Steps}} steps), as {{$by}} wrote it:</div>
   <ol class="steps">{{range .Steps}}<li><b>{{.ID}}</b> <span class="muted">{{.Do}}</span><pre class="quote">{{.Text}}</pre></li>{{end}}</ol>
@@ -295,10 +295,10 @@ written by people, producers and agents: shown as data. */}}
 {{/* means: one fixed sentence per kind of what acting does. Only names from code and town.yaml go in it, never agent text. */}}
 {{define "means"}}{{$w := .What}}
   {{- if eq .Key "inbox:approval:def/watch"}}Approving runs this script {{with $w}}{{with .Every}}every <b>{{.}}</b> {{end}}{{end}}on your machine, with the town's connections in its environment{{with $w}}{{with .Connections}} (it names <b>{{join . ", "}}</b>){{end}}{{end}}, until you pause it. Each finding opens or updates a Thread, which may start an investigation.
-  {{- else if eq .Key "inbox:question"}}Your reply goes to the asker as text, and the work goes on with it. Nothing is unlocked.
-  {{- else if eq .Key "inbox:plan"}}{{if and $w $w.Steps}}Confirming runs these steps as the next round. Nothing is unlocked.{{else}}No plan exists yet: the plan you submit runs as the first round.{{end}}
-  {{- else if eq .Key "inbox:answer"}}Read the answer; closing the Thread ends it and runs nothing. Reinvestigating asks again.
-  {{- else if eq .Key "inbox:runner"}}Starting the runner lets the waiting steps run; nothing new is allowed.
+  {{- else if eq .Key "inbox:direction:question"}}Your reply goes to the asker as text, and the work goes on with it. Nothing is unlocked.
+  {{- else if eq .Key "inbox:direction:plan"}}{{if and $w $w.Steps}}Confirming runs these steps as the next round. Nothing is unlocked.{{else}}No plan exists yet: the plan you submit runs as the first round.{{end}}
+  {{- else if answered .Key}}Do what the first line says, then close the Thread: closing runs nothing. Reinvestigating asks again.
+  {{- else if eq .Key "inbox:direction:runner"}}Starting the runner lets the waiting steps run; nothing new is allowed.
   {{- else}}Acting runs the command shown; read the row first.{{end}}{{end}}
 
 {{define "part-agents"}}{{with .Agents}}<h3>Agents <span class="muted">({{.Running}} running · {{.Waiting}} waiting · {{.Queued}} queued)</span></h3>

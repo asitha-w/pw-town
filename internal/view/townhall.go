@@ -52,12 +52,12 @@ func (h hallData) Severity(sev ...string) []client.Attention {
 	return out
 }
 
-// Need are the rows that wait on the overseer: "decide" (an approval, a question, a plan, a runner)
-// or "read" (an answer).
+// Need are the rows that wait on the overseer: "decide" (an approval of the town's, or a direction
+// a workflow waits on: a plan, a question, a runner) or "act" (what an answer or a watch asks).
 func (h hallData) Need(group string) []client.Attention {
 	var out []client.Attention
 	for _, a := range h.Severity("blocked") {
-		if (a.Key == "inbox:answer") == (group == "read") {
+		if answered(a.Key) == (group == "act") {
 			out = append(out, a)
 		}
 	}
@@ -178,6 +178,10 @@ func (v *View) part(w http.ResponseWriter, r *http.Request) error {
 	}
 	return v.render(w, "part-"+name, d)
 }
+
+// answered: the row is what an answer or a watch's notice asks of the overseer (approval, merge or
+// direction), not something a workflow waits on.
+func answered(key string) bool { return strings.HasSuffix(key, ":answer") }
 
 // word is a row's kind as a word: approval, question, plan, … or the problem's id.
 func word(key string) string {

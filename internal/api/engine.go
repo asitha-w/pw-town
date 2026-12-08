@@ -56,7 +56,7 @@ func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
 	}
 	// only work waits on a person: its open question and plan rows, keyed by its id
 	if err := s.Pool.QueryRow(ctx, `select count(distinct split_part(wait_key, ':', 1)) from town.inbox where state = 'open'
-		and kind in ('question','plan')`).Scan(&rows[flow.WfWork].Person); err != nil {
+		and kind = 'direction' and (message = 'plan' or message like 'reply:%')`).Scan(&rows[flow.WfWork].Person); err != nil {
 		return e, err
 	}
 	if e.Schedules, err = s.schedules(ctx); err != nil {

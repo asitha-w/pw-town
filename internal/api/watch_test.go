@@ -366,11 +366,6 @@ func TestWatchApproval(t *testing.T) {
 	if fmt.Sprint(delays) != "[0 0 120 240]" {
 		t.Fatalf("delays %v; want [0 0 120 240]", delays)
 	}
-	var advice int
-	l.srv.Pool.QueryRow(ctx, `select count(*) from town.inbox where kind = 'advice' and wait_key like 'backoff:bad:%'`).Scan(&advice)
-	if advice != 1 {
-		t.Fatalf("%d advice rows; want 1", advice)
-	}
 	l.srv.Pool.Exec(ctx, `update town.watch_state set last_run_at = now() where name = 'bad'`)
 	if run := tick(t, l, flow.WatchTickIn{Name: "bad", Kind: "tick"}); run != "" {
 		t.Fatal("a tick inside the backoff ran")
@@ -378,41 +373,51 @@ func TestWatchApproval(t *testing.T) {
 }
 
 // TestWatchStates: a finding's state. The responder runs for a new finding, again when the state
-// changed and nothing runs, at most passes times; after the last pass you are told once. A state
-// with respond false starts no worker, and its notify reaches the inbox once.
+// changed and nothing runs, at most passes times; after the last pass you are given it as a
+// direction, once. A state with respond false starts no worker; its notify reaches the inbox once,
+// as the kind its action names, and only with one. What a state asked goes when the state changes,
+// and when the finding is gone.
 func TestWatchStates(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	out := filepath.Join(t.TempDir(), "out")
 	addWatch(t, l, "prs", 1, "active", fmt.Sprintf("#!/bin/sh\n# pw-watch: prs\n# every: 1m\n# passes: 2\n# respond: \"Make it mergeable.\"\ncat %s\n", out))
-	run := func(state, extra string) (invs, notices int) {
+	run := func(line string) (invs int, open string) {
 		t.Helper()
-		os.WriteFile(out, []byte(fmt.Sprintf(`{"key": "pr/1", "summary": "PR 1", "state": %q%s}`, state, extra)+"\n"), 0o644)
+		os.WriteFile(out, []byte(line+"\n"), 0o644)
 		tick(t, l, flow.WatchTickIn{Name: "prs", Kind: "tick"})
-		l.srv.Pool.QueryRow(ctx, `select (select count(*) from town.investigations), (select count(*) from town.inbox where wait_key like 'notice:%')`).Scan(&invs, &notices)
+		l.srv.Pool.QueryRow(ctx, `select (select count(*) from town.investigations), (select coalesce(string_agg(kind, ','), '')
+			from town.inbox where wait_key like 'notice:%' and state = 'open')`).Scan(&invs, &open)
 		l.srv.Pool.Exec(ctx, `update town.investigations set outcome = 'answered', closed_at = now() where outcome is null`) // the worker is done
 		return
 	}
+	pr := func(state, extra string) string {
+		return fmt.Sprintf(`{"key": "pr/1", "summary": "PR 1", "state": %q%s}`, state, extra)
+	}
+	merge := `, "respond": false, "notify": "PR 1 is mergeable", "action": "merge"`
 	for i, k := range []struct {
-		state, extra  string
-		invs, notices int
+		line string
+		invs int
+		open string
 	}{
-		{"red", "", 1, 0},    // new: the responder
-		{"red", "", 1, 0},    // unchanged: nothing
-		{"review", "", 2, 0}, // changed: the second pass
-		{"red", "", 2, 1},    // changed again, passes used up: you are told
-		{"red", "", 2, 1},    // and told once
-		{"mergeable", `, "respond": false, "notify": "PR 1 is mergeable"`, 2, 2},
-		{"mergeable", `, "respond": false, "notify": "PR 1 is mergeable"`, 2, 2},
+		{pr("red", ""), 1, ""},          // new: the responder
+		{pr("red", ""), 1, ""},          // unchanged: nothing
+		{pr("review", ""), 2, ""},       // changed: the second pass
+		{pr("red", ""), 2, "direction"}, // changed again, passes used up: it is yours
+		{pr("red", ""), 2, "direction"}, // and told once
+		{pr("waiting", `, "respond": false, "notify": "PR 1 waits"`), 2, ""}, // a notice that asks nothing; the direction is gone with its state
+		{pr("mergeable", merge), 2, "merge"},
+		{pr("mergeable", merge), 2, "merge"},
+		{"", 2, ""}, // the PR is gone, and the merge with it
 	} {
-		if invs, notices := run(k.state, k.extra); invs != k.invs || notices != k.notices {
-			t.Fatalf("run %d (%s): %d investigations, %d notices; want %d and %d", i+1, k.state, invs, notices, k.invs, k.notices)
+		if invs, open := run(k.line); invs != k.invs || open != k.open {
+			t.Fatalf("run %d: %d investigations, open %q; want %d and %q", i+1, invs, open, k.invs, k.open)
 		}
 	}
-	var body, title string
-	l.srv.Pool.QueryRow(ctx, `select body, title from town.inbox where wait_key like 'notice:%:mergeable'`).Scan(&body, &title)
-	if body != "PR 1 is mergeable" || title != "Watch prs has something ready for you" {
-		t.Fatalf("the notice: %q %q", title, body)
+	var body, title, state string
+	l.srv.Pool.QueryRow(ctx, `select body, title, state from town.inbox where wait_key like 'notice:%:mergeable'`).Scan(&body, &title, &state)
+	if body != "PR 1 is mergeable" || title != "Merge: watch prs has a pull request for you" || state != "withdrawn" {
+		t.Fatalf("the notice: %q %q %s", title, body, state)
 	}
 }
 
@@ -430,7 +435,7 @@ func TestWatchThreadSeen(t *testing.T) {
 		tick(t, l, flow.WatchTickIn{Name: "issues", Kind: "tick"})
 	}
 	issue := func(state string) string {
-		return fmt.Sprintf(`{"key": "gh/issue/7", "summary": "Issue 7 is open", "state": %q, "notify": "Issue 7: %s"}`, state, state)
+		return fmt.Sprintf(`{"key": "gh/issue/7", "summary": "Issue 7 is open", "state": %q, "notify": "Issue 7: %s", "action": "direction"}`, state, state)
 	}
 	get := func() Thread {
 		t.Helper()

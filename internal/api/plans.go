@@ -33,7 +33,7 @@ func (s *Server) investigationPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	var rq string
-	err := s.Pool.QueryRow(r.Context(), `select id from town.inbox where kind = 'plan' and subject = $1 and state = 'open'`, "inv:"+id).Scan(&rq)
+	err := s.Pool.QueryRow(r.Context(), `select id from town.inbox where message = 'plan' and subject = $1 and state = 'open'`, "inv:"+id).Scan(&rq)
 	if err != nil {
 		fail(w, http.StatusConflict, fmt.Sprintf("investigation %s is not waiting for a plan (it is %s)", id, s.phase(r.Context(), id)))
 		return

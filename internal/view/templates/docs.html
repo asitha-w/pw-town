@@ -233,14 +233,13 @@ pw role set &lt;file&gt;              store a role file as the next version
 pw role retire &lt;name&gt;</pre>
 {{end}}
 {{define "doc-inbox"}}
-<p>The inbox is the one place where the town waits for you. The Inbox page shows it; each row carries the command that settles it.</p>
+<p>The inbox is the one place where the town waits for you, and it holds only what asks you to act. Each item is one of three kinds, and its title opens with it; each row carries the command that settles it.</p>
 <table><tr><th>Kind</th><th>What it is</th><th>What settles it</th></tr>
-<tr><td>approval of a watch</td><td>A new or changed watch, with its trial run.</td><td><code>pw watch approve &lt;name&gt;</code> puts it on its schedule.</td></tr>
-<tr><td>question</td><td>An agent or a plan asks you something.</td><td><code>pw reply &lt;rq&gt; "&lt;text&gt;"</code></td></tr>
-<tr><td>plan</td><td>The Mayor proposes another round, or has no valid plan.</td><td><code>pw plan ok &lt;inv&gt;</code>, <code>pw plan stop &lt;inv&gt;</code> or <code>pw plan submit</code></td></tr>
-<tr><td>answer</td><td>An investigation has answered, or a watch's finding has something for you.</td><td>Read it; <code>pw thread seen &lt;thread&gt;</code> or <code>pw inbox done &lt;rq&gt;</code></td></tr>
-<tr><td>advice</td><td>Something to know: a failing watch, spend near a limit.</td><td><code>pw inbox done &lt;rq&gt;</code></td></tr>
+<tr><td>approval</td><td>Something the town may not do on its own: a new or changed watch with its trial run, a refused call, a power change; or an answer or a watch that asks you to approve a thing.</td><td><code>pw watch approve &lt;name&gt;</code>, or what its first line says, then <code>pw inbox done &lt;rq&gt;</code></td></tr>
+<tr><td>merge</td><td>A pull request is ready for you to merge.</td><td>Merge it, then <code>pw thread seen &lt;thread&gt;</code> or <code>pw inbox done &lt;rq&gt;</code></td></tr>
+<tr><td>direction</td><td>The town needs your word to go on: a question from an agent, a plan or another round, a runner to start, or a decision an answer or a watch hands you.</td><td><code>pw reply &lt;rq&gt; "&lt;text&gt;"</code>, <code>pw plan ok|stop|submit</code>, <code>pw up</code>, or what its first line says</td></tr>
 </table>
+<p>An answer that asks nothing of you puts nothing in the inbox: it is on its Thread, which shows as unread in <code>pw now</code>. The Mayor says with each answer whether it asks for approval, merge or direction, and the answer's first line then opens with Approve, Merge or Decide. An item about a watch's finding goes away by itself when the watch no longer sees the finding, or sees it in another state. A failing watch and a spend limit show as problems on the Town Hall, not in the inbox.</p>
 <p>An approval is given from your session, on your word. Nothing in a container can give one.</p>
 {{end}}
 
@@ -263,15 +262,15 @@ pw role retire &lt;name&gt;</pre>
 <tr><td>no longer a key it printed</td><td>the Thread is gone</td></tr>
 <tr><td>more than 50 findings</td><td>treats the run as a flood: one Thread for the run</td></tr>
 </table>
-<h3>A finding that changes: state, respond, notify</h3>
+<h3>A finding that changes: state, respond, notify, action</h3>
 <p>A finding may say where the thing stands now, and the town reacts to the change. This is how a watch follows something to its end, such as a pull request until it can be merged, without a worker sitting and waiting.</p>
 <pre class="quote">{"key": "&lt;url&gt;", "summary": "PR 12 has a failing check", "state": "needs-work:abc123"}
 {"key": "&lt;url&gt;", "summary": "PR 12 waits for its checks", "state": "waiting", "respond": false}
-{"key": "&lt;url&gt;", "summary": "PR 12 is mergeable", "state": "mergeable", "respond": false, "notify": "PR 12 is mergeable: &lt;url&gt;"}</pre>
+{"key": "&lt;url&gt;", "summary": "PR 12 is mergeable", "state": "mergeable", "respond": false, "notify": "PR 12 is mergeable: &lt;url&gt;", "action": "merge"}</pre>
 <table><tr><th>Field</th><th>What the town does with it</th></tr>
 <tr><td><code>state</code></td><td>When it differs from the last run, the Thread is unseen again. If no investigation of the Thread is running, the watch's worker runs again, up to <code>passes</code> times. After the last pass you are told once that it is yours. A finding that prints the same state run after run leaves a seen Thread seen.</td></tr>
 <tr><td><code>respond: false</code></td><td>This state needs no worker: it waits, or it is done.</td></tr>
-<tr><td><code>notify</code></td><td>Puts one item in the Inbox, once per state. Together with a quiet role this is the only thing you hear.</td></tr>
+<tr><td><code>notify</code>, <code>action</code></td><td>Puts one item in the Inbox, once per state, of the kind <code>action</code> names: <code>approval</code>, <code>merge</code> or <code>direction</code>. A notify without an action asks nothing: it stays on the Thread. The item goes when the state changes or the finding is gone. Together with a quiet role this is the only thing you hear.</td></tr>
 </table>
 <p>A script that counts from a point in time reads <code>PW_WATCH_SINCE</code> from its environment: when the watch was first approved, as RFC 3339 (in a trial: now). What was there before the watch existed is then not its finding, and no date is written into the script.</p>
 <h3>Its life</h3>

@@ -134,7 +134,7 @@ func TestAskStepCrash(t *testing.T) {
 		t.Fatalf("steps ran twice: %v", tw)
 	}
 	var questions int
-	s2.Pool.QueryRow(ctx, `select count(*) from town.inbox where thread_id = $1 and kind = 'question'`, threadID).Scan(&questions)
+	s2.Pool.QueryRow(ctx, `select count(*) from town.inbox where thread_id = $1 and message like 'reply:%'`, threadID).Scan(&questions)
 	if questions != 1 {
 		t.Fatalf("%d question rows, want 1 (not asked again after the crash)", questions)
 	}

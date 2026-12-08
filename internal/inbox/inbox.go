@@ -5,6 +5,7 @@
 package inbox
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -27,12 +28,25 @@ type Q = dbos.Querier
 // ErrNotOpen: the row is not open (HTTP 409).
 var ErrNotOpen = errors.New("not open")
 
+// Kinds: what a row asks of the overseer. Every row for a person is one of them; the fourth kind,
+// tell, is a message to a running worker (pw tell).
+const (
+	Approval  = "approval"  // approve something the town may not do on its own
+	Merge     = "merge"     // a pull request is ready for the overseer to merge
+	Direction = "direction" // the town needs the overseer's decision, plan, reply or hand to go on
+)
+
+// Actions are the kinds an answer may ask for: an answer with none puts nothing in the inbox.
+var Actions = []string{Approval, Merge, Direction}
+
 // Item is a row to open. There is no title field: the title comes from Title.
 type Item struct {
 	WaitKey, Thread, Kind, Addressee, Subject string
-	Body, Author                              string
-	Options                                   []string
-	Command                                   string // "{id}" is replaced by the row's id
+	// What picks the title when one kind and subject have several: plan, question, runner.
+	What         string
+	Body, Author string
+	Options      []string
+	Command      string // "{id}" is replaced by the row's id
 	// TitleFacts fill the title template after the subject's id: names from code or town.yaml
 	// (a tool, a connection, a gate rule), never text an agent wrote.
 	TitleFacts    []string
@@ -59,29 +73,37 @@ type Row struct {
 	Reply     *string    `json:"reply,omitempty"`
 	RepliedBy *string    `json:"replied_by,omitempty"`
 	SeenAt    *time.Time `json:"seen_at,omitempty"`
+	// Waits: a workflow waits on the reply (a plan, a question, a runner); otherwise the row is
+	// closed by reading it (pw inbox done) or goes when its fact does.
+	Waits bool `json:"waits,omitempty"`
+	// What is what a waiting direction row waits for: plan, question or runner.
+	What string `json:"what,omitempty"`
 }
 
-// titles: one template per kind and subject kind; %s is the subject's id.
+// titles: one template per kind and subject kind (or What); %s is the subject's id. Each opens
+// with its kind, the word the overseer acts on.
 var titles = map[string]string{
-	"plan inv":        "Investigation %s needs a plan",
-	"answer inv":      "Investigation %s has an answer",
-	"question inv":    "Investigation %s asks you a question",
-	"question task":   "Worker %s asks a question",
-	"runner inv":      "Investigation %s waits for a runner",
-	"approval call":   "Refused call %s: %s on %s, rule %s",
-	"approval def":    "Approve %s",
-	"approval config": "Power change #%s waits for your approval",
-	"advice town":     "Advice from the Doctor",
-	"advice def":      "Watch %s needs a look",
-	"tell task":       "A message for worker %s",
-	"advice limits":   "Spend limit %s reached",
-	"answer notice":   "Watch %s has something ready for you",
+	"direction plan":     "Direction: investigation %s needs a plan",
+	"direction question": "Direction: investigation %s asks you a question",
+	"direction task":     "Direction: worker %s asks a question",
+	"direction runner":   "Direction: investigation %s waits for a runner",
+	"direction inv":      "Direction: investigation %s needs your decision",
+	"direction notice":   "Direction: watch %s needs your decision",
+	"merge inv":          "Merge: investigation %s has a pull request for you",
+	"merge notice":       "Merge: watch %s has a pull request for you",
+	"approval inv":       "Approval: investigation %s asks you to approve",
+	"approval notice":    "Approval: watch %s asks you to approve",
+	"approval call":      "Approval: refused call %s: %s on %s, rule %s",
+	"approval def":       "Approval: %s",
+	"approval config":    "Approval: power change #%s",
+	"tell task":          "A message for worker %s",
 }
 
-// Title is the code-written title of a kind and subject ('inv:ik3m9q').
-func Title(kind, subject string, facts ...string) (string, error) {
+// Title is the code-written title of a kind and subject ('inv:ik3m9q'); what, when set, stands
+// for the subject's kind in picking it.
+func Title(kind, what, subject string, facts ...string) (string, error) {
 	sk, id, _ := strings.Cut(subject, ":")
-	t, ok := titles[kind+" "+sk]
+	t, ok := titles[kind+" "+cmp.Or(what, sk)]
 	if !ok {
 		return "", fmt.Errorf("no title template for %s %s", kind, sk)
 	}
@@ -112,7 +134,7 @@ func NewID(prefix string) string {
 
 // Open inserts the row, or returns the id of the row already opened under its wait key.
 func Open(ctx context.Context, q Q, it Item) (string, error) {
-	title, err := Title(it.Kind, it.Subject, it.TitleFacts...)
+	title, err := Title(it.Kind, it.What, it.Subject, it.TitleFacts...)
 	if err != nil {
 		return "", err
 	}
@@ -183,11 +205,20 @@ func Expire(ctx context.Context, q Q, waitKey string) error {
 	return err
 }
 
-// WithdrawSubject withdraws the open rows about one subject ('inv:<id>') but its answer row, with
-// why as the reply, when the work they wait for has ended.
+// WithdrawSubject withdraws the open rows about one subject ('inv:<id>') that its work waits on,
+// with why as the reply, when that work has ended. Its answer's row stays.
 func WithdrawSubject(ctx context.Context, q Q, subject, why string) error {
 	_, err := q.Exec(ctx, `update town.inbox set state = 'withdrawn', reply = $2 where subject = $1 and state = 'open'
-		and kind <> 'answer'`, subject, why)
+		and wf_id is not null`, subject, why)
+	return err
+}
+
+// WithdrawGone withdraws the open rows for a person under a Thread that nothing waits on, when the
+// fact they are about is gone: the Thread is gone, or (keep set) its finding moved to another state
+// and only the row under wait key keep still holds.
+func WithdrawGone(ctx context.Context, q Q, thread, keep, why string) error {
+	_, err := q.Exec(ctx, `update town.inbox set state = 'withdrawn', reply = $3 where thread_id = $1 and state = 'open'
+		and wf_id is null and addressee in ('session', 'overseer') and split_part(subject, ':', 1) in ('inv', 'notice') and wait_key <> $2`, thread, keep, why)
 	return err
 }
 
@@ -225,13 +256,17 @@ func ExpireTells(ctx context.Context, q Q, addressee string) error {
 }
 
 const cols = `id, thread_id, kind, addressee, subject, title, body, author, options, coalesce(command,''), state, created_at,
-	expires_at, reply, replied_by, seen_at`
+	expires_at, reply, replied_by, seen_at, wf_id is not null, ` + WhatSQL
+
+// WhatSQL is Row.What in SQL: from the message a waiting row's reply goes on.
+const WhatSQL = `case when message = 'plan' then 'plan' when message = 'runner' then 'runner'
+	when message like 'reply:%' then 'question' else '' end`
 
 func scan(r interface{ Scan(...any) error }) (Row, error) {
 	var x Row
 	var opts []byte
 	err := r.Scan(&x.ID, &x.Thread, &x.Kind, &x.Addressee, &x.Subject, &x.Title, &x.Body, &x.Author, &opts, &x.Command,
-		&x.State, &x.CreatedAt, &x.ExpiresAt, &x.Reply, &x.RepliedBy, &x.SeenAt)
+		&x.State, &x.CreatedAt, &x.ExpiresAt, &x.Reply, &x.RepliedBy, &x.SeenAt, &x.Waits, &x.What)
 	if len(opts) > 0 {
 		json.Unmarshal(opts, &x.Options)
 	}

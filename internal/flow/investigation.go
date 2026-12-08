@@ -201,7 +201,7 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 			return r.stop(stopped, err)
 		}
 		if r.doc.Finished(r.results, r.status) {
-			return r.answer(r.ruleAnswer(), nil, "rule", nil)
+			return r.answer(r.ruleAnswer(), "", nil, "rule", nil)
 		}
 		if why := r.outOfRounds(round, limit); why != "" {
 			more, err := r.askMore(why)
@@ -234,7 +234,7 @@ func (c *Core) investigation(ctx dbos.Context, in InvestigationIn) (Investigatio
 		case t == nil:
 			r.note = "the last judge turn failed; judge again"
 		case t.Verdict == "answer":
-			return r.answer(t.Answer, t.Evidence, "judge", t.Learn)
+			return r.answer(t.Answer, t.Action, t.Evidence, "judge", t.Learn)
 		case t.Verdict == "later":
 			return r.later(t)
 		case t.Verdict == "more" && len(t.Steps) == 0: // only replies to parked workers
@@ -822,17 +822,18 @@ func (r *inv) confirm(t *plan.Turn) ([]plan.Step, bool, error) {
 	return d.Steps, false, nil
 }
 
-// wait opens an inbox row on the Thread and waits for its reply (WaitForPerson).
-func (r *inv) wait(kind, body, msg string, timeout time.Duration, onTimeout string) (string, bool, error) {
+// wait opens a direction row on the Thread (what: plan, question or runner) and waits for its
+// reply (WaitForPerson).
+func (r *inv) wait(what, body, msg string, timeout time.Duration, onTimeout string) (string, bool, error) {
 	r.waits++
-	key := fmt.Sprintf("%s:%s:%d", r.id, kind, r.waits)
+	key := fmt.Sprintf("%s:%s:%d", r.id, what, r.waits)
 	if msg == MsgReply {
 		msg += key
 	}
-	cmd := map[string]string{"plan": "pw plan submit " + r.id + " <file>", "question": `pw reply {id} "<text>"`, "runner": "pw up"}[kind]
-	it := inbox.Item{WaitKey: key, Thread: r.threadID, Kind: kind, Addressee: "session", Subject: "inv:" + r.id, Body: runes.Cut(body, 4000, ""),
-		Author: "core", Command: cmd, Message: msg, OnTimeout: onTimeout}
-	if kind == "question" {
+	cmd := map[string]string{"plan": "pw plan submit " + r.id + " <file>", "question": `pw reply {id} "<text>"`, "runner": "pw up"}[what]
+	it := inbox.Item{WaitKey: key, Thread: r.threadID, Kind: inbox.Direction, What: what, Addressee: "session", Subject: "inv:" + r.id,
+		Body: runes.Cut(body, 4000, ""), Author: "core", Command: cmd, Message: msg, OnTimeout: onTimeout}
+	if what == "question" {
 		it.Author = "mayor"
 	}
 	return r.ask(it, timeout)
@@ -843,7 +844,7 @@ func (r *run) ask(it inbox.Item, timeout time.Duration) (reply string, timedOut 
 	err = r.unit(Unit{Name: UnitAsk}, func(rec *Rec) error {
 		var err error
 		reply, timedOut, err = WaitForPerson[string](r.ctx, r.c, it, timeout)
-		rec.Labels["ask"], rec.Labels["outcome"] = it.Kind, map[bool]string{true: "timed-out", false: "replied"}[timedOut]
+		rec.Labels["ask"], rec.Labels["outcome"] = cmp.Or(it.What, it.Kind), map[bool]string{true: "timed-out", false: "replied"}[timedOut]
 		return err
 	})
 	return reply, timedOut, err
@@ -884,14 +885,14 @@ func (r *inv) ruleAnswer() string {
 	return runes.Cut(strings.Join(parts, "\n"), 4000, "")
 }
 
-// answer writes the answer to the investigation and the Thread and opens the answer row, in one
-// transaction; then the answer goes onto the investigation's knowledge nodes, and what the Mayor
+// answer writes the answer to the investigation and the Thread and, when it asks the overseer for
+// an action (approval, merge or direction), opens that row, in one transaction; then the answer goes onto the investigation's knowledge nodes, and what the Mayor
 // learned about a playbook into that playbook.
-func (r *inv) answer(text string, ev []plan.Evidence, by string, learn *plan.Learn) (InvestigationOut, error) {
+func (r *inv) answer(text, action string, ev []plan.Evidence, by string, learn *plan.Learn) (InvestigationOut, error) {
 	var wrote bool
 	err := r.unit(Unit{Name: UnitAnswer}, func(rec *Rec) error {
 		var err error
-		wrote, err = r.answerTx(text, ev, by)
+		wrote, err = r.answerTx(text, action, ev, by)
 		rec.Labels["outcome"], rec.Labels["by"], rec.Labels["playbook"] = "answered", by, r.playbook()
 		rec.Measures["round"], rec.Measures["turns"] = float64(r.round), float64(r.turns)
 		return err
@@ -923,8 +924,9 @@ func (r *inv) answer(text string, ev []plan.Evidence, by string, learn *plan.Lea
 	return InvestigationOut{Outcome: "answered"}, nil
 }
 
-// answerTx is the answer's transaction; false when the investigation had ended already.
-func (r *inv) answerTx(text string, ev []plan.Evidence, by string) (bool, error) {
+// answerTx is the answer's transaction; false when the investigation had ended already. An answer
+// that asks nothing of the overseer opens no row: it is on the Thread, which loses its seen mark.
+func (r *inv) answerTx(text, action string, ev []plan.Evidence, by string) (bool, error) {
 	return dbos.RunAsTransaction(r.ctx, r.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
 		evj, _ := json.Marshal(ev)
 		tag, err := tx.Exec(ctx, `update town.investigations set outcome = 'answered', answer = $2, answered_by = $3, closed_at = now()
@@ -938,14 +940,16 @@ func (r *inv) answerTx(text string, ev []plan.Evidence, by string) (bool, error)
 		if err := abandonParked(ctx, tx, r.id); err != nil {
 			return false, err
 		}
+		quiet := r.watch != "" && len(r.doc.Steps) == 1 && r.c.Town.Roles[r.doc.Steps[0].Role].Quiet
 		if _, err := tx.Exec(ctx, `update town.threads set work = 'idle', answer = $2, answered_by = $3,
-			details = jsonb_set(details, '{evidence}', $4::jsonb) where id = $1`, r.threadID, text, by, evj); err != nil {
+			details = jsonb_set(details, '{evidence}', $4::jsonb), seen_at = case when $5 then seen_at end,
+			seen_by = case when $5 then seen_by end where id = $1`, r.threadID, text, by, evj, quiet); err != nil {
 			return false, err
 		}
-		if r.watch != "" && len(r.doc.Steps) == 1 && r.c.Town.Roles[r.doc.Steps[0].Role].Quiet {
-			return true, nil // a quiet responder: its answer is on the Thread, the watch says when you are needed
+		if quiet || !slices.Contains(inbox.Actions, action) {
+			return true, nil // a quiet responder's answer, or one that asks nothing: it is on the Thread
 		}
-		_, err = inbox.Open(ctx, tx, inbox.Item{WaitKey: r.id + ":answer", Thread: r.threadID, Kind: "answer", Addressee: "session",
+		_, err = inbox.Open(ctx, tx, inbox.Item{WaitKey: r.id + ":answer", Thread: r.threadID, Kind: action, Addressee: "session",
 			Subject: "inv:" + r.id, Body: runes.Cut(text, 4000, ""), Author: by, Command: "pw thread seen " + r.threadID})
 		return true, err
 	}, dbos.WithStepName("answer"))

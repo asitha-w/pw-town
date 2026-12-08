@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
@@ -21,8 +23,11 @@ type Finding struct {
 	State string `json:"state,omitempty"`
 	// Respond false: this state needs no worker (it waits, or it is done).
 	Respond *bool `json:"respond,omitempty"`
-	// Notify is told to the overseer, once per state: "PR 12 is mergeable: <url>".
+	// Notify is told to the overseer, once per state, as an inbox row of kind Action ("approval",
+	// "merge" or "direction"): "PR 12 is mergeable: <url>" with "merge". A notify without an action
+	// asks nothing: it stays on the Thread and opens no row.
 	Notify string `json:"notify,omitempty"`
+	Action string `json:"action,omitempty"`
 }
 
 // Findings reads a run's output: one JSON object per line, or nothing. A line that is not such an
@@ -42,6 +47,9 @@ func (s Spec) Findings(stdout []byte, exit int) ([]Finding, error) {
 		}
 		if f.Key == "" || f.Summary == "" {
 			return nil, fmt.Errorf("line %d: a finding needs key and summary", i+1)
+		}
+		if f.Action != "" && (f.Notify == "" || !slices.Contains(inbox.Actions, f.Action)) {
+			return nil, fmt.Errorf("line %d: action is approval, merge or direction, and goes with notify", i+1)
 		}
 		if len(f.Details) > 0 && f.Details[0] != '{' {
 			return nil, fmt.Errorf("line %d: details must be an object", i+1)

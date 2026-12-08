@@ -38,21 +38,21 @@ func TestResultMayorFlags(t *testing.T) {
 	if err != nil || string(b) != `{"plan":{"goal":"g","steps":[{"do":"agent","id":"A","prompt":"p"}]}}` {
 		t.Fatalf("plan %s %v", b, err)
 	}
-	b, err = verdictBody("answer", "it's the config map", "", "", "", "", "id: playbook/stuck-sink\nworked: false\nnote: the lease was fine\nlimits: never restart twice", []string{"call-1=rollout history"}, nil)
+	b, err = verdictBody("answer", "it's the config map", "none", "", "", "", "", "id: playbook/stuck-sink\nworked: false\nnote: the lease was fine\nlimits: never restart twice", []string{"call-1=rollout history"}, nil)
 	var v map[string]any
 	json.Unmarshal(b, &v)
-	if err != nil || v["answer"] != "it's the config map" || v["evidence"].([]any)[0].(map[string]any)["call"] != "call-1" {
+	if err != nil || v["answer"] != "it's the config map" || v["action"] != "none" || v["evidence"].([]any)[0].(map[string]any)["call"] != "call-1" {
 		t.Fatalf("answer %s %v", b, err)
 	}
 	if rb := v["playbook"].(map[string]any); rb["id"] != "playbook/stuck-sink" || rb["worked"] != false ||
 		rb["fields"].(map[string]any)["limits"] != "never restart twice" {
 		t.Fatalf("playbook report %s", b)
 	}
-	b, _ = verdictBody("more", "", "steps:\n  - {id: D, do: agent, prompt: events}", "", "need events", "", "", nil, nil)
+	b, _ = verdictBody("more", "", "", "steps:\n  - {id: D, do: agent, prompt: events}", "", "need events", "", "", nil, nil)
 	if string(b) != `{"steps":[{"do":"agent","id":"D","prompt":"events"}],"verdict":"more","why":"need events"}` {
 		t.Fatalf("more %s", b)
 	}
-	b, _ = verdictBody("more", "", "", "", "answering A", "", "", nil, []string{"A=shop-eu"})
+	b, _ = verdictBody("more", "", "", "", "", "answering A", "", "", nil, []string{"A=shop-eu"})
 	if string(b) != `{"replies":{"A":"shop-eu"},"verdict":"more","why":"answering A"}` {
 		t.Fatalf("replies %s", b)
 	}

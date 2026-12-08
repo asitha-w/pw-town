@@ -125,7 +125,7 @@ func TestInboxInsertNotifiesTownChanged(t *testing.T) {
 	mustExec(t, listener, "LISTEN town_changed")
 	for table, insert := range map[string]string{
 		"inbox": `INSERT INTO town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, author)
-			VALUES ('rq-0a1b2c', 'ik00001:plan', 'th-health', 'plan', 'session', 'inv:ik00001', 'Plan needed for ik00001', 'core')`,
+			VALUES ('rq-0a1b2c', 'ik00001:plan', 'th-health', 'direction', 'session', 'inv:ik00001', 'Plan needed for ik00001', 'core')`,
 		"threads":  `INSERT INTO town.threads (id, key, title, source, watch) VALUES ('th-0a1b2c', 'shop/web', 'crash loop', 'watch', 'pods')`,
 		"settings": `INSERT INTO town.settings (key, value, updated_by) VALUES ('stopped', '{"all": false}', 'session')`,
 	} {

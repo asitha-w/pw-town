@@ -22,6 +22,7 @@ import (
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/runes"
 	"github.com/asitha-w/pw-town/internal/town"
 )
@@ -30,10 +31,12 @@ import (
 // the generic command that answers it, and the effect: what acting on it does.
 var hallTable = map[string][3]string{
 	"inbox:approval:def/watch":   {"blocked", "pw watch approve <name>", "more reach"},
-	"inbox:question":             {"blocked", `pw reply <rq> "<text>"`, "reply"},
-	"inbox:plan":                 {"blocked", "pw plan submit <inv> <file>", "reply"},
-	"inbox:answer":               {"blocked", "pw thread seen <thread>", "to read"},
-	"inbox:runner":               {"blocked", "pw up", "repair"},
+	"inbox:direction:question":   {"blocked", `pw reply <rq> "<text>"`, "reply"},
+	"inbox:direction:plan":       {"blocked", "pw plan submit <inv> <file>", "reply"},
+	"inbox:direction:runner":     {"blocked", "pw up", "repair"},
+	"inbox:direction:answer":     {"blocked", "pw thread seen <thread>", "yours to do"},
+	"inbox:merge:answer":         {"blocked", "pw thread seen <thread>", "yours to do"},
+	"inbox:approval:answer":      {"blocked", "pw thread seen <thread>", "yours to do"},
 	"problem:core-down":          {"broken", "pw doctor", "repair"},
 	"problem:postgres-down":      {"broken", "pw up", "repair"},
 	"problem:config-invalid":     {"broken", "pw config validate", "repair"},
@@ -52,7 +55,6 @@ var hallTable = map[string][3]string{
 	"problem:disk-low":           {"degraded", "free disk space", "repair"},
 	"problem:claude-limited":     {"note", "wait", "to read"},
 	"problem:spend-near":         {"note", "none", "to read"},
-	"inbox:advice":               {"note", "pw inbox done <rq>", "to read"},
 	"expired":                    {"note", "none", "to read"},
 }
 
@@ -187,12 +189,8 @@ func (s *Server) townLine(ctx context.Context, th client.TownHall) (client.TownL
 // attention is the open inbox rows for the session and the overseer, the ones expired in the last
 // day, and the core's problems, folded and sorted by hallTable.
 func (s *Server) attention(ctx context.Context, ps []town.Issue) ([]client.Attention, error) {
-	have := map[string]bool{}
-	for _, p := range ps {
-		have[p.ID+" "+p.Subject] = true
-	}
-	// Until mapped below, Key holds "<kind> <subject>" and Severity the row's state.
-	rows, err := collect[client.Attention](ctx, s, `select id, 'inbox', kind || ' ' || subject, state, title, body, author,
+	// Until mapped below, Key holds "<kind> <subject> <what>" and Severity the row's state.
+	rows, err := collect[client.Attention](ctx, s, `select id, 'inbox', kind || ' ' || subject || ' ' || `+inbox.WhatSQL+`, state, title, body, author,
 		coalesce(command, ''), addressee = 'overseer', thread_id, created_at, expires_at, on_timeout, kind, subject, '', '', '', null::jsonb,
 		coalesce((select tp.title from town.threads tp where tp.id = b.thread_id and not tp.standing), '') from town.inbox b
 		where addressee in ('session', 'overseer') and (state = 'open' or (state = 'expired' and expires_at > now() - interval '24 hours'))`)
@@ -202,16 +200,15 @@ func (s *Server) attention(ctx context.Context, ps []town.Issue) ([]client.Atten
 	out := []client.Attention{}
 	approvalConfig := false
 	for _, a := range rows {
-		kind, subject, _ := strings.Cut(a.Key, " ")
-		sk, sid, _ := strings.Cut(subject, ":")
-		a.Key = inboxKey(kind, subject)
+		kind, rest, _ := strings.Cut(a.Key, " ")
+		subject, what, _ := strings.Cut(rest, " ")
+		_, sid, _ := strings.Cut(subject, ":")
+		a.Key = inboxKey(kind, subject, what)
 		switch {
 		case a.Severity == "expired":
 			a.Key, a.Command = "expired", ""
 		case a.Key == "inbox:approval:config":
 			approvalConfig = true
-		case kind == "advice" && (sk == "def" && have["watch-failing watch:"+sid] || sk == "limits" && have["spend-over limits."+sid]):
-			continue // one condition, one row: the problem shows it
 		}
 		row, ok := hallTable[a.Key]
 		if !ok {
@@ -258,11 +255,16 @@ func (s *Server) shortID(w http.ResponseWriter, r *http.Request) {
 }
 
 // inboxKey is an inbox row's key in hallTable.
-func inboxKey(kind, subject string) string {
-	if kind != "approval" {
+func inboxKey(kind, subject, what string) string {
+	sk, rest, _ := strings.Cut(subject, ":")
+	switch {
+	case what != "":
+		return "inbox:" + kind + ":" + what // a direction a workflow waits on: plan, question, runner
+	case sk == "inv" || sk == "notice":
+		return "inbox:" + kind + ":answer" // what an answer or a watch's notice asks
+	case kind != "approval":
 		return "inbox:" + kind
 	}
-	sk, rest, _ := strings.Cut(subject, ":")
 	if sk == "def" {
 		k, _, _ := strings.Cut(rest, "/")
 		return "inbox:approval:def/" + k

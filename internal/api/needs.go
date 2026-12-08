@@ -57,11 +57,11 @@ func (s *Server) what(ctx context.Context, a *client.Attention) {
 		if json.Unmarshal(trial, &t) == nil && string(trial) != "{}" {
 			w.Trial = fmt.Sprintf("ok %v, %d findings %s", t.OK, t.Findings, runes.Cut(t.Error, 300, "…"))
 		}
-	case "inbox:question":
+	case "inbox:direction:question":
 		if sk == "task" {
 			a.Asker += ", through the Mayor"
 		}
-	case "inbox:plan":
+	case "inbox:direction:plan":
 		if strings.HasPrefix(a.Body, planMore) { // the judge's next round; otherwise no plan exists yet
 			w.Steps, w.Reason = s.proposed(ctx, a.Investigation)
 			a.Asker = "the Mayor"

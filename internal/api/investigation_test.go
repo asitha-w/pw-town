@@ -124,13 +124,15 @@ func openThread(t *testing.T, l *liveTown, key string) (threadID, inv string) {
 	return threadID, out["investigation"]
 }
 
-// waitRow waits for the one open inbox row of a kind on a Thread.
+// waitRow waits for the one open inbox row of a kind, or of what a direction waits for (plan,
+// question, runner), on a Thread.
 func waitRow(t *testing.T, l *liveTown, threadID, kind string) inbox.Row {
 	t.Helper()
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		var id string
 		var n int
-		l.srv.Pool.QueryRow(context.Background(), `select count(*), coalesce(min(id), '') from town.inbox where thread_id = $1 and kind = $2 and state = 'open'`,
+		l.srv.Pool.QueryRow(context.Background(), `select count(*), coalesce(min(id), '') from town.inbox where thread_id = $1
+			and (kind = $2 or `+inbox.WhatSQL+` = $2) and state = 'open'`,
 			threadID, kind).Scan(&n, &id)
 		if n > 1 {
 			t.Fatalf("%d open %s rows on %s, want 1", n, kind, threadID)
@@ -186,7 +188,8 @@ func TestInvestigation(t *testing.T) {
 			}
 			return result(map[string]any{"verdict": "more", "why": "need the events", "steps": []map[string]any{{"id": "D", "do": "agent", "prompt": "events", "after": []string{"C"}}}})
 		case in.Role == "mayor":
-			return result(map[string]any{"verdict": "answer", "answer": "the config map has a typo", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
+			return result(map[string]any{"verdict": "answer", "answer": "Decide whether to fix the config map typo", "action": "direction",
+				"evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		case strings.HasSuffix(in.Task, ".A.1"):
 			return flow.StepOut{Outcome: "failed", Reason: "no-result"}
 		case strings.Contains(in.Task, ".C."):
@@ -238,13 +241,14 @@ func TestInvestigation(t *testing.T) {
 		(select count(*) from town.tasks where investigation = i.id)
 		from town.threads t join town.investigations i on i.thread_id = t.id where i.id = $1`, id).Scan(&state, &answer, &rounds, &plans, &tasks)
 	// tasks: the plan turn, A twice, B, C, D, two judge turns (E was skipped)
-	if state != "idle" || answer != "the config map has a typo" || rounds != 2 || plans != 2 || tasks != 8 {
+	if state != "idle" || answer != "Decide whether to fix the config map typo" || rounds != 2 || plans != 2 || tasks != 8 {
 		t.Fatalf("thread %s %q, rounds %d, plans %d, tasks %d", state, answer, rounds, plans, tasks)
 	}
 	var open int
-	s2.Pool.QueryRow(ctx, `select count(*) from town.inbox where thread_id = $1 and kind = 'answer' and state = 'open'`, threadID).Scan(&open)
-	if open != 1 {
-		t.Fatalf("%d open answer rows", open)
+	var title string
+	s2.Pool.QueryRow(ctx, `select count(*), min(title) from town.inbox where thread_id = $1 and kind = 'direction' and state = 'open'`, threadID).Scan(&open, &title)
+	if open != 1 || title != "Direction: investigation "+id+" needs your decision" {
+		t.Fatalf("%d open direction rows: %q", open, title)
 	}
 }
 

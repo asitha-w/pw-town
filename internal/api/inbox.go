@@ -130,7 +130,7 @@ func (s *Server) inboxReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A plan row is checked like pw plan submit: nothing unchecked reaches the investigation.
-	if x, err := inbox.Get(r.Context(), inbox.Pgx(s.Pool), r.PathValue("id")); err == nil && x.Kind == "plan" && x.State == "open" {
+	if x, err := inbox.Get(r.Context(), inbox.Pgx(s.Pool), r.PathValue("id")); err == nil && x.What == "plan" {
 		row, code, err := s.planReply(r.Context(), strings.TrimPrefix(x.Subject, "inv:"), x.ID, in.Text)
 		if err != nil {
 			fail(w, code, err.Error())
@@ -140,13 +140,13 @@ func (s *Server) inboxReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, code, err := s.closeRow(r.Context(), r.PathValue("id"), in.Text, "session", func(x inbox.Row) error {
-		switch x.Kind {
-		case "approval":
-			return fmt.Errorf("approvals are made by the overseer: %s", x.Command)
-		case "question", "plan", "runner":
+		switch {
+		case x.Waits && x.Kind == inbox.Direction:
 			return nil
+		case x.Kind == inbox.Approval:
+			return fmt.Errorf("approvals are made by the overseer: %s", x.Command)
 		}
-		return fmt.Errorf("a %s is not replied to: %s", x.Kind, x.Command)
+		return fmt.Errorf("this %s is not replied to: %s", x.Kind, x.Command)
 	})
 	if err != nil {
 		fail(w, code, err.Error())
@@ -157,8 +157,8 @@ func (s *Server) inboxReply(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) inboxDone(w http.ResponseWriter, r *http.Request) {
 	row, code, err := s.closeRow(r.Context(), r.PathValue("id"), "done", "session", func(x inbox.Row) error {
-		if x.Kind != "advice" && x.Kind != "answer" {
-			return fmt.Errorf("only advice and answers are marked done; %s: %s", x.Kind, x.Command)
+		if x.Waits || x.Kind == "tell" || !strings.HasPrefix(x.Subject, "inv:") && !strings.HasPrefix(x.Subject, "notice:") {
+			return fmt.Errorf("only what an answer or a watch asks is marked done; this %s: %s", x.Kind, x.Command)
 		}
 		return nil
 	})

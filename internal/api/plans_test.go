@@ -196,7 +196,7 @@ func TestMayorCitesCommandCalls(t *testing.T) {
 	}
 	verdict := func(call string) error {
 		return post(ctx, client.New(l.session.URL, claim.Token), "/v1/tasks/self/result", map[string]any{
-			"verdict": "answer", "answer": "a", "evidence": []map[string]string{{"call": call, "note": "n"}}, "playbook": map[string]string{"none": "a one-off"}}, nil)
+			"verdict": "answer", "action": "none", "answer": "a", "evidence": []map[string]string{{"call": call, "note": "n"}}, "playbook": map[string]string{"none": "a one-off"}}, nil)
 	}
 	// another investigation's call, even one whose id starts the same, is not this one's
 	if err := verdict("call-ikc00012.A.1"); err == nil || !strings.Contains(err.Error(), "is not a call of this task") {

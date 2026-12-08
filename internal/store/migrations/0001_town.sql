@@ -237,7 +237,7 @@ create table town.inbox (
   id          text primary key,          -- 'rq-' + 6 chars of Crockford base32: short enough to type
   wait_key    text not null unique,      -- idempotency: '<workflow id>:<purpose>[:<n>]'
   thread_id     text not null references town.threads,
-  kind        text not null check (kind in ('plan','answer','question','runner','approval','advice','tell')),
+  kind        text not null check (kind in ('approval','merge','direction','tell')), -- what it asks of the overseer; tell: a message to a worker
   addressee   text not null,             -- 'session' | 'overseer' | 'task:<task id>'
   subject     text not null,             -- 'inv:<id>' | 'task:<task id>' | 'def:<kind>/<name>@<version>' | 'town'
   title       text not null,             -- from a code template, never agent text; <= 120 chars

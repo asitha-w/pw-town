@@ -5,7 +5,6 @@ package flow
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/town"
@@ -19,7 +18,7 @@ const (
 
 // Halt says why no new agent work may start: HaltKill while the town is stopped (pw stop),
 // HaltSpend when today's spend (UTC) of the town, or of the watch the work is for, has reached its
-// limit; then it opens one advice row on Town Health per limit per day. "" lets the work start.
+// limit (the Town Hall and pw now show that as the problem spend-over). "" lets the work start.
 func (c *Core) Halt(ctx context.Context, q inbox.Q, watch string) (string, error) {
 	var stopped bool
 	var town, wday float64
@@ -32,22 +31,10 @@ func (c *Core) Halt(ctx context.Context, q inbox.Q, watch string) (string, error
 		return map[bool]string{true: HaltKill}[stopped], err
 	}
 	l := c.Town.Limits
-	name, spent, limit := "", 0.0, 0.0
-	switch {
-	case l.TownDayUSD > 0 && town >= l.TownDayUSD:
-		name, spent, limit = "town_day_usd", town, l.TownDayUSD
-	case watch != "" && l.WatchDayUSD > 0 && wday >= l.WatchDayUSD:
-		name, spent, limit = "watch_day_usd", wday, l.WatchDayUSD
-	default:
-		return "", nil
+	if l.TownDayUSD > 0 && town >= l.TownDayUSD || watch != "" && l.WatchDayUSD > 0 && wday >= l.WatchDayUSD {
+		return HaltSpend, nil
 	}
-	body := fmt.Sprintf("Today's spend of $%.2f reached limits.%s ($%.2f). New agent steps are refused until tomorrow (UTC) or until the limit is raised.", spent, name, limit)
-	if name == "watch_day_usd" {
-		body = fmt.Sprintf("Investigations of watch %s spent $%.2f today, reaching limits.watch_day_usd ($%.2f). Its new agent steps are refused until tomorrow (UTC) or until the limit is raised.", watch, spent, limit)
-	}
-	_, err = inbox.Open(ctx, q, inbox.Item{WaitKey: "spend:" + name + ":" + day, Thread: "th-health", Kind: "advice", Addressee: "session",
-		Subject: "limits:" + name, Body: body, Author: "core", Command: "pw config set limits." + name + " <usd>"})
-	return HaltSpend, err
+	return "", nil
 }
 
 // capped is an agent's settings with its per-run spend at most limits.run_usd.

@@ -1,5 +1,6 @@
 #!/bin/sh
-# One-off: moves a town made before Threads (when they were called Cases) to the new words.
+# One-off: moves a town made before Threads (when they were called Cases) to the new words, and its
+# inbox to the three kinds approval, merge and direction.
 #
 #   sh scripts/move-thread.sh <town folder>            say what would change, change nothing
 #   sh scripts/move-thread.sh <town folder> --apply    change it
@@ -29,6 +30,12 @@ if [ -z "$files" ]; then
 else
 	for f in $files; do echo "folder: $f"; done
 fi
+# A notify now opens an inbox item only with an action (approval, merge or direction): list the
+# watches that print notify and never action. This script does not change them; they are yours.
+for f in "$dir"/watches/*; do
+	[ -f "$f" ] && grep -q 'notify' "$f" && ! grep -q '"action"\|action=' "$f" &&
+		echo "watch: $f prints notify without action: its notices stay on their Thread until it says approval, merge or direction"
+done
 
 if [ "$apply" != "--apply" ]; then
 	if docker inspect "$pg" >/dev/null 2>&1; then
@@ -41,6 +48,9 @@ if [ "$apply" != "--apply" ]; then
 			echo "select 'knowledge nodes moved ' || count(*) from knowledge.nodes where id like 'work/th-%';"
 			echo "select 'workflows with a thread ' || count(*) from dbos.workflow_status where attributes ? 'thread';"
 			echo "select 'watch definitions moved ' || count(*) from town.defs where header->>'output' = 'threads';"
+			echo "select 'inbox ' || id || ': ' || was || ' -> ' || case kind when 'closed' then 'closed (asks nothing)' else kind end || '  ' || title"
+			echo "  from inbox_moves where state = 'open' order by kind, id;"
+			echo "select 'inbox history (closed rows) re-kinded ' || count(*) from inbox_moves where state <> 'open';"
 			echo "rollback;"
 		} | docker exec -i "$pg" psql -U postgres -d pwtown -v ON_ERROR_STOP=1 -qAt
 	else

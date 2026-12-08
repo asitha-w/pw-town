@@ -150,8 +150,8 @@ func (f fakeSource) ThreadPage(_ context.Context, id string) (client.ThreadPage,
 // one attention row per severity, one agent row of each shape, one watch run.
 func hostileSource() fakeSource {
 	var f fakeSource
-	keys := []string{"inbox:approval:def/watch", "inbox:question", "inbox:plan", "inbox:answer", "inbox:runner",
-		"problem:runner-missing", "problem:town-stopped", "inbox:advice"}
+	keys := []string{"inbox:approval:def/watch", "inbox:direction:question", "inbox:direction:plan", "inbox:merge:answer",
+		"inbox:direction:runner", "problem:runner-missing", "problem:town-stopped", "inbox:direction:answer"}
 	f.th.Attention = make([]client.Attention, len(keys))
 	f.th.Agents.Rows = make([]client.AgentRow, 3)
 	f.th.Investigations = make([]client.InvRow, 3)
@@ -308,8 +308,8 @@ func TestNeedsYouRows(t *testing.T) {
 			Subject: "def:watch/pods@2", Thread: "th-health", Title: "Watch pods v2 was proposed", Asker: "the Mayor", Body: hostiles[0],
 			Command: "pw watch approve pods", ByOverseer: true,
 			What: &client.What{Name: "pods", Version: 2, Every: "1m", Connections: []string{"kube-sample"}, Reads: []string{hostiles[1]}, Trial: "ok true, 0 findings"}},
-		{ID: "rq-plan", Key: "inbox:plan", Severity: "blocked", Effect: "reply", Kind: "plan", Subject: "inv:ik1", Investigation: "ik1",
-			Thread: "th-a", Title: "Investigation ik1 needs a plan", Asker: "the Mayor", Body: "The Mayor wants another round: " + hostiles[0],
+		{ID: "rq-plan", Key: "inbox:direction:plan", Severity: "blocked", Effect: "reply", Kind: "direction", Subject: "inv:ik1", Investigation: "ik1",
+			Thread: "th-a", Title: "Direction: investigation ik1 needs a plan", Asker: "the Mayor", Body: "The Mayor wants another round: " + hostiles[0],
 			What: &client.What{Reason: hostiles[0], Steps: []client.InvStep{{ID: "logs", Do: "agent", State: "proposed", Text: hostiles[1]}}}},
 	}
 	v := New(f, "home")

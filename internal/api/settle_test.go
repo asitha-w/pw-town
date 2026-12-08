@@ -42,7 +42,7 @@ func TestSettleThreads(t *testing.T) {
 		('call-2', 'w-run', 'watch', 'allowed', now())`)
 	exec(`insert into town.usage (who, ref, investigation, thread_id, model, cost_usd) values ('worker', 'ikdone.A.1', 'ikdone', 'th-done', 'm', 1.25)`)
 	exec(`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, author, state) values
-		('rq-done', 'k1', 'th-done', 'answer', 'session', 'inv:ikdone', 't', 'core', 'replied'), ('rq-open', 'k2', 'th-open', 'answer', 'session', 'town', 't', 'core', 'open')`)
+		('rq-done', 'k1', 'th-done', 'direction', 'session', 'inv:ikdone', 't', 'core', 'replied'), ('rq-open', 'k2', 'th-open', 'direction', 'session', 'town', 't', 'core', 'open')`)
 
 	n, err := l.srv.Core.SettleThreads(ctx, flow.ThreadGrace)
 	if err != nil || n != 3 {

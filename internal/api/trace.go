@@ -86,7 +86,8 @@ func (s *Server) trace(ctx context.Context, threadID string) (client.Trace, erro
 		return tr, err
 	}
 	asks := map[string]string{} // workflow id → the kind of the open row it waits on a person for
-	rows, err := s.Pool.Query(ctx, `select split_part(wait_key, ':', 1), kind from town.inbox where state = 'open' and kind in ('question','plan')
+	rows, err := s.Pool.Query(ctx, `select split_part(wait_key, ':', 1), case when message = 'plan' then 'plan' else 'question' end from town.inbox
+		where state = 'open' and kind = 'direction' and (message = 'plan' or message like 'reply:%')
 		and split_part(wait_key, ':', 1) = any($1)`, ids)
 	if err != nil {
 		return tr, err

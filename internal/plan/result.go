@@ -82,9 +82,12 @@ func (c Cited) check(ev []Evidence) error {
 
 // Turn is what a Mayor turn returns: a plan, or a verdict on a round.
 type Turn struct {
-	Plan     *Doc       `json:"plan,omitempty"`
-	Verdict  string     `json:"verdict,omitempty"` // answer | more | ask | later
-	Answer   string     `json:"answer,omitempty"`
+	Plan    *Doc   `json:"plan,omitempty"`
+	Verdict string `json:"verdict,omitempty"` // answer | more | ask | later
+	Answer  string `json:"answer,omitempty"`
+	// Action is what an answer asks of the overseer: none, or the inbox kind it opens (approval,
+	// merge, direction). The answer's first line then opens with the word: Approve, Merge, Decide.
+	Action   string     `json:"action,omitempty"`
 	Evidence []Evidence `json:"evidence,omitempty"`
 	Steps    []Step     `json:"steps,omitempty"`
 	Question string     `json:"question,omitempty"`
@@ -146,7 +149,7 @@ func CheckTurn(raw []byte, cfg *town.Config, c Cited) (*Turn, error) {
 		case l.None == "" && l.ID == "":
 			return nil, errors.New("playbook: give its id (playbook/<slug>), or none with the reason")
 		}
-		return &t, nil
+		return &t, checkAction(t.Action, t.Answer)
 	case "more":
 		if len(t.Steps)+len(t.Replies) == 0 || strings.TrimSpace(t.Why) == "" {
 			return nil, errors.New("more needs why, and steps or replies to parked workers")
@@ -168,6 +171,24 @@ func CheckTurn(raw []byte, cfg *town.Config, c Cited) (*Turn, error) {
 		return nil, fmt.Errorf("verdict must be answer, more, ask or later, not %q", t.Verdict)
 	}
 	return &t, nil
+}
+
+// actionWords: the word an answer's first line opens with, for each action.
+var actionWords = map[string]string{"approval": "Approve", "merge": "Merge", "direction": "Decide"}
+
+// checkAction checks an answer's action: none, or a kind the overseer acts on, said in the first line.
+func checkAction(action, answer string) error {
+	if action == "none" {
+		return nil
+	}
+	w, ok := actionWords[action]
+	if !ok {
+		return errors.New("action: none when the answer asks nothing of the overseer; approval, merge or direction when it does")
+	}
+	if first, _, _ := strings.Cut(strings.TrimSpace(answer), "\n"); !strings.HasPrefix(first, w+" ") {
+		return fmt.Errorf("an answer with action %s says it in its first line: %q, then what and why", action, w+" ...")
+	}
+	return nil
 }
 
 // The wait a later verdict may ask for.

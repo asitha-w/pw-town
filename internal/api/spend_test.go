@@ -24,11 +24,6 @@ func TestSpendCaps(t *testing.T) {
 		l.srv.Pool.QueryRow(ctx, `select stop_reason from town.investigations where id = $1`, id).Scan(&reason)
 		return out.Outcome, reason
 	}
-	advice := func(limit string) int {
-		var n int
-		l.srv.Pool.QueryRow(ctx, `select count(*) from town.inbox where kind = 'advice' and wait_key like $1 and thread_id = 'th-health'`, "spend:"+limit+":%").Scan(&n)
-		return n
-	}
 	// the watch's cap first: $2.00 by watch w1 today, the town at $2.00 of $20
 	l.srv.Pool.Exec(ctx, `insert into town.threads (id, key, title, source, watch) values ('th-w1', 'w1/x', 'x', 'watch', 'w1')`)
 	l.srv.Pool.Exec(ctx, `insert into town.usage (who, ref, watch, model, cost_usd) values ('worker', 'old', 'w1', 'sonnet', 2.0)`)
@@ -36,8 +31,8 @@ func TestSpendCaps(t *testing.T) {
 	if err := post(ctx, l.session, "/v1/threads/th-w1/reinvestigate", map[string]string{}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if o, r := end(out["investigation"]); o != "stopped" || r != "spend-limit" || advice("watch_day_usd") != 1 {
-		t.Fatalf("watch cap: %s %s, %d advice rows", o, r, advice("watch_day_usd"))
+	if o, r := end(out["investigation"]); o != "stopped" || r != "spend-limit" {
+		t.Fatalf("watch cap: %s %s", o, r)
 	}
 	// a question not from a watch still runs; then the town's cap
 	_, id := askThread(t, l, "q1")
@@ -57,8 +52,8 @@ func TestSpendCaps(t *testing.T) {
 	fs.mu.Lock()
 	after := len(fs.runs)
 	fs.mu.Unlock()
-	if after != before || advice("town_day_usd") != 1 {
-		t.Fatalf("steps started past the cap: %d → %d; %d advice rows", before, after, advice("town_day_usd"))
+	if after != before {
+		t.Fatalf("steps started past the cap: %d → %d", before, after)
 	}
 }
 

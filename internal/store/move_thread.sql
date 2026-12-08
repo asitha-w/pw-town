@@ -4,7 +4,11 @@
 -- town's tables, Town knowledge (work/<thread> nodes), the inbox's commands, watch definitions
 -- (# output: threads) and DBOS's own record (the thread attribute of each workflow, and the
 -- recorded inputs, outputs, messages and events, so a workflow that waits or is revived later
--- replays with the new words). The core runs it at start, in one transaction under the migration
+-- replays with the new words). The inbox moves to its three kinds (approval, merge, direction; tell
+-- stays the message to a worker): an open row that asks the overseer for something keeps it under
+-- its kind and a title that opens with it; an open answer or advice that asks nothing is closed
+-- (withdrawn, "moved: asks nothing"). pg_temp.inbox_moves keeps what was done to each row, for the
+-- dry run (scripts/move-thread.sh) to list. The core runs it at start, in one transaction under the migration
 -- lock, only when town.cases is still there (store.MoveThreads); a town of the new shape is left
 -- as it is. It is not a migration: delete it, and MoveThreads, once no town of the old shape is
 -- left.
@@ -94,6 +98,41 @@ begin
     from knowledge.edges where src like 'work/cs-%' or dst like 'work/cs-%'
     on conflict do nothing;
   delete from knowledge.nodes where id like 'work/cs-%';
+
+  -- the inbox: approval, merge, direction. A plan, a question or a runner wait is a direction; an
+  -- open answer or watch notice keeps a kind only when it asks for one (a mergeable pull request,
+  -- a first line that opens with Merge, Approve or Decide), and is closed otherwise, as is advice
+  -- (a failing watch and a spend limit are problems on the Town Hall now). Closed rows are history:
+  -- they take the kind nearest to what they were.
+  create temp table inbox_moves on commit drop as
+    select id, state, kind as was, subject, title, case
+      when kind in ('plan', 'question', 'runner') then 'direction'
+      when kind in ('approval', 'tell') then kind
+      when state <> 'open' then 'direction'
+      when kind = 'answer' and body ~* '^\s*merge\M|\mis mergeable\M' then 'merge'
+      when kind = 'answer' and body ~* '^\s*approve\M' then 'approval'
+      when kind = 'answer' and body ~* '^\s*decide\M' then 'direction'
+      else 'closed' end as kind
+    from town.inbox;
+  alter table town.inbox drop constraint inbox_kind_check;
+  update town.inbox b set kind = m.kind, title = case
+      when m.state <> 'open' then b.title
+      when m.was = 'plan' then 'Direction: investigation ' || split_part(b.subject, ':', 2) || ' needs a plan'
+      when m.was = 'runner' then 'Direction: investigation ' || split_part(b.subject, ':', 2) || ' waits for a runner'
+      when m.was = 'question' and b.subject like 'task:%' then 'Direction: worker ' || split_part(b.subject, ':', 2) || ' asks a question'
+      when m.was = 'question' then 'Direction: investigation ' || split_part(b.subject, ':', 2) || ' asks you a question'
+      when m.was = 'approval' and b.subject like 'def:%' then 'Approval: ' || regexp_replace(b.title, '^Approve ', '')
+      when m.was = 'approval' and b.subject like 'config:%' then 'Approval: power change #' || split_part(b.subject, ':', 2)
+      when m.was = 'approval' then 'Approval: ' || lower(left(b.title, 1)) || substr(b.title, 2)
+      when m.was = 'answer' then initcap(m.kind) || ': ' || case when b.subject like 'notice:%' then 'watch ' else 'investigation ' end
+        || split_part(b.subject, ':', 2) || case m.kind when 'merge' then ' has a pull request for you'
+          when 'approval' then ' asks you to approve' else ' needs your decision' end
+      else b.title end
+    from inbox_moves m where m.id = b.id and m.kind <> 'closed';
+  update town.inbox b set kind = 'direction', state = 'withdrawn', reply = 'moved: asks nothing'
+    from inbox_moves m where m.id = b.id and m.kind = 'closed';
+  alter table town.inbox add constraint inbox_kind_check
+    check (kind in ('approval', 'merge', 'direction', 'tell'));
 
   -- DBOS's record: the thread attribute, and the payloads a replay reads
   if to_regclass('dbos.workflow_status') is not null then

@@ -83,17 +83,16 @@ func TestTownHallSnapshot(t *testing.T) {
 	sqlExec(t, s,
 		`insert into town.threads (id, key, title, source, summary, work) values ('th-a', 'k/a', 'pods in shop', 'watch', '`+hostile2+`', 'investigating')`,
 		`insert into town.investigations (id, thread_id, started_by, goal) values ('ik1', 'th-a', 'watch:w', 'why')`,
-		inboxRow("rq-note", "advice", "session", "town", hostile1, "2 days"), // older than every approval: still below them
 		inboxRow("rq-watch", "approval", "overseer", "def:watch/w@2", hostile1, "2 minutes"),
-		inboxRow("rq-ques", "question", "session", "task:ik1.v1.a.1", hostile1, "5 minutes"),
-		inboxRow("rq-plan", "plan", "session", "inv:ik1", "The Mayor wants another round: see the steps", "6 minutes"),
-		inboxRow("rq-answ", "answer", "session", "inv:ik1", "", "7 minutes"),
-		inboxRow("rq-runr", "runner", "session", "inv:ik1", "", "8 minutes"),
-		inboxRow("rq-wadv", "advice", "session", "def:w", "", "9 minutes"),                // folded into watch-failing
-		inboxRow("rq-ladv", "advice", "session", "limits:town_day_usd", "", "10 minutes"), // folded into spend-over
+		inboxRow("rq-ques", "direction", "session", "task:ik1.v1.a.1", hostile1, "5 minutes"),
+		inboxRow("rq-plan", "direction", "session", "inv:ik1", "The Mayor wants another round: see the steps", "6 minutes"),
+		inboxRow("rq-answ", "merge", "session", "inv:ik1", "", "7 minutes"),
+		inboxRow("rq-runr", "direction", "session", "inv:ik1", "", "8 minutes"),
 		inboxRow("rq-tell", "tell", "task:ik1.v1.a.1", "task:ik1.v1.a.1", "", "1 minute"), // not for a person
-		inboxRow("rq-exp1", "question", "session", "inv:ik1", "", "3 hours"),
-		inboxRow("rq-exp2", "question", "session", "inv:ik1", "", "3 days"),
+		inboxRow("rq-exp1", "direction", "session", "inv:ik1", "", "3 hours"),
+		inboxRow("rq-exp2", "direction", "session", "inv:ik1", "", "3 days"),
+		`update town.inbox set wf_id = 'wf', message = case id when 'rq-plan' then 'plan' when 'rq-runr' then 'runner' else 'reply:' || id end
+		   where id in ('rq-ques', 'rq-plan', 'rq-runr', 'rq-exp1', 'rq-exp2')`,
 		`update town.inbox set state = 'expired', expires_at = created_at + interval '1 hour' where id like 'rq-exp%'`,
 		`update town.inbox set command = 'pw watch approve w' where id = 'rq-watch'`,
 		`insert into town.settings (key, value, updated_by) values ('stopped', '{}', 'session')`,
@@ -118,8 +117,8 @@ func TestTownHallSnapshot(t *testing.T) {
 
 	want := map[string]string{ // id → key
 		"rq-watch": "inbox:approval:def/watch",
-		"rq-ques":  "inbox:question", "rq-plan": "inbox:plan", "rq-answ": "inbox:answer",
-		"rq-runr": "inbox:runner", "rq-note": "inbox:advice", "rq-exp1": "expired",
+		"rq-ques":  "inbox:direction:question", "rq-plan": "inbox:direction:plan", "rq-answ": "inbox:merge:answer",
+		"rq-runr": "inbox:direction:runner", "rq-exp1": "expired",
 		"runner-missing:runner:workers": "problem:runner-missing", "watch-failing:watch:w": "problem:watch-failing",
 		"spend-over:limits.town_day_usd": "problem:spend-over", "town-stopped:town": "problem:town-stopped",
 		"claude-auth:claude": "problem:claude-auth",
@@ -148,7 +147,7 @@ func TestTownHallSnapshot(t *testing.T) {
 		}
 	}
 	cmds := map[string]string{"rq-watch": "pw watch approve w", "rq-ques": `pw reply rq-ques "<text>"`, "rq-plan": "pw plan submit ik1 <file>",
-		"rq-answ": "pw thread seen th-health", "rq-runr": "pw up", "rq-note": "pw inbox done rq-note", "rq-exp1": "",
+		"rq-answ": "pw thread seen th-health", "rq-runr": "pw up", "rq-exp1": "",
 		"watch-failing:watch:w": "pw watch show w", "town-stopped:town": "pw start"}
 	for id, cmd := range cmds {
 		if got[id].Command != cmd {
@@ -164,8 +163,8 @@ func TestTownHallSnapshot(t *testing.T) {
 	// what each row is, who asked and what acting does
 	for id, w := range map[string][4]string{ // kind, subject, investigation, effect
 		"rq-watch": {"approval", "def:watch/w@2", "", "more reach"},
-		"rq-ques":  {"question", "task:ik1.v1.a.1", "ik1", "reply"}, "rq-plan": {"plan", "inv:ik1", "ik1", "reply"},
-		"rq-answ": {"answer", "inv:ik1", "ik1", "to read"}, "rq-runr": {"runner", "inv:ik1", "ik1", "repair"},
+		"rq-ques":  {"direction", "task:ik1.v1.a.1", "ik1", "reply"}, "rq-plan": {"direction", "inv:ik1", "ik1", "reply"},
+		"rq-answ": {"merge", "inv:ik1", "ik1", "yours to do"}, "rq-runr": {"direction", "inv:ik1", "ik1", "repair"},
 		"rq-exp1":                       {"expired", "inv:ik1", "", "to read"},
 		"runner-missing:runner:workers": {"problem", "", "", "repair"}, "claude-auth:claude": {"problem", "", "", "more reach"},
 	} {
@@ -298,8 +297,8 @@ func TestTownHallStream(t *testing.T) {
 		t.Fatalf("first event %q", ev)
 	}
 	start := time.Now()
-	if _, err := inbox.Open(ctx, inbox.Pgx(s.Pool), inbox.Item{WaitKey: "k1", Thread: "th-health", Kind: "advice", Addressee: "session",
-		Subject: "town", Author: "doctor"}); err != nil {
+	if _, err := inbox.Open(ctx, inbox.Pgx(s.Pool), inbox.Item{WaitKey: "k1", Thread: "th-health", Kind: inbox.Direction,
+		Subject: "inv:ik9", Addressee: "session", Author: "core"}); err != nil {
 		t.Fatal(err)
 	}
 	ev, data := readEvent(t, sc)
@@ -308,7 +307,7 @@ func TestTownHallStream(t *testing.T) {
 	}
 	found := false
 	for _, a := range getHall(t, c).Attention {
-		found = found || a.Key == "inbox:advice"
+		found = found || a.Key == "inbox:direction:answer"
 	}
 	if !found {
 		t.Error("the snapshot after a notice is not rebuilt")
@@ -383,8 +382,9 @@ func TestInvestigationsTab(t *testing.T) {
 		task("ik1.mayor.1", "ik1", "mayor", "done", "x", "null"),
 		task("ik2.a.1", "ik2", "a", "running", "", "null"),
 		`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author) values
-		   ('rq-ask', 'ik1:question:1', 'th-a', 'question', 'session', 'inv:ik1', 't', 'which ns?', 'mayor'),
-		   ('rq-more', 'ik4:plan:1', 'th-d', 'plan', 'session', 'inv:ik4', 't', 'The Mayor wants another round: more', 'core')`,
+		   ('rq-ask', 'ik1:question:1', 'th-a', 'direction', 'session', 'inv:ik1', 't', 'which ns?', 'mayor'),
+		   ('rq-more', 'ik4:plan:1', 'th-d', 'direction', 'session', 'inv:ik4', 't', 'The Mayor wants another round: more', 'core')`,
+		`update town.inbox set message = case id when 'rq-more' then 'plan' else 'reply:' || id end where id in ('rq-ask', 'rq-more')`,
 		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, result, expires_at) values
 		   ('ik4.mayor.1', 'step', 'ik4', 'mayor', 'mayor', 'agents:staff', 'x', 'done',
 		    '{"verdict": "more", "why": "w", "steps": [{"id": "n", "do": "agent", "prompt": "next"}]}', now())`,

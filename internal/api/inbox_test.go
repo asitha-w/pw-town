@@ -28,7 +28,7 @@ var testCore *flow.Core
 
 // waitTest asks one question on a Thread, as an investigation will (registered only in tests).
 func waitTest(ctx dbos.Context, in waitIn) (waitOut, error) {
-	r, to, err := flow.WaitForPerson[string](ctx, testCore, inbox.Item{WaitKey: in.Key, Thread: in.Thread, Kind: "question",
+	r, to, err := flow.WaitForPerson[string](ctx, testCore, inbox.Item{WaitKey: in.Key, Thread: in.Thread, Kind: inbox.Direction, What: "question",
 		Addressee: "session", Subject: "inv:ik-test", Body: "which namespace?", Author: "mayor", Command: `pw reply {id} "<text>"`,
 		Message: flow.MsgReply + in.Key}, time.Duration(in.TimeoutS)*time.Second)
 	return waitOut{r, to}, err
@@ -54,7 +54,7 @@ func TestInbox(t *testing.T) {
 	}
 
 	// Open twice under one wait key: one row, one id
-	it := inbox.Item{WaitKey: "x:advice", Thread: "th-health", Kind: "advice", Addressee: "session", Subject: "town", Author: "doctor", Body: "b"}
+	it := inbox.Item{WaitKey: "x:power", Thread: "th-health", Kind: "approval", Addressee: "session", Subject: "config:1", Author: "core", Body: "b"}
 	a, err1 := inbox.Open(ctx, inbox.Pgx(s.Pool), it)
 	b, err2 := inbox.Open(ctx, inbox.Pgx(s.Pool), it)
 	if err1 != nil || err2 != nil || a != b || !strings.HasPrefix(a, "rq-") || len(a) != 9 {
@@ -80,7 +80,7 @@ func TestInbox(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("long poll did not return")
 	}
-	if time.Since(start) > 2*time.Second || len(rows) != 1 || rows[0].Title != "Investigation ik-test asks you a question" {
+	if time.Since(start) > 2*time.Second || len(rows) != 1 || rows[0].Title != "Direction: investigation ik-test asks you a question" {
 		t.Fatalf("long poll: %+v after %s", rows, time.Since(start))
 	}
 	q := rows[0]

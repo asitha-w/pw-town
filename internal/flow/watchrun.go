@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -338,13 +339,6 @@ func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []w
 		if _, err := tx.Exec(tctx, `update town.watch_state set delay_s = $2 where name = $1`, in.Name, int(Backoff(every, failures)/time.Second)); err != nil {
 			return out, err
 		}
-		if failures == 3 { // one advice per version (wait key), not one per failure
-			_, err = inbox.Open(tctx, tx, inbox.Item{WaitKey: fmt.Sprintf("backoff:%s:%d", in.Name, in.Version), Thread: "th-health",
-				Kind: "advice", Addressee: "session", Subject: "def:" + in.Name, Author: "core",
-				Body:    fmt.Sprintf("3 failed runs in a row; the next tick waits %s. Last error: %s", Backoff(every, failures), res.Error),
-				Command: "pw watch show " + in.Name})
-			out.Asked = err == nil
-		}
 		return out, err
 	}, dbos.WithStepName("apply"))
 }
@@ -386,6 +380,9 @@ func (c *Core) applyThreads(ctx context.Context, tx dbos.Tx, name string, s *wat
 			continue
 		}
 		if _, err := tx.Exec(ctx, `update town.threads set gone_at = now() where id = $1`, id); err != nil {
+			return err
+		}
+		if err := inbox.WithdrawGone(ctx, tx, id, "", "gone: the watch no longer sees it"); err != nil {
 			return err
 		}
 		out.Resolved++
@@ -479,13 +476,17 @@ func (c *Core) react(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec
 		seen_at = null, seen_by = null where id = $1`, threadID, f.State); err != nil {
 		return err
 	}
-	tell := func(key, text string) error {
-		_, err := inbox.Open(ctx, tx, inbox.Item{WaitKey: "notice:" + threadID + ":" + key, Thread: threadID, Kind: "answer", Addressee: "session",
+	// what an earlier state asked of the overseer is gone with it
+	if err := inbox.WithdrawGone(ctx, tx, threadID, "notice:"+threadID+":"+f.State, "gone: the finding is "+cmp.Or(f.State, "new")); err != nil {
+		return err
+	}
+	tell := func(key, kind, text string) error {
+		_, err := inbox.Open(ctx, tx, inbox.Item{WaitKey: "notice:" + threadID + ":" + key, Thread: threadID, Kind: kind, Addressee: "session",
 			Subject: "notice:" + name, Body: text, Author: "core", Command: "pw inbox done {id}"})
 		return err
 	}
-	if f.Notify != "" {
-		if err := tell(f.State, f.Notify); err != nil {
+	if f.Notify != "" && f.Action != "" { // a notice that asks nothing is on the Thread only
+		if err := tell(f.State, f.Action, f.Notify); err != nil {
 			return err
 		}
 	}
@@ -496,7 +497,7 @@ func (c *Core) react(ctx context.Context, tx dbos.Tx, name string, s *watch.Spec
 		if isNew {
 			return nil
 		}
-		return tell("passes", fmt.Sprintf("%s\nStill %q after %d passes of the watch's worker. It is yours now.", f.Summary, f.State, passes))
+		return tell("passes", inbox.Direction, fmt.Sprintf("%s\nStill %q after %d passes of the watch's worker. It is yours now.", f.Summary, f.State, passes))
 	}
 	nodes := f.Nodes
 	if nodes == nil {

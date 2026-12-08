@@ -15,7 +15,7 @@ import (
 )
 
 func newResult() *cobra.Command {
-	var finding, raw, planArg, verdict, answer, steps, question, why, forStep, playbook, after string
+	var finding, raw, planArg, verdict, answer, action, steps, question, why, forStep, playbook, after string
 	var evidence, replies []string
 	var confidence float64
 	cmd := &cobra.Command{
@@ -34,7 +34,7 @@ whole result instead.
 A Mayor turn submits a plan or a verdict:
 
   pw result --plan '<the plan as YAML or JSON>'      (or a file name)
-  pw result --verdict answer --answer "<text>" --evidence call-...="<note>"
+  pw result --verdict answer --action none --answer "<text>" --evidence call-...="<note>"
       --playbook '<YAML: the playbook used and whether it held, or one to write or change; or none: <why>>'
   pw result --verdict more --steps '<steps as YAML or JSON>' --why "<text>"
   pw result --verdict ask --question "<text>" --why "<text>"
@@ -43,6 +43,9 @@ A Mayor turn submits a plan or a verdict:
 A parked worker's question (shown in the judge prompt) is answered with --reply <step>="<text>"
 on a more verdict (with or without --steps), or sent to the overseer with --verdict ask
 --for <step> --why "<text>".
+
+--action says what the answer asks of the overseer: none, or approval, merge or direction, which
+puts it in their inbox; the answer's first line then opens with Approve, Merge or Decide.
 
 --verdict also takes the whole verdict as JSON. If the result is refused, the message says why:
 fix it and run pw result again. After it is accepted, stop: the step is over and its token no
@@ -53,7 +56,7 @@ longer works.`,
 			var err error
 			switch verdict {
 			case "answer", "more", "ask":
-				body, err = verdictBody(verdict, answer, steps, question, why, forStep, playbook, evidence, replies)
+				body, err = verdictBody(verdict, answer, action, steps, question, why, forStep, playbook, evidence, replies)
 			case "later":
 				body, err = json.Marshal(map[string]string{"verdict": verdict, "after": after, "why": why})
 			default:
@@ -80,6 +83,7 @@ longer works.`,
 	f.StringVar(&planArg, "plan", "", "a Mayor turn: the plan (YAML or JSON), or a file holding it")
 	f.StringVar(&verdict, "verdict", "", "a Mayor turn: answer, more, ask or later (or the whole verdict as JSON, or a file)")
 	f.StringVar(&answer, "answer", "", "with --verdict answer: the answer")
+	f.StringVar(&action, "action", "", "with --verdict answer: what it asks of the overseer: none, approval, merge or direction")
 	f.StringVar(&steps, "steps", "", "with --verdict more: the new steps (YAML or JSON list, or {steps: [...]})")
 	f.StringVar(&question, "question", "", "with --verdict ask: your question to the overseer")
 	f.StringVar(&why, "why", "", "with --verdict more, ask or later: why")
@@ -91,7 +95,7 @@ longer works.`,
 }
 
 // verdictBody builds a Mayor's verdict from flags.
-func verdictBody(verdict, answer, steps, question, why, forStep, playbook string, evidence, replies []string) (json.RawMessage, error) {
+func verdictBody(verdict, answer, action, steps, question, why, forStep, playbook string, evidence, replies []string) (json.RawMessage, error) {
 	v := map[string]any{"verdict": verdict}
 	switch verdict {
 	case "answer":
@@ -99,7 +103,7 @@ func verdictBody(verdict, answer, steps, question, why, forStep, playbook string
 		if err != nil {
 			return nil, err
 		}
-		v["answer"], v["evidence"] = answer, ev
+		v["answer"], v["action"], v["evidence"] = answer, action, ev
 		if playbook != "" {
 			// id, worked, note, title and summary are the report's own; every other key is a
 			// field of the playbook (when, goal, steps, limits, cause, aliases)

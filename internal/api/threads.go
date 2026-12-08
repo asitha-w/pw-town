@@ -291,7 +291,7 @@ func (s *Server) reinvestigate(w http.ResponseWriter, r *http.Request) {
 // wakeRunnerWaits closes the open runner rows whose queues the heartbeating runner serves, so the
 // waiting investigation checks its runners again (inbox kind runner).
 func (s *Server) wakeRunnerWaits(ctx context.Context, hb client.Heartbeat) {
-	rows, err := s.Pool.Query(ctx, `select id, body from town.inbox where kind = 'runner' and state = 'open'`)
+	rows, err := s.Pool.Query(ctx, `select id, body from town.inbox where message = 'runner' and state = 'open'`)
 	if err != nil {
 		return
 	}
@@ -318,8 +318,8 @@ func (s *Server) wakeRunnerWaits(ctx context.Context, hb client.Heartbeat) {
 
 // threadSeen is pw thread seen (or close): the overseer has read the Thread. The mark stays while the
 // Thread is live and its finding's state holds; the town takes it away when there is something new
-// to read. The Thread's open inbox rows that nothing waits on are read with it (an answer accepted,
-// a notice withdrawn); a question or plan an investigation waits on stays open, and a running
+// to read. The Thread's open inbox rows that nothing waits on are read with it (an answer's row
+// accepted, a watch's seen); a question or plan an investigation waits on stays open, and a running
 // investigation goes on: seeing a Thread is not stopping its work (pw answer does that).
 func (s *Server) threadSeen(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("id")
@@ -337,8 +337,8 @@ func (s *Server) threadSeen(w http.ResponseWriter, r *http.Request) {
 			where id = $1`, id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `update town.inbox set state = case when kind = 'answer' then 'replied' else 'withdrawn' end,
-			reply = case when kind = 'answer' then 'accepted' else 'seen' end,
+		_, err := tx.Exec(ctx, `update town.inbox set state = 'replied',
+			reply = case when subject like 'inv:%' then 'accepted' else 'seen' end,
 			replied_by = 'session', replied_at = now()
 			where thread_id = $1 and state = 'open' and wf_id is null and addressee in ('session', 'overseer')`, id)
 		return err

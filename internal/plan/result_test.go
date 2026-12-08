@@ -36,7 +36,8 @@ func TestCheckTurn(t *testing.T) {
 	cfg, c := testTown(), plan.Cited{Calls: map[string]bool{"call-1": true}}
 	good := []string{
 		`{"plan": {"goal": "g", "steps": [{"id": "A", "do": "agent", "prompt": "p", "agent": {"model": "haiku"}}]}}`,
-		`{"verdict": "answer", "answer": "a typo in DB_HOST", "evidence": [{"call": "call-1", "note": "n"}], "playbook": {"none": "a one-off question"}}`,
+		`{"verdict": "answer", "answer": "a typo in DB_HOST", "evidence": [{"call": "call-1", "note": "n"}], "playbook": {"none": "a one-off question"}, "action": "none"}`,
+		`{"verdict": "answer", "answer": "Merge shop#12: it fixes the config\n\nwhy", "action": "merge", "evidence": [{"call": "call-1", "note": "n"}], "playbook": {"none": "x"}}`,
 		`{"verdict": "more", "steps": [{"id": "B", "do": "ask", "question": "q"}], "why": "need the window"}`,
 		`{"verdict": "ask", "question": "was there a change?", "why": "two causes fit"}`,
 	}
@@ -51,6 +52,9 @@ func TestCheckTurn(t *testing.T) {
 		{`{"verdict": "answer", "answer": "x", "evidence": [{"call": "call-1", "note": "n"}]}`, "say what the town learned"},
 		{`{"verdict": "answer", "answer": "x", "evidence": [{"call": "call-1", "note": "n"}], "playbook": {"note": "fine"}}`, "give its id"},
 		{`{"verdict": "more", "steps": [{"id": "B", "do": "ask", "question": "q"}], "why": "w", "playbook": {"none": "x"}}`, "goes with an answer"},
+		{`{"verdict": "answer", "answer": "x", "evidence": [{"call": "call-1", "note": "n"}], "playbook": {"none": "x"}}`, "action: none when"},
+		{`{"verdict": "answer", "answer": "x", "action": "info", "evidence": [{"call": "call-1", "note": "n"}], "playbook": {"none": "x"}}`, "action: none when"},
+		{`{"verdict": "answer", "answer": "the PR is ready", "action": "merge", "evidence": [{"call": "call-1", "note": "n"}], "playbook": {"none": "x"}}`, "first line"},
 		{`{"verdict": "more", "steps": []}`, "more needs"},
 		{`{"verdict": "maybe"}`, "verdict must be"},
 		{`{"plan": {"goal": "g", "steps": [{"id": "A", "do": "ask", "question": "q"}]}, "verdict": "ask"}`, "not both"},

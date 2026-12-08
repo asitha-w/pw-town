@@ -27,6 +27,8 @@ alter table town.usage rename column thread_id to case_id;
 alter table town.telemetry rename column thread_id to case_id;
 alter table town.watch_state rename column live_threads to live_cases;
 alter table town.cases drop column theme, drop column theme_by;
+alter table town.inbox drop constraint inbox_kind_check;
+alter table town.inbox add constraint inbox_kind_check check (kind in ('plan','answer','question','runner','approval','advice','tell'));
 update town.cases set id = 'cs-health' where id = 'th-health';
 alter table town.investigations add constraint investigations_case_id_fkey foreign key (case_id) references town.cases;
 alter table town.inbox add constraint inbox_case_id_fkey foreign key (case_id) references town.cases;`
@@ -67,6 +69,12 @@ func TestMoveThreads(t *testing.T) {
 	insert into town.investigations (id, case_id, started_by, goal, nodes) values ('ik-a', 'cs-a', 'watch:w', 'g', '{work/cs-a}');
 	insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, author, command)
 	  values ('rq-a', 'ik-a:answer', 'cs-a', 'answer', 'session', 'inv:ik-a', 't', 'core', 'pw case seen cs-a');
+	insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, author, body, state, wf_id, message) values
+	  ('rq-p', 'ik-a:plan:1', 'cs-a', 'plan', 'session', 'inv:ik-a', 'Investigation ik-a needs a plan', 'core', '', 'open', 'ik-a', 'plan'),
+	  ('rq-m', 'notice:cs-a:mergeable', 'cs-a', 'answer', 'session', 'notice:w', 'Watch w has something ready for you', 'core',
+	    'PR 12 is mergeable: https://example.com/shop/pull/12', 'open', null, null),
+	  ('rq-d', 'backoff:w:1', 'cs-health', 'advice', 'session', 'def:w', 'Watch w needs a look', 'core', '3 failed runs', 'open', null, null),
+	  ('rq-o', 'ik-o:answer', 'cs-a', 'answer', 'session', 'inv:ik-o', 'Investigation ik-o has an answer', 'core', 'old', 'replied', null, null);
 	insert into town.usage (who, ref, case_id, model, cost_usd) values ('worker', 'ik-a.A.1', 'cs-a', 'haiku', 0.1);
 	insert into town.telemetry (kind, name, case_id, run, measures) values ('unit', 'cases', 'cs-a', 'wf', '{"cases": 2}');
 	insert into town.defs (kind, name, version, body, header, state, proposed_by)
@@ -114,7 +122,8 @@ func TestMoveThreads(t *testing.T) {
 		"thread":    `select id || ' ' || array_to_string(nodes, ',') from town.threads where key = 'w/a'`,
 		"health":    `select id || ' ' || theme || ' ' || theme_by from town.threads where key = 'town/health'`,
 		"inv":       `select thread_id || ' ' || array_to_string(nodes, ',') from town.investigations`,
-		"inbox":     `select thread_id || ' ' || command from town.inbox`,
+		"inbox":     `select thread_id || ' ' || command from town.inbox where id = 'rq-a'`,
+		"kinds":     `select string_agg(id || ' ' || kind || ' ' || state || ' ' || title, ' | ' order by id) from town.inbox`,
 		"usage":     `select thread_id from town.usage`,
 		"telemetry": `select thread_id || ' ' || name || ' ' || measures::text from town.telemetry`,
 		"def":       `select header->>'output' || ' ' || (body like '%# output: threads%') from town.defs`,
@@ -134,7 +143,10 @@ func TestMoveThreads(t *testing.T) {
 	}
 	want := map[string]string{
 		"thread": "th-a work/th-a,system/shop", "health": "th-health Town town", "inv": "th-a work/th-a",
-		"inbox": "th-a pw thread seen th-a", "usage": "th-a", "telemetry": `th-a threads {"threads": 2}`,
+		"inbox": "th-a pw thread seen th-a",
+		"kinds": "rq-a direction withdrawn t | rq-d direction withdrawn Watch w needs a look | " +
+			"rq-m merge open Merge: watch w has a pull request for you | rq-o direction replied Investigation ik-o has an answer | " +
+			"rq-p direction open Direction: investigation ik-a needs a plan", "usage": "th-a", "telemetry": `th-a threads {"threads": 2}`,
 		"def": "threads true", "node": "system/shop,work/th-a", "entry": "work/th-a thread:th-a:closed",
 		"edge": "work/th-a system/shop", "attrs": `{"kind": "work", "thread": "th-a"}`,
 		"input": `{"id":"ik-a","thread":"th-a"}`, "nil": "__DBOS_NIL",

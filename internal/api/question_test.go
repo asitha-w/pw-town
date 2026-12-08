@@ -27,7 +27,7 @@ for a; do last=$a; done
 case "$last" in
 "Write the plan"*) pw result --plan "$FAKE_PLAN" >> "$FAKE_OUT" 2>&1 ;;
 Judge*"is parked and asks"*) pw result --verdict ask --for A --why "only the overseer knows" >> "$FAKE_OUT" 2>&1 ;;
-Judge*) pw result --verdict answer --answer "checkout runs in shop-eu" --evidence system/shop="n" --playbook "none: a one-off question" >> "$FAKE_OUT" 2>&1 ;;
+Judge*) pw result --verdict answer --action none --answer "checkout runs in shop-eu" --evidence system/shop="n" --playbook "none: a one-off question" >> "$FAKE_OUT" 2>&1 ;;
 *"## Reply"*) printf '%s' "$last" > "$FAKE_CONT"; pw result --json "$FAKE_RESULT" >> "$FAKE_OUT" 2>&1 ;;
 *"Your step (A)"*)
   pw question "Which namespace runs checkout?" --notes "nothing gathered yet" --option shop-eu --option shop-us >> "$FAKE_OUT" 2>&1

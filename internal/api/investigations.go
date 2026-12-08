@@ -28,7 +28,7 @@ func (s *Server) investigations(ctx context.Context) ([]client.InvRow, error) {
 		coalesce((select array_agg(b.id || ' ' || b.kind order by b.created_at) from town.inbox b where b.state = 'open'
 			and b.addressee in ('session', 'overseer') and (b.subject = 'inv:' || i.id or b.subject like 'task:' || i.id || '.%')), '{}'),
 		coalesce((select body from town.plans p where p.investigation = i.id order by version desc limit 1), '{}'),
-		exists (select 1 from town.inbox b where b.kind = 'plan' and b.state = 'open' and b.subject = 'inv:' || i.id
+		exists (select 1 from town.inbox b where b.message = 'plan' and b.state = 'open' and b.subject = 'inv:' || i.id
 			and b.body like $1 || '%'),
 		coalesce((select short from town.short_ids s where s.kind = 'investigation' and s.ref = i.id), '')
 		from town.investigations i join town.threads t on t.id = i.thread_id
@@ -124,7 +124,7 @@ func (s *Server) stepStates(ctx context.Context, ids []string) (map[string]clien
 	rows, err := s.Pool.Query(ctx, `select inv, step, state, since, text, note, ended, role, finding, usd, model from (
 		select substr(b.subject, 5) inv, 'ask:' || b.body step, case b.state when 'open' then 'parked' when 'replied' then 'done' else 'failed' end state,
 			b.created_at since, '' text, b.id note, 0 prio, null::timestamptz ended, '' role, '' finding, 0::float8 usd, '' model
-			from town.inbox b where b.kind = 'question' and b.subject = any(select 'inv:' || x from unnest($1::text[]) x)
+			from town.inbox b where b.message like 'reply:%' and b.subject = any(select 'inv:' || x from unnest($1::text[]) x)
 		union all select * from (select distinct on (t.investigation, t.step) t.investigation, t.step,
 			case when t.state = 'running' and t.token_hash = '' then 'queued' else t.state end, t.started_at,
 			coalesce(t.progress->>'last', ''), coalesce(t.fail_reason, ''), 3, `+taskFacts+` from town.tasks t

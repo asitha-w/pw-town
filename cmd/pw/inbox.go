@@ -41,7 +41,7 @@ func age(t time.Time) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// line is one row in one line: `rq-7k2m9q question 12m "<title>" → <command>`.
+// line is one row in one line: `rq-7k2m9q direction 12m "<title>" → <command>`.
 func (r inboxRow) line() string {
 	s := fmt.Sprintf("%s %s %s %q", r.ID, r.Kind, age(r.CreatedAt), r.Title)
 	if r.State != "open" {
@@ -153,7 +153,7 @@ func newInbox() *cobra.Command {
 			return nil
 		},
 	}, &cobra.Command{
-		Use: "done <rq>", Short: "Mark advice (or an answer) done", Args: cobra.ExactArgs(1),
+		Use: "done <rq>", Short: "Mark done what an answer or a watch asked of you (approval, merge, direction)", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return post(cmd, "/v1/inbox/"+url.PathEscape(args[0])+"/done", nil, args[0]+" done")
 		},
