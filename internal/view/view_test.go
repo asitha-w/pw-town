@@ -124,11 +124,11 @@ func (f fakeSource) Connections(context.Context) ([]client.Connection, error) { 
 
 func (f fakeSource) Health(context.Context) (client.HealthPage, error) { return f.hp, nil }
 
-func (f fakeSource) Engine(context.Context) (client.Engine, error) {
+func (f fakeSource) TownState(context.Context) (client.TownState, error) {
 	if f.calls != nil {
-		f.calls["engine"]++
+		f.calls["town-state"]++
 	}
-	return client.Engine{Queues: []client.QueueRow{{Name: "agents:deep"}}, Runners: []client.RunnerRow{{Name: "deep-1", Serves: []string{"agents:deep"}}}}, nil
+	return client.TownState{Queues: []client.QueueRow{{Name: "agents:deep"}}, Runners: []client.RunnerRow{{Name: "deep-1", Serves: []string{"agents:deep"}}}}, nil
 }
 
 func (f fakeSource) Trends(context.Context) (client.Trends, error) {
@@ -366,8 +366,8 @@ func TestDocs(t *testing.T) {
 	}
 }
 
-// TestShownTabsReadWhenShown: the whole page reads neither the Engine nor the Trends; each tab's
-// part reads its own once and not the Town Hall snapshot, the Engine's queues and runners too.
+// TestShownTabsReadWhenShown: the whole page reads neither the Town State nor the Trends; each tab's
+// part reads its own once and not the Town Hall snapshot, the Town State's queues and runners too.
 func TestShownTabsReadWhenShown(t *testing.T) {
 	f := fakeSource{calls: map[string]int{}}
 	get := func(path string) string {
@@ -378,17 +378,17 @@ func TestShownTabsReadWhenShown(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	if b := get("/"); f.calls["engine"]+f.calls["trends"] != 0 || !strings.Contains(b, `href="/townhall/part/trends"`) || !strings.Contains(b, `href="/townhall/part/engine"`) {
+	if b := get("/"); f.calls["town-state"]+f.calls["trends"] != 0 || !strings.Contains(b, `href="/townhall/part/trends"`) || !strings.Contains(b, `href="/townhall/part/town-state"`) {
 		t.Fatalf("the whole page read %v", f.calls)
 	}
 	clear(f.calls)
-	for _, tab := range []string{"trends", "engine"} {
+	for _, tab := range []string{"trends", "town-state"} {
 		b := get("/townhall/part/" + tab)
 		if f.calls[tab] != 1 || f.calls["townhall"] != 0 {
 			t.Fatalf("the %s part read it %d times, the snapshot %d", tab, f.calls[tab], f.calls["townhall"])
 		}
-		if tab == "engine" && !regexp.MustCompile(`<b>agents:deep</b>.*\n<td>deep-1 </td>`).MatchString(b) {
-			t.Fatalf("the engine part shows not its own queue and runner: %s", b)
+		if tab == "town-state" && !regexp.MustCompile(`<b>agents:deep</b>.*\n<td>deep-1 </td>`).MatchString(b) {
+			t.Fatalf("the town state part shows not its own queue and runner: %s", b)
 		}
 	}
 	if len(f.calls) != 2 {

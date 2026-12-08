@@ -359,21 +359,30 @@ type InvRow struct {
 	ProposedWhy string     `json:"proposed_why,omitempty"`
 }
 
-// Engine is the Engine tab: the eight workflows, the queues and the runners of town.yaml that
-// serve them, the schedules and the last failures.
-type Engine struct {
-	Workflows []EngineRow   `json:"workflows"`
+// TownState is the Town State tab: whether the town is stopped, the eight workflows, the queues and
+// the runners of town.yaml that serve them, the schedules and the last failures.
+type TownState struct {
+	Stopped   *Stopped         `json:"stopped,omitempty"` // the kill switch is on (pw stop)
+	Workflows []TownStateRow   `json:"workflows"`
 	Queues    []QueueRow    `json:"queues"`
 	Runners   []RunnerRow   `json:"runners"` // name, where and serves only
 	Schedules []ScheduleRow `json:"schedules"`
 	Failures  []FailureRow  `json:"failures"`
 }
 
-// EngineRow is one workflow name: queued (or delayed), running, of those running the ones waiting
-// on a person, and failed (ended in an error) in the last day.
-type EngineRow struct {
-	Name                            string
-	Queued, Running, Person, Failed int
+// TownStateRow is one workflow name: queued (or delayed), running, of those running the ones waiting
+// on a person, and of the last day those that ended done, cancelled (pw stop cancels the work it
+// ends) and failed (in an error).
+type TownStateRow struct {
+	Name                                             string
+	Queued, Running, Person, Done, Cancelled, Failed int
+}
+
+// Stopped is the kill switch: who set it and since when; All also refuses the session's own calls.
+type Stopped struct {
+	By    string    `json:"by"`
+	Since time.Time `json:"since"`
+	All   bool      `json:"all"`
 }
 
 // ScheduleRow is one DBOS schedule: its target (probe, job or upkeep), state, next fire, and its

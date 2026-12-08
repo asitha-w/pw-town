@@ -36,10 +36,10 @@ func rowControls(t *testing.T, l *liveTown, threadID, id string) []client.Contro
 	return nil
 }
 
-// schedControls is a schedule row's controls on the Engine tab.
+// schedControls is a schedule row's controls on the Town State tab.
 func schedControls(t *testing.T, l *liveTown, sched string) []client.Control {
 	t.Helper()
-	e, err := l.srv.Engine(context.Background())
+	e, err := l.srv.TownState(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

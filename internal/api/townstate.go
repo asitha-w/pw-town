@@ -14,17 +14,22 @@ import (
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
-// Engine is the Engine tab, from DBOS's aggregates, queues, schedules and failed workflows (its
+// TownState is the Town State tab, from the kill switch, DBOS's aggregates, queues, schedules and failed workflows (its
 // client), town.yaml's runners, the fire records of town.telemetry and the inbox rows a workflow waits on a person for.
-func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
-	e := client.Engine{Workflows: []client.EngineRow{}, Schedules: []client.ScheduleRow{}, Failures: []client.FailureRow{}}
+func (s *Server) TownState(ctx context.Context) (client.TownState, error) {
+	e := client.TownState{Workflows: []client.TownStateRow{}, Schedules: []client.ScheduleRow{}, Failures: []client.FailureRow{}}
 	if s.Core == nil || s.Core.F == nil {
 		return e, nil
 	}
+	var st client.Stopped
+	if s.Pool.QueryRow(ctx, `select updated_by, updated_at, coalesce((value->>'all')::boolean, false) from town.settings
+		where key = 'stopped'`).Scan(&st.By, &st.Since, &st.All) == nil {
+		e.Stopped = &st
+	}
 	d := s.Core.F.Ctx
-	rows := map[string]*client.EngineRow{}
+	rows := map[string]*client.TownStateRow{}
 	for _, n := range []string{flow.WfSchedule, flow.WfProbe, flow.WfScript, flow.WfIntake, flow.WfWork, flow.WfAgent, flow.WfUpkeep, flow.WfTheme} {
-		e.Workflows = append(e.Workflows, client.EngineRow{Name: n})
+		e.Workflows = append(e.Workflows, client.TownStateRow{Name: n})
 	}
 	for i := range e.Workflows {
 		rows[e.Workflows[i].Name] = &e.Workflows[i]
@@ -34,12 +39,13 @@ func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
 	if err != nil {
 		return e, err
 	}
-	failed, err := dbos.GetWorkflowAggregates(d, dbos.GetWorkflowAggregatesInput{GroupByName: true, GroupByStatus: true, SelectCount: true,
-		CompletedAfter: time.Now().Add(-24 * time.Hour), Status: []dbos.WorkflowStatusType{dbos.WorkflowStatusError, dbos.WorkflowStatusMaxRecoveryAttemptsExceeded}})
+	ended, err := dbos.GetWorkflowAggregates(d, dbos.GetWorkflowAggregatesInput{GroupByName: true, GroupByStatus: true, SelectCount: true,
+		CompletedAfter: time.Now().Add(-24 * time.Hour), Status: []dbos.WorkflowStatusType{dbos.WorkflowStatusSuccess,
+			dbos.WorkflowStatusCancelled, dbos.WorkflowStatusError, dbos.WorkflowStatusMaxRecoveryAttemptsExceeded}})
 	if err != nil {
 		return e, err
 	}
-	for _, a := range append(live, failed...) {
+	for _, a := range append(live, ended...) {
 		n, st := a.Group["name"], a.Group["status"]
 		if n == nil || st == nil || a.Count == nil || rows[*n] == nil {
 			continue
@@ -50,6 +56,10 @@ func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
 			r.Running += int(*a.Count)
 		case dbos.WorkflowStatusEnqueued, dbos.WorkflowStatusDelayed:
 			r.Queued += int(*a.Count)
+		case dbos.WorkflowStatusSuccess:
+			r.Done += int(*a.Count)
+		case dbos.WorkflowStatusCancelled:
+			r.Cancelled += int(*a.Count)
 		default:
 			r.Failed += int(*a.Count)
 		}

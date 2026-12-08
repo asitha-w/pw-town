@@ -29,7 +29,7 @@ type Source interface {
 	Connections(context.Context) ([]client.Connection, error)
 	Health(context.Context) (client.HealthPage, error)
 	Reference(context.Context) (client.Reference, error)
-	Engine(context.Context) (client.Engine, error)
+	TownState(context.Context) (client.TownState, error)
 	Trends(context.Context) (client.Trends, error)
 }
 

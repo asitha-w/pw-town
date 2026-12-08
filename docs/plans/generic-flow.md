@@ -120,13 +120,13 @@ nothing is built twice.
     inside each, with status, duration, cost and what it waits on. A Thread older than DBOS's history
     falls back to the town's record without engine timing.
   - The trace shows a pending later look with the time it fires.
-  - The Engine tab in the Town Hall: the seven workflows (queued, running, waiting on a person,
+  - The Town State tab in the Town Hall: the seven workflows (queued, running, waiting on a person,
     failed in the last day), queues, schedules with last and next fire, recent failures linking to
     their trace.
   - The controls are `pw` commands: `pw work stop <inv>` (a running investigation ends stopped,
     its workflow cancelled with its children; on an ended one, the later look it waits on is
     cancelled), `pw thread reinvestigate <thread>`, `pw watch fire|pause|resume <name>` and
-    `pw job fire|pause|resume <name>`. The trace and Engine rows show the command that applies to
+    `pw job fire|pause|resume <name>`. The trace and Town State rows show the command that applies to
     a row in its state; the page has no buttons and only reads. Each control leaves a
     town.telemetry record of kind `control`.
   - Rewind from a chosen step was not built: DBOS 1.8.0 cannot keep the town's record consistent
@@ -161,11 +161,11 @@ nothing is built twice.
     - Asks per Thread: shown per investigation ended, as a count of distinct Threads does not survive
       a day's totals. Needs nothing more if per investigation will do.
     - Workflow errors by role and runner: failures by role and by runner count agent outcomes,
-      not workflow errors; DBOS and the Engine tab hold those. Needs a record when a workflow
+      not workflow errors; DBOS and the Town State tab hold those. Needs a record when a workflow
       ends in an error.
   - `upkeep` rolls records older than `limits.telemetry_days` into daily totals (kind `day`); the
     figures read raw and day records the same way, so they do not change at a roll-up.
-  - Engine and Trends are read when their tab is shown, not with the whole page.
+  - Town State and Trends are read when their tab is shown, not with the whole page.
   - Proof: each figure on the tab equals a query a reader can run on the table.
 
 Left out on purpose: an export to an outside collector. The table is the foundation; an export is a

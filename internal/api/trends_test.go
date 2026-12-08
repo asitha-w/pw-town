@@ -117,7 +117,7 @@ func sameAsStatements(t *testing.T, s *Server, pool *pgxpool.Pool) map[string]ma
 
 // TestTrends: on a town with known records, each figure on the Trends tab equals its statement, a
 // few by value; upkeep's roll-up leaves the old records as day records and every figure unchanged.
-// town.telemetry has only the indexes its readers use: by kind and name (Trends, Engine), by
+// town.telemetry has only the indexes its readers use: by kind and name (Trends, Town State), by
 // time (upkeep) and by run (the trace).
 func TestTrends(t *testing.T) {
 	ctx := context.Background()
