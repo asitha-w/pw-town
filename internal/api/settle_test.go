@@ -1,0 +1,72 @@
+package api
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/asitha-w/pw-town/internal/flow"
+)
+
+// TestSettleCases: a Case is kept while it is work and let go once it is not. Gone and seen for
+// longer than the grace, or yours and seen that long: its rows go and a closing line stays on its
+// knowledge node. Not seen, gone within the grace, still live, waiting on a later look or with an
+// open inbox item: it stays. Spend keeps its rows, and a second run finds nothing.
+func TestSettleCases(t *testing.T) {
+	l := startLiveTown(t)
+	ctx := context.Background()
+	db := l.srv.Pool
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`insert into town.cases (id, key, title, source, watch, gone_at, seen_at) values
+		('cs-done', 'https://example.test/pull/1', 'A pull request', 'watch', 'w1', now() - interval '2 days', now() - interval '2 days'),
+		('cs-bare', 'k/bare', 'A finding with no work', 'watch', 'w1', now() - interval '2 days', now() - interval '2 days'),
+		('cs-unseen', 'k/unseen', 'Gone, not read', 'watch', 'w1', now() - interval '2 days', null),
+		('cs-fresh', 'k/fresh', 'Gone an hour ago', 'watch', 'w1', now() - interval '1 hour', now()),
+		('cs-live', 'k/live', 'Still there', 'watch', 'w1', null, now() - interval '2 days'),
+		('cs-later', 'k/later', 'A later look is due', 'watch', 'w1', now() - interval '2 days', now() - interval '2 days'),
+		('cs-open', 'k/open', 'An item waits', 'watch', 'w1', now() - interval '2 days', now() - interval '2 days'),
+		('cs-ask', 'ask/ask', 'A question of yours', 'overseer', null, null, now() - interval '2 days'),
+		('cs-asknew', 'ask/asknew', 'A question read today', 'overseer', null, null, now())`)
+	exec(`insert into town.investigations (id, case_id, started_by, goal, outcome, stop_reason, answer, closed_at) values
+		('ikdone', 'cs-done', 'watch:w1', 'g', 'answered', null, 'the answer', now()), ('iklater', 'cs-later', 'watch:w1', 'g', 'stopped', 'later', null, now()),
+		('ikask', 'cs-ask', 'overseer', 'g', 'answered', null, 'yes', now()), ('ikasknew', 'cs-asknew', 'overseer', 'g', 'answered', null, 'yes', now())`)
+	exec(`insert into town.plans (investigation, version, body, written_by) values ('ikdone', 1, '{}', 'mayor')`)
+	exec(`insert into town.tasks (id, kind, investigation, queue, token_hash, state, expires_at) values ('ikdone.A.1', 'step', 'ikdone', 'q', 'h', 'done', now()),
+		('w-run', 'watch', null, 'q', 'h2', 'done', now())`)
+	exec(`insert into town.tool_calls (id, asked_by, asked_kind, decision, started_at) values ('call-1', 'ikdone.A.1', 'step', 'allowed', now()),
+		('call-2', 'w-run', 'watch', 'allowed', now())`)
+	exec(`insert into town.usage (who, ref, investigation, case_id, model, cost_usd) values ('worker', 'ikdone.A.1', 'ikdone', 'cs-done', 'm', 1.25)`)
+	exec(`insert into town.inbox (id, wait_key, case_id, kind, addressee, subject, title, author, state) values
+		('rq-done', 'k1', 'cs-done', 'answer', 'session', 'inv:ikdone', 't', 'core', 'replied'), ('rq-open', 'k2', 'cs-open', 'answer', 'session', 'town', 't', 'core', 'open')`)
+
+	n, err := l.srv.Core.SettleCases(ctx, flow.CaseGrace)
+	if err != nil || n != 3 {
+		t.Fatalf("let go of %d: %v", n, err)
+	}
+	var left, rest string
+	db.QueryRow(ctx, `select string_agg(id, ' ' order by id) from town.cases where not standing`).Scan(&left)
+	if left != "cs-asknew cs-fresh cs-later cs-live cs-open cs-unseen" {
+		t.Fatalf("left %s", left)
+	}
+	db.QueryRow(ctx, `select concat_ws(' ', (select count(*) from town.investigations), (select count(*) from town.plans), (select string_agg(id, ',' order by id) from town.tasks),
+		(select string_agg(id, ',') from town.tool_calls), (select string_agg(ref, ',' order by ref) from town.short_ids where ref in ('ikdone', 'ikdone.A.1', 'w-run', 'iklater')),
+		(select string_agg(id, ',') from town.inbox where id ~ '^rq-(done|open)$'), (select sum(cost_usd) from town.usage))`).Scan(&rest)
+	if rest != "2 0 w-run call-2 iklater,w-run rq-open 1.2500" {
+		t.Fatalf("what hangs off the Cases: %s", rest)
+	}
+	var line string
+	var bare int
+	db.QueryRow(ctx, `select e.text from knowledge.entries e where e.node_id = 'work/cs-done' and e.text like 'case closed:%'`).Scan(&line)
+	db.QueryRow(ctx, `select count(*) from knowledge.nodes where id = 'work/cs-bare'`).Scan(&bare)
+	if !strings.Contains(line, "https://example.test/pull/1 (from watch w1)") || !strings.Contains(line, "1 investigation(s), $1.25") || bare != 0 {
+		t.Fatalf("closing line %q; nodes for a Case with no work: %d", line, bare)
+	}
+	if n, err := l.srv.Core.SettleCases(ctx, flow.CaseGrace); err != nil || n != 0 {
+		t.Fatalf("second run let go of %d: %v", n, err)
+	}
+}

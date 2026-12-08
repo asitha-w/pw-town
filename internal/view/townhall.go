@@ -64,7 +64,7 @@ func (h hallData) Need(group string) []client.Attention {
 	return out
 }
 
-// Work are the Cases the page lists (live, unseen, or gone in the last week), or the standing ones.
+// Work are the Cases the page lists (live or not yet seen: what the town works on now), or the standing ones.
 func (h hallData) Work(standing bool) []client.CaseRow {
 	var out []client.CaseRow
 	for _, t := range h.Cases {

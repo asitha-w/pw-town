@@ -56,7 +56,7 @@ pw stop      halt every agent at once (the kill switch); pw start lets them run 
 <tr><td><code>intake</code></td><td>core</td><td>The one front door: a probe's findings, <code>pw ask</code>, <code>pw case reinvestigate</code>, an alert, a job's run and the Mayor's later look all come here. In one transaction it opens, refreshes and clears Cases and creates the investigations they call for; then it starts them. Nothing else starts <code>work</code>.</td><td>nothing</td></tr>
 <tr><td><code>work</code></td><td>core</td><td>An investigation: acts on a plan, round after round, until it answers or stops.</td><td><b>the plan</b>: which steps, how many, in what order</td></tr>
 <tr><td><code>agent</code></td><td>a runner</td><td>One Claude run: a worker step or a Mayor turn.</td><td>the prompt</td></tr>
-<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>, and leaves town.telemetry's records older than <code>limits.telemetry_days</code> as their day's totals.</td><td>nothing</td></tr>
+<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>, and leaves town.telemetry's records older than <code>limits.telemetry_days</code> as their day's totals. Then it lets go of finished Cases (see Cases).</td><td>nothing</td></tr>
 </table>
 <h3>The dynamic core: one workflow that acts on a plan</h3>
 <p>An investigation is one <code>work</code> workflow with fixed code, but the code fixes the rules, not the steps:</p>
@@ -149,13 +149,14 @@ pw config apply</pre>
 <tr><td>A watch prints a finding with a new key</td><td>A Case opens. If the watch has a <code>respond:</code> line, an investigation starts at once.</td></tr>
 <tr><td>You ask: <code>pw ask "&lt;question&gt;"</code></td><td>A Case opens and the Mayor plans an investigation.</td></tr>
 </table>
-<p>A watch's Case is tied to the finding's key: one Case per key, for good. Where a Case is comes from its finding, never from you.</p>
+<p>A Case is what the town works on now, and nothing else. A watch's Case is tied to the finding's key: one Case per key while it is work. Where a Case is comes from its finding, never from you. What a Case found is kept in Town knowledge, not in the list of Cases.</p>
 <table><tr><th>A Case is</th><th>When</th></tr>
 <tr><td><b>live</b></td><td>The watch's latest run printed its key. While it keeps printing it the Case is refreshed, not opened again.</td></tr>
 <tr><td><b>gone</b></td><td>A run no longer printed its key. If a later run prints it again, the same Case is live again.</td></tr>
+<tr><td><b>finished</b></td><td>Gone and seen by you for a day, with nothing running, no later look due and no open item under it; or a question of yours, answered and seen for a day. The daily upkeep lets go of it: the Case, its investigations and their record are deleted. Its answer is already on the knowledge node <code>work/&lt;case&gt;</code>, which gets a closing line with the Case's key (the address of the issue, pull request or alert), when it was seen and what it cost. A key that comes back later opens a new Case, and the town finds the old answer in Town knowledge.</td></tr>
 </table>
 <p>What you do is mark a Case <b>seen</b>: you have read it, stop showing it to you. A seen Case leaves your inbox and stays seen while it is live and its finding says the same thing. It is unseen again when there is something new to read: the finding's <code>state</code> changes, the Case comes back after it was gone, or a new item for you opens under it in the inbox (an investigation's answer or question, a watch's notice). An investigation's answer stays on the Case as part of it.</p>
-<p>A paused watch runs no more, so its Cases are gone at once; when it runs again, a key it still prints makes its Case live again. A Case you ask about has no watch: it stays live. Town Health and each watch's own Case are standing Cases: always there, always live, never in the unseen list; you settle their items one by one in the inbox.</p>
+<p>A paused watch runs no more, so its Cases are gone at once; when it runs again, a key it still prints makes its Case live again. A Case you ask about has no watch: it stays live until it is answered and you have seen it. Town Health and each watch's own Case are standing Cases: always there, always live, never in the unseen list; you settle their items one by one in the inbox.</p>
 <div class="label">in your session</div><pre class="quote">pw cases                         the live Cases and the ones you have not seen
 pw cases --state gone            the gone ones
 pw cases --unseen                only what you have not seen

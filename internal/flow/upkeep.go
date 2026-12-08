@@ -2,12 +2,18 @@ package flow
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/know"
+	"github.com/asitha-w/pw-town/internal/runes"
 )
 
-// upkeep is the daily prune and roll-up. DBOS keeps every finished workflow until it is deleted; the town
+// upkeep is the daily prune, roll-up and letting go of finished Cases. DBOS keeps every finished workflow until it is deleted; the town
 // writes what people need into its own tables as work ends (Cases, investigations, plans, tasks,
 // watch runs, tool calls, usage), so DBOS's record is needed only while work runs, and for a
 // while after to look back on.
@@ -39,6 +45,93 @@ func (c *Core) upkeep(ctx dbos.Context, _ dbos.ScheduledWorkflowInput) (int, err
 		}, dbos.WithStepName("rollup"))
 		rec.Measures["records"], rec.Measures["days"] = float64(r[0]), float64(r[1])
 		return err
+	})
+	if err != nil {
+		return n, err
+	}
+	err = w.unit(Unit{Name: UnitSettle}, func(rec *Rec) error {
+		done, err := dbos.RunAsStep(ctx, func(sctx context.Context) (int, error) { return c.SettleCases(sctx, CaseGrace) }, dbos.WithStepName("settle"))
+		rec.Measures["cases"] = float64(done)
+		return err
+	})
+	return n, err
+}
+
+// CaseGrace is how long a finished Case stays before upkeep lets go of it, so a finding that
+// comes back within the day is the same Case.
+const CaseGrace = 24 * time.Hour
+
+// SettleCases lets go of the Cases that are no longer work. A Case is work while its finding is
+// live, an investigation runs or waits, a later look is due, an inbox item is open under it, or
+// you have not seen it. One that is none of these for grace (a watch's or an alert's: gone; one
+// you or the Mayor opened: seen) is deleted with its investigations, plans, tasks, their commands
+// and its inbox items. What it found stays in Town knowledge: an answer was written to the node
+// work/<case> when its investigation ended, and a Case that had an investigation gets a closing
+// line there (its key, which is the address of the issue, pull request or alert, when it was
+// seen and gone, and what it cost). Spend (town.usage) and telemetry keep their rows. A key that
+// comes back later opens a new Case. Standing Cases stay. Returns how many it let go.
+func (c *Core) SettleCases(ctx context.Context, grace time.Duration) (int, error) {
+	n := 0
+	err := pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `select t.id, t.key, t.title, t.source, coalesce(t.watch, ''), t.findings, t.first_seen_at, coalesce(t.gone_at, t.seen_at),
+			(select count(*) from town.investigations i where i.case_id = t.id),
+			coalesce((select sum(u.cost_usd) from town.usage u where u.case_id = t.id), 0)::float8
+			from town.cases t where not t.standing and t.work = 'idle' and t.seen_at is not null
+			and (t.gone_at < now() - $1::interval or (t.source in ('overseer', 'mayor') and t.seen_at < now() - $1::interval))
+			and not exists (select 1 from town.investigations i where i.case_id = t.id and i.outcome is null)
+			and coalesce((select i.stop_reason from town.investigations i where i.case_id = t.id order by i.created_at desc limit 1), '') <> 'later'
+			and not exists (select 1 from town.inbox b where b.case_id = t.id and b.state = 'open')
+			order by t.id limit 500 for update of t skip locked`, fmt.Sprintf("%d seconds", int(grace.Seconds())))
+		if err != nil {
+			return err
+		}
+		var ids []string
+		var lines []client.KnowLine
+		for rows.Next() {
+			var id, key, title, source, watch string
+			var findings, invs int
+			var first, end time.Time
+			var cost float64
+			if err := rows.Scan(&id, &key, &title, &source, &watch, &findings, &first, &end, &invs, &cost); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+			if invs == 0 { // a finding that came and went with no work: the watch's runs hold it
+				continue
+			}
+			from := source
+			if watch != "" {
+				from = "watch " + watch
+			}
+			lines = append(lines, client.KnowLine{Node: "work/" + id, Type: "work", Title: title, Key: "case:" + id + ":closed",
+				Log: runes.Cut(fmt.Sprintf("case closed: %s (from %s); first seen %s, done %s; %d finding(s), %d investigation(s), $%.2f",
+					key, from, first.UTC().Format(time.DateOnly), end.UTC().Format(time.DateOnly), findings, invs, cost), 2000, "")})
+		}
+		if err := rows.Err(); err != nil || len(ids) == 0 {
+			return err
+		}
+		if len(lines) > 0 {
+			if err := know.Apply(ctx, tx, Producer, "upkeep", lines); err != nil {
+				return err
+			}
+		}
+		const invs = `(select id from town.investigations where case_id = any($1))`
+		const tasks = `(select id from town.tasks where investigation in ` + invs + `)`
+		for _, q := range []string{
+			`delete from town.inbox where case_id = any($1)`,
+			`delete from town.tool_calls where asked_by in ` + tasks,
+			`delete from town.short_ids where (kind = 'investigation' and ref in ` + invs + `) or (kind in ('agent', 'run') and ref in ` + tasks + `)`,
+			`delete from town.tasks where investigation in ` + invs,
+			`delete from town.plans where investigation in ` + invs,
+			`delete from town.investigations where case_id = any($1)`,
+			`delete from town.cases where id = any($1)`,
+		} {
+			if _, err := tx.Exec(ctx, q, ids); err != nil {
+				return err
+			}
+		}
+		n = len(ids)
+		return nil
 	})
 	return n, err
 }

@@ -108,11 +108,12 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 	q("agents", func() (e error) { th.Agents, e = s.agents(ctx); return })
 	q("watches", func() (e error) { th.Watches, e = s.watchLane(ctx); return })
 	q("cases", func() (e error) {
-		// the live ones, the ones not yet seen, and what went in the last week
+		// what the town works on now: the live ones and the ones not yet seen. A gone Case you have
+		// seen is finished: Town knowledge holds what it found, and upkeep lets go of it
 		th.Cases, e = collect[client.CaseRow](ctx, s, `select id, title, case when gone_at is null then 'live' else 'gone' end,
 			seen_at is not null or standing, work, coalesce(watch, ''), key, coalesce(summary, ''), findings, grouped, first_seen_at,
 			coalesce(investigation, ''), standing from town.cases
-			where gone_at is null or seen_at is null or gone_at > now() - interval '7 days'
+			where gone_at is null or seen_at is null
 			order by standing, gone_at is not null, first_seen_at desc limit 200`)
 		return
 	})
