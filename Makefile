@@ -32,7 +32,7 @@ vet:
 	$(GO) vet ./...
 
 deps:
-	$(GO) test -run 'TestDependencyRules|TestRecvOnlyInAllowedFiles|TestOnlyCoreCommandImportsServer|TestWorkStartsOnlyInIntake' -count=1 ./internal/
+	$(GO) test -run 'TestDependencyRules|TestRecvOnlyInAllowedFiles|TestOnlyCoreCommandImportsServer|TestWorkStartsOnlyInStartWork' -count=1 ./internal/
 
 pins:
 	sh scripts/pins.sh

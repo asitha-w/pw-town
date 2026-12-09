@@ -24,7 +24,7 @@ func newQuestion() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var out map[string]string
-			err := do(cmd, http.MethodPost, "/v1/tasks/self/question",
+			err := do(cmd, http.MethodPost, "/v1/runs/self/question",
 				map[string]any{"text": args[0], "notes": notes, "options": options}, &out)
 			if e, ok := err.(*client.Error); ok {
 				code := map[int]int{http.StatusTooManyRequests: ExitLimit, http.StatusConflict: ExitStopped}[e.Status]

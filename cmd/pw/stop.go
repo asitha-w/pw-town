@@ -13,11 +13,10 @@ func newStop() *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{
 		Use:   "stop [--all]",
-		Short: "The kill switch: stop all agents now (running investigations end, running steps are killed, watch ticks pause)",
-		Long: "Running investigations end as stopped (kill-switch) and their Threads go back to open; every running or\n" +
-			"parked agent step is cancelled and its claude killed within seconds; watch ticks are skipped; no new step\n" +
-			"starts. Your own pw x calls still work unless --all. pw start undoes it; stopped investigations stay\n" +
-			"stopped (pw thread reinvestigate <thread>).",
+		Short: "The kill switch: stop all agents now (running Works end, their runs are killed, watch ticks pause)",
+		Long: "Every running Work ends stopped, its runs cancelled and their claude killed within seconds; watch ticks\n" +
+			"are skipped; no new run starts. Your own pw x calls still work unless --all. pw start undoes it; a\n" +
+			"finding still there starts a new Work at its watch's next tick.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var out map[string]any

@@ -11,18 +11,15 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/store"
 	"github.com/asitha-w/pw-town/internal/town"
-	"github.com/asitha-w/pw-town/internal/view"
 )
 
 // Server is the core's HTTP API: the one door to the town's state.
@@ -32,18 +29,12 @@ type Server struct {
 	Log     *slog.Logger
 	Version string
 	// DBOS reports whether DBOS has launched; nil means "not launched".
-	DBOS func() string
-	// Messages returns the open messages for a task token and marks them delivered;
-	// nil when the server delivers none.
-	Messages func(context.Context, client.Principal) []client.Message
-	Core     *flow.Core   // the core's workflows
-	Town     *town.Config // town.yaml as the core loaded it
-	Dir      string       // the town folder
-	// OnHeartbeat runs after a runner's heartbeat is stored (it wakes investigations waiting for that runner).
-	OnHeartbeat func(context.Context, client.Heartbeat)
-	Started     time.Time  // when the core started serving
-	hall        hall       // the Town Hall's cache and stream (townhall.go)
-	View        *view.View // the read-only pages; nil serves the API only
+	DBOS    func() string
+	Core    *flow.Core   // the core's workflows
+	Town    *town.Config // town.yaml as the core loaded it
+	Dir     string       // the town folder
+	Started time.Time    // when the core started serving
+	hall    hall         // the change stream (stream.go)
 }
 
 // route is one row of the route table: the callers that may call it and its handler.
@@ -54,7 +45,7 @@ type route struct {
 }
 
 // knowReaders are the callers that read knowledge.
-var knowReaders = []string{Session, Task, Page}
+var knowReaders = []string{Session, Run, Page}
 
 var routes = []route{
 	{"GET /health", []string{Anyone}, (*Server).health},
@@ -64,20 +55,11 @@ var routes = []route{
 	{"GET /v1/health", []string{Session, Page}, (*Server).healthPage},
 	{"POST /v1/health", []string{Session, Runner}, (*Server).healthReport},
 	{"GET /v1/problems", []string{Session, Page, Runner}, (*Server).problems},
+	{"POST /v1/work", []string{Session}, (*Server).workStart},
+	{"GET /v1/work", []string{Session, Page}, (*Server).workList},
+	{"POST /v1/work/{id}/stop", []string{Session}, (*Server).workStop},
 	{"GET /v1/inbox", []string{Session, Page}, (*Server).inboxList},
-	{"GET /v1/inbox/{id}", []string{Session, Page}, (*Server).inboxGet},
 	{"POST /v1/inbox/{id}/reply", []string{Session}, (*Server).inboxReply},
-	{"POST /v1/inbox/{id}/done", []string{Session}, (*Server).inboxDone},
-	{"GET /v1/threads", []string{Session, Page, Task}, (*Server).threadList},
-	{"GET /v1/threads/{id}", []string{Session, Page, Task}, (*Server).threadGet},
-	{"GET /v1/threads/{id}/log", []string{Session, Page}, (*Server).threadLog},
-	{"POST /v1/threads", []string{Session}, (*Server).threadOpen},
-	{"POST /v1/threads/{id}/say", []string{Session}, (*Server).threadSay},
-	{"POST /v1/threads/{id}/reinvestigate", []string{Session}, (*Server).threadReinvestigate},
-	{"POST /v1/threads/{id}/seen", []string{Session}, (*Server).threadSeen},
-	{"POST /v1/threads/{id}/theme", []string{Session}, (*Server).threadTheme},
-	{"POST /v1/themes/rename", []string{Session}, (*Server).themesRename},
-	{"POST /v1/themes/sort", []string{Session}, (*Server).themesSort},
 	{"POST /v1/defs", []string{Session}, (*Server).defPropose},
 	{"GET /v1/defs", []string{Session, Page}, (*Server).defList},
 	{"GET /v1/defs/{kind}/{name}", []string{Session, Page}, (*Server).defGet},
@@ -87,15 +69,16 @@ var routes = []route{
 	{"POST /v1/defs/{kind}/{name}/reject", []string{Session}, (*Server).defReject},
 	{"POST /v1/defs/{kind}/{name}/trial", []string{Session}, (*Server).defTrial},
 	{"POST /v1/defs/{kind}/{name}/fire", []string{Session}, (*Server).defFire},
-	{"POST /v1/tasks/{id}/claim", []string{Runner}, (*Server).taskClaim},
-	{"POST /v1/tasks/{id}/progress", []string{Runner}, (*Server).taskProgress},
-	{"POST /v1/tasks/{id}/usage", []string{Runner}, (*Server).taskUsage},
-	{"PUT /v1/tasks/{id}/transcript", []string{Runner}, (*Server).taskTranscript},
-	{"GET /v1/tasks/{id}/transcript", []string{Session, Page}, (*Server).taskTranscriptGet},
-	{"GET /v1/tasks/{id}/given", []string{Session, Page}, (*Server).taskGiven},
-	{"POST /v1/tasks/self/result", []string{Task}, (*Server).result},
-	{"POST /v1/calls/record", []string{Session, Task}, (*Server).callRecord},
-	{"GET /v1/roles", []string{Session, Page, Task}, (*Server).roleList},
+	{"POST /v1/runs/{id}/claim", []string{Runner}, (*Server).runClaim},
+	{"POST /v1/runs/{id}/progress", []string{Runner}, (*Server).runProgress},
+	{"POST /v1/runs/{id}/usage", []string{Runner}, (*Server).runUsage},
+	{"PUT /v1/runs/{id}/transcript", []string{Runner}, (*Server).runTranscript},
+	{"GET /v1/runs/{id}/transcript", []string{Session, Page}, (*Server).runTranscriptGet},
+	{"GET /v1/runs/{id}/given", []string{Session, Page}, (*Server).runGiven},
+	{"POST /v1/runs/self/result", []string{Run}, (*Server).result},
+	{"POST /v1/runs/self/question", []string{Run}, (*Server).question},
+	{"POST /v1/calls/record", []string{Session, Run}, (*Server).callRecord},
+	{"GET /v1/roles", []string{Session, Page, Run}, (*Server).roleList},
 	{"PUT /v1/roles", []string{Session}, (*Server).roleSet},
 	{"DELETE /v1/roles/{name}", []string{Session}, (*Server).roleSet},
 	{"GET /v1/know/nodes/{id}", knowReaders, (*Server).knowGet},
@@ -109,15 +92,9 @@ var routes = []route{
 	{"POST /v1/know/nodes/{id}/entries", []string{Session}, (*Server).knowEntry},
 	{"PUT /v1/know/edges", []string{Session}, (*Server).knowEdge},
 	{"DELETE /v1/know/edges", []string{Session}, (*Server).knowEdge},
-	{"POST /v1/tasks/self/question", []string{Task}, (*Server).question},
-	{"GET /v1/investigations/{id}", []string{Session, Page}, (*Server).investigationGet},
 	{"POST /v1/stop", []string{Session}, (*Server).stop},
 	{"POST /v1/start", []string{Session}, (*Server).start},
 	{"POST /v1/clear", []string{Session}, (*Server).clear},
-	{"POST /v1/investigations/{id}/plan", []string{Session}, (*Server).investigationPlan},
-	{"POST /v1/investigations/{id}/answer", []string{Session}, (*Server).investigationAnswer},
-	{"POST /v1/investigations/{id}/stop", []string{Session}, (*Server).investigationStop},
-	{"GET /v1/townhall", []string{Session, Page}, (*Server).townhall},
 	{"GET /v1/id/{id}", []string{Session, Page}, (*Server).idRef},
 	{"GET /v1/townhall/stream", []string{Session, Page}, (*Server).townhallStream},
 }
@@ -138,21 +115,8 @@ func checkRoutes(rs []route) error {
 	return nil
 }
 
-// Handler is the API under /v1 and /health, and the page everywhere else.
-func (s *Server) Handler() http.Handler {
-	api := s.mux(routes)
-	if s.View == nil {
-		return api
-	}
-	pages := s.View.Handler()
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/v1/") {
-			api.ServeHTTP(w, r)
-			return
-		}
-		pages.ServeHTTP(w, r)
-	})
-}
+// Handler is the API under /v1 and /health.
+func (s *Server) Handler() http.Handler { return s.mux(routes) }
 
 func (s *Server) mux(rs []route) http.Handler {
 	if err := checkRoutes(rs); err != nil {
@@ -160,12 +124,7 @@ func (s *Server) mux(rs []route) http.Handler {
 	}
 	m := http.NewServeMux()
 	for _, rt := range rs {
-		m.HandleFunc(rt.pattern, s.guard(rt.callers, func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(rt.pattern[strings.IndexByte(rt.pattern, ' ')+1:], "/v1/threads/{id}") {
-				r.SetPathValue("id", s.threadByName(r.Context(), r.PathValue("id")))
-			}
-			rt.handle(s, w, r)
-		}))
+		m.HandleFunc(rt.pattern, s.guard(rt.callers, func(w http.ResponseWriter, r *http.Request) { rt.handle(s, w, r) }))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
@@ -196,21 +155,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) whoami(w http.ResponseWriter, r *http.Request) { s.reply(w, r, http.StatusOK, Who(r)) }
 
-// reply writes v as JSON; a response to a task token also carries its open messages.
-func (s *Server) reply(w http.ResponseWriter, r *http.Request, code int, v any) {
-	p := Who(r)
-	if p.Caller != Task || s.Messages == nil {
-		writeJSON(w, code, v)
-		return
-	}
-	msgs := s.Messages(r.Context(), p)
-	var obj map[string]any
-	if b, err := json.Marshal(v); len(msgs) == 0 || err != nil || json.Unmarshal(b, &obj) != nil || obj == nil {
-		writeJSON(w, code, v)
-		return
-	}
-	obj["messages"] = msgs
-	writeJSON(w, code, obj)
+// reply writes v as JSON.
+func (s *Server) reply(w http.ResponseWriter, _ *http.Request, code int, v any) {
+	writeJSON(w, code, v)
 }
 
 type statusWriter struct {
@@ -320,20 +267,32 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 	if err := store.GrantDBOS(ctx, pool, "pw_dbos"); err != nil {
 		c.Log.Warn("grant dbos", "err", err)
 	}
-	if n, err := sweepStale(ctx, pool, f.Ctx); err != nil {
-		c.Log.Warn("stale workflows", "err", err)
-	} else if n > 0 {
-		c.Log.Info("stale workflows cancelled", "count", n, "version", flow.VersionTown)
-	}
 	if err := core.SyncSchedules(ctx); err != nil { // the watches' schedules follow defs, also after a restore
 		c.Log.Warn("watch schedules", "err", err)
 	}
 	s := &Server{Pool: pool, Tokens: tokens, Log: c.Log, Version: c.Version, Core: core, Town: cfg, Dir: c.Dir, Started: time.Now(),
 		DBOS: func() string { return "launched" }}
-	s.View = view.New(s, cfg.Name)
-	s.OnHeartbeat = s.wakeRunnerWaits
-	s.Messages = s.messages
-	return s, func() { f.Shutdown(); pool.Close() }, nil
+	core.Decide = s.decide
+	core.Waits.Changed = func() { pool.Exec(context.Background(), `select pg_notify('town_changed', 'waits')`) }
+	if err := core.RebuildWaits(ctx); err != nil {
+		c.Log.Warn("waits", "err", err)
+	}
+	wctx, stopWaits := context.WithCancel(context.WithoutCancel(ctx))
+	go func() { // the cache against DBOS, every minute: a difference is a problem the Doctor shows
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-wctx.Done():
+				return
+			case <-t.C:
+				if _, err := core.CheckWaits(wctx); err != nil {
+					c.Log.Warn("waits", "err", err)
+				}
+			}
+		}
+	}()
+	return s, func() { stopWaits(); f.Shutdown(); pool.Close() }, nil
 }
 
 // ensureRoles creates the town's database if needed and the Postgres roles pw_core and pw_dbos.

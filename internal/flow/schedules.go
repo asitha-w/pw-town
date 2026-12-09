@@ -50,12 +50,6 @@ func Cron(every time.Duration) (string, time.Duration) {
 	return "CRON_TZ=UTC " + best.spec, best.d
 }
 
-// NextTick is the first tick of a watch's grid after t.
-func NextTick(every time.Duration, t time.Time) time.Time {
-	_, d := Cron(every)
-	return t.UTC().Truncate(d).Add(d)
-}
-
 // SyncSchedules makes the DBOS schedules match the watches and jobs: one per active or paused
 // one, at its version's every:, paused when it is, and the daily upkeep; any other watch, job or
 // town schedule is deleted. Called by the
@@ -130,7 +124,7 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 }
 
 // schedule is what a watch's or a job's schedule starts (its id is set by DBOS): as the unit fire,
-// it starts its target as a child, a watch's probe or, for a job, intake with the job's goal, and
+// it starts its target, a watch's probe as a child or, for a job, a Work with the job's goal, and
 // records how late the fire was. A schedule starts it with no attributes, so it sets its own. Each
 // process of the town fires the same tick; DBOS starts one workflow per tick (its id is the
 // schedule and the scheduled time), so the others end before they get here.
@@ -143,10 +137,10 @@ func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, 
 	if err != nil {
 		return nil, err
 	}
-	w := &run{c: c, ctx: ctx, wf: WfSchedule, threadID: WatchThread(sc.Name), watch: sc.Name}
+	w := &run{c: c, ctx: ctx, wf: WfSchedule, watch: sc.Name}
 	more := map[string]any{"watch": sc.Name, "run": "tick"}
 	if sc.Kind == town.JobKind {
-		w.threadID, w.watch, more = JobThread(sc.Name), "", map[string]any{"job": sc.Name, "signal": SigJob}
+		w.watch, more = "", map[string]any{"job": sc.Name}
 	}
 	if err := w.tag(more); err != nil {
 		return nil, err
@@ -162,15 +156,15 @@ func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, 
 			return err
 		}
 		if sc.Kind == town.JobKind {
-			rec.Labels["target"], rec.Labels["job"] = SigJob, sc.Name
-			out, err = c.fireJob(ctx, w, id, sc.Name, more)
+			rec.Labels["target"], rec.Labels["job"] = WfWork, sc.Name
+			out, err = c.fireJob(ctx, sc.Name)
 			if out == nil && err == nil {
 				rec.Labels["outcome"] = "skipped"
 			}
 			return err
 		}
 		h, err := dbos.RunWorkflow(ctx, c.probe, WatchTickIn{Name: sc.Name, Kind: "tick"}, dbos.WithWorkflowID(id+".probe"),
-			dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfProbe, w.threadID, more)))
+			dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfProbe, "", more)))
 		if err == nil {
 			out, err = h.GetResult()
 		}
@@ -179,10 +173,11 @@ func (c *Core) schedule(ctx dbos.Context, in dbos.ScheduledWorkflowInput) (any, 
 	return out, err
 }
 
-// fireJob starts a job's intake with its goal and waits for it; nil when the job is retired or
-// paused since the tick was scheduled, or the town is stopped (pw stop).
-func (c *Core) fireJob(ctx dbos.Context, w *run, id, name string, more map[string]any) (any, error) {
-	goal, err := dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
+// fireJob starts a job's Work with its goal, worked as its role, and returns its id; nil when the
+// job is retired or paused since the tick was scheduled, the town is stopped (pw stop), or the
+// job's last Work still runs.
+func (c *Core) fireJob(ctx dbos.Context, name string) (any, error) {
+	started, err := dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
 		var body string
 		var stopped bool
 		err := c.Pool.QueryRow(sctx, `select body, `+Stopped+` from town.defs
@@ -191,17 +186,25 @@ func (c *Core) fireJob(ctx dbos.Context, w *run, id, name string, more map[strin
 			return "", nil
 		}
 		j, err := town.ParseJob(body, nil)
-		return j.Goal, err
-	}, dbos.WithStepName("load"))
-	if err != nil || goal == "" {
+		if err != nil {
+			return "", err
+		}
+		id, ok, err := c.StartWork(sctx, WorkIn{Key: "job/" + name, Title: name + ": " + j.Goal, Source: SourceJob, Job: name, Goal: j.Goal})
+		if !ok {
+			id = ""
+		}
+		return id, err
+	}, dbos.WithStepName("start"))
+	if err != nil || started == "" {
 		return nil, err
 	}
-	h, err := dbos.RunWorkflow(ctx, c.intake, Signal{Kind: SigJob, Thread: w.threadID, Job: name, By: "job:" + name, Goal: goal},
-		dbos.WithWorkflowID(id+".intake"), dbos.WithQueue(c.F.Queues[QueueCore]), dbos.WithWorkflowAttributes(attrs(WfIntake, w.threadID, more)))
-	if err != nil {
-		return nil, err
-	}
-	return h.GetResult()
+	return started, nil
+}
+
+// NextTick is the first tick of a watch's grid after t.
+func NextTick(every time.Duration, t time.Time) time.Time {
+	_, d := Cron(every)
+	return t.UTC().Truncate(d).Add(d)
 }
 
 // Backoff is the delay before the next tick after failures in a row: none under 3, then twice

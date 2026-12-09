@@ -15,7 +15,6 @@ DBOS. `README.md` says what it is and how the town reaches a user's systems; rea
 | `internal/town` | The town folder: `town.yaml`, init, apply, the problem catalogue. |
 | `internal/plan`, `internal/watch`, `internal/know` | The plan language, watch scripts and their output, Town knowledge. |
 | `internal/guard` | The hook of an agent run: what a Mayor may run, and the never lists. |
-| `internal/view` | The read-only page: templates and static files. |
 | `internal/store/migrations` | The schema. `0001_town.sql` is the town; `0002_knowledge.sql` is Town knowledge. |
 | `assets` | What ships inside the binary: skills, built-in roles and watches, the image's Dockerfile. |
 

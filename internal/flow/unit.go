@@ -23,14 +23,14 @@ import (
 // run is one run of a core workflow as the wrapper sees it. It lives only as long as the call,
 // like the workflow's other state: its counters come back the same on a replay.
 type run struct {
-	c        *Core
-	ctx      dbos.Context
-	wf       string // the workflow's DBOS name (WfWork, WfIntake, ...)
-	threadID string
-	watch    string // the watch the work is for, for limits.watch_day_usd and the records' labels
-	units    int    // units run: names each record's step
-	gates    int    // gates checked: names each gate's step
-	halt     string // why the last gate stopped new work (HaltKill, HaltSpend)
+	c     *Core
+	ctx   dbos.Context
+	wf    string // the workflow's DBOS name (WfWork, WfProbe, ...)
+	work  string // the Work it is or belongs to (its workflow id)
+	watch string // the watch the work is for, for limits.watch_day_usd and the records' labels
+	units int    // units run: names each record's step
+	gates int    // gates checked: names each gate's step
+	halt  string // why the last gate stopped new work (HaltKill, HaltSpend)
 }
 
 // Unit is one unit as the wrapper runs it.
@@ -44,7 +44,7 @@ type Rec struct {
 	Labels   map[string]any     // words to group by
 	Measures map[string]float64 // numbers to add up
 	Child    string             // a child workflow whose DBOS timing is the unit's (agent, script)
-	Task     string             // a task whose recorded usage is the unit's cost
+	Run      string             // an agent run whose cost record is the unit's cost
 }
 
 // unit runs body as the unit u and records it. A body that returns an error leaves no record: the
@@ -97,22 +97,15 @@ func (w *run) write(u Unit, rec *Rec, first int) error {
 	last, _ := dbos.GetStepID(w.ctx)
 	labels, measures := w.timing(u, rec, wf, first, last)
 	_, err = dbos.RunAsTransaction(w.ctx, w.c.F.DS, func(ctx context.Context, tx dbos.Tx) (bool, error) {
-		if rec.Task != "" {
+		if rec.Run != "" { // the run's cost record: its cost, tokens and tool calls (counts only), and its model
 			var model *string
-			var usd float64
-			var in, out int64
-			if err := tx.QueryRow(ctx, `select max(labels->>'model'), coalesce(sum((measures->>'cost_usd')::float8), 0),
-				coalesce(sum((measures->>'tokens_in')::bigint), 0)::bigint, coalesce(sum((measures->>'tokens_out')::bigint), 0)::bigint
-				from town.record where kind = $2 and run = $1`, rec.Task, RecordCost).Scan(&model, &usd, &in, &out); err != nil {
+			var m map[string]float64
+			if err := tx.QueryRow(ctx, `select labels->>'model', measures from town.record where kind = $2 and run = $1 limit 1`,
+				rec.Run, RecordCost).Scan(&model, &m); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return false, err
 			}
-			measures["cost_usd"], measures["tokens_in"], measures["tokens_out"] = usd, float64(in), float64(out)
-			var tools map[string]float64 // the run's calls by tool, as its runner reported them (counts only)
-			if err := tx.QueryRow(ctx, `select coalesce(progress->'tools', '{}') from town.tasks where id = $1`, rec.Task).Scan(&tools); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return false, err
-			}
-			for k, n := range tools {
-				measures["tool:"+k] = n
+			for k, v := range m {
+				measures[k] = v
 			}
 			if model != nil {
 				labels["model"] = *model
@@ -121,7 +114,7 @@ func (w *run) write(u Unit, rec *Rec, first int) error {
 		lj, _ := json.Marshal(labels)
 		mj, _ := json.Marshal(measures)
 		_, err := tx.Exec(ctx, `insert into town.record (kind, name, work, run, labels, measures)
-			values ($1, $2, nullif($3, ''), $4, $5, $6)`, RecordUnit, u.Name, w.threadID, wf, lj, mj)
+			values ($1, $2, nullif($3, ''), $4, $5, $6)`, RecordUnit, u.Name, w.work, wf, lj, mj)
 		return err == nil, err
 	}, dbos.WithStepName(fmt.Sprintf("telemetry:%s:%d", u.Name, w.units)))
 	return err
@@ -207,14 +200,14 @@ func (w *run) tag(more map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return dbos.SetWorkflowAttributes(w.ctx, wf, attrs(w.wf, w.threadID, more), dbos.WithMergeAttributes())
+	return dbos.SetWorkflowAttributes(w.ctx, wf, attrs(w.wf, w.work, more), dbos.WithMergeAttributes())
 }
 
-// attrs are the DBOS attributes every workflow carries: its kind and, when it has one, its Thread.
-func attrs(kind, threadID string, more map[string]any) map[string]any {
+// attrs are the DBOS attributes every workflow carries: its kind and, when it has one, its Work.
+func attrs(kind, work string, more map[string]any) map[string]any {
 	a := map[string]any{"kind": kind}
-	if threadID != "" {
-		a["thread"] = threadID
+	if work != "" {
+		a["work"] = work
 	}
 	for k, v := range more {
 		a[k] = v

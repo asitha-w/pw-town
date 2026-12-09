@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
@@ -26,7 +27,8 @@ var coreChecks = map[string]coreCheck{
 	"queue-unserved":     checkQueues,
 	"queue-backed-up":    checkQueues,
 	"workflow-stuck":     checkStuck,
-	"investigation-dead": checkDeadInvestigations,
+	"work-dead":          checkDeadWorks,
+	"waits-differ":       checkWaits,
 	"connection-failing": checkConnections,
 	"claude-auth":        checkClaude,
 	"claude-limited":     checkClaude,
@@ -199,33 +201,48 @@ func checkStuck(ctx context.Context, s *Server) ([]town.Problem, error) {
 	return is, err
 }
 
-// checkDeadInvestigations finds a running investigation whose workflow DBOS will not resume: it
-// holds its Thread until you ask again.
-func checkDeadInvestigations(ctx context.Context, s *Server) ([]town.Problem, error) {
-	if s.Pool == nil {
+// checkDeadWorks finds a Work whose workflow DBOS will not resume: its row stays until it is
+// stopped (pw work stop).
+func checkDeadWorks(ctx context.Context, s *Server) ([]town.Problem, error) {
+	if s.Pool == nil || s.dbosCtx() == nil {
 		return nil, nil
 	}
-	rows, err := s.Pool.Query(ctx, `select id, thread_id from town.investigations where outcome is null order by id`)
+	rows, err := s.Pool.Query(ctx, `select id, coalesce(town.id_of('work', id), id) from town.work order by started_at`)
 	if err != nil {
 		return nil, err
 	}
-	open, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Thread string }])
-	if err != nil {
+	open, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Short string }])
+	if err != nil || len(open) == 0 {
 		return nil, err
 	}
 	ids := make([]string, len(open))
 	for i, o := range open {
 		ids[i] = o.ID
 	}
-	dead, err := flow.DeadWorkflows(s.dbosCtx(), ids)
+	ws, err := dbos.ListWorkflows(s.dbosCtx(), dbos.WithFilterWorkflowIDs(ids...), dbos.WithFilterStatus(dbos.WorkflowStatusError,
+		dbos.WorkflowStatusCancelled, dbos.WorkflowStatusMaxRecoveryAttemptsExceeded), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+	dead := map[string]string{}
+	for _, w := range ws {
+		dead[w.ID] = string(w.Status)
+	}
 	var is []town.Problem
 	for _, o := range open {
 		if st, ok := dead[o.ID]; ok && len(is) < 20 {
-			is = append(is, town.NewProblem("investigation-dead", "investigation:"+o.ID, "Investigation "+o.ID+" on "+o.Thread+" stopped and was not closed",
-				"workflow "+st, "pw thread reinvestigate "+o.Thread))
+			is = append(is, town.NewProblem("work-dead", "work:"+o.Short, "Work "+o.Short+" stopped and was not finished", "workflow "+st, "pw work stop "+o.Short))
 		}
 	}
 	return is, err
+}
+
+// checkWaits reports what the last check of the wait cache against DBOS found different.
+func checkWaits(_ context.Context, s *Server) ([]town.Problem, error) {
+	if s.Core == nil {
+		return nil, nil
+	}
+	if d := s.Core.Waits.Different(); len(d) > 0 {
+		return []town.Problem{town.NewProblem("waits-differ", "waits", "The inbox differed from DBOS's open waits", strings.Join(d, "; "), "")}, nil
+	}
+	return nil, nil
 }
 
 // checkConnections reads what the Doctor last saw: a connection whose check failed, and whose
@@ -260,8 +277,8 @@ func checkClaude(ctx context.Context, s *Server) ([]town.Problem, error) {
 		return nil, nil
 	}
 	var id, reason string
-	err := s.Pool.QueryRow(ctx, `select id, coalesce(fail_reason,'') from town.tasks where kind = 'step'
-		and ended_at is not null order by ended_at desc limit 1`).Scan(&id, &reason)
+	err := s.Pool.QueryRow(ctx, `select coalesce(run, ''), coalesce(labels->>'reason', '') from town.record where kind = 'unit' and name = 'agent'
+		order by at desc limit 1`).Scan(&id, &reason)
 	if err != nil {
 		return nil, nil // no runs yet
 	}

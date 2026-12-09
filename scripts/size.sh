@@ -14,14 +14,12 @@ budget() {
 	internal/doctor) echo 410 ;;
 	internal/flow) echo 4050 ;;
 	internal/guard) echo 260 ;;
-	internal/inbox) echo 600 ;;
 	internal/know) echo 1450 ;;
 	internal/plan) echo 1050 ;;
 	internal/runes) echo 20 ;;
 	internal/runner) echo 950 ;;
 	internal/store) echo 120 ;;
 	internal/town) echo 2000 ;;
-	internal/view) echo 480 ;;
 	internal/watch) echo 420 ;;
 	*) echo - ;;
 	esac

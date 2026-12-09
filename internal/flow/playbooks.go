@@ -8,17 +8,15 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
-	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/plan"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
 // LoadPlaybooks reads the playbook nodes of Town knowledge into cfg.Playbooks, which the Mayor is
-// offered by title and plans are checked against. Called when an investigation starts, when a
-// plan is submitted and when the page shows them.
-// q is the caller's transaction when it holds one, so the read never waits for a second connection.
-func LoadPlaybooks(ctx context.Context, q inbox.Q, cfg *town.Config) error {
+// offered by title and plans are checked against. Called when a Work starts and when the page
+// shows them.
+func LoadPlaybooks(ctx context.Context, q know.DB, cfg *town.Config) error {
 	rows, err := q.Query(ctx, `select id, title, coalesce(state, ''), fields
 		from knowledge.nodes where type = 'playbook' and fields->>'folded_into' is null order by updated_at desc limit 200`)
 	if err != nil {
@@ -38,7 +36,7 @@ func LoadPlaybooks(ctx context.Context, q inbox.Q, cfg *town.Config) error {
 	return rows.Err()
 }
 
-// bestPlaybook is the playbook that matches an investigation's goal best, in full, as the Mayor
+// bestPlaybook is the playbook that matches a Work's goal best, in full, as the Mayor
 // reads it before it plans and each time it judges; "" when none is above know.FindThreshold.
 func (c *Core) bestPlaybook(ctx context.Context, goal string) (string, error) {
 	if strings.TrimSpace(goal) == "" {
@@ -66,7 +64,7 @@ func Learned(l *plan.Learn) know.Learned {
 // learn writes what the Mayor's answer says about a playbook. What Town knowledge refuses (the
 // API checked it when the turn came in, so only a change in between can) is dropped: an answer
 // is never lost to its playbook.
-func (c *Core) learn(ctx context.Context, inv, threadID string, nodes []string, l *plan.Learn) error {
+func (c *Core) learn(ctx context.Context, work, short string, nodes []string, l *plan.Learn) error {
 	var systems []string
 	for _, n := range nodes {
 		if strings.HasPrefix(n, "system/") {
@@ -74,7 +72,7 @@ func (c *Core) learn(ctx context.Context, inv, threadID string, nodes []string, 
 		}
 	}
 	err := pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
-		return know.Learn(ctx, tx, inv, "work/"+threadID, systems, Learned(l))
+		return know.Learn(ctx, tx, short, "work/"+short, systems, Learned(l))
 	})
 	for _, refused := range []error{know.ErrInvalid, know.ErrNotOwner, know.ErrUndeclared, know.ErrConflict, know.ErrNotFound} {
 		if errors.Is(err, refused) {

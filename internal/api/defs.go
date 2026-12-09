@@ -13,9 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
-	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/runes"
 	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/asitha-w/pw-town/internal/watch"
@@ -67,7 +65,7 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		var j town.Job
 		j, err = town.ParseJob(in.Body, s.Town)
 		spec, name = j, j.Name
-		ask = fmt.Sprintf("A job: every %s a worker of role %s works on this goal, on its own Thread (th-j-%s).\n%s", j.Every, j.Role, j.Name, j.Goal)
+		ask = fmt.Sprintf("Approve the job %s? Every %s a Work (key job/%s) has a worker of role %s work on this goal:\n%s", j.Name, j.Every, j.Name, j.Role, j.Goal)
 	} else {
 		in.Kind = town.WatchKind
 		var ws *watch.Spec
@@ -102,10 +100,6 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if err := withdrawApprovals(ctx, tx, in.Kind, name); err != nil {
-			fail(w, http.StatusInternalServerError, err.Error())
-			return
-		}
 		if _, err := tx.Exec(ctx, `insert into town.defs (kind, name, version, body, doc, state, by)
 			values ($1, $2, coalesce((select max(version) from town.defs where kind = $1 and name = $2), 0) + 1, $3, $4, 'proposed', $5)`,
 			in.Kind, name, in.Body, doc, Who(r).Caller); err != nil {
@@ -114,13 +108,13 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs d where kind = $1 and name = $2 order by version desc limit 1`, in.Kind, name))
-	if err == nil && ask != "" && !same {
-		subject := fmt.Sprintf("def:%s/%s@%d", d.Kind, d.Name, d.Version)
-		_, err = inbox.Open(ctx, inbox.Pgx(tx), inbox.Item{WaitKey: subject, Thread: "th-health", Kind: "approval", Addressee: "overseer",
-			Subject: subject, Body: ask, Author: "core", Command: "pw job approve " + d.Name})
-	}
 	if err == nil {
 		err = tx.Commit(ctx)
+	}
+	if err == nil && !same && s.Core != nil { // an older version's proposal is answered no more; a job's is asked now (a watch's after its trial)
+		if err = s.Core.Withdraw(in.Kind, name, d.Version); err == nil && ask != "" {
+			err = s.Core.Propose(flow.ProposalIn{Kind: d.Kind, Name: d.Name, Version: d.Version, Question: ask})
+		}
 	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
@@ -177,21 +171,17 @@ func (s *Server) defGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Versions []Def             `json:"versions"`
-		State    *WatchState       `json:"state"`
-		Runs     []client.WatchRun `json:"runs"`
-	}{Versions: ds, Runs: []client.WatchRun{}}
+		Versions []Def       `json:"versions"`
+		State    *WatchState `json:"state"`
+	}{Versions: ds}
 	var st WatchState
 	if kind == town.WatchKind && s.Pool.QueryRow(ctx, `select (r.labels->>'version')::int, r.run, r.at, r.labels->>'outcome' = 'ok', r.body->>'error', r.body->>'output',
 		coalesce((d.live->>'failures')::int, 0), coalesce((d.live->>'delay_s')::int, 0),
-		(select count(*) from town.threads where watch = $2 and not standing and gone_at is null)
+		(select count(*) from town.work where watch = $2)
 		from town.record r left join town.defs d on d.kind = 'watch' and d.name = r.name and d.state in ('active', 'paused')
 		where r.kind = $1 and r.name = $2 and r.labels->>'run' = 'tick' order by r.at desc, r.id desc limit 1`, flow.RecordWatch, name).Scan(
 		&st.Version, &st.LastRun, &st.LastRunAt, &st.LastOK, &st.LastError, &st.LastOutput, &st.Failures, &st.DelayS, &st.LiveThreads) == nil {
 		out.State = &st
-	}
-	if rs, err := s.watchRuns(ctx, name); err == nil && kind == town.WatchKind {
-		out.Runs = rs
 	}
 	s.reply(w, r, http.StatusOK, out)
 }
@@ -207,6 +197,9 @@ func (s *Server) defActivate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), in.Version, []string{"proposed"}, "active", true)
+	if s.Core != nil {
+		s.Core.Answer(r.PathValue("kind"), r.PathValue("name"), in.Version, "approve") // its proposal finds it decided
+	}
 }
 
 // defPause, defResume, defReject: state changes that give the town no more reach.
@@ -221,18 +214,6 @@ func (s *Server) defPause(w http.ResponseWriter, r *http.Request) {
 	}, runes.Cut(strings.Join(strings.Fields(in.Reason), " "), 200, "…"))
 }
 
-// paused is when a watch or a job was paused, with the words given, from the newest pause
-// control record (only your session may pause); nil when none is kept (older than
-// limits.record_days).
-func (s *Server) paused(ctx context.Context, kind, name string) *client.Paused {
-	var p client.Paused
-	if s.Pool.QueryRow(ctx, `select at, coalesce(labels->>'note', '') from town.record where kind = $1 and name = 'pause'
-		and run = $2 and labels->>'outcome' = 'done' order by id desc limit 1`, flow.RecordControl, kind+":"+name).Scan(&p.At, &p.Note) != nil {
-		return nil
-	}
-	return &p
-}
-
 func (s *Server) defResume(w http.ResponseWriter, r *http.Request) {
 	s.steered(w, r, "resume", controlRun(r.PathValue("kind"), r.PathValue("name")), func(w http.ResponseWriter) string {
 		s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), 0, []string{"paused"}, "active", false)
@@ -244,35 +225,51 @@ func (s *Server) defReject(w http.ResponseWriter, r *http.Request) {
 	s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), 0, []string{"proposed"}, "rejected", false)
 }
 
-// setDefState moves a version (0: the newest in one of from) to state. An approval
-// retires the live version it replaces. The mirror in <town>/watches follows the live body.
+var errNoDef = errors.New("no such version in that state")
+
+// setDefState is changeDef answered over HTTP.
 func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name string, version int, from []string, state string, approve bool) {
-	ctx := r.Context()
+	d, err := s.changeDef(r.Context(), kind, name, version, from, state, approve)
+	switch {
+	case errors.Is(err, errNoDef):
+		fail(w, http.StatusConflict, fmt.Sprintf("no %s/%s in state %v to make %s", kind, name, from, state))
+	case err != nil:
+		fail(w, http.StatusInternalServerError, err.Error())
+	default:
+		s.reply(w, r, http.StatusOK, d)
+	}
+}
+
+// decide is Core.Decide: a proposal's answer. A version decided already (pw watch approve answered
+// it first) is no error.
+func (s *Server) decide(ctx context.Context, kind, name string, version int, approve bool) error {
+	state := map[bool]string{true: "active", false: "rejected"}[approve]
+	_, err := s.changeDef(ctx, kind, name, version, []string{"proposed"}, state, approve)
+	if errors.Is(err, errNoDef) {
+		return nil
+	}
+	return err
+}
+
+// changeDef moves a version (0: the newest in one of from) to state. An approval retires the live
+// version it replaces; a rejection withdraws the definition's proposals. The mirror in
+// <town>/watches follows the live body, and the schedules follow the states.
+func (s *Server) changeDef(ctx context.Context, kind, name string, version int, from []string, state string, approve bool) (Def, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
-		fail(w, http.StatusServiceUnavailable, err.Error())
-		return
+		return Def{}, err
 	}
 	defer tx.Rollback(ctx)
 	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs d where kind = $1 and name = $2
 		and ($3 = 0 or version = $3) and state = any($4) order by version desc limit 1 for update`, kind, name, version, from))
 	if err != nil {
-		fail(w, http.StatusConflict, fmt.Sprintf("no %s/%s in state %v to make %s", kind, name, from, state))
-		return
+		return d, errNoDef
 	}
 	switch {
-	case approve: // and the approval row closes in the same transaction
+	case approve:
 		if _, err = tx.Exec(ctx, `update town.defs set state = 'retired' where kind = $1 and name = $2 and state in ('active','paused')`, kind, name); err == nil {
 			_, err = tx.Exec(ctx, `update town.defs set state = 'active', live = live || jsonb_build_object('approved_at', now())
 				where kind = $1 and name = $2 and version = $3`, kind, name, d.Version)
-		}
-		if err == nil {
-			_, err = tx.Exec(ctx, `update town.inbox set state = 'replied', reply = 'approved', replied_by = 'overseer', replied_at = now()
-				where wait_key = $1 and state = 'open'`, fmt.Sprintf("def:%s/%s@%d", kind, name, d.Version))
-		}
-	case state == "rejected":
-		if _, err = tx.Exec(ctx, `update town.defs set state = 'rejected' where kind = $1 and name = $2 and version = $3`, kind, name, d.Version); err == nil {
-			err = withdrawApprovals(ctx, tx, kind, name)
 		}
 	default:
 		_, err = tx.Exec(ctx, `update town.defs set state = $4 where kind = $1 and name = $2 and version = $3`, kind, name, d.Version, state)
@@ -281,17 +278,16 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 		// approved or resumed: it starts with a clean record, so an old backoff does not hold it
 		_, err = tx.Exec(ctx, `update town.defs set live = live - 'failures' - 'delay_s' - 'until' where kind = 'watch' and name = $1 and state = 'active'`, name)
 	}
-	if err == nil && kind == town.WatchKind {
-		err = goneWithoutRuns(ctx, tx, name)
-	}
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		fail(w, http.StatusInternalServerError, err.Error())
-		return
+		return d, err
 	}
 	d.State = state
+	if state == "rejected" && s.Core != nil {
+		s.Core.Answer(kind, name, d.Version, "reject")
+	}
 	if (kind == town.WatchKind || kind == town.JobKind) && (state == "active" || state == "paused") {
 		if kind == town.WatchKind {
 			if err := s.mirror(d); err != nil && s.Log != nil {
@@ -300,29 +296,11 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 		}
 		if s.Core != nil {
 			if err := s.Core.SyncSchedules(ctx); err != nil {
-				fail(w, http.StatusInternalServerError, "the "+kind+" is "+state+" but its schedule did not follow: "+err.Error()+" (it is retried at the core's start)")
-				return
+				return d, fmt.Errorf("the %s is %s but its schedule did not follow: %w (it is retried at the core's start)", kind, state, err)
 			}
 		}
 	}
-	s.reply(w, r, http.StatusOK, d)
-}
-
-// goneWithoutRuns: a watch with no active version (paused, or none approved) runs no more, so no
-// run will drop the keys it printed: its finding Threads are gone now, its own standing Thread stays.
-// When it runs again, a key it still prints makes its Thread live again, as any key that comes back.
-func goneWithoutRuns(ctx context.Context, tx pgx.Tx, name string) error {
-	_, err := tx.Exec(ctx, `with stopped as (select not exists (select 1 from town.defs where kind = 'watch' and name = $1
-		and state = 'active') as yes)
-		update town.threads set gone_at = now() where watch = $1 and not standing and gone_at is null and (select yes from stopped)`, name)
-	return err
-}
-
-// withdrawApprovals withdraws the open approval rows of a definition's versions.
-func withdrawApprovals(ctx context.Context, tx pgx.Tx, kind, name string) error {
-	_, err := tx.Exec(ctx, `update town.inbox set state = 'withdrawn' where kind = 'approval' and state = 'open'
-		and subject like $1`, fmt.Sprintf("def:%s/%s@%%", kind, name))
-	return err
+	return d, nil
 }
 
 // defTrial starts a trial of the newest proposed version, or waits for one already started
@@ -381,24 +359,4 @@ func (s *Server) mirror(d Def) error {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(dir, d.Name+".py"))
-}
-
-// taskClaim gives a runner a task's token, once: the core keeps only its hash and the token is
-// never in a workflow input. A second claim (a run recovered after a crash) is refused.
-func (s *Server) taskClaim(w http.ResponseWriter, r *http.Request) {
-	tok := NewToken("pwt_")
-	var kind string
-	// A watch run claims once; a step recovered after a runner crash claims again, and the
-	// new token replaces the old one. A step's expiry counts from its first
-	// claim, not from its enqueue: one that waited long for a runner is still claimed.
-	err := s.Pool.QueryRow(r.Context(), `update town.tasks set token_hash = $2, expires_at = case
-		when token_hash = '' and kind = 'step' then now() + (expires_at - started_at)
-		when kind = 'step' then greatest(expires_at, now() + interval '1 hour') else expires_at end
-		where id = $1 and (token_hash = '' or kind = 'step') and state = 'running'
-		and (expires_at > now() or token_hash = '' and kind = 'step') returning kind`, r.PathValue("id"), HashToken(tok)).Scan(&kind)
-	if err != nil {
-		fail(w, http.StatusConflict, "no unclaimed running task "+r.PathValue("id"))
-		return
-	}
-	s.reply(w, r, http.StatusOK, map[string]string{"token": tok, "kind": kind})
 }

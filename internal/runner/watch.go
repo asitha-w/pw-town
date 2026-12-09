@@ -38,7 +38,7 @@ func (w *Watches) exec(ctx context.Context, run string, in flow.WatchRunIn) flow
 	var claim struct {
 		Token string `json:"token"`
 	}
-	if _, err := w.Env.Core.Do(ctx, "POST", "/v1/tasks/"+run+"/claim", nil, &claim); err != nil {
+	if _, err := w.Env.Core.Do(ctx, "POST", "/v1/runs/"+run+"/claim", nil, &claim); err != nil {
 		return flow.WatchRunOut{ExitCode: -1, Error: "claim the run's token: " + err.Error()}
 	}
 	if len(in.Connections) > 0 && !InContainer() {

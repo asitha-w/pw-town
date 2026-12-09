@@ -23,9 +23,12 @@ const MaxWait = 25 * time.Second
 
 // Principal is who is calling: the answer of GET /v1/whoami.
 type Principal struct {
-	Caller string `json:"role"`           // session | runner | task | page; "role" is the name on the wire
-	Kind   string `json:"kind,omitempty"` // task tokens: step | watch
-	Task   string `json:"task,omitempty"` // task tokens: the town.tasks id they belong to
+	Caller string   `json:"role"`           // session | runner | run | page; "role" is the name on the wire
+	Kind   string   `json:"kind,omitempty"` // run tokens: worker | mayor | watch
+	Run    string   `json:"run,omitempty"`  // run tokens: the run's workflow id
+	Work   string   `json:"work,omitempty"` // run tokens of a Work's run: the Work's workflow id
+	Step   string   `json:"step,omitempty"` // a worker's plan step
+	Uses   []string `json:"uses,omitempty"` // the connections the run may use
 }
 
 // Message is one message to a running task, carried in messages[] of any response to its token
@@ -148,17 +151,16 @@ func (c *Client) Raw(ctx context.Context, path string) ([]byte, error) {
 	return b, err
 }
 
-// WorkEntry is one line of an investigation's work log (GET /v1/investigations/{id}).
+// WorkEntry and WorkLog are v1's investigation work log, read only by the dead Thread page (3b).
 type WorkEntry struct {
 	At   time.Time `json:"at"`
-	Kind string    `json:"kind"` // start | plan | step | call | inbox | reply | end
-	Ref  string    `json:"ref"`  // the investigation, plan version, task id, call id or inbox id
-	By   string    `json:"by"`   // who wrote it; text written by an agent is labelled with it
+	Kind string    `json:"kind"`
+	Ref  string    `json:"ref"`
+	By   string    `json:"by"`
 	Text string    `json:"text"`
 	USD  float64   `json:"cost_usd,omitempty"`
 }
 
-// WorkLog is an investigation and its entries in time order (pw work log).
 type WorkLog struct {
 	ID      string      `json:"id"`
 	Thread  string      `json:"thread"`
@@ -168,6 +170,34 @@ type WorkLog struct {
 	Rounds  int         `json:"rounds"`
 	CostUSD float64     `json:"cost_usd"`
 	Entries []WorkEntry `json:"entries"`
+}
+
+// Work is one Work as GET /v1/work lists it and POST /v1/work starts it.
+type Work struct {
+	ID        string          `json:"id"`  // work-<n>
+	Ref       string          `json:"ref"` // its workflow id
+	Key       string          `json:"key"`
+	Title     string          `json:"title"`
+	Theme     string          `json:"theme"`
+	Source    string          `json:"source"`
+	Watch     string          `json:"watch,omitempty"`
+	State     json.RawMessage `json:"state,omitempty"`
+	Progress  json.RawMessage `json:"progress,omitempty"`
+	Nodes     []string        `json:"nodes"`
+	StartedAt time.Time       `json:"started_at"`
+	Waits     []Wait          `json:"waits,omitempty"`
+}
+
+// Wait is one open wait for a person (GET /v1/inbox): the item to reply to, the workflow waiting
+// (a Work or a proposal), the question and its options (none: any text).
+type Wait struct {
+	Item     string    `json:"item"`
+	Work     string    `json:"work"`
+	Question string    `json:"question"`
+	Options  []string  `json:"options,omitempty"`
+	Message  string    `json:"message"`
+	Since    time.Time `json:"since"`
+	Until    time.Time `json:"until"`
 }
 
 // Spend is the answer of GET /v1/spend: today (UTC) against the limits, by who and by watch, and the last 30 days.

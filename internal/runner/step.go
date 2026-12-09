@@ -78,7 +78,7 @@ func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 		tools, allowed = "Bash,Read,Edit,Write,Glob,Grep", "Bash,Read,Edit,Write,Glob,Grep"
 		env = append(ShellEnv(s.Env.Dir, s.Env.Town), "PATH="+filepath.Dir(s.Pw)+":"+os.Getenv("PATH"))
 	}
-	reason, _ := s.claude(ctx, in.Task, in.Prompt, set.Model, set.MaxUSD, env, func(dir string) []string {
+	reason, _ := s.claude(ctx, in.Run, in.Prompt, set.Model, set.MaxUSD, env, func(dir string) []string {
 		settings := filepath.Join(dir, "settings.json")
 		if os.WriteFile(settings, s.Settings, 0o644) != nil {
 			return nil // claude never starts without its guard hook
@@ -128,7 +128,7 @@ func ShellEnv(dir string, c *town.Config) []string {
 	return append(env, "KUBECONFIG="+strings.Join(kube, ":"), "NO_COLOR=1", "PW_NEVER="+string(nj))
 }
 
-// claude claims the task's token, runs claude in a task folder with the flags given, posts
+// claude claims the run's token, runs claude in a run folder with the flags given, posts
 // progress and usage, uploads the transcript and removes the folder. It returns the failure
 // reason to use when no result came, and the run's last result line.
 func (s *Steps) claude(ctx context.Context, task, prompt, model string, maxUSD float64, env []string, flags func(dir string) []string) (string, runResult) {
@@ -136,7 +136,7 @@ func (s *Steps) claude(ctx context.Context, task, prompt, model string, maxUSD f
 	var claim struct {
 		Token string `json:"token"`
 	}
-	if _, err := core.Do(ctx, "POST", "/v1/tasks/"+task+"/claim", nil, &claim); err != nil {
+	if _, err := core.Do(ctx, "POST", "/v1/runs/"+task+"/claim", nil, &claim); err != nil {
 		return "claim: " + err.Error(), runResult{}
 	}
 	root := s.Scratch
@@ -206,7 +206,7 @@ func (s *Steps) claude(ctx context.Context, task, prompt, model string, maxUSD f
 	if res.Model == "" {
 		res.Model = model
 	}
-	if _, err := core.Do(ctx, "POST", "/v1/tasks/"+task+"/usage", map[string]any{"model": res.Model, "cost_usd": res.Cost,
+	if _, err := core.Do(ctx, "POST", "/v1/runs/"+task+"/usage", map[string]any{"model": res.Model, "cost_usd": res.Cost,
 		"tokens_in": res.In, "tokens_out": res.Out, "tools": prog.toolCounts()}, nil); err != nil {
 		s.Env.Log.Warn("usage", "task", task, "err", err)
 	}
@@ -278,7 +278,7 @@ func (s *Steps) postProgress(ctx context.Context, task string, p *progress, maxU
 				State  string `json:"state"`
 				Reason string `json:"fail_reason"`
 			}
-			if _, err := s.Env.Core.Do(ctx, "POST", "/v1/tasks/"+task+"/progress", body, &st); err == nil {
+			if _, err := s.Env.Core.Do(ctx, "POST", "/v1/runs/"+task+"/progress", body, &st); err == nil {
 				sent = string(b)
 				if st.State == "failed" {
 					kill()
@@ -310,7 +310,7 @@ func (s *Steps) upload(ctx context.Context, task, dir string) {
 		zw.Write(raw)
 		zw.Close()
 		for try := range 3 {
-			err := s.Env.Core.Put(ctx, "/v1/tasks/"+task+"/transcript?file="+f, "application/gzip", gz.Bytes())
+			err := s.Env.Core.Put(ctx, "/v1/runs/"+task+"/transcript?file="+f, "application/gzip", gz.Bytes())
 			if err == nil {
 				break
 			}

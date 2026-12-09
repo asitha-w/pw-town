@@ -14,7 +14,6 @@ import (
 	"github.com/asitha-w/pw-town/assets"
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
-	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -98,7 +97,8 @@ func (s *Server) roleBook(ctx context.Context) ([]client.Role, []client.Playbook
 	}
 	for i := range roles {
 		r := &roles[i]
-		s.Pool.QueryRow(ctx, `select count(*) filter (where started_at > now() - interval '7 days'), max(started_at) from town.tasks where profile = $1`,
+		s.Pool.QueryRow(ctx, `select count(*) filter (where at > now() - interval '7 days'), max(at) from town.record where kind = 'unit' and name = 'agent'
+			and labels->>'profile' = $1`,
 			r.Name).Scan(&r.Runs7d, &r.LastRun)
 		rows, err := s.Pool.Query(ctx, `select version, body from town.defs where kind = 'role' and name = $1 and state = 'retired' order by version desc limit 10`, r.Name)
 		if err != nil {
@@ -111,7 +111,7 @@ func (s *Server) roleBook(ctx context.Context) ([]client.Role, []client.Playbook
 		}
 		rows.Close()
 	}
-	if err := flow.LoadPlaybooks(ctx, inbox.Pgx(s.Pool), s.Town); err != nil {
+	if err := flow.LoadPlaybooks(ctx, s.Pool, s.Town); err != nil {
 		return nil, nil, err
 	}
 	for _, b := range s.Town.Playbooks {

@@ -65,7 +65,7 @@ longer works.`,
 			if err != nil {
 				return err
 			}
-			if err := do(cmd, http.MethodPost, "/v1/tasks/self/result", body, nil); err != nil {
+			if err := do(cmd, http.MethodPost, "/v1/runs/self/result", body, nil); err != nil {
 				if e, ok := err.(*client.Error); ok && e.Status == http.StatusConflict {
 					return exitErr(ExitStopped, "%s", e.Msg)
 				}
@@ -157,7 +157,7 @@ func verdictBody(verdict, answer, action, steps, question, why, forStep, playboo
 	return json.Marshal(v)
 }
 
-// resultBody builds the JSON body of POST /v1/tasks/self/result from the flags.
+// resultBody builds the JSON body of POST /v1/runs/self/result from the flags.
 func resultBody(finding string, evidence []string, confidence float64, raw, planArg, verdict string, hasConf bool) (json.RawMessage, error) {
 	switch {
 	case planArg != "":

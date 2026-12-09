@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"context"
 	"errors"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
@@ -19,16 +20,18 @@ type Core struct {
 	Town *town.Config
 	// Hook, when set, is called at named points of a workflow: tests use it to stop the core there.
 	Hook func(point string)
-
-	starts slots // investigations in their start reads (startSlot)
+	// Waits is the cache of open waits (waits.go).
+	Waits Waits
+	// Decide applies the overseer's answer to a proposal: the version active (approve) or rejected,
+	// and its schedule. The API sets it.
+	Decide func(ctx context.Context, kind, name string, version int, approve bool) error
 }
 
 // RegisterCore registers the core's workflows.
 func (c *Core) RegisterCore(ctx dbos.Context) {
 	dbos.RegisterWorkflow(ctx, c.schedule, dbos.WithWorkflowName(WfSchedule))
 	dbos.RegisterWorkflow(ctx, c.probe, dbos.WithWorkflowName(WfProbe))
-	dbos.RegisterWorkflow(ctx, c.intake, dbos.WithWorkflowName(WfIntake))
-	dbos.RegisterWorkflow(ctx, c.investigation, dbos.WithWorkflowName(WfWork))
+	dbos.RegisterWorkflow(ctx, c.work, dbos.WithWorkflowName(WfWork))
+	dbos.RegisterWorkflow(ctx, c.proposal, dbos.WithWorkflowName(WfProposal))
 	dbos.RegisterWorkflow(ctx, c.upkeep, dbos.WithWorkflowName(WfUpkeep))
-	dbos.RegisterWorkflow(ctx, c.theme, dbos.WithWorkflowName(WfTheme))
 }

@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
-	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
@@ -48,7 +47,7 @@ func (s Spec) Findings(stdout []byte, exit int) ([]Finding, error) {
 		if f.Key == "" || f.Summary == "" {
 			return nil, fmt.Errorf("line %d: a finding needs key and summary", i+1)
 		}
-		if f.Action != "" && (f.Notify == "" || !slices.Contains(inbox.Actions, f.Action)) {
+		if f.Action != "" && (f.Notify == "" || !slices.Contains([]string{"approval", "merge", "direction"}, f.Action)) {
 			return nil, fmt.Errorf("line %d: action is approval, merge or direction, and goes with notify", i+1)
 		}
 		if len(f.Details) > 0 && f.Details[0] != '{' {

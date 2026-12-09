@@ -9,6 +9,10 @@ insert into town.enums (set, value, doc) values
   ('record', 'health', '{"body_days": 30}'),
   ('record', 'watch', '{"body_days": 14}'),
   ('record', 'day', '{"body_days": 0}'),
+  ('record', 'work', '{"body_days": 0}'),
+  ('work-source', 'watch', '{}'), ('work-source', 'ask', '{}'), ('work-source', 'job', '{}'),
+  ('work-phase', 'starting', '{}'), ('work-phase', 'planning', '{}'), ('work-phase', 'running', '{}'),
+  ('work-phase', 'judging', '{}'), ('work-phase', 'waiting', '{}'), ('work-phase', 'later', '{}'),
   ('def', 'watch', '{}'), ('def', 'role', '{}'), ('def', 'job', '{}'), ('def', 'setting', '{}'), ('def', 'runner', '{}'),
   ('def-state', 'proposed', '{}'), ('def-state', 'active', '{}'), ('def-state', 'paused', '{}'),
   ('def-state', 'retired', '{}'), ('def-state', 'rejected', '{}')
@@ -16,5 +20,5 @@ on conflict (set, value) do update set doc = excluded.doc where town.enums.doc <
 
 -- The kinds of id. Each keeps the last number it issued, so a start leaves a kind's row as it is.
 insert into town.enums (set, value) values
-  ('id', 'watch'), ('id', 'role'), ('id', 'job'), ('id', 'connection'), ('id', 'item'), ('id', 'run'), ('id', 'investigation')
+  ('id', 'watch'), ('id', 'role'), ('id', 'job'), ('id', 'connection'), ('id', 'item'), ('id', 'run'), ('id', 'work')
 on conflict (set, value) do nothing;

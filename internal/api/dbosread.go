@@ -7,7 +7,6 @@ import (
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
-	"github.com/asitha-w/pw-town/internal/flow"
 )
 
 // The town reads DBOS's state through DBOS's client, never by SQL on its tables, so a DBOS upgrade
@@ -50,14 +49,4 @@ func queueLoads(d dbos.Context, known ...string) ([]client.QueueRow, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
-}
-
-// stepsQueued counts agent workflows waiting for a runner.
-func stepsQueued(d dbos.Context) (int, error) {
-	rows, err := dbos.GetWorkflowAggregates(d, dbos.GetWorkflowAggregatesInput{GroupByName: true, SelectCount: true,
-		Name: []string{flow.WfAgent}, Status: []dbos.WorkflowStatusType{dbos.WorkflowStatusEnqueued}})
-	if err != nil || len(rows) == 0 || rows[0].Count == nil {
-		return 0, err
-	}
-	return int(*rows[0].Count), nil
 }

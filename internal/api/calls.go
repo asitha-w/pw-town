@@ -11,6 +11,8 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/runes"
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
+	"github.com/jackc/pgx/v5"
 )
 
 // callRecord is POST /v1/calls/record: one command run with the town's connections on the overseer's
@@ -34,11 +36,9 @@ func (s *Server) callRecord(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.Town.Connections[in.Connection]; ok && p.Caller == Session {
 		connection = &in.Connection
 	}
-	if p.Caller == Task {
-		by, kind, reason = p.Task, p.Kind, "in the worker's shell"
-		var uses []string
-		s.Pool.QueryRow(ctx, `select coalesce(array(select jsonb_array_elements_text(scope->'connections')), '{}') from town.tasks where id = $1`, p.Task).Scan(&uses)
-		for _, u := range uses {
+	if p.Caller == Run {
+		by, kind, reason = p.Run, p.Kind, "in the worker's shell"
+		for _, u := range p.Uses {
 			cn := s.Town.Connections[u]
 			runs := slices.Contains(words, cn.Tool) || (cn.Tool == "gh" && slices.Contains(words, "git"))
 			if runs && (connection == nil || (cn.Context != "" && slices.Contains(words, cn.Context))) {
@@ -54,11 +54,11 @@ func (s *Server) callRecord(w http.ResponseWriter, r *http.Request) {
 		"stdout": runes.Cut(in.Stdout, 64<<10, "…"), "stderr": runes.Cut(in.Stderr, 16<<10, "…")})
 	// the call's record, once per call id (the hook may report a call again); its labels carry the
 	// agreement in force (town.connections.id) and the names the Trends count by
-	if _, err := s.Pool.Exec(ctx, `insert into town.record (kind, name, run, labels, body)
-		select $1, $2, $3, jsonb_strip_nulls(jsonb_build_object('call', $6::text, 'connection', $4::text, 'agreement',
+	if _, err := s.Pool.Exec(ctx, `insert into town.record (kind, name, run, work, labels, body)
+		select $1, $2, $3, nullif($9, ''), jsonb_strip_nulls(jsonb_build_object('call', $6::text, 'connection', $4::text, 'agreement',
 			(select id from town.connections c where c.name = $4 and c.state = 'active'), 'tool', case when $5 in ('kubectl', 'az', 'gh', 'git', 'gcx') then $5 else 'other' end, 'refused', $7::text)), $8
 		where not exists (select 1 from town.record where kind = $1 and run = $3 and labels->>'call' = $6)`,
-		flow.RecordCall, kind, by, connection, path.Base(words[0]), in.ID, map[bool]string{true: "yes", false: "no"}[in.Never != ""], body); err != nil {
+		flow.RecordCall, kind, by, connection, path.Base(words[0]), in.ID, map[bool]string{true: "yes", false: "no"}[in.Never != ""], body, p.Work); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -93,8 +93,25 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if s.OnHeartbeat != nil {
-		s.OnHeartbeat(r.Context(), hb)
-	}
 	s.reply(w, r, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// collect runs sql and scans each row into T by position.
+func collect[T any](ctx context.Context, s *Server, sql string, args ...any) ([]T, error) {
+	rows, err := s.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+	if out == nil {
+		out = []T{}
+	}
+	return out, err
+}
+
+func (s *Server) dbosCtx() dbos.Context {
+	if s.Core == nil || s.Core.F == nil {
+		return nil
+	}
+	return s.Core.F.Ctx
 }

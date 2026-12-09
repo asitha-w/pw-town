@@ -23,7 +23,6 @@ inside single quotes, but the text inside must not contain a `'`: write "do not"
 If a command over several lines is refused, give the same YAML or JSON on one line
 (`{"goal": "...", "steps": [{"id": "A", ...}]}`).
 
-- `pw thread show <thread>`: the Thread, what the overseer said in it, and its log.
 - `pw know find <words> --since 24h`: what the town already knows, nodes active in that window
   first. Look here before you plan a step that looks again: `--since 24h`, then `7d`, then `30d`,
   then without it. `pw know describe <id>` prints one node. A `playbook/...` node is how the town

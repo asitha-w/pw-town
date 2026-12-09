@@ -1,11 +1,8 @@
 package client
 
 import (
-	"cmp"
 	"fmt"
 	"net/url"
-	"slices"
-	"strings"
 	"time"
 )
 
@@ -246,30 +243,6 @@ type ThemeGroup struct {
 	Threads  []ThreadRow `json:"threads"`
 }
 
-// Themes groups threads by theme: the groups that need the overseer first (most first), then the
-// filed before the not yet filed, then the largest, then by name.
-func Themes(rows []ThreadRow) []ThemeGroup {
-	var out []ThemeGroup
-	at := map[string]int{}
-	for _, r := range rows {
-		i, ok := at[r.Theme]
-		if !ok {
-			i, at[r.Theme] = len(out), len(out)
-			out = append(out, ThemeGroup{Theme: r.Theme})
-		}
-		out[i].Threads = append(out[i].Threads, r)
-		if r.NeedsYou {
-			out[i].NeedsYou++
-		}
-	}
-	filed := func(g ThemeGroup) int { return min(len(g.Theme), 1) }
-	slices.SortStableFunc(out, func(a, b ThemeGroup) int {
-		return cmp.Or(cmp.Compare(b.NeedsYou, a.NeedsYou), cmp.Compare(filed(b), filed(a)),
-			cmp.Compare(len(b.Threads), len(a.Threads)), strings.Compare(a.Theme, b.Theme))
-	})
-	return out
-}
-
 // Recent is one line of Just happened.
 type Recent struct {
 	At     time.Time `json:"at"`
@@ -323,7 +296,7 @@ type TraceRow struct {
 // Given is what one agent run started with, read from its agent workflow's recorded input (never
 // rebuilt). Role, its version and the playbook are the ones its prompt names; the prompt is as sent.
 type Given struct {
-	Task        string   `json:"task"`
+	Run         string   `json:"run"`
 	Kind        string   `json:"kind"` // mayor | worker | theme
 	Profile     string   `json:"profile"`
 	Model       string   `json:"model"`
@@ -472,16 +445,6 @@ type Control struct {
 	Name string `json:"name"` // stop | reinvestigate | fire | pause | resume
 	Cmd  string `json:"cmd"`
 	Path string `json:"path"` // POST
-}
-
-// StopControl ends a running investigation, or cancels the later look an ended one waits on.
-func StopControl(inv string) Control {
-	return Control{"stop", "pw work stop " + inv, "/v1/investigations/" + url.PathEscape(inv) + "/stop"}
-}
-
-// ReinvestigateControl, on a Thread whose investigation failed, resumes it from its record.
-func ReinvestigateControl(threadID string) Control {
-	return Control{"reinvestigate", "pw thread reinvestigate " + threadID, "/v1/threads/" + url.PathEscape(threadID) + "/reinvestigate"}
 }
 
 // DefControl is fire, pause or resume of a watch's or a job's schedule.

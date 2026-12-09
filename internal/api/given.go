@@ -38,10 +38,10 @@ func givenOf(w dbos.WorkflowStatus) *client.Given {
 		b = []byte(s)
 	}
 	var in flow.StepIn
-	if json.Unmarshal(b, &in) != nil || in.Task == "" {
+	if json.Unmarshal(b, &in) != nil || in.Run == "" {
 		return nil
 	}
-	g := &client.Given{Task: in.Task, Kind: in.Kind, Profile: in.Profile, Model: in.Settings.Model, MaxTurns: in.Settings.MaxTurns,
+	g := &client.Given{Run: in.Run, Kind: in.Kind, Profile: in.Profile, Model: in.Settings.Model, MaxTurns: in.Settings.MaxTurns,
 		MaxUSD: in.Settings.MaxUSD, Uses: in.Uses, Prompt: masked(in.Prompt)}
 	if m := givenRole.FindStringSubmatch(in.Prompt); m != nil && m[1] == in.Profile && in.Kind == "worker" {
 		g.Role = m[1]
@@ -72,8 +72,8 @@ func (s *Server) givens(ids []string) (map[string]*client.Given, error) {
 	return out, err
 }
 
-// taskGiven is GET /v1/tasks/{id}/given: what one agent run was given (pw work given).
-func (s *Server) taskGiven(w http.ResponseWriter, r *http.Request) {
+// runGiven is GET /v1/runs/{id}/given: what one agent run was given (pw work given).
+func (s *Server) runGiven(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	gs, err := s.givens([]string{id})
 	if err != nil {

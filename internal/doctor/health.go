@@ -47,7 +47,7 @@ var townChecks = []struct {
 	{"town.yaml", []string{"config-invalid", "config-drift"}},
 	{"runners", []string{"runner-missing", "local-runner-dead"}},
 	{"queues", []string{"queue-unserved", "queue-backed-up"}},
-	{"workflows", []string{"workflow-stuck", "investigation-dead"}},
+	{"workflows", []string{"workflow-stuck", "work-dead", "waits-differ"}},
 	{"claude answers", []string{"claude-auth", "claude-limited"}},
 	{"spend", []string{"spend-near", "spend-over"}},
 	{"kill switch", []string{"town-stopped"}},

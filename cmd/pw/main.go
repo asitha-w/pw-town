@@ -44,30 +44,29 @@ func newRoot() *cobra.Command {
 		// set up and run the town
 		newInit(), newSkill(), newSecret(), newConnection(), newConfig(), newUp(), newDown(), newDoctor(), newStop(), newStart(), newClear(),
 		// see it
-		newStatus(), newNow(), newView(), newInbox(), newThreads(), newThread(), newThemes(), newWork(), newKnow(), newID(), newRole(),
+		newStatus(), newInbox(), newWork(), newKnow(), newID(), newRole(),
 		// work it
-		newAsk(), newReply(), newPlan(), newAnswer(), newX(), newWatch(), newJob(),
+		newAsk(), newReply(), newX(), newWatch(), newJob(),
 		// what agents and the town's own processes run
 		newResult(), newQuestion(), newGuardBash(), newCore(), newRunner(), newVersion())
 	return root
 }
 
-var idArg = regexp.MustCompile(`(?i)^(watch|role|job|investigation|run|item)-[0-9]+$`) // not connection: a connection's id is its key
+var idArg = regexp.MustCompile(`(?i)^(watch|role|job|work|run)-[0-9]+$`) // not connection: a connection's id is its key; not item: a reply names it
 
-// idArgs lets the commands that name a watch, a role, a job, an investigation, a task or an inbox
-// item take its id (watch-3, role-2, job-1, investigation-4, run-12, item-7): each such argument is
-// replaced by what it names before the command runs. Commands that carry free text or a tool's own arguments (x, ask, know, ...) are left
-// alone; reply takes one for its item, never in its text.
+// idArgs lets the commands that name a watch, a role, a job, a Work or a run take its id (watch-3,
+// role-2, job-1, work-4, run-12): each such argument is replaced by what it names before the command
+// runs. Commands that carry free text or a tool's own arguments (x, ask, know, reply, ...) are left alone.
 func idArgs(cmd *cobra.Command, args []string) error {
 	top := cmd
 	for top.Parent() != nil && top.Parent().Parent() != nil {
 		top = top.Parent()
 	}
-	if !strings.Contains(" plan work watch job role answer inbox reply ", " "+top.Name()+" ") {
+	if !strings.Contains(" work watch job role ", " "+top.Name()+" ") {
 		return nil
 	}
 	for i, a := range args {
-		if !idArg.MatchString(a) || top.Name() == "reply" && i > 0 {
+		if !idArg.MatchString(a) {
 			continue
 		}
 		var x client.IDRef

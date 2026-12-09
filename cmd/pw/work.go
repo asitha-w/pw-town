@@ -36,65 +36,57 @@ func runnerWork(ctx dbos.Context, env *runner.Env) {
 }
 
 func newWork() *cobra.Command {
-	w := &cobra.Command{Use: "work", Short: "The record of an investigation's work, and stopping it"}
+	w := &cobra.Command{Use: "work", Short: "The running Works, what one agent run was given, and stopping a Work"}
 	var asJSON bool
-	var transcript string
-	logCmd := &cobra.Command{
-		Use:   "log <inv> [--json] [--transcript <task id>]",
-		Short: "An investigation in time order: its plans, steps with findings, tool calls, inbox items and who replied, costs",
-		Long: "Text written by agents (findings, questions) is shown as data, labelled with who wrote it.\n" +
-			"--transcript <task id> prints one step's transcript (claude's stream-json) instead.",
-		Args: cobra.ExactArgs(1),
+	list := &cobra.Command{
+		Use: "list [--json]", Short: "The running Works, newest first: phase, runs going and open waits", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := coreClient()
-			if err != nil {
+			var ws []client.Work
+			if err := do(cmd, http.MethodGet, "/v1/work", nil, &ws); err != nil {
 				return err
 			}
-			ctx, out := cmd.Context(), cmd.OutOrStdout()
-			if transcript != "" {
-				body, err := c.Raw(ctx, "/v1/tasks/"+url.PathEscape(transcript)+"/transcript?file=stream")
-				if err != nil {
-					return err
-				}
-				_, err = out.Write(body)
-				return err
-			}
-			var l client.WorkLog
-			if _, err := c.Do(ctx, http.MethodGet, "/v1/investigations/"+url.PathEscape(args[0]), nil, &l); err != nil {
-				return err
-			}
+			out := cmd.OutOrStdout()
 			if asJSON {
-				return json.NewEncoder(out).Encode(l)
+				return json.NewEncoder(out).Encode(ws)
 			}
-			state := "running"
-			if l.Outcome != nil {
-				state = *l.Outcome
+			if len(ws) == 0 {
+				fmt.Fprintln(out, "no Work runs")
 			}
-			fmt.Fprintf(out, "%s on %s: %s\n%s · %d rounds · $%.2f\n", l.ID, l.Thread, l.Goal, state, l.Rounds, l.CostUSD)
-			for _, e := range l.Entries {
-				cost := ""
-				if e.USD > 0 {
-					cost = fmt.Sprintf(" $%.2f", e.USD)
-				}
-				fmt.Fprintf(out, "%s  %-5s %s [%s] %s%s\n", e.At.Local().Format("01-02 15:04:05"), e.Kind, e.Ref, e.By, e.Text, cost)
+			for _, x := range ws {
+				var st struct{ Phase string }
+				var runs map[string]json.RawMessage
+				json.Unmarshal(x.State, &st)
+				json.Unmarshal(x.Progress, &runs)
+				fmt.Fprintf(out, "%s · %s · %s · %d runs · %d waits · %s ago\n  %s\n", x.ID, x.Source, st.Phase, len(runs), len(x.Waits), ago(x.StartedAt), x.Title)
 			}
 			return nil
 		},
 	}
-	logCmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
-	logCmd.Flags().StringVar(&transcript, "transcript", "", "print this step's transcript")
+	list.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	var transcript bool
 	given := &cobra.Command{
-		Use:   "given <task> [--json]",
+		Use:   "given <run> [--json] [--transcript]",
 		Short: "What one agent run was given: kind, model, profile, role, playbook, connections and the exact prompt, from DBOS's record",
-		Long: "A task is an agent's run (run-12, or its task id from pw work log). The prompt is read from the run's recorded\n" +
-			"input, as sent; DBOS keeps it for limits.history_days. The skill text each kind is given is on the page's Roles tab.",
+		Long: "A run is run-12 or its workflow id. The prompt is read from the run's recorded input, as sent; DBOS keeps it for\n" +
+			"limits.history_days. --transcript prints its transcript (claude's stream-json) instead.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var g client.Given
-			if err := do(cmd, http.MethodGet, "/v1/tasks/"+url.PathEscape(args[0])+"/given", nil, &g); err != nil {
+			out := cmd.OutOrStdout()
+			if transcript {
+				c, err := coreClient()
+				if err != nil {
+					return err
+				}
+				body, err := c.Raw(cmd.Context(), "/v1/runs/"+url.PathEscape(args[0])+"/transcript?file=stream")
+				if err == nil {
+					_, err = out.Write(body)
+				}
 				return err
 			}
-			out := cmd.OutOrStdout()
+			var g client.Given
+			if err := do(cmd, http.MethodGet, "/v1/runs/"+url.PathEscape(args[0])+"/given", nil, &g); err != nil {
+				return err
+			}
 			if asJSON {
 				return json.NewEncoder(out).Encode(g)
 			}
@@ -103,26 +95,18 @@ func newWork() *cobra.Command {
 				role = fmt.Sprintf("%s v%d", g.Role, g.RoleVersion)
 			}
 			fmt.Fprintf(out, "%s · %s on %s · profile %s · role %s · playbook %s · connections %s · %d turns, $%.2f\n\n%s\n",
-				g.Task, g.Kind, g.Model, g.Profile, role, cmp.Or(g.Playbook, "none"), cmp.Or(strings.Join(g.Uses, ", "), "none"), g.MaxTurns, g.MaxUSD, g.Prompt)
+				g.Run, g.Kind, g.Model, g.Profile, role, cmp.Or(g.Playbook, "none"), cmp.Or(strings.Join(g.Uses, ", "), "none"), g.MaxTurns, g.MaxUSD, g.Prompt)
 			return nil
 		},
 	}
 	given.Flags().BoolVar(&asJSON, "json", false, "print JSON")
-	w.AddCommand(logCmd, given, &cobra.Command{
-		Use:   "stop <inv>",
-		Short: "Stop an investigation now, also one waiting for a plan or your ok: it ends stopped, its steps are killed, its Thread is free; or cancel the later look an ended one waits on",
+	given.Flags().BoolVar(&transcript, "transcript", false, "print the run's transcript")
+	w.AddCommand(list, given, &cobra.Command{
+		Use:   "stop <work>",
+		Short: "Stop a Work now: its runs are killed, its waits leave the inbox, and it ends stopped",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var out struct{ Stopped string }
-			if err := do(cmd, http.MethodPost, client.StopControl(args[0]).Path, nil, &out); err != nil {
-				return err
-			}
-			if out.Stopped == "intake" {
-				fmt.Fprintf(cmd.OutOrStdout(), "the later look of %s is cancelled\n", args[0])
-				return nil
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "stopped: %s\n", args[0])
-			return nil
+			return post(cmd, "/v1/work/"+url.PathEscape(args[0])+"/stop", nil, "stopped: "+args[0])
 		},
 	})
 	return w

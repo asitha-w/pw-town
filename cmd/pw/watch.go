@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
-	"github.com/asitha-w/pw-town/internal/flow"
 )
 
 type defRow struct {
@@ -129,37 +128,6 @@ func newWatch() *cobra.Command {
 						printTrial(out, d.Trial, tr)
 					}
 				}
-			}
-			return nil
-		},
-	}, &cobra.Command{
-		Use: "runs <name> [run id]", Short: "A watch's last runs, newest first; with a run id, what that run printed", Args: cobra.RangeArgs(1, 2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			wi, err := get(cmd, args[0])
-			if err != nil {
-				return err
-			}
-			out := cmd.OutOrStdout()
-			for _, r := range wi.Runs {
-				if len(args) == 2 {
-					if r.ID == args[1] {
-						fmt.Fprint(out, r.Output)
-						if r.Error != "" {
-							fmt.Fprintf(out, "error: %s\n", r.Error)
-						}
-						return nil
-					}
-					continue
-				}
-				state := "ok"
-				if !r.OK {
-					state = "FAILED"
-				}
-				fmt.Fprintf(out, "%s  %-5s %-6s %d found, %d opened, %d resolved  %s\n", r.At.Local().Format("01-02 15:04:05"), r.Kind, state,
-					r.Findings, r.Opened, r.Resolved, r.ID)
-			}
-			if len(args) == 2 {
-				return exitErr(ExitError, "no run %s in the history of %s (the newest %d are kept)", args[1], args[0], flow.KeepRuns)
 			}
 			return nil
 		},

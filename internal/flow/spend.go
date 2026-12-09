@@ -6,11 +6,12 @@ package flow
 import (
 	"context"
 
-	"github.com/asitha-w/pw-town/internal/inbox"
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
+
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// Halt reasons (investigations.stop_reason, tasks.fail_reason).
+// Halt reasons: why a Work stopped, or a run did not start.
 const (
 	HaltKill  = "kill-switch"
 	HaltSpend = "spend-limit"
@@ -19,7 +20,7 @@ const (
 // Halt says why no new agent work may start: HaltKill while the town is stopped (pw stop),
 // HaltSpend when today's spend (UTC) of the town, or of the watch the work is for, has reached its
 // limit (the page and pw now show that as the problem spend-over). "" lets the work start.
-func (c *Core) Halt(ctx context.Context, q inbox.Q, watch string) (string, error) {
+func (c *Core) Halt(ctx context.Context, q dbos.Querier, watch string) (string, error) {
 	var stopped bool
 	var town, wday float64
 	var day string
