@@ -55,5 +55,11 @@ pw doctor
 
 ## Updating
 
-Run step 1 again, then `pw up` in the town folder. A town keeps its token, its connections and its
-data through every update.
+Get the new source and build it, then `pw up` in the town folder:
+
+```sh
+git -C ~/.cache/pw-town/src pull --ff-only
+PW_FROM_SOURCE=1 PW_SRC=~/.cache/pw-town/src sh ~/.cache/pw-town/src/install.sh
+```
+
+A town keeps its token, its connections and its data through every update.

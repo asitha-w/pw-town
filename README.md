@@ -21,7 +21,8 @@ Cheap when it's quiet, careful when it's not.
 3. **Connections in your words.** A tool, a login and an agreement you write, plus a never list
    enforced by a hook. Every command is recorded. The login is the only hard limit.
 4. **The second time is cheaper.** Answers go into a knowledge graph that every agent searches first.
-   The Mayor writes playbooks from real work; you mark them reviewed.
+   The Mayor writes playbooks from real work; you mark them reviewed
+   (`pw know set playbook/<slug> reviewed=true`).
 5. **The Doctor.** Checks every login, says plainly when one can write, and repairs what it can,
    such as a dropped port-forward. No model.
 6. **Durable execution, on DBOS.** Every investigation, step and watch run is a
@@ -112,9 +113,10 @@ takes `--help`.
 
 | To | Commands |
 |---|---|
-| set up and run | `init`, `skill install`, `secret claude`, `connection add\|login\|list\|check`, `config get\|set\|validate\|diff\|apply`, `up`, `down`, `doctor`, `stop`, `start` |
-| see | `status`, `now`, `view`, `inbox`, `threads`, `thread`, `themes`, `work`, `know`, `id` |
-| work | `ask`, `reply`, `plan`, `answer`, `x`, `role`, `watch` |
+| set up and run | `init`, `skill install`, `secret claude`, `connection add\|login\|list\|check`, `config get\|set\|validate\|diff\|apply\|add-runner`, `up`, `down`, `runner restart`, `doctor`, `stop`, `start`, `clear` |
+| see | `status`, `now`, `view`, `inbox`, `threads`, `thread`, `themes`, `work`, `know`, `id`, `version` |
+| work | `ask`, `reply`, `plan`, `answer`, `x`, `role`, `watch`, `job` |
+| run by agents and the town itself | `result`, `question`, `core`, `runner` |
 
 ```sh
 pw ask "why do pods in shop restart?"     # an investigation; the answer comes to your inbox
@@ -122,6 +124,8 @@ pw watch propose crashloops.py            # trial a watch and ask for your appro
 pw now                                    # what needs you, trouble, what is running
 pw stop                                   # the kill switch: every agent stops now
 ```
+
+Each inbox item has a short id (`N4`); `pw inbox show`, `pw inbox done` and `pw reply` take it.
 
 The town's page (`pw view`) is read-only and bound to `127.0.0.1`. Its Documentation tab is the
 manual, written against the live town.

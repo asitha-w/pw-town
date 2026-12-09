@@ -30,7 +30,7 @@ connections:
     context: prod-aks
 agents:
   mayor:
-    model: sonnet
+    model: opus
   worker:
     model: sonnet
     max_turns: 30

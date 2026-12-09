@@ -99,9 +99,9 @@ func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 func ShellEnv(dir string, c *town.Config) []string {
 	env := BaseEnv()
 	var kube, never []string
-	for name, id := range c.Connections {
+	for name, cn := range c.Connections {
 		base := filepath.Join(dir, town.ConnectionDir(name))
-		switch id.Tool {
+		switch cn.Tool {
 		case "kubectl":
 			kube = append(kube, filepath.Join(base, "kubeconfig"))
 		case "az":
@@ -113,10 +113,10 @@ func ShellEnv(dir string, c *town.Config) []string {
 		case "gcx":
 			env = append(env, "GCX_CONFIG="+filepath.Join(base, town.ConnectionFile("gcx")))
 		}
-		_, n := id.Terms()
+		_, n := cn.Terms()
 		for _, e := range n {
-			if id.Context != "" { // one context's list does not stop the same tool on another
-				e += " @" + id.Context
+			if cn.Context != "" { // one context's list does not stop the same tool on another
+				e += " @" + cn.Context
 			}
 			never = append(never, e)
 		}

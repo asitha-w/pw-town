@@ -74,10 +74,10 @@ func newX() *cobra.Command {
 // names it, and records the call with the core. connection "" is the town's only connection for the tool.
 func runAs(cmd *cobra.Command, dir string, cfg *town.Config, connection string, argv []string, reason string, timeout time.Duration) (client.Call, error) {
 	var never, found []string
-	for name, id := range cfg.Connections {
-		_, n := id.Terms()
+	for name, cn := range cfg.Connections {
+		_, n := cn.Terms()
 		never = append(never, n...)
-		if id.Tool == argv[0] {
+		if cn.Tool == argv[0] {
 			found = append(found, name)
 		}
 	}

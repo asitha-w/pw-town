@@ -1,8 +1,8 @@
 package api
 
-// What a Needs-you row asks about, in full: who asked and why, the exact
-// command or script or plan, and what acting does. Read from the tables and, for a refused call,
-// from its askTool event, as GET /v1/calls/{id} does.
+// What a Needs-you row asks about, in full: who asked, the watch to approve (its schedule, output,
+// connections, the lines that run a tool, its trial) or the round of steps the Mayor proposes.
+// Read from town.defs and town.tasks.
 
 import (
 	"context"

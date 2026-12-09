@@ -1,2 +1,3 @@
-// Package know holds Town knowledge: types and ownership, nodes, entries, edges, hybrid search, trail, import and export.
+// Package know holds Town knowledge: types and ownership, nodes, entries, edges, search, playbooks
+// and import.
 package know

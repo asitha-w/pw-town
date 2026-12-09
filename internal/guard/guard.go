@@ -14,14 +14,18 @@ import (
 func Guard(in []byte) []byte { return deny(guardReason(in)) }
 
 // GuardShell is the hook of a worker that runs with the overseer's shell: any tool and any command
-// but one that breaks a connection's never list. It returns the hook's stdout and the entry broken.
+// but one that breaks a connection's never list. Like Guard it fails closed: input it cannot parse
+// is denied, since an unread command would pass every never list. It returns the hook's stdout and
+// the entry broken.
 func GuardShell(in []byte, never []string) ([]byte, string) {
 	var h struct {
 		ToolInput struct {
 			Command string `json:"command"`
 		} `json:"tool_input"`
 	}
-	json.Unmarshal(in, &h)
+	if json.Unmarshal(in, &h) != nil {
+		return deny("unreadable hook input"), ""
+	}
 	n := Breaks(h.ToolInput.Command, never)
 	if n == "" {
 		return nil, ""
@@ -218,22 +222,4 @@ func onePW(cmd string) error {
 		return errors.New("first word is not pw")
 	}
 	return nil
-}
-
-// AuthFailed reports whether a command that exited with code failed because the connection's login is
-// missing or expired, by the tool's own signal.
-func AuthFailed(tool string, code int, stderr string) bool {
-	switch {
-	case code == 0:
-		return false
-	case tool == "kubectl":
-		return strings.Contains(stderr, "Unauthorized") || strings.Contains(stderr, "must be logged in")
-	case tool == "az":
-		return strings.Contains(stderr, "AADSTS") || strings.Contains(stderr, "az login")
-	case tool == "gh":
-		return code == 4
-	case tool == "gcx":
-		return strings.Contains(stderr, "401") || strings.Contains(stderr, "Unauthorized")
-	}
-	return false
 }

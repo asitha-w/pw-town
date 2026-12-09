@@ -1,11 +1,16 @@
 #!/bin/sh
-# install.sh: install pw for this OS and chip into ~/.local/bin, checksum verified, no sudo.
-# Run twice, it changes nothing the second time.
+# install.sh: install pw for this OS and chip into ~/.local/bin, no sudo. Run twice, it changes
+# nothing the second time.
+#
+# Today, build from source: there is no release yet.
+#
+#   PW_FROM_SOURCE=1 sh install.sh     build pw and the town's image from a checkout (needs Docker;
+#                                      Go is used when present). PW_SRC=<checkout>, else a clone.
+#
+# Once a release exists, it can also download one, checksum verified:
 #
 #   sh install.sh                      the latest release
 #   PW_VERSION=v0.1.0 sh install.sh    a given release
-#   PW_FROM_SOURCE=1 sh install.sh     build pw and the town's image from a checkout (needs Docker;
-#                                      Go is used when present). PW_SRC=<checkout>, else a clone.
 #
 # Linux and macOS alike; the only difference is the checksum tool (sha256sum or shasum -a 256).
 set -eu

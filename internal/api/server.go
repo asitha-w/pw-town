@@ -25,7 +25,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/view"
 )
 
-// Server is the core's HTTP API: the one door (P7).
+// Server is the core's HTTP API: the one door to the town's state.
 type Server struct {
 	Pool    *pgxpool.Pool
 	Tokens  Tokens
@@ -39,7 +39,7 @@ type Server struct {
 	Core     *flow.Core   // the core's workflows
 	Town     *town.Config // town.yaml as the core loaded it
 	Dir      string       // the town folder
-	// OnHeartbeat runs after a runner's heartbeat is stored (M3: wake Threads waiting for it).
+	// OnHeartbeat runs after a runner's heartbeat is stored (it wakes investigations waiting for that runner).
 	OnHeartbeat func(context.Context, client.Heartbeat)
 	Started     time.Time  // when the core started serving
 	hall        hall       // the Town Hall's cache and stream (townhall.go)
@@ -290,18 +290,6 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 	if err := store.Migrate(ctx, pool); err != nil {
 		pool.Close()
 		return nil, nil, err
-	}
-	if old, err := store.OldThreadShape(ctx, pool); err != nil || old {
-		if err == nil {
-			if c.Log != nil {
-				c.Log.Info("the town keeps its threads under their old name (town.cases): moving them to town.threads, once")
-			}
-			err = store.MoveThreads(ctx, pool)
-		}
-		if err != nil {
-			pool.Close()
-			return nil, nil, err
-		}
 	}
 	if err := know.LoadBuiltins(ctx, pool); err != nil {
 		pool.Close()

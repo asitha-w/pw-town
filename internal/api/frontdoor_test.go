@@ -113,7 +113,7 @@ func TestFrontDoor(t *testing.T) {
 	if err := l.srv.Core.SyncSchedules(ctx); err != nil {
 		t.Fatal(err)
 	}
-	tick, err := dbos.TriggerSchedule[string](d, flow.ScheduleName("zoo"))
+	tick, err := dbos.TriggerSchedule[string](d, flow.WatchSchedule("zoo"))
 	if err == nil {
 		_, err = tick.GetResult(dbos.WithHandleTimeout(90 * time.Second))
 	}

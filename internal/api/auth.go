@@ -18,10 +18,9 @@ import (
 	"github.com/asitha-w/pw-town/internal/view"
 )
 
-// Roles. Session and Runner are role tokens whose hashes sit in
-// tokens.json; Task tokens are minted per task (town.tasks.token_hash); View is a tokenless GET
-// from this machine. Overseer has no token: an overseer route takes the Mayor's token and a signed grant,
-// and the signature is the proof. Anyone marks the one route without auth (/health).
+// Roles. Session and Runner are role tokens whose hashes sit in tokens.json; Task tokens are
+// minted per task (town.tasks.token_hash) and live while the task runs; View is a tokenless GET
+// from this machine. Anyone marks the one route without auth (/health).
 const (
 	Session = "session"
 	Runner  = "runner"
@@ -100,8 +99,8 @@ func Who(r *http.Request) client.Principal {
 	return p
 }
 
-// guard wraps h with authentication and the route's roles. A route listing Overseer also takes
-// the Mayor's token; its handler must check the signed grant.
+// guard wraps h with authentication and the route's roles; a View may only GET, and a watch run's
+// task token only makes tool calls and reads knowledge.
 func (s *Server) guard(roles []string, h http.HandlerFunc) http.HandlerFunc {
 	if slices.Contains(roles, Anyone) {
 		return h

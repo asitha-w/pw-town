@@ -2,6 +2,7 @@ package guard
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -94,6 +95,28 @@ func TestBreaksContext(t *testing.T) {
 	} {
 		if got := Breaks(cmd, never); got != want {
 			t.Errorf("%s: %q, want %q", cmd, got, want)
+		}
+	}
+}
+
+// TestGuardShell: the worker's hook allows any command off the never lists and refuses what it
+// cannot read, as the Mayor's does.
+func TestGuardShell(t *testing.T) {
+	never := []string{"kubectl delete"}
+	in := func(cmd string) []byte {
+		b, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}})
+		return b
+	}
+	if out, n := GuardShell(in("kubectl get pods"), never); out != nil || n != "" {
+		t.Errorf("kubectl get pods: refused (%s)", out)
+	}
+	if out, n := GuardShell(in("kubectl delete pod x"), never); out == nil || n != "kubectl delete" {
+		t.Errorf("kubectl delete: allowed or wrong entry %q", n)
+	}
+	for _, bad := range []string{"{", "", `{"tool_input": "kubectl delete pod x"}`} {
+		out, _ := GuardShell([]byte(bad), never)
+		if out == nil || !strings.Contains(string(out), "unreadable hook input") {
+			t.Errorf("%q: %s, want a refusal", bad, out)
 		}
 	}
 }

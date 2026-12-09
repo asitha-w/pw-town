@@ -331,7 +331,7 @@ func (s *Server) wakeRunnerWaits(ctx context.Context, hb client.Heartbeat) {
 	}
 }
 
-// threadSeen is pw thread seen (or close): the overseer has read the Thread. The mark stays while the
+// threadSeen is pw thread seen: the overseer has read the Thread. The mark stays while the
 // Thread is live and its finding's state holds; the town takes it away when there is something new
 // to read. The Thread's open inbox rows that nothing waits on are read with it (an answer's row
 // accepted, a watch's seen); a question or plan an investigation waits on stays open, and a running

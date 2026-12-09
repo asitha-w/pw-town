@@ -13,9 +13,9 @@ import (
 	"github.com/asitha-w/pw-town/internal/watch"
 )
 
-// ScheduleName is a watch's DBOS schedule; JobSchedule a job's.
-func ScheduleName(watchName string) string { return "watch:" + watchName }
-func JobSchedule(job string) string        { return "job:" + job }
+// WatchSchedule is a watch's DBOS schedule; JobSchedule a job's.
+func WatchSchedule(watchName string) string { return "watch:" + watchName }
+func JobSchedule(job string) string         { return "job:" + job }
 
 // schedCtx is a schedule's target: a watch (its probe), or a job (intake, with the job's goal).
 type schedCtx struct {
@@ -80,7 +80,7 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 				ws = append(ws, l)
 			}
 		} else if s, err := watch.Parse(body); err == nil {
-			l.every, l.sched, l.kind = s.Every, ScheduleName(l.name), ""
+			l.every, l.sched, l.kind = s.Every, WatchSchedule(l.name), ""
 			ws = append(ws, l)
 		}
 		return nil

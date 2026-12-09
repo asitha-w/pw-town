@@ -84,10 +84,10 @@ func TestTraceFinished(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := l.srv.Core.F.Ctx
-	if err := dbos.PauseSchedule(d, flow.ScheduleName("zoo")); err != nil { // only the test's triggers fire
+	if err := dbos.PauseSchedule(d, flow.WatchSchedule("zoo")); err != nil { // only the test's triggers fire
 		t.Fatal(err)
 	}
-	h, err := dbos.TriggerSchedule[string](d, flow.ScheduleName("zoo"))
+	h, err := dbos.TriggerSchedule[string](d, flow.WatchSchedule("zoo"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestTraceFinished(t *testing.T) {
 
 	// the watch's own Thread gains workflows every tick: past the cap, the newest show, the rest are counted
 	for range 2 {
-		h, err := dbos.TriggerSchedule[string](d, flow.ScheduleName("zoo"))
+		h, err := dbos.TriggerSchedule[string](d, flow.WatchSchedule("zoo"))
 		if err == nil {
 			_, err = h.GetResult(dbos.WithHandleTimeout(90 * time.Second))
 		}

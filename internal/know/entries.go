@@ -41,16 +41,21 @@ func AddEntry(ctx context.Context, pool DB, writer, ref string, in client.KnowEn
 		if err := Check(t, writer, []string{in.Section}); err != nil {
 			return err
 		}
-		rows, _ := tx.Query(ctx, `INSERT INTO knowledge.entries (node_id, section, text, ref, by, key, at)
+		rows, err := tx.Query(ctx, `INSERT INTO knowledge.entries (node_id, section, text, ref, by, key, at)
 			VALUES ($1, $2, $3, nullif($4, ''), $5, nullif($6, ''), coalesce($7, now())) ON CONFLICT (key) DO NOTHING RETURNING `+entryCols,
 			n.ID, in.Section, in.Text, in.Ref, writer, in.Key, in.At)
+		if err != nil {
+			return err
+		}
 		if e, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[client.KnowEntry]); err == nil {
 			return touch(ctx, tx, n.ID, writer)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		rows, _ = tx.Query(ctx, `SELECT `+entryCols+` FROM knowledge.entries WHERE key = $1`, in.Key)
+		if rows, err = tx.Query(ctx, `SELECT `+entryCols+` FROM knowledge.entries WHERE key = $1`, in.Key); err != nil {
+			return err
+		}
 		e, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[client.KnowEntry])
 		e.Replayed = true
 		return err
@@ -67,9 +72,12 @@ func Entries(ctx context.Context, pool *pgxpool.Pool, ref, section string, n int
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := pool.Query(ctx, `SELECT * FROM (SELECT `+entryCols+` FROM knowledge.entries
+	rows, err := pool.Query(ctx, `SELECT * FROM (SELECT `+entryCols+` FROM knowledge.entries
 		WHERE node_id = $1 AND ($2 = '' OR section = $2) ORDER BY at DESC, id DESC LIMIT nullif($3, 0)) e
 		ORDER BY at, id`, id, section, n)
+	if err != nil {
+		return nil, fmt.Errorf("entries of %s: %w", id, err)
+	}
 	es, err := pgx.CollectRows(rows, pgx.RowToStructByPos[client.KnowEntry])
 	if err != nil {
 		return nil, fmt.Errorf("entries of %s: %w", id, err)

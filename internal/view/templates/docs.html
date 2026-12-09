@@ -124,7 +124,7 @@ loop:
 <pre class="quote tall">{{.Ref.Settings}}</pre>
 <table><tr><th>Setting</th><th>What it does</th></tr>
 <tr><td><code>autonomy</code></td><td><code>extension</code>: the Mayor asks you before each further round. <code>autonomous</code>: it runs the next round without asking.</td></tr>
-<tr><td><code>agents.mayor.model</code>, <code>agents.worker.model</code></td><td>The model the Mayor and the workers run on. A role may name its own (<code># model:</code>). The Config page shows who runs on what and what each model was used for today.</td></tr>
+<tr><td><code>agents.mayor.model</code>, <code>agents.worker.model</code></td><td>The model the Mayor and the workers run on: by default <code>opus</code> for the Mayor, which takes few turns and whose plan the workers' runs follow, and <code>sonnet</code> for workers. A role may name its own (<code># model:</code>). The Config page shows who runs on what and what each model was used for today.</td></tr>
 <tr><td><code>watermark</code></td><td>One line the workers end every pull request, issue and comment with, followed by the Thread's id, so others see what came from the town and you can trace it back. Parts are separated by colons: <code>me:Platform Watch</code>. Empty: no line.</td></tr>
 <tr><td><code>limits.run_usd</code></td><td>The most one agent run may spend.</td></tr>
 <tr><td><code>limits.investigation_usd</code></td><td>The most one investigation may spend over all its rounds.</td></tr>
@@ -164,7 +164,7 @@ pw threads --state gone            the gone ones
 pw threads --unseen                only what you have not seen
 pw thread show &lt;thread&gt;             one Thread in full
 pw thread say &lt;thread&gt; "&lt;words&gt;"    tell the Mayor something
-pw thread seen &lt;thread&gt;             mark it seen (pw thread close does the same)
+pw thread seen &lt;thread&gt;             mark it seen
 pw thread reinvestigate &lt;thread&gt;    ask again: a failed investigation runs again from the step that failed, a stopped one is replaced</pre>
 <p>Seeing a Thread accepts its answer and settles its notices; a question or plan an investigation waits on stays in the inbox, and a running investigation goes on.</p>
 {{end}}
@@ -205,7 +205,7 @@ pw config apply</pre>
 <h3>How to tell agents apart</h3>
 <table><tr><th>What</th><th>Example</th><th>Meaning</th></tr>
 <tr><td>short id</td><td><code>A12</code></td><td>The handle. A number from Postgres, one per agent task. Use it when you talk about the run.</td></tr>
-<tr><td>name</td><td><code>redpanda-find-lagging-sink</code></td><td>The label: <code>&lt;domain&gt;-&lt;goal&gt;</code>. The Mayor writes it in the plan. For a watch's responder the town builds it from the watch and the finding's key. Names may repeat.</td></tr>
+<tr><td>name</td><td><code>shop-find-crash-loop</code></td><td>The label: <code>&lt;domain&gt;-&lt;goal&gt;</code>. The Mayor writes it in the plan. For a watch's responder the town builds it from the watch and the finding's key. Names may repeat.</td></tr>
 <tr><td>task id</td><td><code>ik1267z.v1.A.1</code></td><td>The key in the database: investigation, plan version, step, attempt.</td></tr>
 </table>
 <h3>What an agent does first</h3>
@@ -235,7 +235,7 @@ pw role retire &lt;name&gt;</pre>
 {{define "doc-inbox"}}
 <p>The inbox is the one place where the town waits for you, and it holds only what asks you to act. Each item is one of three kinds, and its title opens with it; each row carries the command that settles it.</p>
 <table><tr><th>Kind</th><th>What it is</th><th>What settles it</th></tr>
-<tr><td>approval</td><td>Something the town may not do on its own: a new or changed watch with its trial run, a refused call, a power change; or an answer or a watch that asks you to approve a thing.</td><td><code>pw watch approve &lt;name&gt;</code>, or what its first line says, then <code>pw inbox done &lt;rq&gt;</code></td></tr>
+<tr><td>approval</td><td>Something the town may not do on its own: a new or changed watch with its trial run, a refused call, a power change; or an answer or a watch that asks you to approve a thing.</td><td><code>pw watch approve &lt;name&gt;</code> or <code>pw job approve &lt;name&gt;</code>, or what its first line says, then <code>pw inbox done &lt;rq&gt;</code></td></tr>
 <tr><td>merge</td><td>A pull request is ready for you to merge.</td><td>Merge it (the item links it), then <code>pw inbox done &lt;rq&gt;</code></td></tr>
 <tr><td>direction</td><td>The town needs your word to go on: a question from an agent, a plan or another round, a runner to start, or a decision an answer or a watch hands you.</td><td><code>pw reply &lt;rq&gt; "&lt;text&gt;"</code>, <code>pw plan ok|stop|submit</code>, <code>pw up</code>, or what its first line says</td></tr>
 </table>
@@ -354,7 +354,7 @@ pw config set connections.grafana.check "gcx datasources list"   a check of your
 <table><tr><th>Table</th><th>Holds</th></tr>
 <tr><td><code>knowledge.nodes</code></td><td>One thing: id <code>&lt;type&gt;/&lt;slug&gt;</code>, a title, a one-line state (300 characters at most), free fields, a version, when it was made and last changed.</td></tr>
 <tr><td><code>knowledge.entries</code></td><td>A node's history: <code>decision</code>, <code>context</code> or <code>log</code> lines, each with its time. Lines are added, never changed.</td></tr>
-<tr><td><code>knowledge.edges</code></td><td>Links: source, relation, destination. <code>work/x concerns system/redpanda</code>.</td></tr>
+<tr><td><code>knowledge.edges</code></td><td>Links: source, relation, destination. <code>work/x concerns system/shop</code>.</td></tr>
 <tr><td><code>knowledge.types</code></td><td>The rules of each type: its fields, who may write each field, its relations.</td></tr>
 </table>
 <h3>Time</h3>
@@ -388,8 +388,8 @@ pw know import &lt;bundle dir&gt;     bring in a folder of markdown nodes</pre>
 <tr><td>meaning</td><td>Nodes close in meaning, for nodes that have an embedding.</td></tr>
 </table>
 <p>A node folded into a digest is left out unless you ask for it.</p>
-<div class="label">in your session</div><pre class="quote">pw know find "redpanda consumer lag"
-pw know find "redpanda consumer lag" --since 24h     also 7d, 30d
+<div class="label">in your session</div><pre class="quote">pw know find "shop api restarts"
+pw know find "shop api restarts" --since 24h     also 7d, 30d
 pw know find "..." --type playbook
 pw know find "..." --folded                           also nodes folded into a digest</pre>
 <p>The Knowledge page filters the same graph by type, stage, last activity and system.</p>
@@ -438,16 +438,19 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 <tr><td><code>W3</code></td><td>a watch</td><td>its name, <code>gh-new</code></td></tr>
 <tr><td><code>I4</code></td><td>an investigation</td><td><code>ik1267z</code></td></tr>
 <tr><td><code>P1</code></td><td>a role</td><td>its name</td></tr>
+<tr><td><code>J2</code></td><td>a job</td><td>its name</td></tr>
 <tr><td><code>C2</code></td><td>a connection's agreement</td><td>the same</td></tr>
 <tr><td><code>H9</code></td><td>a health report</td><td>the same</td></tr>
 <tr><td><code>N7</code></td><td>an inbox item for you</td><td>what it asks and about what: <code>merge-shop-12</code></td></tr>
 <tr><td></td><td>a Thread</td><td>what it is about: <code>th-shop-12</code> (a pull request or issue: repository and number), <code>th-disk-filling-volume-data-1</code> (a watch's finding), <code>th-why-is-the-shop-slow</code> (a title); commands also take it without <code>th-</code></td></tr>
 <tr><td></td><td>an inbox item</td><td>what it asks and about what: <code>merge-shop-12</code>, <code>approve-watch-gh-old</code>, <code>direction-why-is-the-shop-slow</code>; a second one about the same thing gets <code>-2</code></td></tr>
 <tr><td></td><td>a tool call</td><td><code>call-…</code></td></tr>
-<tr><td></td><td>a knowledge node</td><td><code>system/redpanda</code></td></tr>
+<tr><td></td><td>a knowledge node</td><td><code>system/shop</code></td></tr>
+<tr><td></td><td>the town</td><td><code>twn-</code> and six letters or digits, made by <code>pw init</code></td></tr>
+<tr><td></td><td>a token</td><td><code>pws_</code> your session's, <code>pwr_</code> a runner's, <code>pwt_</code> one task's, which works only while the task runs</td></tr>
 </table>
 <div class="label">in your session</div><pre class="quote">pw id A12                what a short id stands for
-pw plan stop I4          plan, work, watch and answer take a short id
+pw plan stop I4          plan, work, watch, job, role and answer take a short id
 pw inbox done N7         inbox show, inbox done and reply take an item's
 pw watch pause W3</pre>
 {{end}}
@@ -474,9 +477,10 @@ pw watch pause W3</pre>
 {{define "doc-cli"}}
 <p>You talk to the town through your Claude Code session (the <code>/pw</code> skill), which runs these for you. Each takes <code>--help</code>.</p>
 <table><tr><th>To</th><th>Commands</th></tr>
-<tr><td>set up and run</td><td><code>init</code>, <code>skill install</code>, <code>secret claude</code>, <code>connection add|login|list|check</code>, <code>config get|set|validate|diff|apply</code>, <code>up</code>, <code>down</code>, <code>doctor</code>, <code>stop</code>, <code>start</code></td></tr>
-<tr><td>see</td><td><code>status</code>, <code>now</code>, <code>view</code>, <code>inbox</code>, <code>threads</code>, <code>thread</code>, <code>work</code>, <code>know</code>, <code>id</code></td></tr>
-<tr><td>work</td><td><code>ask</code>, <code>reply</code>, <code>plan</code>, <code>answer</code>, <code>x</code>, <code>role</code>, <code>watch</code></td></tr>
+<tr><td>set up and run</td><td><code>init</code>, <code>skill install</code>, <code>secret claude</code>, <code>connection add|login|list|check</code>, <code>config get|set|validate|diff|apply|add-runner</code>, <code>up</code>, <code>down</code>, <code>runner restart</code>, <code>doctor</code>, <code>stop</code>, <code>start</code>, <code>clear</code></td></tr>
+<tr><td>see</td><td><code>status</code>, <code>now</code>, <code>view</code>, <code>inbox</code>, <code>threads</code>, <code>thread</code>, <code>themes</code>, <code>work</code>, <code>know</code>, <code>id</code>, <code>version</code></td></tr>
+<tr><td>work</td><td><code>ask</code>, <code>reply</code>, <code>plan</code>, <code>answer</code>, <code>x</code>, <code>role</code>, <code>watch</code>, <code>job</code></td></tr>
+<tr><td>run by agents and the town itself</td><td><code>result</code>, <code>question</code>, <code>core</code>, <code>runner</code></td></tr>
 </table>
 <p>From a session in another folder, prefix a command with <code>PW_TOWN=&lt;the town folder&gt;</code>.</p>
 {{end}}

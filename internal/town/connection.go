@@ -85,13 +85,13 @@ func LoginEnv(dir, name, tool string) []string {
 
 // WithConnection returns a copy of c holding connection name on the first local runner, which then
 // serves tools:<name>.
-func (c *Config) WithConnection(name string, id Connection) (*Config, error) {
+func (c *Config) WithConnection(name string, cn Connection) (*Config, error) {
 	n := *c
 	n.Connections = map[string]Connection{}
 	for k, v := range c.Connections {
 		n.Connections[k] = v
 	}
-	n.Connections[name] = id
+	n.Connections[name] = cn
 	m, err := n.tree()
 	if err != nil {
 		return nil, err
@@ -100,12 +100,12 @@ func (c *Config) WithConnection(name string, id Connection) (*Config, error) {
 }
 
 // ConnectionAccount is a short live check of a connection's login, for messages.
-func ConnectionAccount(dir, name string, id Connection) (string, error) {
+func ConnectionAccount(dir, name string, cn Connection) (string, error) {
 	base := filepath.Join(dir, ConnectionDir(name))
 	var cmd *exec.Cmd
-	switch id.Tool {
+	switch cn.Tool {
 	case "kubectl":
-		cmd = exec.Command("kubectl", "auth", "whoami", "-o", "jsonpath={.status.userInfo.username}", "--context", id.Context)
+		cmd = exec.Command("kubectl", "auth", "whoami", "-o", "jsonpath={.status.userInfo.username}", "--context", cn.Context)
 		cmd.Env = append(os.Environ(), "KUBECONFIG="+filepath.Join(base, "kubeconfig"))
 	case "az":
 		cmd = exec.Command("az", "account", "show", "--query", "user.name", "-o", "tsv")
@@ -114,10 +114,10 @@ func ConnectionAccount(dir, name string, id Connection) (string, error) {
 		cmd = exec.Command("gh", "api", "user", "--jq", ".login")
 		cmd.Env = append(os.Environ(), LoginEnv(dir, name, "gh")...)
 	case "gcx":
-		cmd = exec.Command("gcx", "config", "current-context", "--context", id.Context)
+		cmd = exec.Command("gcx", "config", "current-context", "--context", cn.Context)
 		cmd.Env = append(os.Environ(), "GCX_CONFIG="+filepath.Join(base, ConnectionFile("gcx")))
 	default:
-		return "", fmt.Errorf("unknown tool %s", id.Tool)
+		return "", fmt.Errorf("unknown tool %s", cn.Tool)
 	}
 	out, err := cmd.CombinedOutput()
 	return string(bytes.TrimSpace(out)), err

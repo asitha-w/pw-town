@@ -13,9 +13,6 @@ import (
 	"time"
 )
 
-// Kind is the defs kind of a watch.
-const Kind = "watch"
-
 // Guards no header can lift: a watch must not hammer what it watches nor flood the town.
 const (
 	MinEvery       = time.Minute

@@ -6,8 +6,12 @@ import (
 	"time"
 )
 
-// JobKind is the defs kind of a job.
-const JobKind = "job"
+// The kinds of town.defs: what a definition is. Each has its own short id letter (W, P, J).
+const (
+	WatchKind = "watch"
+	RoleKind  = "role"
+	JobKind   = "job"
+)
 
 // A job is standing work with no script: a goal for a worker of one role, on a schedule. It is new
 // reach, so the overseer approves it as a watch is approved; each run goes through intake onto

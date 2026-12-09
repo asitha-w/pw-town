@@ -30,7 +30,7 @@ func Describe(ctx context.Context, pool *pgxpool.Pool, ref string) (*client.Know
 		return nil, err
 	}
 	d := &client.KnowDescribe{Node: *n, Out: map[string][]string{}, In: map[string][]string{}}
-	// in the order they were made, which is the order import keeps and export writes
+	// in the order they were made, which is the order import keeps
 	rows, err := pool.Query(ctx, `SELECT true, rel, dst, at FROM knowledge.edges WHERE src = $1
 		UNION ALL SELECT false, rel, src, at FROM knowledge.edges WHERE dst = $1 ORDER BY 2, 4, 3`, n.ID)
 	if err != nil {

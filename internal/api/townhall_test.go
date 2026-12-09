@@ -484,8 +484,8 @@ func TestInvestigationsTab(t *testing.T) {
 	}
 }
 
-// Short ids: a task, a watch and an investigation each get one by trigger when their row is made;
-// a watch keeps its id over versions; the snapshot carries them and GET /v1/short resolves them.
+// Short ids: a task, a watch, a role, a job and an investigation each get one by trigger when their
+// row is made, a job its own letter and not a role's; a watch keeps its id over versions; the snapshot carries them and GET /v1/short resolves them.
 func TestShortIDs(t *testing.T) {
 	s, c := hallServer(t)
 	sqlExec(t, s,
@@ -496,7 +496,9 @@ func TestShortIDs(t *testing.T) {
 		`insert into town.tasks (id, kind, queue, token_hash, expires_at) values ('watch-w-1', 'watch', 'watches', 'x', now())`,
 		`insert into town.defs (kind, name, version, body, header, state, proposed_by, approved_at) values
 		   ('watch', 'w', 1, '', '{"every": 600000000000}', 'retired', 'session', now()),
-		   ('watch', 'w', 2, '', '{"every": 600000000000}', 'active', 'session', now())`)
+		   ('watch', 'w', 2, '', '{"every": 600000000000}', 'active', 'session', now()),
+		   ('role', 'sre', 1, '', '{}', 'active', 'session', now()),
+		   ('job', 'budget', 1, '', '{}', 'proposed', 'session', null)`)
 	th := getHall(t, c)
 	if len(th.Agents.Rows) != 1 || th.Agents.Rows[0].Short != "A1" {
 		t.Fatalf("agents: %+v, want the task as A1", th.Agents.Rows)
@@ -507,7 +509,8 @@ func TestShortIDs(t *testing.T) {
 	if len(th.Investigations) != 1 || th.Investigations[0].Short != "I1" {
 		t.Fatalf("investigations: %+v, want I1", th.Investigations)
 	}
-	for short, want := range map[string]string{"a1": "agent ik1.v1.a.1", "R1": "run watch-w-1", "W1": "watch w", "I1": "investigation ik1"} {
+	for short, want := range map[string]string{"a1": "agent ik1.v1.a.1", "R1": "run watch-w-1", "W1": "watch w", "I1": "investigation ik1",
+		"P1": "role sre", "J1": "job budget"} {
 		var x client.ShortID
 		if _, err := c.Do(context.Background(), http.MethodGet, "/v1/short/"+short, nil, &x); err != nil || x.Kind+" "+x.Ref != want {
 			t.Errorf("%s: %+v, err %v; want %s", short, x, err, want)

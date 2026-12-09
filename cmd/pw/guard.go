@@ -39,7 +39,12 @@ func newGuardBash() *cobra.Command {
 					Stderr string `json:"stderr"`
 				} `json:"tool_response"`
 			}
-			json.Unmarshal(in, &h)
+			if json.Unmarshal(in, &h) != nil {
+				// the event is unknown too: refuse, as GuardShell does for input it cannot read
+				out, _ := guard.GuardShell(in, never)
+				fmt.Fprintln(cmd.OutOrStdout(), string(out))
+				return nil
+			}
 			if h.Tool != "Bash" {
 				return nil
 			}

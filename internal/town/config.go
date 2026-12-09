@@ -1,5 +1,3 @@
-// Package town is the town folder: town.yaml's schema, init and discovery,
-// config editing and apply, the CLI side of doctor, debug and prime.
 package town
 
 import (
@@ -112,12 +110,12 @@ var terms = map[string]struct {
 }
 
 // Terms is the connection's agreement and never list, with the tool's defaults.
-func (i Connection) Terms() (string, []string) {
-	t := terms[i.Tool]
-	if len(i.Never) > 0 {
-		t.never = i.Never
+func (cn Connection) Terms() (string, []string) {
+	t := terms[cn.Tool]
+	if len(cn.Never) > 0 {
+		t.never = cn.Never
 	}
-	return cmp(i.Agreement, t.text), t.never
+	return cmp(cn.Agreement, t.text), t.never
 }
 
 // Agent is an agent profile: the model one kind of agent runs on and what one run may spend.
@@ -206,7 +204,7 @@ func Defaults() Config {
 		Ports:       Ports{Core: 7480, Postgres: 7432},
 		Connections: map[string]Connection{},
 		Agents: map[string]Agent{
-			"mayor":  {Model: "sonnet"},
+			"mayor":  {Model: "opus"}, // few turns, and a wrong plan costs several worker runs
 			"worker": {Model: "sonnet"},
 			"theme":  {Model: "haiku", MaxTurns: 3, MaxUSD: 0.1}, // files new threads under themes
 		},
@@ -421,7 +419,7 @@ func (c *Config) Validate() []Problem {
 		}
 		names[r.Name] = true
 		if r.Where != "local" && r.Where != "docker" {
-			bad(p+".where", "%q must be local or docker (remote is stage 2)", r.Where)
+			bad(p+".where", "%q must be local or docker", r.Where)
 		}
 		if r.Count < 0 || (r.Where == "local" && r.Count > 1) {
 			bad(p+".count", "must be 1 for where: local, at least 1 otherwise")
@@ -447,18 +445,18 @@ func (c *Config) Validate() []Problem {
 			execs[e] = true
 		}
 	}
-	for name, id := range c.Connections {
+	for name, cn := range c.Connections {
 		p := "connections." + name
 		if !reClass.MatchString(name) {
 			bad(p, "the name must match [a-z][a-z0-9-]*")
 		}
-		if !slices.Contains(tools, id.Tool) {
-			bad(p+".tool", "%q must be kubectl, az, gh or gcx", id.Tool)
+		if !slices.Contains(tools, cn.Tool) {
+			bad(p+".tool", "%q must be kubectl, az, gh or gcx", cn.Tool)
 		}
-		if id.Check != "" && strings.Fields(id.Check)[0] != id.Tool {
-			bad(p+".check", "must be a %s command", id.Tool)
+		if cn.Check != "" && strings.Fields(cn.Check)[0] != cn.Tool {
+			bad(p+".check", "must be a %s command", cn.Tool)
 		}
-		if id.Context != "" && id.Tool != "kubectl" && id.Tool != "gcx" {
+		if cn.Context != "" && cn.Tool != "kubectl" && cn.Tool != "gcx" {
 			bad(p+".context", "only kubectl and gcx connections have a context")
 		}
 	}

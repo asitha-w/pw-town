@@ -195,7 +195,7 @@ func TestRules(t *testing.T) {
 func TestAgentName(t *testing.T) {
 	for in, want := range map[[2]string]string{
 		{"cdc-alerts", "chain:shop.OrderEvents"}:                              "cdc-alerts-chain-shop-orderevents",
-		{"Redpanda", "Find where the 302s come"}:                              "redpanda-find-where-the-302s-come",
+		{"Shop", "Find where the 302s come"}:                                  "shop-find-where-the-302s-come",
 		{"town", "a very long goal that goes on and on and on and on and on"}: "town-a-very-long-goal-that-goes-on-and-on-and-on",
 	} {
 		if got := plan.AgentName(in[0], in[1]); got != want || len(got) > 48 {

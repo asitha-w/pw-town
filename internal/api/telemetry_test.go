@@ -134,7 +134,7 @@ func TestTelemetryWatchTick(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := l.srv.Core.F.Ctx
-	h, err := dbos.TriggerSchedule[string](d, flow.ScheduleName("zoo"))
+	h, err := dbos.TriggerSchedule[string](d, flow.WatchSchedule("zoo"))
 	if err != nil {
 		t.Fatal(err)
 	}

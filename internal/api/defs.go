@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -62,7 +63,7 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		spec, name = j, j.Name
 		ask = fmt.Sprintf("A job: every %s a worker of role %s works on this goal, on its own Thread (th-j-%s).\n%s", j.Every, j.Role, j.Name, j.Goal)
 	} else {
-		in.Kind = watch.Kind
+		in.Kind = town.WatchKind
 		var ws *watch.Spec
 		if ws, err = watch.Parse(in.Body); err == nil {
 			spec, name = ws, ws.Name
@@ -85,8 +86,11 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var same bool // the same body as the newest version: nothing new to approve
-	_ = tx.QueryRow(ctx, `select body = $3 and state <> 'rejected' from town.defs where kind = $1 and name = $2 order by version desc limit 1`,
-		in.Kind, name, in.Body).Scan(&same)
+	if err := tx.QueryRow(ctx, `select body = $3 and state <> 'rejected' from town.defs where kind = $1 and name = $2 order by version desc limit 1`,
+		in.Kind, name, in.Body).Scan(&same); err != nil && !errors.Is(err, pgx.ErrNoRows) { // no rows: the first version
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if !same {
 		if _, err := tx.Exec(ctx, `update town.defs set state = 'retired' where kind = $1 and name = $2 and state = 'proposed'`, in.Kind, name); err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())
@@ -177,7 +181,7 @@ func (s *Server) defGet(w http.ResponseWriter, r *http.Request) {
 		&st.LastOutput, &st.Failures, &st.DelayS, &st.LiveThreads) == nil {
 		out.State = &st
 	}
-	if rs, err := s.watchRuns(ctx, name); err == nil && kind == watch.Kind {
+	if rs, err := s.watchRuns(ctx, name); err == nil && kind == town.WatchKind {
 		out.Runs = rs
 	}
 	s.reply(w, r, http.StatusOK, out)
@@ -248,11 +252,11 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 	default:
 		_, err = tx.Exec(ctx, `update town.defs set state = $4 where kind = $1 and name = $2 and version = $3`, kind, name, d.Version, state)
 	}
-	if err == nil && kind == watch.Kind && state == "active" {
+	if err == nil && kind == town.WatchKind && state == "active" {
 		// approved or resumed: it starts with a clean record, so an old backoff does not hold it
 		_, err = tx.Exec(ctx, `update town.watch_state set failures = 0, delay_s = 0, waiting_on = null where name = $1`, name)
 	}
-	if err == nil && kind == watch.Kind {
+	if err == nil && kind == town.WatchKind {
 		err = goneWithoutRuns(ctx, tx, name)
 	}
 	if err == nil {
@@ -263,8 +267,8 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 		return
 	}
 	d.State = state
-	if (kind == watch.Kind || kind == town.JobKind) && (state == "active" || state == "paused") {
-		if kind == watch.Kind {
+	if (kind == town.WatchKind || kind == town.JobKind) && (state == "active" || state == "paused") {
+		if kind == town.WatchKind {
 			if err := s.mirror(d); err != nil && s.Log != nil {
 				s.Log.Warn("watch mirror", "name", name, "err", err) // the database is the truth; the mirror is for reading
 			}
@@ -309,7 +313,7 @@ func (s *Server) defTrial(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
 	kind, name := r.PathValue("kind"), r.PathValue("name")
-	if kind != watch.Kind {
+	if kind != town.WatchKind {
 		fail(w, http.StatusBadRequest, "only a watch has a trial")
 		return
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed migrations/*.sql roles.sql grant_dbos.sql move_thread.sql
+//go:embed migrations/*.sql roles.sql grant_dbos.sql
 var files embed.FS
 
 // Role is a Postgres login role and its password (from .pw/secrets/).
@@ -65,24 +65,6 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 		}
 		return nil
-	})
-}
-
-// OldThreadShape says whether the town still keeps its threads under their old name, town.cases.
-func OldThreadShape(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
-	var old bool
-	err := pool.QueryRow(ctx, `select to_regclass('town.cases') is not null`).Scan(&old)
-	return old, err
-}
-
-// MoveThreads moves a town of the old shape to the new one (move_thread.sql), in one transaction
-// under the migration lock; on a town of the new shape it changes nothing.
-func MoveThreads(ctx context.Context, pool *pgxpool.Pool) error {
-	return run(ctx, pool, "move threads", func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(74800001)`); err != nil {
-			return err
-		}
-		return execFile(ctx, tx, "move_thread.sql")
 	})
 }
 

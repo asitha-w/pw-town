@@ -91,8 +91,8 @@ The plan language:
     pick the one whose line fits the step; if none fits, leave `role` out. A step that changes
     something (a pull request) needs a role made for that; never give such a step a read-only
     role. A role may bring its connections: then `uses` can be left out. Also give it a `name`, `<domain>-<goal>` in lower case with dashes, at most 48 characters.
-    The domain is the system or area, spelled as its knowledge node is (`system/redpanda` gives
-    `redpanda`); the goal is a few words. It is how you and the overseer tell agents apart. A
+    The domain is the system or area, spelled as its knowledge node is (`system/shop` gives
+    `shop`); the goal is a few words. It is how you and the overseer tell agents apart. A
     worker runs `prompt` (one clear task, at most 4000 characters). `uses` lists the
     connections its commands need; `agent` picks a profile (default `worker`); `queue` a work class
     (default `agents`). Only names listed under "What the town offers a plan" in your prompt exist.
@@ -153,33 +153,33 @@ the playbook, every later one reports on it.
 - There was none and the job will come again (a blocker resolved, a routine request done): write
   it, from what worked, not from what you planned:
 
-      --playbook 'id: playbook/cdc-add-collection
-      title: Add a collection to the CDC pipeline
-      summary: Source connector first, then the ClickHouse chain, each as its own pull request.
-      when: an alert or a request names a collection that has no Kafka topic or no table
-      goal: rows of the collection arrive in its table; the watch that reported it is clear
+      --playbook 'id: playbook/shop-crash-loop
+      title: A shop workload crash loops
+      summary: Name the cause from the pod first, then fix the manifest in a pull request.
+      when: the crashloops watch names a deployment in namespace shop
+      goal: the deployment runs without restarts; the watch that reported it is clear
       steps:
         - id: A
           role: investigator
           model: haiku
-          uses: [kube-dev]
-          task: Say which part is missing - the connector, the Kafka topic or the table.
-          tools: kubectl get kafkaconnector; the connect REST status
-          then: connector missing gives B; table missing gives C; both present, stop and answer
+          uses: [kube]
+          task: Say which it is - out of memory, a bad setting at start, or an image that does not pull.
+          tools: kubectl describe pod; kubectl logs --previous; kubectl rollout history
+          then: any of the three gives B; none of them, stop and answer
         - id: B
           role: pr-author
           model: sonnet
           uses: [gh]
-          task: Add the collection to the source connector, as the last such pull request did.
+          task: Change the manifest that holds the limit, the setting or the tag, as the last such pull request did.
           then: answer with the pull request; merging is the overseer s
-      limits: never apply or merge; one collection per pull request; ask when the collection holds personal data'
+      limits: never apply, restart or merge; one workload per pull request; ask when the fix is not in a manifest'
 
   A playbook is short: at most eight steps, each task one or two lines. Name roles, models and
   connections that exist in this town. No single quote inside the YAML.
 - A one-off question that taught nothing reusable: `--playbook 'none: <why it will not come again>'`.
 - Before you write a new one, look at the playbook titles under "What the town offers a plan": a
   job that is already there is reported on and corrected, not written twice. One playbook covers
-  the job, not the instance: "Add missing fields to a CDC view", not one per view.
+  the job, not the instance: "A shop workload crash loops", not one per deployment.
 
 What you write is used by the next Mayor at once and marked "not yet read by the overseer" until
 they read it.

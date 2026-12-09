@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -14,22 +13,6 @@ import (
 	"github.com/asitha-w/pw-town/internal/runner"
 	"github.com/asitha-w/pw-town/internal/town"
 )
-
-// problems is every problem seen now, from the town folder and, when the core answers, from it.
-func problems(ctx context.Context, dir string, c *town.Config) []town.Issue {
-	core, _ := coreClient()
-	return doctor.Issues(ctx, dir, c, core)
-}
-
-func printIssues(w io.Writer, is []town.Issue) {
-	if len(is) == 0 {
-		fmt.Fprintln(w, "No problems found.")
-		return
-	}
-	for _, i := range is {
-		fmt.Fprintf(w, "%-8s %s: %s\n         seen: %s\n         fix (%s): %s\n", i.Severity, i.ID, i.Title, i.Evidence, i.Class, i.Fix)
-	}
-}
 
 func newDoctor() *cobra.Command {
 	return &cobra.Command{

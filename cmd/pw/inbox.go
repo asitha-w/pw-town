@@ -332,7 +332,7 @@ func newThread() *cobra.Command {
 			return postThread(cmd, "/v1/threads/"+url.PathEscape(args[0])+"/say", map[string]string{"text": args[1]})
 		},
 	}, &cobra.Command{
-		Use: "seen <thread>", Aliases: []string{"close"}, Args: cobra.ExactArgs(1),
+		Use: "seen <thread>", Args: cobra.ExactArgs(1),
 		Short: "Mark a Thread seen: out of your inbox until its finding changes or comes back (accepts its answer)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return postThread(cmd, "/v1/threads/"+url.PathEscape(args[0])+"/seen", nil)

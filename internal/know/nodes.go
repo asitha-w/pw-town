@@ -239,7 +239,7 @@ func touch(ctx context.Context, tx pgx.Tx, id, writer string) error {
 }
 
 // List reads nodes of a type ("" all) and stage ("" any), newest change first, at most limit
-// (0: 500; at most 10000, an export): GET /v1/know/nodes, what the trail matches and export writes.
+// (0 or over 10000: 500): GET /v1/know/nodes.
 func List(ctx context.Context, pool *pgxpool.Pool, typ, stage string, limit int) ([]client.KnowNode, error) {
 	if limit <= 0 || limit > 10000 {
 		limit = 500

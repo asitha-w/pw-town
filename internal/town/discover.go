@@ -66,14 +66,14 @@ func (d *Discovery) Proposals() []struct {
 	if d == nil {
 		return out
 	}
-	add := func(name, what string, id Connection) {
+	add := func(name, what string, cn Connection) {
 		if len(name) > 30 {
 			name = name[:30]
 		}
 		out = append(out, struct {
 			Name, What string
 			ID         Connection
-		}{strings.Trim(name, "-"), what, id})
+		}{strings.Trim(name, "-"), what, cn})
 	}
 	for _, k := range d.Kube {
 		add("kube-"+slug(k), "read Kubernetes context "+k, Connection{Tool: "kubectl", Context: k})

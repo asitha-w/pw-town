@@ -75,7 +75,11 @@ func apply(cmd *cobra.Command, dir string, c *town.Config) error {
 			fmt.Fprintf(w, "started local runner %s\n", r.Name)
 		}
 	}
-	os.WriteFile(filepath.Join(dir, town.Applied), cur, 0o644)
+	// the applied snapshot is what pw config diff compares against: a town running a config it
+	// does not record would show a wrong diff, so a failed write is an error
+	if err := os.WriteFile(filepath.Join(dir, town.Applied), cur, 0o644); err != nil {
+		return exitErr(ExitError, "applied, but could not record it (pw config diff is wrong until the next apply): %v", err)
+	}
 	town.Register(dir, c)
 	if changed {
 		fmt.Fprintln(w, "applied town.yaml")

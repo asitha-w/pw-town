@@ -38,9 +38,9 @@ func (s *Server) callRecord(w http.ResponseWriter, r *http.Request) {
 		var uses []string
 		s.Pool.QueryRow(ctx, `select coalesce(array(select jsonb_array_elements_text(scope->'connections')), '{}') from town.tasks where id = $1`, p.Task).Scan(&uses)
 		for _, u := range uses {
-			id := s.Town.Connections[u]
-			runs := slices.Contains(words, id.Tool) || (id.Tool == "gh" && slices.Contains(words, "git"))
-			if runs && (connection == nil || (id.Context != "" && slices.Contains(words, id.Context))) {
+			cn := s.Town.Connections[u]
+			runs := slices.Contains(words, cn.Tool) || (cn.Tool == "gh" && slices.Contains(words, "git"))
+			if runs && (connection == nil || (cn.Context != "" && slices.Contains(words, cn.Context))) {
 				connection = &u
 			}
 		}

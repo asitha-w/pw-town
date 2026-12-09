@@ -27,8 +27,8 @@ type Options struct {
 	Version     string
 	Log         *slog.Logger
 	Pw          string // the pw binary watch scripts' tool shims run; default: this executable
-	// Work registers the town-app workflows this runner serves (steps, watch runs); set
-	// by the later tasks' code. Nil registers none.
+	// Work registers the town-app workflows this runner serves (steps, watch runs); pw runner
+	// sets it. Nil registers none.
 	Work func(dbos.Context, *Env)
 }
 

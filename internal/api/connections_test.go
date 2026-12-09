@@ -110,14 +110,14 @@ func TestConnectionAgreements(t *testing.T) {
 	sqlExec(t, s, `insert into town.tool_calls (id, asked_by, asked_kind, connection, tool, decision, started_at) values
 		('call-1', 'session', 'session', 'kube', 'kubectl', 'allowed', now()),
 		('call-2', 'session', 'session', 'kube', 'kubectl', 'refused', now())`)
-	id := s.Town.Connections["kube"]
-	id.Label = "Production cluster"
-	s.Town.Connections["kube"] = id
+	cn := s.Town.Connections["kube"]
+	cn.Label = "Production cluster"
+	s.Town.Connections["kube"] = cn
 	if cs = sync(); len(cs) != 1 || cs[0].ID != "C1" || cs[0].Label != "Production cluster" || cs[0].Calls7d != 2 || cs[0].Refused7d != 1 || cs[0].LastCall == nil {
 		t.Fatalf("after a label and two calls: %+v", cs)
 	}
-	id.Context = "kind-y"
-	s.Town.Connections["kube"] = id
+	cn.Context = "kind-y"
+	s.Town.Connections["kube"] = cn
 	if cs = sync(); len(cs) != 2 || cs[0].ID != "C2" || cs[0].Target != "kind-y" || cs[1].ID != "C1" || cs[1].State != "revoked" || cs[1].RevokedAt == nil {
 		t.Fatalf("after a new target: %+v", cs)
 	}
@@ -125,9 +125,9 @@ func TestConnectionAgreements(t *testing.T) {
 	if _, err := c.Do(ctx, http.MethodGet, "/v1/short/c2", nil, &x); err != nil || x.Kind != "connection" || x.Ref != "kube" {
 		t.Errorf("short id C2: %+v, err %v", x, err)
 	}
-	id.Agreement, id.Never = "Read, and restart a deployment when asked.", []string{"kubectl delete"}
-	s.Town.Connections["kube"] = id
-	if cs = sync(); len(cs) != 3 || cs[0].ID != "C3" || cs[0].Agreement != id.Agreement || len(cs[0].Never) != 1 {
+	cn.Agreement, cn.Never = "Read, and restart a deployment when asked.", []string{"kubectl delete"}
+	s.Town.Connections["kube"] = cn
+	if cs = sync(); len(cs) != 3 || cs[0].ID != "C3" || cs[0].Agreement != cn.Agreement || len(cs[0].Never) != 1 {
 		t.Fatalf("after a new agreement: %+v", cs)
 	}
 	task := client.New(c.URL, addTask(t, s.Pool, "ik1.A.1", "step", time.Hour))

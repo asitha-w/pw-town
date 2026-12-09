@@ -11,7 +11,7 @@ import (
 )
 
 func newConnection() *cobra.Command {
-	id := &cobra.Command{Use: "connection", Short: "The town's connections: a tool, the town's own login for it, and the agreement on its use"}
+	conn := &cobra.Command{Use: "connection", Short: "The town's connections: a tool, the town's own login for it, and the agreement on its use"}
 	var name string
 	add := &cobra.Command{
 		Use:   "add kube|gcx --context <ctx> [--name <name>]",
@@ -106,8 +106,8 @@ func newConnection() *cobra.Command {
 		},
 	}
 	login.Flags().StringVar(&name, "name", "", "the connection's name (default az or gh)")
-	id.AddCommand(add, login, newConnectionList(), newConnectionCheck())
-	return id
+	conn.AddCommand(add, login, newConnectionList(), newConnectionCheck())
+	return conn
 }
 
 // saveConnection writes town.yaml with the new connection and says who it logs in as.

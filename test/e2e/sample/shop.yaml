@@ -1,4 +1,4 @@
-# The sample the exit tests look at: a namespace "shop" with three small workloads. Nothing real;
+# The sample the end-to-end tests look at: a namespace "shop" with three small workloads. Nothing real;
 # every container is busybox. break.sh breaks one of them, `break.sh fix` applies this file again.
 apiVersion: v1
 kind: Namespace

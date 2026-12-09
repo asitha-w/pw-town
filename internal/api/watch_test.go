@@ -317,7 +317,7 @@ func TestWatchApproval(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, s := range ss {
-			if s.ScheduleName == flow.ScheduleName(name) {
+			if s.ScheduleName == flow.WatchSchedule(name) {
 				return string(s.Status)
 			}
 		}

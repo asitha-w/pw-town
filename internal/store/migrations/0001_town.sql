@@ -12,7 +12,7 @@ create table town.settings (
 create table town.runners (
   id           text primary key,        -- the executor id, 'runner-x7f3k2'
   name         text not null,           -- the runner's name in town.yaml
-  place        text not null check (place in ('local','docker','remote')),   -- town.yaml 'where'
+  place        text not null check (place in ('local','docker')),   -- town.yaml 'where'
   serves       text[] not null,
   version      text not null,           -- pw version
   started_at   timestamptz not null,
@@ -64,7 +64,9 @@ create table town.watch_state (
   waiting_on   text,                    -- the connection its last tick could not reach; null when it ran
   live_threads int  not null default 0);
 
--- watch_runs: the history of a watch, the newest few of each kept
+-- watch_runs: the history of a watch, the newest few of each kept. A watch run is recorded twice,
+-- under the same id: its town.tasks row (kind watch) carries its token, its state and its short id
+-- R<n> while it runs, as every task's does; this row keeps what it found for the watch's history.
 create table town.watch_runs (
   id          text primary key,           -- the run's workflow id
   name        text not null,
@@ -144,7 +146,8 @@ create table town.plans (
   created_at    timestamptz not null default now(),
   primary key (investigation, version));
 
--- tasks: every token the core hands to something that runs on a runner
+-- tasks: every token the core hands to something that runs on a runner: an agent's step, or a watch
+-- run (which town.watch_runs also records, under the same id)
 create table town.tasks (
   id            text primary key,       -- step: the task id; watch run: its workflow id
   kind          text not null check (kind in ('step','watch')),
@@ -282,13 +285,13 @@ create table town.health_reports (
 create index health_reports_at on town.health_reports (at desc);
 
 -- short ids: a small number for each thing a person names out loud. A<n> an agent's task, R<n> one
--- run of a watch, W<n> a watch, I<n> an investigation, P<n> a role, N<n> an inbox item for a person
--- (what needs you); C<n> a connection's agreement
--- and H<n> a health report carry theirs as their own id. The long id stays the key everywhere;
+-- run of a watch, W<n> a watch, I<n> an investigation, P<n> a role, J<n> a job, N<n> an inbox item
+-- for a person (what needs you); C<n> a connection's agreement and H<n> a health report carry
+-- theirs as their own id. The long id stays the key everywhere;
 -- this table only maps the short one to it. Rows are made by trigger, so no writer can forget one.
 create table town.short_ids (
   short text primary key,                -- 'A12'
-  kind  text not null check (kind in ('agent','run','watch','investigation','role','inbox')),
+  kind  text not null check (kind in ('agent','run','watch','investigation','role','job','inbox')),
   ref   text not null,                   -- tasks.id | defs.name | investigations.id | inbox.id
   at    timestamptz not null default now(),
   unique (kind, ref));
@@ -300,6 +303,7 @@ create sequence town.short_p;
 create sequence town.short_c;
 create sequence town.short_h;
 create sequence town.short_n;
+create sequence town.short_j;
 
 create function town.short_id() returns trigger language plpgsql as $$
 declare k text; p text; r text;
@@ -313,6 +317,8 @@ begin
     k := 'inbox'; p := 'n'; r := new.id;
   elsif new.kind = 'watch' then
     k := 'watch'; p := 'w'; r := new.name;
+  elsif new.kind = 'job' then
+    k := 'job'; p := 'j'; r := new.name;
   else
     k := 'role'; p := 'p'; r := new.name;
   end if;

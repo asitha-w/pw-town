@@ -339,7 +339,7 @@ func (c *Config) LocalAlive(dir string, r Runner) bool {
 	return err == nil && syscall.Kill(pid, 0) == nil
 }
 
-// HostZone is this machine's time zone name (Asia/Colombo): TZ, else what /etc/localtime points at.
+// HostZone is this machine's time zone name (Europe/Berlin, say): TZ, else what /etc/localtime points at.
 var HostZone = func() string {
 	if z := os.Getenv("TZ"); z != "" {
 		return z

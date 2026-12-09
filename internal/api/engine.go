@@ -114,7 +114,7 @@ func (s *Server) schedules(ctx context.Context) ([]client.NextRun, error) {
 		if job != "" {
 			last[flow.JobSchedule(job)] = &x
 		} else {
-			last[flow.ScheduleName(w)] = &x
+			last[flow.WatchSchedule(w)] = &x
 		}
 		return nil
 	}); err != nil {

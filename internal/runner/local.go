@@ -18,8 +18,8 @@ import (
 // checked the never lists. It fills the call's output and exit code.
 func Local(ctx context.Context, dir string, c *town.Config, call *client.Call, timeout time.Duration) {
 	argv := append([]string{}, call.Argv...)
-	if id := c.Connections[call.Connection]; id.Context != "" && (id.Tool == "kubectl" || id.Tool == "gcx") {
-		argv = append(argv, "--context", id.Context)
+	if cn := c.Connections[call.Connection]; cn.Context != "" && (cn.Tool == "kubectl" || cn.Tool == "gcx") {
+		argv = append(argv, "--context", cn.Context)
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

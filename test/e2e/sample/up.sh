@@ -1,5 +1,5 @@
 #!/bin/sh
-# A kind cluster for the exit tests (one node) with the sample shop in it. Run again: a no-op.
+# A kind cluster for the end-to-end tests (one node) with the sample shop in it. Run again: a no-op.
 # Needs kind, kubectl and Docker. Then:  export KUBECONFIG=~/.kube/pw-sample.yaml
 set -eu
 cd "$(dirname "$0")"
