@@ -216,32 +216,31 @@ func (s *Server) story(ctx context.Context, p client.WorkPage, steps []dbos.Step
 	}
 	add(start, "start", p.Work.ID, strings.TrimSpace(p.Work.Source+" "+p.Work.Key+": "+p.Work.Title), 0)
 	type unit struct {
-		At                                   time.Time
-		Name, Outcome, Step, Profile, Reason string
-		Round                                int
-		USD                                  float64
+		At                                         time.Time
+		Name, Outcome, Step, Profile, Role, Reason string
+		Steps                                      int
+		USD                                        float64
 	}
 	units, err := collect[unit](ctx, s, `select at, name, coalesce(labels->>'outcome', ''), coalesce(labels->>'step', ''), coalesce(labels->>'profile', ''),
-		coalesce(labels->>'reason', ''), coalesce((measures->>'round')::int, 0), coalesce((measures->>'cost_usd')::float8, 0)
+		coalesce(labels->>'role', ''), coalesce(labels->>'reason', ''), coalesce((measures->>'steps')::int, 0), coalesce((measures->>'cost_usd')::float8, 0)
 		from town.record where kind = 'unit' and work = $1 order by at, id`, p.Work.Ref)
 	if err != nil {
 		return nil, err
 	}
 	for _, u := range units {
 		text := u.Outcome
-		switch u.Name {
-		case flow.UnitAgent:
-			text = "step " + cmp.Or(u.Step, "?") + " (" + u.Profile + "): " + u.Outcome
-		case flow.UnitJudge:
+		switch {
+		case u.Name == flow.UnitAgent && u.Role == "mayor", u.Name == flow.UnitKnow, u.Name == flow.UnitLearn, u.Name == flow.UnitAnswer && p.Record != nil, u.Name == flow.UnitAsk && len(steps) > 0:
+			continue // the judge's line, and the record's, say it
+		case u.Name == flow.UnitAgent:
+			text = "step " + u.Step + " (" + u.Profile + "): " + u.Outcome
+		case u.Name == flow.UnitJudge:
 			text = "the Mayor: " + u.Outcome
-		case flow.UnitRounds:
-			text = "round " + itoa(u.Round) + ": " + u.Outcome
+		case u.Name == flow.UnitRounds:
+			text = "a round of " + itoa(u.Steps) + " steps"
 		}
 		if u.Reason != "" {
 			text += " (" + u.Reason + ")"
-		}
-		if u.Name == flow.UnitKnow || u.Name == flow.UnitLearn || text == "" {
-			continue
 		}
 		add(u.At, u.Name, "", text, u.USD)
 	}
