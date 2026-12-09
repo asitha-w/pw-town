@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,26 +30,15 @@ type Principal struct {
 	Uses   []string `json:"uses,omitempty"` // the connections the run may use
 }
 
-// Message is one message to a running task, carried in messages[] of any response to its token
-// .
-type Message struct {
-	At   time.Time `json:"at"`
-	Text string    `json:"text"`
-}
-
 // Client is how the CLI and the runners talk to the core. It is safe for use by many
 // goroutines (a runner shares one).
 type Client struct {
-	URL      string
-	token    string
-	HTTP     *http.Client
-	mu       sync.Mutex
-	header   http.Header // the last response's headers
-	messages []Message   // the last maxMessages
+	URL    string
+	token  string
+	HTTP   *http.Client
+	mu     sync.Mutex
+	header http.Header // the last response's headers
 }
-
-// maxMessages bounds the messages a client keeps: a long-lived one must not grow without end.
-const maxMessages = 50
 
 // Error is a refusal or failure the core answered with.
 type Error struct {
@@ -79,8 +67,7 @@ func FromEnv() (*Client, error) {
 }
 
 // Do sends in as JSON (when not nil) and decodes a 2xx body into out (when not nil). It returns
-// the status; a status of 400 or more is an *Error. messages[] in any body is kept for
-// PrintMessages.
+// the status; a status of 400 or more is an *Error.
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) (int, error) {
 	var body io.Reader
 	if in != nil {
@@ -106,15 +93,11 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) (int,
 		return resp.StatusCode, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	var env struct {
-		Error    string    `json:"error"`
-		Messages []Message `json:"messages"`
+		Error string `json:"error"`
 	}
-	json.Unmarshal(b, &env) // a body that is not an object carries neither
+	json.Unmarshal(b, &env) // a body that is not an object carries none
 	c.mu.Lock()
 	c.header = resp.Header
-	if c.messages = append(c.messages, env.Messages...); len(c.messages) > maxMessages {
-		c.messages = slices.Clone(c.messages[len(c.messages)-maxMessages:])
-	}
 	c.mu.Unlock()
 	if resp.StatusCode >= 400 {
 		if env.Error == "" {
@@ -244,23 +227,9 @@ func (c *Client) Whoami(ctx context.Context) (Principal, error) {
 	return p, err
 }
 
-// Messages are the messages to this task collected from the core's responses so far.
-func (c *Client) Messages() []Message {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return slices.Clone(c.messages)
-}
-
 // LastHeader is the headers of the last response.
 func (c *Client) LastHeader() http.Header {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.header
-}
-
-// PrintMessages writes each collected message in the fixed banner.
-func (c *Client) PrintMessages(w io.Writer) {
-	for _, m := range c.Messages() {
-		fmt.Fprintf(w, "--- message from the overseer (%s) ---\n%s\n--- end of message ---\n", m.At.UTC().Format("2006-01-02T15:04Z"), m.Text)
-	}
 }

@@ -33,23 +33,6 @@ func TestUnreachableCoreSaysSo(t *testing.T) {
 	}
 }
 
-func TestMessagesArePrintedInTheBanner(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"role":"task","messages":[{"at":"2026-11-16T10:14:00Z","text":"check the ingress too"}]}`))
-	}))
-	defer ts.Close()
-	c := New(ts.URL, "tok")
-	if p, err := c.Whoami(context.Background()); err != nil || p.Caller != "task" {
-		t.Fatalf("whoami = %+v %v", p, err)
-	}
-	var out bytes.Buffer
-	c.PrintMessages(&out)
-	want := "--- message from the overseer (2026-11-16T10:14Z) ---\ncheck the ingress too\n--- end of message ---\n"
-	if out.String() != want {
-		t.Fatalf("printed %q, want %q", out.String(), want)
-	}
-}
-
 func TestFromEnv(t *testing.T) {
 	t.Setenv("PW_TOKEN", "")
 	if _, err := FromEnv(); err == nil {
@@ -62,12 +45,11 @@ func TestFromEnv(t *testing.T) {
 	}
 }
 
-// A runner shares one client across goroutines: no race (go test -race), and the messages it
-// keeps are bounded.
+// A runner shares one client across goroutines: no race (go test -race).
 func TestSharedClientIsSafeAndBounded(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Pw-Now", "1")
-		w.Write([]byte(`{"messages": [{"text": "m"}]}`))
+		w.Write([]byte(`{}`))
 	}))
 	defer ts.Close()
 	c := New(ts.URL, "tok")
@@ -78,15 +60,11 @@ func TestSharedClientIsSafeAndBounded(t *testing.T) {
 			for range 20 {
 				c.Do(context.Background(), http.MethodGet, "/x", nil, nil)
 				c.LastHeader().Get("X-Pw-Now")
-				c.Messages()
 			}
 		}()
 	}
 	for range 8 {
 		<-done
-	}
-	if n := len(c.Messages()); n != maxMessages {
-		t.Fatalf("%d messages kept, want %d", n, maxMessages)
 	}
 }
 

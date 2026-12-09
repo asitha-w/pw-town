@@ -59,7 +59,14 @@ only on their word, in their words.
   lines. What a finished Work found is on its knowledge node: `pw know describe work/<work id>`.
 - Relay the Mayor's plans and questions as they are. Answer on the overseer's word:
   `pw reply <item id> "<their words>"` (a round to confirm is `yes`, `stop` or other steps), `pw work
-  stop <work id>` (waiting or running).
+  stop <work id>` (waiting or running: it ends, its runs are killed, it writes no knowledge).
+- A worker's question reaches the inbox only when the Mayor could not answer it: relay it with the
+  Mayor's reason.
+- The overseer's words to a Work that is running or waiting: `pw work say <work id> "<their words>"`;
+  its Mayor reads them at its next turn.
+- A mistake in the town's work is never fixed by hand: `pw work again <work id> "<what was wrong>"`.
+  A finished Work starts again on its key, its Mayor reading the old Work's node and the words
+  first; one whose answer waits on `done` works another round instead.
 - "What was run-12 given?": `pw work given <run id>` prints that run's kind, model, profile,
   role, playbook, connections and its prompt as sent, token-shaped text masked (from DBOS, kept `limits.history_days`).
   The prompt carries agreements, earlier results and knowledge: quote the part asked about. What
@@ -68,7 +75,7 @@ only on their word, in their words.
 - An approval in the inbox (replies `approve | reject`): say what it is and what approving does,
   ask, then `pw reply <item> approve` (or `pw watch approve <name>`, `pw job approve <name>`). A
   wait that takes `done` hands them something to do outside the town: say it, and when they have
-  done it, `pw reply <item> done`.
+  done it, `pw reply <item> done`; when it is wrong, `pw work again <work id> "<what is wrong>"`.
 - Playbooks are how the town does a job, and the Mayor keeps them: it reads the one that matches
   before it plans, reports on it when it answers, and writes one when a job was done for the
   first time. One the Mayor wrote or changed is marked unreviewed. When the overseer asks what
@@ -79,7 +86,8 @@ only on their word, in their words.
   write the playbook with them: `pw know new playbook <slug> --title "<the job>"`, then `pw know
   set` its `when`, `goal`, `steps` (a JSON list of `{id, task, role, model, uses, tools, then}`)
   and `limits`.
-- `pw stop` halts every agent at once; `pw start` lets them run again.
+- `pw stop` kills every agent run at once and holds the Works where they are; `pw start` lets them
+  go on (the killed steps run again).
 
 ## Changing the town
 

@@ -47,26 +47,28 @@ func newDoctor() *cobra.Command {
 	}
 }
 
-// fetchStatus is "<name> · <n> need you · <m> threads live · <today's use>" from the Town Hall snapshot,
-// or "<name> · town down".
+// fetchStatus is "<name> · <n> need you · <m> Works live" from the inbox and the Works, or
+// "<name> · town down".
 func fetchStatus(ctx context.Context, c *town.Config) string {
-	var th struct {
-		Town client.TownLine `json:"town"`
-	}
+	var items []client.Wait
+	var works []client.Work
 	cl, err := coreClient()
 	if err == nil {
-		_, err = cl.Do(ctx, http.MethodGet, "/v1/townhall", nil, &th)
+		_, err = cl.Do(ctx, http.MethodGet, "/v1/inbox", nil, &items)
+	}
+	if err == nil {
+		_, err = cl.Do(ctx, http.MethodGet, "/v1/work", nil, &works)
 	}
 	if err != nil {
 		return c.Name + " · town down"
 	}
-	return fmt.Sprintf("%s · %d need you · %d threads live · %s", c.Name, th.Town.NeedYou, th.Town.Threads, th.Town.Spend())
+	return fmt.Sprintf("%s · %d need you · %d Works live", c.Name, len(items), len(works))
 }
 
 func newStatus() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "The town in one line: what needs you, open Threads, today's spend",
+		Short: "The town in one line: what needs you and the Works live",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, c, err := loadTown()

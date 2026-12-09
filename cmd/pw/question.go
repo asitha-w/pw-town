@@ -16,9 +16,9 @@ func newQuestion() *cobra.Command {
 	var options []string
 	cmd := &cobra.Command{
 		Use:   `question "<text>" --notes "<what you have established>" [--option A --option B]`,
-		Short: "A worker asks: the step parks and is restarted later with the reply (a worker's token)",
-		Long: "Ask only when a wrong guess would waste the investigation, or the answer is a fact only a person\n" +
-			"has. Put everything you have established in --notes: the worker that continues starts from them.\n" +
+		Short: "A worker asks: the step parks, the Mayor answers or sends it on to the overseer, and the step continues with the reply (a worker's token)",
+		Long: "Ask only when a wrong guess would waste the step, or the answer is a fact only a person has. Put\n" +
+			"everything you have established in --notes: the worker that continues starts from them.\n" +
 			"After it is recorded, stop: do not call pw result; your token no longer works. A step may ask\n" +
 			"hitl.max_questions_per_step questions (2); one more exits 3: answer with what you have.",
 		Args: cobra.ExactArgs(1),

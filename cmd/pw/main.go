@@ -5,7 +5,6 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"regexp"
 	"strings"
 	_ "time/tzdata" // the core runs in a slim image: it carries the zones itself
@@ -24,9 +23,6 @@ var (
 
 func main() {
 	err := newRoot().Execute()
-	if cl != nil {
-		cl.PrintMessages(os.Stdout) // after the command's own output
-	}
 	if err != nil {
 		Exit(exitCode(err), err.Error())
 	}
@@ -81,7 +77,7 @@ func idArgs(cmd *cobra.Command, args []string) error {
 func newID() *cobra.Command {
 	return &cobra.Command{
 		Use:   "id <id>",
-		Short: "What an id names: run-12 an agent's task or a watch run, watch-3 a watch, role-2 a role, job-1 a job, investigation-4 an investigation, item-7 an inbox item, connection-3 a connection's agreement",
+		Short: "What an id names: run-12 an agent's task or a watch run, watch-3 a watch, role-2 a role, job-1 a job, work-4 a Work, item-7 an inbox item, connection-3 a connection's agreement",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var x client.IDRef

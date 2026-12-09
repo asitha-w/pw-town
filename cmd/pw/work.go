@@ -26,8 +26,8 @@ func runnerWork(ctx dbos.Context, env *runner.Env) {
 	}
 	pw, _ := os.Executable()
 	settings, _ := assets.FS.ReadFile("agent-settings.json")
-	skills := map[string]string{} // a kind's skill is skills/<kind>/SKILL.md; the theme filer has none (the Roles tab reads the same)
-	for _, k := range []string{"worker", "mayor", "theme"} {
+	skills := map[string]string{} // a kind's skill is skills/<kind>/SKILL.md
+	for _, k := range []string{"worker", "mayor"} {
 		if b, err := assets.FS.ReadFile("skills/" + k + "/SKILL.md"); err == nil {
 			skills[k] = string(b)
 		}

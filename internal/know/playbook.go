@@ -19,7 +19,7 @@ const Mayor = "producer:mayor"
 var playbookID = regexp.MustCompile(`^playbook/[a-z0-9][a-z0-9-]{1,60}$`)
 
 // Learned is what a Mayor's answer says about a playbook: the one it used and whether it held, or
-// one it writes or changes from what the investigation found.
+// one it writes or changes from what the Work found.
 type Learned struct {
 	Playbook string         // playbook/<slug>
 	Worked   *bool          // a playbook that was used: did it hold
@@ -117,7 +117,7 @@ func CheckLearned(ctx context.Context, db *pgxpool.Pool, l Learned) error {
 
 // Learn writes what a Mayor's answer says about a playbook, as producer:mayor: a new playbook is
 // created, an existing one gets the changed fields, and either way its log gets one line naming
-// the investigation, keyed by it, so a replay adds nothing. What the Mayor writes is not yet read
+// the Work, keyed by it, so a replay adds nothing. What the Mayor writes is not yet read
 // by the overseer: reviewed is set false on every change. The playbook is linked to the work node
 // it was learned from and to the systems it applies to.
 func Learn(ctx context.Context, db DB, inv, work string, systems []string, l Learned) error {

@@ -143,7 +143,7 @@ func (s *Server) defList(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, ds)
 }
 
-// WatchState is a watch's last tick (its newest watch record), its backoff (live) and its live Threads.
+// WatchState is a watch's last tick (its newest watch record), its backoff (live) and its live Works.
 type WatchState struct {
 	Version    int        `json:"version"`
 	LastRun    *string    `json:"last_run"`
