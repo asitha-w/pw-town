@@ -86,7 +86,7 @@ func (c *Core) apply(w *run, in ApplyIn) error {
 	err = w.unit(Unit{Name: UnitFindings}, func(rec *Rec) error {
 		var ws worksOf
 		var err error
-		if in.Kind == "tick" && res.OK && in.Out.Waiting == "" && s.Output == "threads" {
+		if in.Kind == "tick" && res.OK && in.Out.Waiting == "" && s.Output == "works" {
 			if ws, err = dbos.RunAsStep(ctx, func(sctx context.Context) (worksOf, error) { return c.findingWorks(sctx, in.Name, s, findings) },
 				dbos.WithStepName("works")); err != nil {
 				return err
@@ -153,16 +153,16 @@ func (c *Core) recordTick(ctx context.Context, tx dbos.Tx, in ApplyIn, s *watch.
 }
 
 // findingWorks starts a Work for each new finding and says, of each Work of the watch, whether its
-// finding is still there or gone (watch.Plan, on the watch's live Works as its open threads). A run
-// with more new keys than threads.flood starts one Work that stands for them all.
+// finding is still there or gone (watch.Plan, on the watch's live Works). A run
+// with more new keys than findings.flood starts one Work that stands for them all.
 func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, findings []watch.Finding) (worksOf, error) {
 	out := worksOf{News: map[string]News{}}
 	rows, err := c.Pool.Query(ctx, `select id, key from town.work where watch = $1`, name)
 	if err != nil {
 		return out, err
 	}
-	var open []watch.Thread
-	var t watch.Thread
+	var open []watch.Work
+	var t watch.Work
 	if _, err := pgx.ForEachRow(rows, []any{&t.ID, &t.Key}, func() error {
 		t.Flood = t.Key == name+"/flood"
 		open = append(open, t)
@@ -170,7 +170,7 @@ func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, fin
 	}); err != nil {
 		return out, err
 	}
-	ch := watch.Plan(open, findings, true, c.Town.Threads.Flood)
+	ch := watch.Plan(open, findings, true, c.Town.Findings.Flood)
 	for id, f := range ch.Feed {
 		out.News[id] = News{State: NewsStill, Summary: runes.Cut(f.Summary, 300, "")}
 	}
@@ -181,8 +181,8 @@ func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, fin
 	}
 	news := ch.New
 	switch {
-	case ch.FloodThread != "":
-		out.News[ch.FloodThread] = News{State: NewsStill, Summary: fmt.Sprintf("%d findings at once", len(ch.Flood))}
+	case ch.FloodWork != "":
+		out.News[ch.FloodWork] = News{State: NewsStill, Summary: fmt.Sprintf("%d findings at once", len(ch.Flood))}
 	case ch.Flood != nil:
 		news = append(news, watch.Finding{Key: name + "/flood", Summary: fmt.Sprintf("%s: %d findings at once", name, len(ch.Flood)),
 			Details: []byte(fmt.Sprintf(`{"keys": %q}`, ch.Flood[:min(len(ch.Flood), 50)]))})

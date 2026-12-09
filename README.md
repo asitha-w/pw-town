@@ -25,7 +25,7 @@ Cheap when it's quiet, careful when it's not.
    (`pw know set playbook/<slug> reviewed=true`).
 5. **The Doctor.** Checks every login, says plainly when one can write, and repairs what it can,
    such as a dropped port-forward. No model.
-6. **Durable execution, on DBOS.** Every investigation, step and watch run is a
+6. **Durable execution, on DBOS.** Every Work, agent run and watch run is a
    [DBOS](https://github.com/dbos-inc/dbos-transact-golang) workflow in Postgres. A restart picks up
    where it stopped: nothing finished runs again, nothing paid for is paid twice, and a wait for you
    survives anything.
@@ -35,9 +35,9 @@ Cheap when it's quiet, careful when it's not.
 Five steps. You only show up for the last one.
 
 ```
-  1 something looks off       2 a Thread opens           3 the Mayor plans
+  1 something looks off       2 a Work starts            3 the Mayor plans
   ┌──────────┐                ┌──────────┐             ┌──────────┐
-  │ watch.py │ ── finding ──▶ │   Thread   │ ── goal ──▶ │  Mayor   │
+  │ watch.py │ ── finding ──▶ │   Work   │ ── goal ──▶ │  Mayor   │
   └──────────┘     $0         └──────────┘             └────┬─────┘
                                                              │ plan, or a playbook
                                               ┌──────────────┼──────────────┐
@@ -53,10 +53,12 @@ Five steps. You only show up for the last one.
 ```
 
 - **Watches** are plain scripts you approve. They run on a schedule and print findings. No model.
-- A new finding opens a **Thread** and, when the watch says so, starts an **investigation**.
-- The **Mayor** (Claude) plans the investigation; **workers** (Claude) carry out its steps with the
+- A new finding starts a **Work**: one durable workflow from the finding to what the town learned.
+  Your question (`pw ask`) and a job on its schedule start one too.
+- The **Mayor** (Claude) plans the Work; **workers** (Claude) carry out its steps with the
   real tools: `kubectl`, `az`, `gh`, `gcx`, `git`.
-- The answer waits in your **inbox**. Nothing that gives the town more reach happens without your yes.
+- When a Work needs you it waits: an item in your **inbox**, with the exact reply. Nothing that gives
+  the town more reach happens without your yes.
 
 Built in Go on Postgres and DBOS. Runs on Linux and macOS.
 
@@ -114,18 +116,21 @@ takes `--help`.
 | To | Commands |
 |---|---|
 | set up and run | `init`, `skill install`, `secret claude`, `connection add\|login\|list\|check`, `config get\|set\|validate\|diff\|apply\|add-runner`, `up`, `down`, `runner restart`, `doctor`, `stop`, `start`, `clear` |
-| see | `status`, `now`, `view`, `inbox`, `threads`, `thread`, `themes`, `work log\|given\|stop`, `know`, `id`, `version` |
-| work | `ask`, `reply`, `plan`, `answer`, `x`, `role`, `watch`, `job` |
+| see | `status`, `now`, `view`, `inbox`, `work list\|log\|show\|given`, `watch runs`, `know`, `id`, `version` |
+| work | `ask`, `reply`, `work say\|again\|stop`, `x`, `role`, `watch`, `job`, `know dump\|load` |
 | run by agents and the town itself | `result`, `question`, `core`, `runner` |
 
 ```sh
-pw ask "why do pods in shop restart?"     # an investigation; the answer comes to your inbox
+pw ask "why do pods in shop restart?"     # a Work; prints its id (work-7)
+pw work log work-7                        # its story so far, in order
 pw watch propose crashloops.py            # trial a watch and ask for your approval
 pw now                                    # what needs you, problems, what is running
 pw stop                                   # the kill switch: every agent stops now
 ```
 
-Each inbox item has an id (`item-4`); `pw inbox show`, `pw inbox done` and `pw reply` take it.
+Ids are words and numbers: `work-7` a Work, `item-4` a wait in your inbox, `run-12` a run,
+`watch-3` a watch. `pw reply item-4 yes` answers a wait; `pw id <id>` says what one names. A mistake
+in the town's work is never fixed by hand: `pw work again work-7 "what was wrong"`.
 
 The town's page (`pw view`) is read-only and bound to `127.0.0.1`. Its Documentation tab is the
 manual, written against the live town.

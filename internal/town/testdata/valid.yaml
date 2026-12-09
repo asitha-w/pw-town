@@ -42,11 +42,11 @@ limits:
   run_usd: 1
   watch_day_usd: 2
   max_rounds: 3
-  investigation_usd: 3
+  work_usd: 3
   town_day_usd: 20
 hitl:
   question_timeout: 4h
   on_question_timeout: assume
   max_questions_per_step: 2
-threads:
+findings:
   flood: 10

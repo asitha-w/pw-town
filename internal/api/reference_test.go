@@ -17,7 +17,7 @@ import (
 func TestReference(t *testing.T) {
 	s, _ := hallServer(t)
 	sqlExec(t, s, `insert into town.defs (kind, name, version, body, doc, state, by) values
-		('watch', 'w', 1, '', '{"every": 600000000000, "output": "threads", "connections": ["kube"], "respond": "look"}', 'paused', 'session')`)
+		('watch', 'w', 1, '', '{"every": 600000000000, "output": "works", "connections": ["kube"], "respond": "look"}', 'paused', 'session')`)
 	r, err := s.Reference(context.Background())
 	if err != nil {
 		t.Fatal(err)

@@ -389,9 +389,9 @@ func TestWorkEngine(t *testing.T) {
 		lim := &l.srv.Town.Limits
 		old := *lim
 		t.Cleanup(func() { *lim = old })
-		lim.InvestigationUSD = 0.2
+		lim.WorkUSD = 0.2
 		id, _ := ask(t, l, "[s:workspend] dear one")
-		w := awaitWait(t, l, id, "reached limits.investigation_usd")
+		w := awaitWait(t, l, id, "reached limits.work_usd")
 		if err := reply(l, w.Item, "stop"); err != nil {
 			t.Fatal(err)
 		}

@@ -16,7 +16,7 @@ import (
 func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) {
 	if c := s.Town; c != nil {
 		b, _ := yaml.Marshal(map[string]any{"autonomy": c.Autonomy, "limits": c.Limits, "hitl": c.HITL, "agents": c.Agents,
-			"threads": c.Threads, "runners": c.Runners, "environment": c.Environment, "watermark": c.Watermark})
+			"findings": c.Findings, "runners": c.Runners, "environment": c.Environment, "watermark": c.Watermark})
 		r.Settings = string(b)
 	}
 	cols, err := collect[struct{ Schema, Table, Column, Type string }](ctx, s, `select table_schema, table_name, column_name,

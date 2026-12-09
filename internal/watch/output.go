@@ -24,13 +24,13 @@ type Finding struct {
 	Respond *bool `json:"respond,omitempty"`
 	// Notify is told to the overseer, once per state, as an inbox row of kind Action ("approval",
 	// "merge" or "direction"): "PR 12 is mergeable: <url>" with "merge". A notify without an action
-	// asks nothing: it stays on the Thread and opens no row.
+	// asks nothing: it stays on the Work and opens no row.
 	Notify string `json:"notify,omitempty"`
 	Action string `json:"action,omitempty"`
 }
 
 // Findings reads a run's output: one JSON object per line, or nothing. A line that is not such an
-// object, output over the cap or a non-zero exit fails the run, and a failed run changes no Thread.
+// object, output over the cap or a non-zero exit fails the run, and a failed run changes no Work.
 func (s Spec) Findings(stdout []byte, exit int) ([]Finding, error) {
 	if err := s.checkRun(stdout, exit); err != nil {
 		return nil, err

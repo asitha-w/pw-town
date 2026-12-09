@@ -220,7 +220,7 @@ func (c *Core) work(ctx dbos.Context, in WorkIn) (WorkOut, error) {
 // the playbook that matches its goal), the plan its watch's respond: or its job gives, and the
 // settings it keeps.
 func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, error) {
-	st := workStart{Settings: workSettings{Autonomy: c.Town.Autonomy, MaxRounds: c.Town.Limits.MaxRounds, WorkUSD: c.Town.Limits.InvestigationUSD,
+	st := workStart{Settings: workSettings{Autonomy: c.Town.Autonomy, MaxRounds: c.Town.Limits.MaxRounds, WorkUSD: c.Town.Limits.WorkUSD,
 		QuestionTimeout: c.Town.HITL.QuestionTimeout.D(), OnTimeout: c.Town.HITL.OnQuestionTimeout}}
 	if err := c.Pool.QueryRow(ctx, `select coalesce(town.id_of('work', $1), '')`, id).Scan(&st.Short); err != nil {
 		return st, err
@@ -296,7 +296,7 @@ func (w *works) live() (WorkOut, error) {
 		}
 		if why := w.outOfRounds(round, limit); why != "" {
 			r, timedOut, err := w.ask(map[string]string{"out-of-rounds": "This Work used its judge rounds without an answer.",
-				"spend-limit": "This Work reached limits.investigation_usd without an answer."}[why]+" Reply more to give it more rounds, or stop.",
+				"spend-limit": "This Work reached limits.work_usd without an answer."}[why]+" Reply more to give it more rounds, or stop.",
 				[]string{"more", "stop"}, w.set.QuestionTimeout)
 			if err != nil || timedOut || r.Text != "more" {
 				return w.end("unanswered", cmp.Or(map[bool]string{true: "gone"}[r.From == FromNews], why), "", err)

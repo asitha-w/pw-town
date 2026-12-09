@@ -29,15 +29,16 @@ type Config struct {
 	Agents      map[string]Agent      `yaml:"agents"`
 	Limits      Limits                `yaml:"limits"`
 	HITL        HITL                  `yaml:"hitl"`
-	Threads     struct {
+	// Findings: a watch run printing more new findings than Flood starts one flood Work for them all
+	Findings struct {
 		Flood int `yaml:"flood"`
-	} `yaml:"threads"`
+	} `yaml:"findings"`
 	// Environment is the overseer's words about where the town works, given to the Mayor and to
 	// every worker: where the repositories are checked out, what to read first, what "dev" means,
 	// how they like work done.
 	Environment string `yaml:"environment,omitempty"`
 	// Watermark is the one line the town's workers end everything with that they write where
-	// others read it (a pull request, an issue, a comment), followed by the Thread's id. Parts are
+	// others read it (a pull request, an issue, a comment), followed by the Work's id. Parts are
 	// separated by colons, the overseer's own first: "me:Platform Watch". Empty: no line.
 	Watermark string `yaml:"watermark,omitempty"`
 	// Roles are the live roles, by name: read from the database by the core, never from the file.
@@ -126,13 +127,13 @@ type Agent struct {
 }
 
 type Limits struct {
-	RunUSD           float64 `yaml:"run_usd"`
-	WatchDayUSD      float64 `yaml:"watch_day_usd"`
-	MaxRounds        int     `yaml:"max_rounds"`
-	InvestigationUSD float64 `yaml:"investigation_usd"`
-	TownDayUSD       float64 `yaml:"town_day_usd"`
-	HistoryDays      int     `yaml:"history_days,omitempty"` // DBOS's record of finished work is kept this long
-	RecordDays       int     `yaml:"record_days,omitempty"`  // town.record keeps each record this long, then its day's totals
+	RunUSD      float64 `yaml:"run_usd"`
+	WatchDayUSD float64 `yaml:"watch_day_usd"`
+	MaxRounds   int     `yaml:"max_rounds"`
+	WorkUSD     float64 `yaml:"work_usd"`
+	TownDayUSD  float64 `yaml:"town_day_usd"`
+	HistoryDays int     `yaml:"history_days,omitempty"` // DBOS's record of finished work is kept this long
+	RecordDays  int     `yaml:"record_days,omitempty"`  // town.record keeps each record this long, then its day's totals
 }
 
 // RecordKeep is how many days town.record keeps each record before upkeep leaves only its
@@ -195,7 +196,7 @@ func (d Duration) MarshalYAML() (any, error) {
 func (d Duration) D() time.Duration { return time.Duration(d) }
 
 // BuiltinAgents are the agent profiles every town has; others may be added.
-var BuiltinAgents = []string{"mayor", "worker", "theme"}
+var BuiltinAgents = []string{"mayor", "worker"}
 
 // Defaults is the config of a new town before init sets id and name.
 func Defaults() Config {
@@ -206,13 +207,12 @@ func Defaults() Config {
 		Agents: map[string]Agent{
 			"mayor":  {Model: "opus"}, // few turns, and a wrong plan costs several worker runs
 			"worker": {Model: "sonnet"},
-			"theme":  {Model: "haiku", MaxTurns: 3, MaxUSD: 0.1}, // files new threads under themes
 		},
-		Limits: Limits{RunUSD: 1, WatchDayUSD: 2, MaxRounds: 3, InvestigationUSD: 3, TownDayUSD: 20},
+		Limits: Limits{RunUSD: 1, WatchDayUSD: 2, MaxRounds: 3, WorkUSD: 3, TownDayUSD: 20},
 		HITL: HITL{QuestionTimeout: Duration(4 * time.Hour), OnQuestionTimeout: "assume",
 			MaxQuestionsPerStep: 2},
 	}
-	c.Threads.Flood = 10
+	c.Findings.Flood = 10
 	return c
 }
 
@@ -474,7 +474,7 @@ func (c *Config) Validate() []ConfigError {
 		}
 	}
 	l := c.Limits
-	if l.RunUSD <= 0 || l.WatchDayUSD <= 0 || l.InvestigationUSD <= 0 || l.TownDayUSD <= 0 ||
+	if l.RunUSD <= 0 || l.WatchDayUSD <= 0 || l.WorkUSD <= 0 || l.TownDayUSD <= 0 ||
 		l.MaxRounds <= 0 {
 		bad("limits", "every limit must be positive")
 	}
@@ -485,8 +485,8 @@ func (c *Config) Validate() []ConfigError {
 	if h.QuestionTimeout <= 0 || h.MaxQuestionsPerStep < 0 {
 		bad("hitl", "timeouts must be positive")
 	}
-	if c.Threads.Flood < 1 {
-		bad("threads.flood", "must be at least 1")
+	if c.Findings.Flood < 1 {
+		bad("findings.flood", "must be at least 1")
 	}
 	return ps
 }
