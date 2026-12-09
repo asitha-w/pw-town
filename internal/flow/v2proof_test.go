@@ -16,7 +16,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// These tests are the proof stage of V2.md: they check, against a real Postgres and the pinned
+// These tests check, against a real Postgres and the pinned
 // DBOS, that DBOS answers what the v2 design asks of it. They log what they measure (run with -v).
 
 // proofAsker writes a question, waits for its reply on a message name unique to that wait, then
