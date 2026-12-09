@@ -86,3 +86,37 @@ func TestControlCommandsCallTheirRoute(t *testing.T) {
 		}
 	}
 }
+
+// An inbox item's short id stands for its long id in pw inbox show, done and reply (never in a
+// reply's text), and pw inbox prints it first, then the Thread it is about, what it asks, the pull
+// request and the command.
+func TestInboxShortIDs(t *testing.T) {
+	var got []string
+	h := func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.Path)
+		switch {
+		case strings.EqualFold(r.URL.Path, "/v1/short/N7"): // the core reads it in any case
+			w.Write([]byte(`{"short": "N7", "kind": "inbox", "ref": "merge-shop-12"}`))
+		case r.URL.Path == "/v1/inbox":
+			w.Write([]byte(`[{"id": "merge-shop-12", "short": "N7", "kind": "merge", "state": "open", "title": "Merge: investigation ik1 has a pull request for you",
+				"about": "The shop is slow", "ask": "Merge it: \u001b[31mnow", "link": "https://github.com/acme/shop/pull/12", "command": "pw inbox done merge-shop-12",
+				"created_at": "` + time.Now().Format(time.RFC3339) + `"}]`))
+		default:
+			w.Write([]byte(`{}`))
+		}
+	}
+	for _, args := range [][]string{{"inbox", "show", "N7"}, {"inbox", "done", "n7"}, {"reply", "N7", "N7"}} {
+		got = nil
+		if _, err := runPw(t, h, args...); err != nil {
+			t.Fatalf("pw %v: %v", args, err)
+		}
+		if last := got[len(got)-1]; !strings.Contains(last, "/v1/inbox/merge-shop-12") {
+			t.Errorf("pw %v called %v", args, got)
+		}
+	}
+	out, err := runPw(t, h, "inbox")
+	want := "N7 · merge-shop-12 merge 0m \"The shop is slow\"\n    asks: Merge it:  [31mnow\n    pull request: https://github.com/acme/shop/pull/12\n    → pw inbox done merge-shop-12\n"
+	if err != nil || out != want {
+		t.Fatalf("pw inbox:\n%q\nwant\n%q", out, want)
+	}
+}

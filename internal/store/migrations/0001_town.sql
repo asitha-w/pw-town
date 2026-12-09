@@ -282,13 +282,14 @@ create table town.health_reports (
 create index health_reports_at on town.health_reports (at desc);
 
 -- short ids: a small number for each thing a person names out loud. A<n> an agent's task, R<n> one
--- run of a watch, W<n> a watch, I<n> an investigation, P<n> a role; C<n> a connection's agreement
+-- run of a watch, W<n> a watch, I<n> an investigation, P<n> a role, N<n> an inbox item for a person
+-- (what needs you); C<n> a connection's agreement
 -- and H<n> a health report carry theirs as their own id. The long id stays the key everywhere;
 -- this table only maps the short one to it. Rows are made by trigger, so no writer can forget one.
 create table town.short_ids (
   short text primary key,                -- 'A12'
-  kind  text not null check (kind in ('agent','run','watch','investigation','role')),
-  ref   text not null,                   -- tasks.id | defs.name | investigations.id
+  kind  text not null check (kind in ('agent','run','watch','investigation','role','inbox')),
+  ref   text not null,                   -- tasks.id | defs.name | investigations.id | inbox.id
   at    timestamptz not null default now(),
   unique (kind, ref));
 create sequence town.short_a;
@@ -298,6 +299,7 @@ create sequence town.short_i;
 create sequence town.short_p;
 create sequence town.short_c;
 create sequence town.short_h;
+create sequence town.short_n;
 
 create function town.short_id() returns trigger language plpgsql as $$
 declare k text; p text; r text;
@@ -307,6 +309,8 @@ begin
     if new.kind = 'watch' then k := 'run'; p := 'r'; else k := 'agent'; p := 'a'; end if;
   elsif tg_table_name = 'investigations' then
     k := 'investigation'; p := 'i'; r := new.id;
+  elsif tg_table_name = 'inbox' then
+    k := 'inbox'; p := 'n'; r := new.id;
   elsif new.kind = 'watch' then
     k := 'watch'; p := 'w'; r := new.name;
   else
@@ -321,6 +325,8 @@ end $$;
 create trigger tasks_short after insert on town.tasks for each row execute function town.short_id();
 create trigger investigations_short after insert on town.investigations for each row execute function town.short_id();
 create trigger defs_short after insert on town.defs for each row execute function town.short_id();
+create trigger inbox_short after insert on town.inbox for each row
+  when (new.addressee in ('session', 'overseer')) execute function town.short_id();
 
 -- town_changed: one statement trigger per live table, the table's name as the payload
 create function town.changed() returns trigger language plpgsql as

@@ -45,7 +45,7 @@ func (s *Server) ThreadPage(ctx context.Context, id string) (client.ThreadPage, 
 	rows, err := inbox.List(ctx, inbox.Pgx(s.Pool), inbox.Filter{All: true, Thread: id})
 	for _, r := range rows {
 		p.Inbox = append(p.Inbox, client.InboxLine{ID: r.ID, Kind: r.Kind, State: r.State, Title: r.Title, Body: r.Body, Author: r.Author,
-			Command: r.Command, At: r.CreatedAt, Reply: str(r.Reply), RepliedBy: str(r.RepliedBy)})
+			Command: r.Command, Short: r.Short, Ask: r.Ask, At: r.CreatedAt, Reply: str(r.Reply), RepliedBy: str(r.RepliedBy)})
 	}
 	return p, err
 }

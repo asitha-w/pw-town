@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -29,7 +30,7 @@ type Source interface {
 	Connections(context.Context) ([]client.Connection, error)
 	Health(context.Context) (client.HealthPage, error)
 	Reference(context.Context) (client.Reference, error)
-	TownState(context.Context) (client.TownState, error)
+	Engine(context.Context) (client.Engine, error)
 	Trends(context.Context) (client.Trends, error)
 }
 
@@ -129,7 +130,41 @@ var docTitles = map[string]string{"overview": "How the town works", "parts": "Wh
 	"search": "Search, local first", "playbooks": "Playbooks", "compaction": "Compaction", "ids": "Ids", "database": "The database",
 	"cli": "The pw commands"}
 
+// reLink finds what the page links in untrusted text: an http(s) URL, or a GitHub reference
+// owner/repo#123 (its submatch) that does not continue a word, a path or a URL.
+var reLink = regexp.MustCompile(`https?://[^\s<>"'\x60]+|(?:^|[^\w/.#-])([A-Za-z0-9][A-Za-z0-9-]*/[\w.-]+#[0-9]+)\b`)
+
+// links is s as HTML: all of it escaped, each http or https URL and each GitHub reference
+// owner/repo#123 (to its issue, which GitHub sends on to a pull request of that number) a link that
+// opens in a new tab. s was written by an agent or an outside system: nothing else of it becomes
+// HTML, and no other scheme becomes a link.
+func links(s string) template.HTML {
+	var b strings.Builder
+	last := 0
+	for _, m := range reLink.FindAllStringSubmatchIndex(s, -1) {
+		start, end := m[0], m[1]
+		var href string
+		if m[2] >= 0 { // a reference: the match may start with the character before it
+			start, end = m[2], m[3]
+			repo, n, _ := strings.Cut(s[start:end], "#")
+			href = "https://github.com/" + repo + "/issues/" + n
+		} else {
+			end = start + len(strings.TrimRight(s[start:end], ".,;:!?)]}"))
+			if u, err := url.Parse(s[start:end]); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+				continue // left as text
+			}
+			href = s[start:end]
+		}
+		b.WriteString(template.HTMLEscapeString(s[last:start]))
+		b.WriteString(`<a href="` + template.HTMLEscapeString(href) + `" target="_blank" rel="noopener noreferrer">` + template.HTMLEscapeString(s[start:end]) + `</a>`)
+		last = end
+	}
+	b.WriteString(template.HTMLEscapeString(s[last:]))
+	return template.HTML(b.String())
+}
+
 var funcs = template.FuncMap{
+	"links":    links,
 	"upper":    strings.ToUpper,
 	"headline": headline,
 	"lead":     func(s string) string { l, _ := lead(s); return l },

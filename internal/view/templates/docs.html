@@ -24,7 +24,7 @@ town, so a page shows this town as it is. A watch's respond line and a connectio
 <h3>The Town Hall</h3>
 <p>The sidebar holds the town's status (health, runners seen, what needs you, open Threads) and three groups of pages.</p>
 <table><tr><th>Group</th><th>Pages</th><th>For</th></tr>
-<tr><td>Runtime</td><td>Inbox, Activity, Threads, Town State, Trends</td><td>What needs you, what runs now, every open Thread with its investigations, the town's state (whether it is stopped, its workflows, queues, schedules and last failures) and its figures over time.</td></tr>
+<tr><td>Runtime</td><td>Inbox, Activity, Threads, Trends</td><td>What needs you; what runs now, the town's residents and everything on a schedule; every open Thread with its investigations; the town's figures over time. When the town is stopped, a banner over every tab says so.</td></tr>
 <tr><td>Context</td><td>Knowledge, Playbooks, Roles</td><td>What the town knows and how it works: the graph, the procedures it follows, the kinds of worker.</td></tr>
 <tr><td>Configuration</td><td>Connections, Health, Config, Documentation</td><td>The town's logins and agreements, its own checks, its settings and models, and this manual.</td></tr>
 </table>
@@ -173,7 +173,7 @@ pw thread reinvestigate &lt;thread&gt;    ask again: a failed investigation runs
 <p>An investigation is the town trying to answer one Thread. One runs per Thread at a time. Its short id is <code>I&lt;n&gt;</code>.</p>
 <ol>
 <li><b>Playbook.</b> The town looks for the playbook that matches the Thread's goal.</li>
-<li><b>Route.</b> With a playbook, the Mayor plans from it. Without one, a watch's Thread with a <code>respond:</code> line gets the responder: one worker step that follows that line, with the watch's logins. Every other Case goes to the Mayor.</li>
+<li><b>Route.</b> With a playbook, the Mayor plans from it. Without one, a watch's Thread with a <code>respond:</code> line gets the responder: one worker step that follows that line, with the watch's logins. Every other Thread goes to the Mayor.</li>
 <li><b>Plan.</b> The Mayor writes a plan: 1 to 8 steps in a round, 16 in all. A step is one of two kinds.</li>
 <li><b>Knowledge.</b> The town looks up what it already knows for the goal, and gives it to every step.</li>
 <li><b>Steps run.</b> Steps with no <code>after:</code> run side by side; a step can be skipped by a rule over earlier results.</li>
@@ -236,9 +236,10 @@ pw role retire &lt;name&gt;</pre>
 <p>The inbox is the one place where the town waits for you, and it holds only what asks you to act. Each item is one of three kinds, and its title opens with it; each row carries the command that settles it.</p>
 <table><tr><th>Kind</th><th>What it is</th><th>What settles it</th></tr>
 <tr><td>approval</td><td>Something the town may not do on its own: a new or changed watch with its trial run, a refused call, a power change; or an answer or a watch that asks you to approve a thing.</td><td><code>pw watch approve &lt;name&gt;</code>, or what its first line says, then <code>pw inbox done &lt;rq&gt;</code></td></tr>
-<tr><td>merge</td><td>A pull request is ready for you to merge.</td><td>Merge it, then <code>pw thread seen &lt;thread&gt;</code> or <code>pw inbox done &lt;rq&gt;</code></td></tr>
+<tr><td>merge</td><td>A pull request is ready for you to merge.</td><td>Merge it (the item links it), then <code>pw inbox done &lt;rq&gt;</code></td></tr>
 <tr><td>direction</td><td>The town needs your word to go on: a question from an agent, a plan or another round, a runner to start, or a decision an answer or a watch hands you.</td><td><code>pw reply &lt;rq&gt; "&lt;text&gt;"</code>, <code>pw plan ok|stop|submit</code>, <code>pw up</code>, or what its first line says</td></tr>
 </table>
+<p>Each item shows, first, its short id (<code>N7</code>, which works in place of its long id), then the Thread it is about, the one line it asks as its writer wrote it (the question, the round to confirm, the answer's first line, the pull request to merge) and the command that answers it. <code>pw inbox</code>, <code>pw now</code> and the Inbox tab show the same.</p>
 <p>An answer that asks nothing of you puts nothing in the inbox: it is on its Thread, which shows as unread in <code>pw now</code>. The Mayor says with each answer whether it asks for approval, merge or direction, and the answer's first line then opens with Approve, Merge or Decide. An item about a watch's finding goes away by itself when the watch no longer sees the finding, or sees it in another state. A failing watch and a spend limit show as problems on the Town Hall, not in the inbox.</p>
 <p>An approval is given from your session, on your word. Nothing in a container can give one.</p>
 {{end}}
@@ -346,7 +347,7 @@ pw config apply                                                      make it so<
 pw connection check grafana                                  one connection
 pw config set connections.grafana.repair "sh ~/bin/grafana-port-forward.sh"
 pw config set connections.grafana.check "gcx datasources list"   a check of your own (the tool first)</pre>
-<p>The <a href="#health">Health page</a> shows the three sections live.</p>
+<p>The <a href="#health">Health page</a> shows the three sections live, then the workflows that failed last and, folded under Engine, what DBOS holds for the eight workflows and the queues.</p>
 {{end}}
 {{define "doc-graph"}}
 <p>Town knowledge is a graph in Postgres. A node is one thing; an entry is one dated line of its history; an edge links two nodes.</p>
@@ -439,6 +440,7 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 <tr><td><code>P1</code></td><td>a role</td><td>its name</td></tr>
 <tr><td><code>C2</code></td><td>a connection's agreement</td><td>the same</td></tr>
 <tr><td><code>H9</code></td><td>a health report</td><td>the same</td></tr>
+<tr><td><code>N7</code></td><td>an inbox item for you</td><td>what it asks and about what: <code>merge-shop-12</code></td></tr>
 <tr><td></td><td>a Thread</td><td>what it is about: <code>th-shop-12</code> (a pull request or issue: repository and number), <code>th-disk-filling-volume-data-1</code> (a watch's finding), <code>th-why-is-the-shop-slow</code> (a title); commands also take it without <code>th-</code></td></tr>
 <tr><td></td><td>an inbox item</td><td>what it asks and about what: <code>merge-shop-12</code>, <code>approve-watch-gh-old</code>, <code>direction-why-is-the-shop-slow</code>; a second one about the same thing gets <code>-2</code></td></tr>
 <tr><td></td><td>a tool call</td><td><code>call-…</code></td></tr>
@@ -446,6 +448,7 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 </table>
 <div class="label">in your session</div><pre class="quote">pw id A12                what a short id stands for
 pw plan stop I4          plan, work, watch and answer take a short id
+pw inbox done N7         inbox show, inbox done and reply take an item's
 pw watch pause W3</pre>
 {{end}}
 

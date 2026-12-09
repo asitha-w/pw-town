@@ -36,18 +36,18 @@ func rowControls(t *testing.T, l *liveTown, threadID, id string) []client.Contro
 	return nil
 }
 
-// schedControls is a schedule row's controls on the Town State tab.
+// schedControls is a schedule row's controls in the Activity tab's table of what is on a schedule.
 func schedControls(t *testing.T, l *liveTown, sched string) []client.Control {
 	t.Helper()
-	e, err := l.srv.TownState(context.Background())
+	lane, err := l.srv.watchLane(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range e.Schedules {
-		if s.Name == sched {
+	for _, s := range lane.Next {
+		if s.Kind+":"+s.Name == sched {
 			return s.Controls
 		}
-		if s.Name == flow.ScheduleUpkeep && len(s.Controls) > 0 {
+		if s.Kind == "upkeep" && len(s.Controls) > 0 {
 			t.Fatalf("upkeep shows %v", s.Controls)
 		}
 	}

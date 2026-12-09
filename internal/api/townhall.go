@@ -34,9 +34,9 @@ var hallTable = map[string][3]string{
 	"inbox:direction:question":   {"blocked", `pw reply <rq> "<text>"`, "reply"},
 	"inbox:direction:plan":       {"blocked", "pw plan submit <inv> <file>", "reply"},
 	"inbox:direction:runner":     {"blocked", "pw up", "repair"},
-	"inbox:direction:answer":     {"blocked", "pw thread seen <thread>", "yours to do"},
-	"inbox:merge:answer":         {"blocked", "pw thread seen <thread>", "yours to do"},
-	"inbox:approval:answer":      {"blocked", "pw thread seen <thread>", "yours to do"},
+	"inbox:direction:answer":     {"blocked", "pw inbox done <rq>", "yours to do"},
+	"inbox:merge:answer":         {"blocked", "pw inbox done <rq>", "yours to do"},
+	"inbox:approval:answer":      {"blocked", "pw inbox done <rq>", "yours to do"},
 	"problem:core-down":          {"broken", "pw doctor", "repair"},
 	"problem:postgres-down":      {"broken", "pw up", "repair"},
 	"problem:config-invalid":     {"broken", "pw config validate", "repair"},
@@ -136,6 +136,7 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 	})
 	q("investigations", func() (e error) { th.Investigations, e = s.investigations(ctx); return })
 	q("town", func() (e error) { th.Town, e = s.townLine(ctx, th); return })
+	q("residents", func() (e error) { th.Residents, e = s.residents(ctx, th); return })
 	return th, err
 }
 
@@ -166,8 +167,12 @@ func (s *Server) townLine(ctx context.Context, th client.TownHall) (client.TownL
 		}
 	}
 	err := s.Pool.QueryRow(ctx, `select (select count(*) from town.runners where last_seen_at > now() - interval '60 seconds'),
-		(select coalesce(sum(cost_usd), 0)::float8 from town.usage where at >= date_trunc('day', now(), 'UTC')),
-		exists (select 1 from town.settings where key = 'stopped')`).Scan(&t.Seen, &t.TodayUSD, &t.Stopped)
+		(select coalesce(sum(cost_usd), 0)::float8 from town.usage where at >= date_trunc('day', now(), 'UTC'))`).Scan(&t.Seen, &t.TodayUSD)
+	var st client.Stopped
+	if s.Pool.QueryRow(ctx, `select updated_by, updated_at, coalesce((value->>'all')::boolean, false) from town.settings
+		where key = 'stopped'`).Scan(&st.By, &st.Since, &st.All) == nil {
+		t.Stopped, t.Stop = true, &st
+	}
 	for _, a := range th.Attention {
 		if a.Severity == "blocked" || a.Severity == "broken" {
 			t.NeedYou++
@@ -186,13 +191,76 @@ func (s *Server) townLine(ctx context.Context, th client.TownHall) (client.TownL
 	return t, err
 }
 
+// residents are the town's standing residents: the Doctor (a loop in a local runner, no AI), the
+// theme filer and the Mayor (agents on their profile's model) and upkeep (a daily schedule, no AI),
+// with what the town recorded of each: the newest health report and the newest round (start or
+// hourly, the next comes an hour after it ends), the newest theme run's record, upkeep's schedule
+// and the Mayor's last turn and the turns running now. Each read is the newest row of an index: cheap on every tick.
+func (s *Server) residents(ctx context.Context, th client.TownHall) ([]client.Resident, error) {
+	model := func(p string) string {
+		if s.Town == nil {
+			return ""
+		}
+		return s.Town.AgentSettings(p).Model
+	}
+	doc := client.Resident{Name: "Doctor", What: "no AI", Starts: "the town starting, every hour, pw doctor, and a watch's tick (its connections)",
+		When: "within the hour after its last round"}
+	theme := client.Resident{Name: "Theme filer", What: model("theme"), Starts: "a Thread opening (intake), or pw themes sort", When: "when a Thread opens"}
+	up := client.Resident{Name: "Upkeep", What: "no AI", Starts: "its daily schedule " + flow.ScheduleUpkeep}
+	mayor := client.Resident{Name: "Mayor", What: model("mayor"), Starts: "each investigation, a turn at a time", When: "per investigation"}
+	var round *time.Time
+	var docCause, docState, themeOut, turn *string
+	var filed, asked *float64
+	err := s.Pool.QueryRow(ctx, `select d.at, d.cause, d.state, r.at, t.at, t.labels->>'outcome', (t.measures->>'filed')::float8,
+		(t.measures->>'threads')::float8, j.at, j.labels->>'outcome' from (select 1) x
+		left join lateral (select at, cause, state from town.health_reports order by at desc limit 1) d on true
+		left join lateral (select at from town.health_reports where cause in ('start', 'hourly') order by at desc limit 1) r on true
+		left join lateral (select at, labels, measures from town.telemetry where kind = $1 and name = $2 order by at desc limit 1) t on true
+		left join lateral (select at, labels from town.telemetry where kind = $1 and name = $3 order by at desc limit 1) j on true`,
+		flow.TelemetryUnit, flow.UnitTheme, flow.UnitJudge).Scan(&doc.Last, &docCause, &docState, &round, &theme.Last, &themeOut, &filed, &asked, &mayor.Last, &turn)
+	if docCause != nil && docState != nil {
+		doc.Result = *docState + ", " + *docCause
+	}
+	if round != nil && time.Since(*round) < time.Hour { // an older round's next is overdue: no time to promise
+		next := round.Add(time.Hour)
+		doc.Next = &next
+	}
+	if themeOut != nil {
+		theme.Result = *themeOut
+		if filed != nil && asked != nil {
+			theme.Result += fmt.Sprintf(", filed %.0f of %.0f", *filed, *asked)
+		}
+	}
+	for _, n := range th.Watches.Next {
+		if n.Kind == "upkeep" {
+			up.Last = n.Last
+			if !n.At.IsZero() {
+				up.Next = &n.At
+			}
+		}
+	}
+	running := 0
+	for _, a := range th.Agents.Rows {
+		if a.Kind == "mayor" && a.Task != "" {
+			running++
+		}
+	}
+	if turn != nil {
+		mayor.Result = "its last turn: " + *turn
+	}
+	mayor.When = fmt.Sprintf("per investigation; %d running now", running)
+	return []client.Resident{doc, theme, up, mayor}, err
+}
+
 // attention is the open inbox rows for the session and the overseer, the ones expired in the last
 // day, and the core's problems, folded and sorted by hallTable.
 func (s *Server) attention(ctx context.Context, ps []town.Issue) ([]client.Attention, error) {
-	// Until mapped below, Key holds "<kind> <subject> <what>" and Severity the row's state.
+	// Until mapped below, Key holds "<kind> <subject> <what>", Severity the row's state and Link the
+	// Thread's key.
 	rows, err := collect[client.Attention](ctx, s, `select id, 'inbox', kind || ' ' || subject || ' ' || `+inbox.WhatSQL+`, state, title, body, author,
 		coalesce(command, ''), addressee = 'overseer', thread_id, created_at, expires_at, on_timeout, kind, subject, '', '', '', null::jsonb,
-		coalesce((select tp.title from town.threads tp where tp.id = b.thread_id and not tp.standing), '') from town.inbox b
+		coalesce((select tp.title from town.threads tp where tp.id = b.thread_id and not tp.standing), ''), `+inbox.ShortSQL+`, '',
+		coalesce((select tp.key from town.threads tp where tp.id = b.thread_id), '') from town.inbox b
 		where addressee in ('session', 'overseer') and (state = 'open' or (state = 'expired' and expires_at > now() - interval '24 hours'))`)
 	if err != nil {
 		return nil, err
@@ -215,6 +283,9 @@ func (s *Server) attention(ctx context.Context, ps []town.Issue) ([]client.Atten
 			continue // not a state the page shows
 		}
 		a.Severity, a.Effect = row[0], row[2]
+		if a.Key != "expired" {
+			a.Ask, a.Link, a.Command = inbox.Shows(a.ID, a.Kind, a.Subject, a.Title, a.Body, a.Command, a.Link, what != "")
+		}
 		if a.Key == "expired" {
 			a.Kind = "expired"
 		} else if a.Severity == "blocked" {
@@ -392,7 +463,7 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 	if err == nil {
 		now := time.Now()
 		for rows.Next() {
-			var x client.NextRun
+			x := client.NextRun{Kind: "watch"}
 			var every time.Duration
 			var delay int
 			if err = rows.Scan(&x.Name, &every, &x.State, &x.Last, &delay, &x.Short, &x.WaitingOn); err != nil {
@@ -420,6 +491,18 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 	if err != nil || s.Core == nil || s.Core.F == nil {
 		d.Queues = []client.QueueRow{}
 		return d, err
+	}
+	// the schedules: a watch's own adds its late figure and controls; a job's and upkeep's are rows
+	sched, err := s.schedules(ctx)
+	if err != nil {
+		return d, err
+	}
+	for _, sc := range sched {
+		if i := slices.IndexFunc(d.Next, func(n client.NextRun) bool { return sc.Kind == "watch" && n.Name == sc.Name }); i >= 0 {
+			d.Next[i].LateMs, d.Next[i].Controls = sc.LateMs, sc.Controls
+		} else if sc.Kind != "watch" {
+			d.Next = append(d.Next, sc)
+		}
 	}
 	ws, err := dbos.ListWorkflows(s.Core.F.Ctx, dbos.WithFilterName(flow.WfScript),
 		dbos.WithFilterStatus(dbos.WorkflowStatusPending, dbos.WorkflowStatusEnqueued), dbos.WithFilterLoadOutput(false), dbos.WithFilterLimit(50))

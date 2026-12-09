@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/plan"
 	"github.com/asitha-w/pw-town/internal/runes"
 )
@@ -33,7 +34,7 @@ func (s *Server) investigations(ctx context.Context) ([]client.InvRow, error) {
 		coalesce((select short from town.short_ids s where s.kind = 'investigation' and s.ref = i.id), '')
 		from town.investigations i join town.threads t on t.id = i.thread_id
 		where i.outcome is null or i.id in (select id from town.investigations where outcome is not null order by closed_at desc limit 10)
-		order by i.created_at desc limit 100`, planMore)
+		order by i.created_at desc limit 100`, inbox.PlanMore)
 	if err != nil {
 		return nil, err
 	}

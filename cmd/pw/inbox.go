@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -28,6 +29,10 @@ type inboxRow struct {
 	Command   string    `json:"command"`
 	State     string    `json:"state"`
 	CreatedAt time.Time `json:"created_at"`
+	Short     string    `json:"short"`
+	About     string    `json:"about"` // its Thread's title
+	Ask       string    `json:"ask"`
+	Link      string    `json:"link"`
 }
 
 func age(t time.Time) string {
@@ -41,14 +46,28 @@ func age(t time.Time) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// line is one row in one line: `direction-shop-12 direction 12m "<title>" → <command>`.
+// line is one row: `N7 direction-shop-12 direction 12m "<Thread or title>"`, then what it asks,
+// the pull request of a merge and the command that answers it, each on a line of its own.
 func (r inboxRow) line() string {
-	s := fmt.Sprintf("%s %s %s %q", r.ID, r.Kind, age(r.CreatedAt), r.Title)
+	s := fmt.Sprintf("%s%s %s %s %q", tag(r.Short), r.ID, r.Kind, age(r.CreatedAt), clean(cmp.Or(r.About, r.Title), 110))
 	if r.State != "open" {
 		s += " (" + r.State + ")"
 	}
-	if r.Command != "" {
-		s += " → " + r.Command
+	return s + asks(r.Ask, r.Link, r.Command, "    ")
+}
+
+// asks is what an inbox item asks, the pull request a merge is about and the command that answers
+// it, each on its own line after indent; the first two are their author's text, cleaned.
+func asks(ask, link, command, indent string) string {
+	s := ""
+	if ask != "" {
+		s += "\n" + indent + "asks: " + clean(ask, 200)
+	}
+	if link != "" {
+		s += "\n" + indent + "pull request: " + clean(link, 200)
+	}
+	if command != "" {
+		s += "\n" + indent + "→ " + command
 	}
 	return s
 }
@@ -140,12 +159,18 @@ func newInbox() *cobra.Command {
 				return err
 			}
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "%s  %s  %s  thread %s  %s ago\n%s\n", r.ID, r.Kind, r.State, r.Thread, age(r.CreatedAt), r.Title)
+			fmt.Fprintf(w, "%s%s  %s  %s  thread %s  %s ago\n%s\n", tag(r.Short), r.ID, r.Kind, r.State, r.Thread, age(r.CreatedAt), r.Title)
+			if r.About != "" {
+				fmt.Fprintf(w, "about: %s\n", clean(r.About, 200))
+			}
 			if r.Body != "" {
 				fmt.Fprintf(w, "\n--- written by %s ---\n%s\n--- end ---\n", r.Author, r.Body)
 			}
 			if len(r.Options) > 0 {
 				fmt.Fprintf(w, "options: %s\n", strings.Join(r.Options, " | "))
+			}
+			if r.Link != "" {
+				fmt.Fprintf(w, "pull request: %s\n", clean(r.Link, 200))
 			}
 			if r.Command != "" {
 				fmt.Fprintf(w, "answer: %s\n", r.Command)

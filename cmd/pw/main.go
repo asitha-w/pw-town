@@ -52,21 +52,22 @@ func newRoot() *cobra.Command {
 	return root
 }
 
-var shortArg = regexp.MustCompile(`^[AIRWairw][0-9]+$`) // not C or H: a connection and a health report carry theirs as their id
+var shortArg = regexp.MustCompile(`^[AINRWainrw][0-9]+$`) // not C or H: a connection and a health report carry theirs as their id
 
-// shortArgs lets the commands that name a watch, an investigation or a task take its short id
-// (W3, I4, A12): each such argument is replaced by what it stands for before the command runs.
-// Commands that carry free text or a tool's own arguments (x, ask, reply, know, ...) are left alone.
+// shortArgs lets the commands that name a watch, an investigation, a task or an inbox item take its
+// short id (W3, I4, A12, N7): each such argument is replaced by what it stands for before the
+// command runs. Commands that carry free text or a tool's own arguments (x, ask, know, ...) are left
+// alone; reply takes one for its item, never in its text.
 func shortArgs(cmd *cobra.Command, args []string) error {
 	top := cmd
 	for top.Parent() != nil && top.Parent().Parent() != nil {
 		top = top.Parent()
 	}
-	if !strings.Contains(" plan work watch answer ", " "+top.Name()+" ") {
+	if !strings.Contains(" plan work watch answer inbox reply ", " "+top.Name()+" ") {
 		return nil
 	}
 	for i, a := range args {
-		if !shortArg.MatchString(a) {
+		if !shortArg.MatchString(a) || top.Name() == "reply" && i > 0 {
 			continue
 		}
 		var x client.ShortID
@@ -81,7 +82,7 @@ func shortArgs(cmd *cobra.Command, args []string) error {
 func newID() *cobra.Command {
 	return &cobra.Command{
 		Use:   "id <short id>",
-		Short: "What a short id stands for: A12 an agent's task, R7 a watch run, W3 a watch, I4 an investigation",
+		Short: "What a short id stands for: A12 an agent's task, R7 a watch run, W3 a watch, I4 an investigation, N7 an inbox item",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var x client.ShortID

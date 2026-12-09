@@ -110,11 +110,11 @@ func TestTraceFinished(t *testing.T) {
 	if r := p.Trace.Rows; r[0].Name != flow.WfSchedule || r[1].Name != flow.WfProbe || r[2].Name != flow.WfIntake || r[3].Name != flow.WfWork {
 		t.Fatalf("the chain reads %v", r[:4])
 	}
-	townStateFire(t, l, "zoo")
+	scheduleFire(t, l, "zoo")
 	if err := l.srv.Core.SyncSchedules(ctx); err != nil {
 		t.Fatal(err)
 	}
-	townStateFire(t, l, "zoo")
+	scheduleFire(t, l, "zoo")
 
 	// the watch's own Thread gains workflows every tick: past the cap, the newest show, the rest are counted
 	for range 2 {
@@ -218,50 +218,50 @@ func TestTraceRunning(t *testing.T) {
 	if look.Status != "delayed" || look.FiresAt == nil || look.FiresAt.Sub(time.Now()) < 50*time.Minute || look.Waiting != "its time" {
 		t.Fatalf("the pending later look: %+v", look)
 	}
-	townStateMatches(t, l)
+	engineMatches(t, l)
 }
 
-// townStateFire: a watch's schedule shows its newest fire record as its last fire, the late_ms as a
-// duration, and the rendered tab formats no value with a wrong verb. A fire record older than two
-// days is not read, even when it is the newest row.
-func townStateFire(t *testing.T, l *liveTown, name string) {
+// scheduleFire: a watch's row in the Activity tab's schedule table shows the late_ms of its newest
+// fire record as a duration, and the rendered tab formats no value with a wrong verb. A fire record
+// older than two days is not read, even when it is the newest row.
+func scheduleFire(t *testing.T, l *liveTown, name string) {
 	t.Helper()
-	var at time.Time
 	var late int64
-	if err := l.srv.Pool.QueryRow(context.Background(), `select at, (measures->>'late_ms')::bigint from town.telemetry where name = $1 and labels->>'watch' = $2
-		and run <> 'old' order by id desc limit 1`, flow.UnitFire, name).Scan(&at, &late); err != nil {
+	if err := l.srv.Pool.QueryRow(context.Background(), `select (measures->>'late_ms')::bigint from town.telemetry where name = $1 and labels->>'watch' = $2
+		and run <> 'old' order by id desc limit 1`, flow.UnitFire, name).Scan(&late); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.srv.Pool.Exec(context.Background(), `insert into town.telemetry (kind, name, at, run, labels, measures) values ($1, $2,
 		now() - interval '3 days', 'old', jsonb_build_object('watch', $3::text), '{"late_ms": 7}')`, flow.TelemetryUnit, flow.UnitFire, name); err != nil {
 		t.Fatal(err)
 	}
-	e, err := l.srv.TownState(context.Background())
-	var row client.ScheduleRow
-	for _, s := range e.Schedules {
-		if s.Name == flow.ScheduleName(name) {
+	lane, err := l.srv.watchLane(context.Background())
+	var row client.NextRun
+	for _, s := range lane.Next {
+		if s.Kind == "watch" && s.Name == name {
 			row = s
 		}
 	}
-	if err != nil || row.Last == nil || !row.Last.Equal(at) || row.LateMs == nil || *row.LateMs != late {
-		t.Fatalf("schedule %+v (%v); want last fire %s, late %d ms", row, err, at, late)
+	if err != nil || row.LateMs == nil || *row.LateMs != late {
+		t.Fatalf("schedule %+v (%v); want late %d ms", row, err, late)
 	}
 	w := httptest.NewRecorder()
-	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/town-state", nil))
-	cell := regexp.MustCompile(`(?s)<b>` + regexp.QuoteMeta(flow.ScheduleName(name)) + `</b>.*?<td>([^<]*)</td>\s*<td>(?:<code>|<span class="muted">none)`).FindStringSubmatch(w.Body.String())
+	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/watches", nil))
+	cell := regexp.MustCompile(`(?s)<td>` + regexp.QuoteMeta(name) + ` <span class="muted">watch</span>.*?<td>([^<]*)</td>\s*<td>(?:<code>|<span class="muted">none)`).FindStringSubmatch(w.Body.String())
 	if b := w.Body.String(); strings.Contains(b, "%!") || cell == nil || regexp.MustCompile(`^[0-9.]+(ms|s|m[0-9.]*s?)$`).FindString(cell[1]) == "" {
-		t.Fatalf("late cell %q; town state part: %s", cell, b)
+		t.Fatalf("late cell %q; watches part: %s", cell, b)
 	}
 }
 
-// townStateMatches: the Town State tab's counts equal what DBOS lists workflow by workflow, the work that
-// waits on a person is counted, the later look is queued, and the tab renders.
-func townStateMatches(t *testing.T, l *liveTown) {
+// engineMatches: the Health tab's Engine counts equal what DBOS lists workflow by workflow, the work
+// that waits on a person is counted, the later look is queued, upkeep is on the Activity tab's
+// schedule table with its next fire, and both render.
+func engineMatches(t *testing.T, l *liveTown) {
 	t.Helper()
 	d := l.srv.Core.F.Ctx
-	e, err := l.srv.TownState(context.Background())
+	e, err := l.srv.Engine(context.Background())
 	if err != nil || len(e.Workflows) != 8 {
-		t.Fatalf("town state: %v %+v", err, e.Workflows)
+		t.Fatalf("engine: %v %+v", err, e.Workflows)
 	}
 	count := func(name string, opts ...dbos.ListWorkflowsOption) int {
 		ws, err := dbos.ListWorkflows(d, append(opts, dbos.WithFilterName(name), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))...)
@@ -284,14 +284,20 @@ func townStateMatches(t *testing.T, l *liveTown) {
 			t.Fatalf("%s: %+v; want the asking work waiting on a person, the later look queued", r.Name, r)
 		}
 	}
+	lane, err := l.srv.watchLane(context.Background())
 	var upkeep bool
-	for _, s := range e.Schedules {
-		upkeep = upkeep || s.Name == flow.ScheduleUpkeep && s.Target == flow.WfUpkeep && s.Next != nil && s.Next.After(time.Now())
+	for _, s := range lane.Next {
+		upkeep = upkeep || s.Kind == "upkeep" && s.Name == flow.ScheduleUpkeep && s.At.After(time.Now())
 	}
-	w := httptest.NewRecorder()
-	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/town-state", nil))
-	if b := w.Body.String(); !upkeep || w.Code != 200 || !strings.Contains(b, "Waiting on a person") || !strings.Contains(b, flow.ScheduleUpkeep) {
-		t.Fatalf("schedules %+v; town state part %d: %s", e.Schedules, w.Code, b)
+	part := func(name string) (int, string) {
+		w := httptest.NewRecorder()
+		view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/"+name, nil))
+		return w.Code, w.Body.String()
+	}
+	hc, hb := part("health")
+	wc, wb := part("watches")
+	if err != nil || !upkeep || hc != 200 || wc != 200 || !strings.Contains(hb, "Waiting on a person") || !strings.Contains(wb, flow.ScheduleUpkeep) {
+		t.Fatalf("schedules %+v (%v); health part %d: %s; watches part %d: %s", lane.Next, err, hc, hb, wc, wb)
 	}
 }
 
@@ -324,7 +330,7 @@ func TestTraceOld(t *testing.T) {
 		listed[q.Name] = q
 	}
 	w = httptest.NewRecorder()
-	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/town-state", nil))
+	view.New(l.srv, "test").Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/townhall/part/health", nil))
 	for _, q := range flow.QueuesOf(l.srv.Town) {
 		served := "the core"
 		for _, r := range l.srv.Town.Runners {

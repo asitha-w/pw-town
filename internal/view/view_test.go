@@ -124,11 +124,11 @@ func (f fakeSource) Connections(context.Context) ([]client.Connection, error) { 
 
 func (f fakeSource) Health(context.Context) (client.HealthPage, error) { return f.hp, nil }
 
-func (f fakeSource) TownState(context.Context) (client.TownState, error) {
+func (f fakeSource) Engine(context.Context) (client.Engine, error) {
 	if f.calls != nil {
-		f.calls["town-state"]++
+		f.calls["health"]++
 	}
-	return client.TownState{Queues: []client.QueueRow{{Name: "agents:deep"}}, Runners: []client.RunnerRow{{Name: "deep-1", Serves: []string{"agents:deep"}}}}, nil
+	return client.Engine{Failures: []client.FailureRow{{ID: "wf-1", Name: "work", Error: "boom"}}, Queues: []client.QueueRow{{Name: "agents:deep"}}, Runners: []client.RunnerRow{{Name: "deep-1", Serves: []string{"agents:deep"}}}}, nil
 }
 
 func (f fakeSource) Trends(context.Context) (client.Trends, error) {
@@ -338,6 +338,73 @@ func TestNeedsYouRows(t *testing.T) {
 	}
 }
 
+// TestLinks: untrusted text becomes escaped HTML in which only http(s) URLs and owner/repo#123
+// references are links, each opening in a new tab; no other scheme, tag or attribute gets through.
+func TestLinks(t *testing.T) {
+	a := func(href, text string) string {
+		return `<a href="` + href + `" target="_blank" rel="noopener noreferrer">` + text + `</a>`
+	}
+	for in, want := range map[string]string{
+		"see https://example.com/a?b=1&c=2.":    "see " + a("https://example.com/a?b=1&amp;c=2", "https://example.com/a?b=1&amp;c=2") + ".",
+		"(http://shop.example/x)":               "(" + a("http://shop.example/x", "http://shop.example/x") + ")",
+		"acme/shop#12 is open":                  a("https://github.com/acme/shop/issues/12", "acme/shop#12") + " is open",
+		"fixed in acme/k8s.config#7, acme/b#8.": "fixed in " + a("https://github.com/acme/k8s.config/issues/7", "acme/k8s.config#7") + ", " + a("https://github.com/acme/b/issues/8", "acme/b#8") + ".",
+		"https://github.com/acme/shop/pull/3#x": a("https://github.com/acme/shop/pull/3#x", "https://github.com/acme/shop/pull/3#x"),
+		"path/to/x#3 and ./a/b#4":               "path/to/x#3 and ./a/b#4",
+		"javascript:alert(1)":                   "javascript:alert(1)",
+		"data:text/html,<script>x</script>":     "data:text/html,&lt;script&gt;x&lt;/script&gt;",
+		"JavaScript://x.com/%0aalert(1)":        "JavaScript://x.com/%0aalert(1)",
+		"http://) and https://":                 "http://) and https://",
+		`https://x.com/"onmouseover="alert(1)`:  a("https://x.com/", "https://x.com/") + "&#34;onmouseover=&#34;alert(1)",
+		`<a href="https://evil.example">y</a>`:  "&lt;a href=&#34;" + a("https://evil.example", "https://evil.example") + "&#34;&gt;y&lt;/a&gt;",
+		"https://x.com/<img src=x onerror=a()>": a("https://x.com/", "https://x.com/") + "&lt;img src=x onerror=a()&gt;",
+		"https://x.com/'onclick='a()":           a("https://x.com/", "https://x.com/") + "&#39;onclick=&#39;a()",
+	} {
+		if got := string(links(in)); got != want {
+			t.Errorf("links(%q)\n got %s\nwant %s", in, got, want)
+		}
+	}
+}
+
+// TestActivityAndHeader: the stopped banner is the header's, so it shows on every tab; Activity
+// has the residents and one table of everything on a schedule, with the late figure and the
+// commands; an inbox row opens with its short id, then its Thread and what it asks.
+func TestActivityAndHeader(t *testing.T) {
+	var f fakeSource
+	at := time.Now()
+	f.th.Town.Stop = &client.Stopped{By: "session", Since: at}
+	late := int64(1500)
+	f.th.Watches.Next = []client.NextRun{{Name: "pods", Kind: "watch", Short: "W1", State: "active", EveryMin: 5, At: at, LateMs: &late,
+		Controls: []client.Control{{Name: "pause", Cmd: "pw watch pause pods"}}},
+		{Name: "nightly", Kind: "job", State: "paused", Cron: "0 0 2 * * *"}, {Name: "town:upkeep", Kind: "upkeep", State: "active", Cron: "CRON_TZ=UTC 0 30 3 * * *", At: at}}
+	f.th.Residents = []client.Resident{{Name: "Doctor", What: "no AI", Starts: "every hour", When: "within the hour after its last round"},
+		{Name: "Theme filer", What: "haiku", Starts: "a Thread opening", Last: &at, Result: "result, filed 2 of 2", When: "when a Thread opens"}}
+	f.th.Attention = []client.Attention{{ID: "direction-shop-12", Short: "N7", Key: "inbox:direction:question", Severity: "blocked", Kind: "direction",
+		Subject: "inv:ik1", About: "The shop is slow, see acme/shop#12", Ask: "Restart the pods? " + hostiles[0], Command: `pw reply direction-shop-12 "<text>"`}}
+	h := New(f, "home").Handler()
+	_, header := get(t, h, "/townhall/part/header")
+	_, watches := get(t, h, "/townhall/part/watches")
+	_, agents := get(t, h, "/townhall/part/agents")
+	_, inbox := get(t, h, "/townhall/part/attention")
+	if !strings.Contains(header, `id="town-stopped"`) || !strings.Contains(header, "<code>pw start</code>") || strings.Contains(watches, "town-stopped") {
+		t.Errorf("the banner is not the header's: %s", header)
+	}
+	if n := strings.Count(watches, "<table"); n != 2 || strings.Count(watches, `id="schedules"`) != 1 || !strings.Contains(watches, "<td>1.5s</td>") ||
+		!strings.Contains(watches, "<code>pw watch pause pods</code>") || !strings.Contains(watches, `nightly <span class="muted">job</span>`) ||
+		!strings.Contains(watches, `town:upkeep <span class="muted">upkeep</span>`) || !strings.Contains(watches, "not while paused") {
+		t.Errorf("Activity's schedules (%d tables): %s", n, watches)
+	}
+	if !strings.Contains(agents, `<td><b>Doctor</b></td><td>no AI</td>`) || !strings.Contains(agents, `<span class="muted">no record</span>`) ||
+		!strings.Contains(agents, "result, filed 2 of 2") || !strings.Contains(agents, "within the hour after its last round") {
+		t.Errorf("residents: %s", agents)
+	}
+	checkPage(t, "attention", strings.Replace(inbox, `href="https://github.com/acme/shop/issues/12"`, `href="#gh"`, 1)) // the one link out is the reference
+	if !regexp.MustCompile(`<span class="t"><b class="sid">N7</b> The shop is slow, see <a href="https://github.com/acme/shop/issues/12" target="_blank" rel="noopener noreferrer">acme/shop#12</a><span class="sub">Restart the pods\? &lt;script&gt;`).MatchString(inbox) ||
+		!strings.Contains(inbox, `<code>pw reply direction-shop-12 &#34;&lt;text&gt;&#34;</code>`) {
+		t.Errorf("the inbox row: %s", inbox)
+	}
+}
+
 // Every page of the manual renders, has a title in the tree and passes the page's rules; the
 // Documentation tab is the last tab.
 func TestDocs(t *testing.T) {
@@ -366,8 +433,9 @@ func TestDocs(t *testing.T) {
 	}
 }
 
-// TestShownTabsReadWhenShown: the whole page reads neither the Town State nor the Trends; each tab's
-// part reads its own once and not the Town Hall snapshot, the Town State's queues and runners too.
+// TestShownTabsReadWhenShown: the whole page reads neither Health's Engine nor the Trends; each tab's
+// part reads its own once and not the Town Hall snapshot, Health its failures, queues and runners
+// too; Activity, refreshed on every tick, reads the snapshot only.
 func TestShownTabsReadWhenShown(t *testing.T) {
 	f := fakeSource{calls: map[string]int{}}
 	get := func(path string) string {
@@ -378,20 +446,25 @@ func TestShownTabsReadWhenShown(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	if b := get("/"); f.calls["town-state"]+f.calls["trends"] != 0 || !strings.Contains(b, `href="/townhall/part/trends"`) || !strings.Contains(b, `href="/townhall/part/town-state"`) {
+	if b := get("/"); f.calls["health"]+f.calls["trends"] != 0 || !strings.Contains(b, `href="/townhall/part/trends"`) || !strings.Contains(b, `href="/townhall/part/health"`) {
 		t.Fatalf("the whole page read %v", f.calls)
 	}
 	clear(f.calls)
-	for _, tab := range []string{"trends", "town-state"} {
+	for _, tab := range []string{"trends", "health"} {
 		b := get("/townhall/part/" + tab)
 		if f.calls[tab] != 1 || f.calls["townhall"] != 0 {
 			t.Fatalf("the %s part read it %d times, the snapshot %d", tab, f.calls[tab], f.calls["townhall"])
 		}
-		if tab == "town-state" && !regexp.MustCompile(`<b>agents:deep</b>.*\n<td>deep-1 </td>`).MatchString(b) {
-			t.Fatalf("the town state part shows not its own queue and runner: %s", b)
+		if tab == "health" && (!regexp.MustCompile(`<b>agents:deep</b>.*\n<td>deep-1 </td>`).MatchString(b) ||
+			!strings.Contains(b, "<h3>Last failures (1)</h3>") || !strings.Contains(b, `<details data-k="engine" id="engine"><summary>Engine</summary>`)) {
+			t.Fatalf("the health part shows not its own failures, queue and runner: %s", b)
 		}
 	}
-	if len(f.calls) != 2 {
-		t.Fatalf("reads %v", f.calls)
+	clear(f.calls)
+	for _, p := range []string{"agents", "watches", "header"} {
+		get("/townhall/part/" + p)
+	}
+	if f.calls["health"]+f.calls["trends"] != 0 {
+		t.Fatalf("the tick's parts read %v", f.calls)
 	}
 }

@@ -9,7 +9,6 @@
 <section class="card tab" id="roles"><div id="p-roles">{{template "part-roles" .}}</div></section>
 <section class="card tab" id="playbooks"><div id="p-playbooks">{{template "part-playbooks" .}}</div></section>
 <section class="card tab" id="connections"><div id="p-connections">{{template "part-connections" .}}</div></section>
-<section class="card tab" id="town-state"><div id="p-town-state">{{template "part-town-state" .}}</div></section>
 <section class="card tab" id="trends"><div id="p-trends">{{template "part-trends" .}}</div></section>
 <section class="card tab" id="health"><div id="p-health">{{template "part-health" .}}</div></section>
 <section class="card tab" id="config"><div id="p-config">{{template "part-config" .}}</div></section>
@@ -24,7 +23,6 @@ you act on. Without the script these are anchors and every section shows, one un
 <a href="#needs" data-tab="needs" data-n="{{$n}}"{{if $n}} class="hot"{{end}}>Inbox<b class="badge">{{$n}}</b></a>
 <a href="#running" data-tab="running">Activity<b class="badge">{{add .Agents.Running .Watches.Running}}</b></a>
 <a href="#threads" data-tab="threads" data-n="{{len (.Work false)}}">Threads<b class="badge">{{len (.Work false)}}</b></a>
-<a href="#town-state" data-tab="town-state">Town State</a>
 <a href="#trends" data-tab="trends">Trends</a></div>
 <div class="ngroup"><div class="nlabel">Context</div>
 <a href="#knowledge" data-tab="knowledge">Knowledge</a>
@@ -35,31 +33,6 @@ you act on. Without the script these are anchors and every section shows, one un
 <a href="#health" data-tab="health"{{if $sick}} class="hot"{{end}}>Health</a>
 <a href="#config" data-tab="config">Config</a>
 <a href="#docs" data-tab="docs">Documentation</a></div>{{end}}
-
-{{/* the Town State tab: what DBOS holds for the eight workflows, the queues (the Activity tab's own
-loads), the schedules and the last failures. Read-only. */}}
-{{define "part-town-state"}}{{if .Full}}<h2>Town State</h2><p class="muted">Read when the tab is shown: <a href="/townhall/part/town-state">the Town State</a>.</p>{{else}}{{$w := .TownState}}<h2>Town State</h2>
-{{with $w.Stopped}}<p class="sev-broken" id="town-stopped"><b>The town is stopped</b> since {{day .Since}}, by {{.By}}{{if .All}}, your session's own calls too{{end}}: no new agent work starts, watches do not tick, and the work it ended was cancelled. <code>pw start</code> starts it again.</p>{{end}}
-<p class="muted">Every run of the town is one of eight workflows, kept by DBOS in the town's Postgres. Queued, running and waiting are as DBOS has them now; done, cancelled and failed are the last day. Work waiting on a person is also running: the columns are not a sum.</p>
-<table class="watches" id="town-state-workflows"><tr><th>Workflow</th><th>Queued</th><th>Running</th><th>Waiting on a person</th><th>Done</th><th>Cancelled</th><th>Failed</th></tr>
-{{range .TownState.Workflows}}<tr><td><b>{{.Name}}</b></td><td>{{.Queued}}</td><td>{{.Running}}</td><td>{{.Person}}</td><td>{{.Done}}</td><td>{{.Cancelled}}</td><td>{{.Failed}}</td></tr>{{end}}</table>
-<h3>Queues ({{len $w.Queues}})</h3>
-<table class="watches"><tr><th>Queue</th><th>Waiting</th><th>Running</th><th>Oldest wait</th><th>Served by</th></tr>
-{{range $q := $w.Queues}}<tr><td><b>{{.Name}}</b></td><td>{{.Waiting}}</td><td>{{.Running}}</td><td>{{if .OldestS}}{{.OldestS}}s{{else}}<span class="muted">none</span>{{end}}</td>
-<td>{{if eq $q.Name "core"}}the core {{end}}{{range $r := $w.Runners}}{{range .Serves}}{{if eq . $q.Name}}{{$r.Name}} {{end}}{{end}}{{end}}</td></tr>
-{{else}}<tr><td colspan="5" class="muted">No queue.</td></tr>{{end}}</table>
-<h3>Schedules ({{len .TownState.Schedules}})</h3>
-<table class="watches"><tr><th>Schedule</th><th>Starts</th><th>State</th><th>Last fire</th><th>Next fire</th><th>Late</th><th>In your session</th></tr>
-{{range .TownState.Schedules}}<tr><td><b>{{.Name}}</b></td><td>{{.Target}}</td><td>{{.State}}</td>
-<td>{{with .Last}}{{day .}}{{else}}<span class="muted">not yet</span>{{end}}</td><td>{{with .Next}}{{day .}}{{else}}<span class="muted">not while paused</span>{{end}}</td>
-<td>{{with .LateMs}}{{ms .}}{{else}}<span class="muted">no record</span>{{end}}</td>
-<td>{{range .Controls}}<code>{{.Cmd}}</code><br>{{else}}<span class="muted">none</span>{{end}}</td></tr>
-{{else}}<tr><td colspan="7" class="muted">No schedule.</td></tr>{{end}}</table>
-<h3>Last failures ({{len .TownState.Failures}})</h3>
-<table class="watches"><tr><th>When</th><th>Workflow</th><th>Thread</th><th>Error</th></tr>
-{{range .TownState.Failures}}<tr><td>{{day .At}}</td><td><b>{{.Name}}</b> <span class="muted">{{.ID}}</span></td>
-<td>{{with .Thread}}<a href="/threads/{{.}}#trace">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</td><td>{{.Error}}</td></tr>
-{{else}}<tr><td colspan="4" class="muted">No workflow has failed.</td></tr>{{end}}</table>{{end}}{{end}}
 
 {{/* the Trends tab: figures from town.telemetry alone, each a table by day and by week with the
 one SQL statement that gives it. trends.js draws the picked figure as a chart from its table's cells
@@ -147,8 +120,9 @@ as data. */}}
   <div class="copybox"><code>pw config set connections.{{.Name}}.agreement "{{.Agreement}}"</code> <button class="copy" type="button">copy</button></div>{{end}}
 </article>{{end}}
 
-{{/* the Health tab: what the Doctor last saw. Three sections: the town itself, its connections,
-and the Doctor's reports. A check's detail may quote a tool's output: shown as data. */}}
+{{/* the Health tab: what the Doctor last saw (the town itself, its connections, the Doctor's
+reports), then the workflows that failed last and, folded, the engine: DBOS's workflows and queues.
+A check's detail and a failure's error may quote a tool's output: shown as data. */}}
 {{define "part-health"}}{{$h := .Health}}<h2>Health <span class="badge b-{{if eq $h.State "healthy"}}running{{else if eq $h.State "unknown"}}note{{else}}{{$h.State}}{{end}}">{{$h.State}}</span></h2>
 <p class="muted">The Doctor runs on this machine: when the town starts, every hour, when you ask (<code>pw doctor</code>), and before a watch ticks for the connections that watch names. When a connection's check fails and it has a repair command, the Doctor runs the repair once and checks again.{{with $h.At}} Last checked {{day .}}.{{end}}</p>
 {{if eq $h.State "unknown"}}<p class="muted">The Doctor has not run yet. In your session: <code>pw doctor</code>.</p>{{else}}
@@ -156,7 +130,22 @@ and the Doctor's reports. A check's detail may quote a tool's output: shown as d
 <h3>Connections ({{len $h.Conns}})</h3>{{template "health-table" $h.Conns}}
 <h3>Health reports ({{len $h.Reports}})</h3>
 {{range $h.Reports}}<details class="report"><summary><b class="sid">{{.ID}}</b> {{day .At}} · <span class="badge b-{{if eq .State "healthy"}}running{{else}}{{.State}}{{end}}">{{.State}}</span> · {{.Cause}} · {{.Checks}} checks, {{.Failing}} failing{{if .Repaired}}, {{.Repaired}} repaired{{end}}</summary>{{template "report-table" .Lines}}</details>
-{{else}}<p class="muted">No report yet.</p>{{end}}{{end}}{{end}}
+{{else}}<p class="muted">No report yet.</p>{{end}}{{end}}
+{{if .Full}}<p class="muted">The last failures and the engine are read when the tab is shown: <a href="/townhall/part/health">Health</a>.</p>{{else}}{{$w := .Engine}}
+<h3>Last failures ({{len $w.Failures}})</h3>
+<table class="watches"><tr><th>When</th><th>Workflow</th><th>Thread</th><th>Error</th></tr>
+{{range $w.Failures}}<tr><td>{{day .At}}</td><td><b>{{.Name}}</b> <span class="muted">{{.ID}}</span></td>
+<td>{{with .Thread}}<a href="/threads/{{.}}#trace">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</td><td>{{.Error}}</td></tr>
+{{else}}<tr><td colspan="4" class="muted">No workflow has failed.</td></tr>{{end}}</table>
+<details data-k="engine" id="engine"><summary>Engine</summary>
+<p class="muted">Every run of the town is one of eight workflows, kept by DBOS in the town's Postgres. Queued, running and waiting are as DBOS has them now; done, cancelled and failed are the last day. Work waiting on a person is also running: the columns are not a sum.</p>
+<table class="watches" id="engine-workflows"><tr><th>Workflow</th><th>Queued</th><th>Running</th><th>Waiting on a person</th><th>Done</th><th>Cancelled</th><th>Failed</th></tr>
+{{range $w.Workflows}}<tr><td><b>{{.Name}}</b></td><td>{{.Queued}}</td><td>{{.Running}}</td><td>{{.Person}}</td><td>{{.Done}}</td><td>{{.Cancelled}}</td><td>{{.Failed}}</td></tr>{{end}}</table>
+<h3>Queues ({{len $w.Queues}})</h3>
+<table class="watches"><tr><th>Queue</th><th>Waiting</th><th>Running</th><th>Oldest wait</th><th>Served by</th></tr>
+{{range $q := $w.Queues}}<tr><td><b>{{.Name}}</b></td><td>{{.Waiting}}</td><td>{{.Running}}</td><td>{{if .OldestS}}{{.OldestS}}s{{else}}<span class="muted">none</span>{{end}}</td>
+<td>{{if eq $q.Name "core"}}the core {{end}}{{range $r := $w.Runners}}{{range .Serves}}{{if eq . $q.Name}}{{$r.Name}} {{end}}{{end}}{{end}}</td></tr>
+{{else}}<tr><td colspan="5" class="muted">No queue.</td></tr>{{end}}</table></details>{{end}}{{end}}
 
 {{define "health-state"}}<span class="badge b-{{if .OK}}running{{else}}{{or .Severity "degraded"}}{{end}}">{{if eq .Repair "repaired"}}repaired{{else if .OK}}ok{{else}}{{or .Severity "failing"}}{{end}}</span>{{end}}
 
@@ -219,13 +208,13 @@ written by people, producers and agents: shown as data. */}}
 {{/* inv: one investigation. Its goal and the Thread's title are data; ids, kinds and states come from code. */}}
 {{define "inv"}}<details class="item inv" data-k="inv/{{.ID}}"{{if ne .Group "ended"}} open{{end}}>
 <summary><span><b class="badge b-{{if eq .Group "waiting"}}decide{{else if eq .Group "running"}}running{{else}}done{{end}}">{{if eq .Group "waiting"}}{{if .Proposed}}confirm plan{{else}}waits on you{{end}}{{else if eq .Group "running"}}running{{else}}{{or .Outcome "ended"}}{{end}}</b></span>
-  <span class="t">{{headline .ThreadTitle}}{{with lead .Answer}}<span class="sub">{{.}}</span>{{end}}</span>
+  <span class="t">{{links (headline .ThreadTitle)}}{{with lead .Answer}}<span class="sub">{{links .}}</span>{{end}}</span>
   <span class="c">{{stepsDone .Steps}} of {{len .Steps}} steps</span>
   <span class="c">{{.StartedBy}}{{with .Route}} · {{.}}{{end}}</span>
   <span class="c">{{template "since" .Created}}</span></summary>
 <div class="body">
   <div class="asked">{{with .Short}}<b class="sid">{{.}}</b> {{end}}{{.ID}} · <a href="/threads/{{.Thread}}">thread {{.Thread}}</a> · round {{.Round}} of {{.MaxRounds}}</div>
-  <div class="label">goal, as written by {{.StartedBy}}:</div><pre class="quote">{{cut 300 .Goal}}</pre>
+  <div class="label">goal, as written by {{.StartedBy}}:</div><pre class="quote">{{links (cut 300 .Goal)}}</pre>
   {{with .Waiting}}<div class="asked">waits on you: {{range .}}<code>{{.}}</code> {{end}}<span class="muted">(Inbox tab)</span></div>{{end}}
   {{with .Answer}}<div class="label">result, as it was answered:</div>{{template "answer" .}}{{end}}
   {{with .Proposed}}<div class="label">the next round the Mayor proposes, not yet confirmed (as the Mayor wrote it):</div>{{with $.ProposedWhy}}<pre class="quote">{{cut 300 .}}</pre>{{end}}
@@ -233,21 +222,22 @@ written by people, producers and agents: shown as data. */}}
   <div class="label">the run, in the order it happened:</div>
   <ol class="plan">{{range .Steps}}<li class="step{{if .Current}} current{{end}} st-{{.State}}"><span class="mark">{{if .Current}}▶{{end}}</span><b class="state">{{.State}}</b> <b>{{if eq .Do "mayor"}}Mayor{{else}}{{or .Role .Do}}{{end}}</b>{{with .Name}} {{.}}{{end}}
     <span class="muted">{{if ne .Do "mayor"}}· step {{.ID}}{{end}}{{with took .Since .Ended}} · {{.}}{{else}}{{if and .Current (not .Since.IsZero)}} · {{template "since" .Since}}{{end}}{{end}}{{with .Model}} · {{.}}{{end}}{{with .Note}} · {{.}}{{end}}</span>
-    {{- with .Finding}}<div class="find">{{cut 220 .}}</div>{{end}}
+    {{- with .Finding}}<div class="find">{{links (cut 220 .)}}</div>{{end}}
     {{- if and .Current .Text}}<div class="label">last command (agent's):</div><pre class="quote">{{.Text}}</pre>{{end}}
     {{- if or .Task .Result}}<details data-k="{{$.ID}}/{{.ID}}/{{iso .Since}}"><summary>task and result</summary>
       {{with .Task}}<div class="label">the task, as its writer wrote it:</div><pre class="quote">{{.}}</pre>{{end}}
-      {{with .Result}}<div class="label">what came back, raw:</div><pre class="quote raw">{{.}}</pre>{{end}}</details>{{end}}</li>
+      {{with .Result}}<div class="label">what came back, raw:</div><pre class="quote raw">{{links .}}</pre>{{end}}</details>{{end}}</li>
   {{- else}}<li class="muted">No plan yet.</li>{{end}}</ol>
 </div></details>{{end}}
 
 {{/* answer: an answer as data, its first paragraph (the TL;DR) in bold. */}}
-{{define "answer"}}{{with lead .}}<p class="lead">{{.}}</p>{{end}}{{with rest .}}<pre class="quote raw">{{.}}</pre>{{end}}{{end}}
+{{define "answer"}}{{with lead .}}<p class="lead">{{links .}}</p>{{end}}{{with rest .}}<pre class="quote raw">{{links .}}</pre>{{end}}{{end}}
 
 {{define "since"}}<time datetime="{{iso .}}" data-since>{{ago .}}</time>{{end}}
 
 {{define "part-header"}}{{with .TownHall.Town}}<div class="srow"><span class="dot h-{{.Health}}"></span><b class="h-{{.Health}}">{{.Health}}</b></div>
-<div class="smeta"><span class="{{if ne .Seen .Runners}}warn{{end}}">{{.Seen}}/{{.Runners}} runners</span> · <span id="need" data-need="{{.NeedYou}}">{{.NeedYou}} need you</span> · {{.Threads}} threads</div>{{end}}{{end}}
+<div class="smeta"><span class="{{if ne .Seen .Runners}}warn{{end}}">{{.Seen}}/{{.Runners}} runners</span> · <span id="need" data-need="{{.NeedYou}}">{{.NeedYou}} need you</span> · {{.Threads}} threads</div>
+{{with .Stop}}<p class="sev-broken" id="town-stopped"><b>The town is stopped</b> since {{day .Since}}, by {{.By}}{{if .All}}, your session's own calls too{{end}}: no new agent work starts, watches do not tick, and the work it ended was cancelled. <code>pw start</code> starts it again.</p>{{end}}{{end}}{{end}}
 
 {{define "part-attention"}}
 <h2>Inbox ({{len (.Severity "blocked")}})</h2>
@@ -264,17 +254,19 @@ written by people, producers and agents: shown as data. */}}
 
 {{define "row"}}<details class="item" data-k="at/{{.ID}}">
 <summary><span><b class="badge b-{{if answered .Key}}read{{else if eq .Severity "blocked"}}decide{{else}}{{.Severity}}{{end}}">{{if eq .Severity "blocked"}}{{word .Key}}{{else}}{{.Severity}}{{end}}</b></span>
-  <span class="t">{{if .About}}{{headline .About}}{{else}}{{.Title}}{{end}}{{if answered .Key}}{{with lead .Body}}<span class="sub">{{.}}</span>{{end}}{{end}}</span>
+  <span class="t">{{with .Short}}<b class="sid">{{.}}</b> {{end}}{{if .About}}{{links (headline .About)}}{{else}}{{.Title}}{{end}}{{with .Ask}}<span class="sub">{{links .}}</span>{{end}}</span>
   <span class="c">{{.Effect}}</span>
   <span class="c">{{or .Asker .Author}}</span>
   <span class="c">{{if not .Since.IsZero}}{{template "since" .Since}}{{end}}</span></summary>
 <div class="body">
   <div class="asked">{{.Title}}{{with .Expires}} · until {{clock .}}{{end}}{{if and .OnTimeout (ne .OnTimeout "none")}}, then {{.OnTimeout}}{{end}}{{if and .Thread (ne .Severity "blocked")}} · thread <a href="/threads/{{.Thread}}">{{.Thread}}</a>{{end}}</div>
+  {{with .Ask}}<div class="label">what it asks, as {{or $.Asker $.Author}} wrote it:</div><p class="lead">{{links .}}</p>{{end}}
+  {{with .Link}}<div class="asked">the pull request: {{links .}}</div>{{end}}
   {{if eq .Severity "blocked"}}<div class="asked">asked by <b>{{or .Asker .Author}}</b>{{with .Investigation}} · investigation {{.}}{{end}}{{with .Thread}} · thread <a href="/threads/{{.}}">{{.}}</a>{{end}}</div>
   {{with .What}}{{template "what" $}}{{end}}
   <p class="means">{{template "means" .}}</p>{{end}}
   {{if answered .Key}}{{with .Body}}<div class="label">the answer, as {{$.Author}} wrote it:</div>{{template "answer" (cut 3000 .)}}{{if and (gt (len .) 3000) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}
-  {{else if not (and .What (eq .Key "inbox:direction:plan"))}}{{with .Body}}<div class="label">{{if eq $.Key "inbox:approval:def/watch"}}its trial, as the core recorded it ({{$.Author}}):{{else}}{{$.Author}} wrote:{{end}}</div><pre class="quote">{{cut 600 .}}</pre>{{if and (gt (len .) 600) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}{{end}}
+  {{else if not (and .What (eq .Key "inbox:direction:plan"))}}{{with .Body}}<div class="label">{{if eq $.Key "inbox:approval:def/watch"}}its trial, as the core recorded it ({{$.Author}}):{{else}}{{$.Author}} wrote:{{end}}</div><pre class="quote">{{links (cut 600 .)}}</pre>{{if and (gt (len .) 600) $.Thread}}<a href="/threads/{{$.Thread}}">more</a>{{end}}{{end}}{{end}}
   {{with .Command}}<div class="label">in your session or terminal</div>
   <div class="copybox"><code>{{.}}</code> <button class="copy" type="button">copy</button></div>{{end}}
 </div></details>{{end}}
@@ -282,9 +274,9 @@ written by people, producers and agents: shown as data. */}}
 {{/* what: the thing a blocked row asks about. Names from code and town.yaml are plain; what the asker wrote is quoted and labelled. */}}
 {{define "what"}}{{$by := or .Asker .Author}}{{with .What}}<div class="what">
   {{- if eq $.Key "inbox:direction:plan"}}
-  {{with .Reason}}<div class="label">why another round, as {{$by}} wrote it:</div><pre class="quote">{{cut 600 .}}</pre>{{end}}
+  {{with .Reason}}<div class="label">why another round, as {{$by}} wrote it:</div><pre class="quote">{{links (cut 600 .)}}</pre>{{end}}
   <div class="label">the proposed round ({{len .Steps}} steps), as {{$by}} wrote it:</div>
-  <ol class="steps">{{range .Steps}}<li><b>{{.ID}}</b> <span class="muted">{{.Do}}</span><pre class="quote">{{.Text}}</pre></li>{{end}}</ol>
+  <ol class="steps">{{range .Steps}}<li><b>{{.ID}}</b> <span class="muted">{{.Do}}</span><pre class="quote">{{links .Text}}</pre></li>{{end}}</ol>
   {{- else}}
   <div class="facts">watch <b>{{.Name}}</b> v{{.Version}}{{with .Every}} · every <b>{{.}}</b>{{end}}{{with .Output}} · output {{.}}{{end}}
     {{- if eq $.Key "inbox:approval:def/watch"}} · uses the connections <b>{{with .Connections}}{{join . ", "}}{{else}}all of them{{end}}</b>{{end}}</div>
@@ -302,11 +294,16 @@ written by people, producers and agents: shown as data. */}}
   {{- else if eq .Key "inbox:direction:runner"}}Starting the runner lets the waiting steps run; nothing new is allowed.
   {{- else}}Acting runs the command shown; read the row first.{{end}}{{end}}
 
-{{define "part-agents"}}{{with .Agents}}<h3>Agents <span class="muted">({{.Running}} running · {{.Waiting}} waiting · {{.Queued}} queued)</span></h3>
+{{define "part-agents"}}<h3>Residents</h3>
+<table class="watches" id="residents"><tr><th>Resident</th><th>Is</th><th>Started by</th><th>Last run</th><th>Last result</th><th>Next run</th></tr>
+{{range .Residents}}<tr><td><b>{{.Name}}</b></td><td>{{or .What "no record"}}</td><td>{{.Starts}}</td>
+<td>{{with .Last}}{{day .}}{{else}}<span class="muted">no record</span>{{end}}</td><td>{{with .Result}}{{.}}{{else}}<span class="muted">no record</span>{{end}}</td>
+<td>{{with .Next}}about {{day .}}{{else}}{{with .When}}{{.}}{{else}}<span class="muted">no record</span>{{end}}{{end}}</td></tr>{{end}}</table>
+{{with .Agents}}<h3>Agents <span class="muted">({{.Running}} running · {{.Waiting}} waiting · {{.Queued}} queued)</span></h3>
 <div class="list"><div class="lhead"><span>Status</span><span>Working on</span><span>Agent</span><span>Runner</span><span>Started</span></div>
 {{range .Rows}}<details class="item" data-k="ag/{{or .Task .Investigation}}">
 <summary><span><b class="badge b-{{if not .Task}}note{{else if eq .State "parked"}}decide{{else if .Quiet}}degraded{{else}}running{{end}}">{{if not .Task}}{{.State}}{{else if eq .State "parked"}}waiting{{else if .Quiet}}quiet{{else}}running{{end}}</b></span>
-  <span class="t">{{if .Title}}{{headline .Title}}{{else}}{{or .Name .Task .Investigation}}{{end}}</span>
+  <span class="t">{{if .Title}}{{links (headline .Title)}}{{else}}{{or .Name .Task .Investigation}}{{end}}</span>
   <span class="c">{{if not .Task}}between steps{{else if eq .Kind "mayor"}}Mayor{{else}}{{or .Profile .Kind}}{{with .Step}} · step {{.}}{{end}}{{end}}</span>
   <span class="c">{{or .Runner "-"}}</span>
   <span class="c">{{template "since" .Started}}</span></summary>
@@ -316,17 +313,19 @@ written by people, producers and agents: shown as data. */}}
 </div></details>
 {{else}}<p class="muted">No agent is running.</p>{{end}}</div>{{end}}{{end}}
 
-{{define "part-watches"}}{{with .Watches}}<h3>Watches <span class="muted">({{.Running}} running now · {{len .Next}} on a schedule)</span></h3>
-<p class="muted">A watch is a small script, no AI, that runs on a schedule and opens a case when it finds something.</p>
+{{define "part-watches"}}{{with .Watches}}<h3>Watches and schedules <span class="muted">({{.Running}} running now · {{len .Next}} on a schedule)</span></h3>
+<p class="muted">A watch is a small script, no AI, that runs on a schedule and opens a Thread when it finds something. A job runs on its schedule the same way; upkeep is the town's own daily housekeeping. Late: how late the last fire started.</p>
 <ul class="lane">{{range .Rows}}<li>
   {{- with .Short}}<b class="sid">{{.}}</b> {{end}}● watch {{.Name}} {{.Run}} · {{.State}} {{template "since" .Started}}</li>
 {{else}}<li class="muted">No watch is running right now.</li>{{end}}
 </ul>
-<table class="watches"><tr><th>Id</th><th>Watch</th><th>State</th><th>Every</th><th>Last tick</th><th>Next tick, about</th></tr>
-{{range .Next}}<tr><td><b class="sid">{{.Short}}</b></td><td>{{.Name}}</td><td><span class="wstate {{.State}}">{{if eq .State "active"}}● on schedule{{else if eq .State "paused"}}❚❚ paused{{else if eq .State "waiting"}}▲ waiting on {{.WaitingOn}}{{else}}▲ backing off{{end}}</span></td>
-<td>{{.EveryMin}}m</td><td>{{with .Last}}{{clock .}}{{else}}<span class="muted">not yet</span>{{end}}</td>
-<td>{{if eq .State "paused"}}<span class="muted">not while paused</span>{{else}}{{clock .At}}{{end}}</td></tr>
-{{else}}<tr><td colspan="6" class="muted">No watch is approved yet.</td></tr>{{end}}</table>
+<table class="watches" id="schedules"><tr><th>Id</th><th>On a schedule</th><th>State</th><th>Every</th><th>Last</th><th>Next, about</th><th>Late</th><th>In your session</th></tr>
+{{range .Next}}<tr><td>{{with .Short}}<b class="sid">{{.}}</b>{{end}}</td><td>{{.Name}} <span class="muted">{{.Kind}}</span></td><td><span class="wstate {{.State}}">{{if eq .State "active"}}● on schedule{{else if eq .State "paused"}}❚❚ paused{{else if eq .State "waiting"}}▲ waiting on {{.WaitingOn}}{{else}}▲ backing off{{end}}</span></td>
+<td>{{if eq .Kind "watch"}}{{.EveryMin}}m{{else}}<code>{{.Cron}}</code>{{end}}</td><td>{{with .Last}}{{day .}}{{else}}<span class="muted">not yet</span>{{end}}</td>
+<td>{{if or (eq .State "paused") .At.IsZero}}<span class="muted">not while paused</span>{{else}}{{day .At}}{{end}}</td>
+<td>{{with .LateMs}}{{ms .}}{{else}}<span class="muted">no record</span>{{end}}</td>
+<td>{{range .Controls}}<code>{{.Cmd}}</code><br>{{else}}<span class="muted">none</span>{{end}}</td></tr>
+{{else}}<tr><td colspan="8" class="muted">Nothing is on a schedule yet.</td></tr>{{end}}</table>
 <h3>Runners <span class="muted">({{len .Runners}})</span></h3>
 <table class="watches"><tr><th>Runner</th><th>Where</th><th>State</th><th>Does</th><th>Up since</th><th>Last heard</th></tr>
 {{range .Runners}}<tr><td><b>{{.Name}}</b></td><td>{{if eq .Where "local"}}your machine{{else}}Docker{{end}}</td>
@@ -347,16 +346,16 @@ written by people, producers and agents: shown as data. */}}
 
 {{define "threadrow"}}<details class="item" data-k="tp/{{.ID}}">
 <summary><span><b class="badge b-{{if eq .State "gone"}}done{{else if not .Seen}}read{{else}}note{{end}}">{{.State}}</b> <span class="meta">{{if .Seen}}seen{{else}}unseen{{end}}{{if eq .Work "waiting"}} · waits on you{{else if eq .Work "investigating"}} · investigating{{end}}</span></span>
-  <span class="t">{{headline .Title}}</span>
+  <span class="t">{{links (headline .Title)}}</span>
   <span class="c">{{with .Watch}}watch {{.}}{{else}}{{if .Standing}}standing{{else}}asked{{end}}{{end}}</span>
   <span class="c">{{or .Investigation "-"}}</span>
   <span class="c">{{template "since" .Opened}}</span></summary>
 <div class="body">
-  <div class="label">title, as found:</div><pre class="quote">{{.Title}}</pre>
-  {{with .Summary}}<div class="label">last finding's summary:</div><pre class="quote">{{cut 400 .}}</pre>{{end}}
+  <div class="label">title, as found:</div><pre class="quote">{{links .Title}}</pre>
+  {{with .Summary}}<div class="label">last finding's summary:</div><pre class="quote">{{links (cut 400 .)}}</pre>{{end}}
   <div class="asked"><a href="/threads/{{.ID}}">Open thread {{.ID}}</a> · key {{.Key}} · {{.Findings}} findings{{with .Grouped}} · {{.}} grouped{{end}}</div>
 </div></details>{{end}}
 
 {{define "part-recent"}}<h2>Just happened</h2>
-<ul class="lane">{{range .Recent}}<li><span class="muted">{{clock .At}}</span> {{.Kind}}{{with .Author}} <span class="label">by {{.}}</span>{{end}}{{with .Thread}} · <a href="/threads/{{.}}">{{.}}</a>{{end}}{{with .Text}}<pre class="quote">{{cut 300 .}}</pre>{{end}}</li>
+<ul class="lane">{{range .Recent}}<li><span class="muted">{{clock .At}}</span> {{.Kind}}{{with .Author}} <span class="label">by {{.}}</span>{{end}}{{with .Thread}} · <a href="/threads/{{.}}">{{.}}</a>{{end}}{{with .Text}}<pre class="quote">{{links (cut 300 .)}}</pre>{{end}}</li>
 {{else}}<li class="muted">Nothing yet.</li>{{end}}</ul>{{end}}

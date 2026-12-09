@@ -1,9 +1,9 @@
 {{define "thread"}}{{template "top" .}}{{with .P}}
 <section class="card">
   <h1>Thread {{.Thread.ID}} <span class="muted">· {{.Thread.State}} · {{if .Thread.Seen}}seen{{else}}unseen{{end}}{{if ne .Thread.Work "idle"}} · {{.Thread.Work}}{{end}}</span></h1>
-  <div class="label">title, as found:</div><pre class="quote">{{.Thread.Title}}</pre>
+  <div class="label">title, as found:</div><pre class="quote">{{links .Thread.Title}}</pre>
   <p class="muted">{{with .Thread.Watch}}watch {{.}} · {{end}}key {{.Thread.Key}} · {{.Thread.Findings}} findings{{with .Thread.Grouped}} ({{.}} grouped){{end}} · opened {{template "since" .Thread.Opened}} ago</p>
-  {{with .Thread.Summary}}<div class="label">last finding's summary:</div><pre class="quote">{{.}}</pre>{{end}}
+  {{with .Thread.Summary}}<div class="label">last finding's summary:</div><pre class="quote">{{links .}}</pre>{{end}}
   {{with .Answer}}<h2>Answer</h2><div class="label">{{$.P.AnsweredBy}} wrote:</div>{{template "answer" .}}{{end}}
   <p class="label">In your session: <code>pw thread show {{.Thread.ID}}</code> <span class="muted">(a thread is a Thread in the terminal)</span> · {{if not .Thread.Seen}}<code>pw thread seen {{.Thread.ID}}</code> · {{end}} · <code>pw thread reinvestigate {{.Thread.ID}}</code></p>
 </section>
@@ -30,20 +30,21 @@
 
 {{range .Investigations}}<section class="card">
   <h2>Investigation {{.ID}} <span class="muted">· {{with .Outcome}}{{.}}{{else}}running{{end}} · {{.Rounds}} rounds · ${{printf "%.2f" .CostUSD}}</span></h2>
-  <div class="label">goal:</div><pre class="quote">{{.Goal}}</pre>
+  <div class="label">goal:</div><pre class="quote">{{links .Goal}}</pre>
   {{with .Answer}}<div class="label">answer:</div>{{template "answer" .}}{{end}}
   <table><tr><th>When</th><th>What</th><th>Ref</th><th>By</th><th>Text (as written by "by")</th></tr>
-  {{range .Entries}}<tr><td class="muted">{{clock .At}}</td><td>{{.Kind}}</td><td><code>{{.Ref}}</code></td><td>{{.By}}</td><td><pre class="quote">{{cut 600 .Text}}</pre>{{if .USD}}<span class="muted">${{printf "%.2f" .USD}}</span>{{end}}</td></tr>{{end}}
+  {{range .Entries}}<tr><td class="muted">{{clock .At}}</td><td>{{.Kind}}</td><td><code>{{.Ref}}</code></td><td>{{.By}}</td><td><pre class="quote">{{links (cut 600 .Text)}}</pre>{{if .USD}}<span class="muted">${{printf "%.2f" .USD}}</span>{{end}}</td></tr>{{end}}
   </table>
   <p class="label">Full log and transcripts in your session: <code>pw work log {{.ID}}</code></p>
 </section>{{else}}<section class="card"><p class="muted">No investigation yet.</p></section>{{end}}
 
 <section class="card"><h2>Inbox rows</h2>
 {{range $row := .Inbox}}<article class="row edge-{{if eq .State "open"}}blocked{{else}}note{{end}}">
-  <div class="meta"><b>{{upper .State}}</b> · {{.Kind}} · {{.ID}} · {{clock .At}}</div>
+  <div class="meta">{{with .Short}}<b class="sid">{{.}}</b> · {{end}}<b>{{upper .State}}</b> · {{.Kind}} · {{.ID}} · {{clock .At}}</div>
   <div class="title">{{.Title}}</div>
-  {{with .Body}}<div class="label">{{$row.Author}} wrote:</div><pre class="quote">{{cut 600 .}}</pre>{{end}}
-  {{with .Reply}}<div class="label">reply by {{$row.RepliedBy}}:</div><pre class="quote">{{cut 600 .}}</pre>{{end}}
+  {{with .Ask}}<div class="label">what it asks, as {{$row.Author}} wrote it:</div><p class="lead">{{links .}}</p>{{end}}
+  {{with .Body}}<div class="label">{{$row.Author}} wrote:</div><pre class="quote">{{links (cut 600 .)}}</pre>{{end}}
+  {{with .Reply}}<div class="label">reply by {{$row.RepliedBy}}:</div><pre class="quote">{{links (cut 600 .)}}</pre>{{end}}
   {{if and .Command (eq .State "open")}}<div class="copybox"><code>{{.Command}}</code> <button class="copy" type="button">copy</button></div>{{end}}
 </article>{{else}}<p class="muted">None.</p>{{end}}
 </section>

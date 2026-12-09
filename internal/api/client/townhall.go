@@ -21,19 +21,22 @@ type TownHall struct {
 	Recent    []Recent    `json:"recent"`
 	// Investigations is the Investigations tab: waiting on you, running, the last 10 ended.
 	Investigations []InvRow `json:"investigations"`
+	// Residents are the Doctor, the theme filer, upkeep and the Mayor: the town's own standing work.
+	Residents []Resident `json:"residents"`
 }
 
 // TownLine is the header and `pw status --line`.
 type TownLine struct {
-	Name     string  `json:"name"`
-	Health   string  `json:"health"` // running | degraded | broken | stopped
-	Stopped  bool    `json:"stopped"`
-	Seen     int     `json:"runners_seen"`
-	Runners  int     `json:"runners_configured"`
-	TodayUSD float64 `json:"today_usd"`
-	LimitUSD float64 `json:"limit_usd"`
-	NeedYou  int     `json:"need_you"`     // attention rows that are blocked or broken
-	Threads  int     `json:"threads_live"` // the live Threads that are not standing
+	Name     string   `json:"name"`
+	Health   string   `json:"health"` // running | degraded | broken | stopped
+	Stopped  bool     `json:"stopped"`
+	Seen     int      `json:"runners_seen"`
+	Runners  int      `json:"runners_configured"`
+	TodayUSD float64  `json:"today_usd"`
+	LimitUSD float64  `json:"limit_usd"`
+	NeedYou  int      `json:"need_you"`       // attention rows that are blocked or broken
+	Threads  int      `json:"threads_live"`   // the live Threads that are not standing
+	Stop     *Stopped `json:"stop,omitempty"` // the kill switch, while it is on
 }
 
 // Attention is one row of Needs you or Trouble.
@@ -63,6 +66,11 @@ type Attention struct {
 	// About is the title of the row's Thread (a finding's summary or the overseer's question), when
 	// the Thread is not a standing one: what the row is about, as people read it.
 	About string `json:"about,omitempty"`
+	// Short is an inbox row's short id (N<n>); Ask and Link what it asks in one line and the pull
+	// request a merge is about (inbox.Shows): text from its author, data.
+	Short string `json:"short,omitempty"`
+	Ask   string `json:"ask,omitempty"`
+	Link  string `json:"link,omitempty"`
 }
 
 // What is the thing a Needs-you row asks about, in full: a watch to approve or a plan to confirm.
@@ -143,15 +151,21 @@ type RunningWatch struct {
 	Started time.Time `json:"started"`
 }
 
-// NextRun is a watch that is active or paused: its state, its last tick and its next.
+// NextRun is one thing on a schedule: a watch that is active or paused, a job, or the daily
+// upkeep. Its state, its last run and its next; how late its last fire started (its newest fire
+// record) and the commands that steer it now.
 type NextRun struct {
 	Name      string     `json:"name"`
-	At        time.Time  `json:"at"`
-	State     string     `json:"state"` // active | paused | backoff | waiting
-	EveryMin  int        `json:"every_min"`
+	Kind      string     `json:"kind"`                 // watch | job | upkeep
+	At        time.Time  `json:"at"`                   // zero while it has no next run (paused)
+	State     string     `json:"state"`                // active | paused | backoff | waiting
+	EveryMin  int        `json:"every_min"`            // a watch's interval
+	Cron      string     `json:"cron,omitempty"`       // a job's or upkeep's schedule
 	Last      *time.Time `json:"last,omitempty"`       // the last run; nil before the first
 	Short     string     `json:"short"`                // W<n>, the watch's short id
 	WaitingOn string     `json:"waiting_on,omitempty"` // state waiting: the connection it could not reach
+	LateMs    *int64     `json:"late_ms,omitempty"`
+	Controls  []Control  `json:"controls,omitempty"`
 }
 
 // ShortID is GET /v1/short/{id}: what a short id (A12, R7, W3, I4) stands for. Ref is the task id,
@@ -306,6 +320,7 @@ type WatchRun struct {
 // InboxLine is one inbox row of a Thread, open or closed.
 type InboxLine struct {
 	ID, Kind, State, Title, Body, Author, Command string
+	Short, Ask                                    string // its N<n> and what it asks (inbox.Shows)
 	At                                            time.Time
 	Reply, RepliedBy                              string
 }
@@ -359,21 +374,19 @@ type InvRow struct {
 	ProposedWhy string     `json:"proposed_why,omitempty"`
 }
 
-// TownState is the Town State tab: whether the town is stopped, the eight workflows, the queues and
-// the runners of town.yaml that serve them, the schedules and the last failures.
-type TownState struct {
-	Stopped   *Stopped         `json:"stopped,omitempty"` // the kill switch is on (pw stop)
-	Workflows []TownStateRow   `json:"workflows"`
-	Queues    []QueueRow    `json:"queues"`
-	Runners   []RunnerRow   `json:"runners"` // name, where and serves only
-	Schedules []ScheduleRow `json:"schedules"`
-	Failures  []FailureRow  `json:"failures"`
+// Engine is the Health tab's folded Engine section and its Last failures: the eight workflows, the
+// queues and the runners of town.yaml that serve them, and the workflows that failed last.
+type Engine struct {
+	Workflows []EngineRow  `json:"workflows"`
+	Queues    []QueueRow   `json:"queues"`
+	Runners   []RunnerRow  `json:"runners"` // name, where and serves only
+	Failures  []FailureRow `json:"failures"`
 }
 
-// TownStateRow is one workflow name: queued (or delayed), running, of those running the ones waiting
+// EngineRow is one workflow name: queued (or delayed), running, of those running the ones waiting
 // on a person, and of the last day those that ended done, cancelled (pw stop cancels the work it
 // ends) and failed (in an error).
-type TownStateRow struct {
+type EngineRow struct {
 	Name                                             string
 	Queued, Running, Person, Done, Cancelled, Failed int
 }
@@ -385,13 +398,13 @@ type Stopped struct {
 	All   bool      `json:"all"`
 }
 
-// ScheduleRow is one DBOS schedule: its target (probe, job or upkeep), state, next fire, and its
-// last fire and how late that started (its newest fire record; DBOS's last fire without one).
-type ScheduleRow struct {
-	Name, Target, State string
-	Last, Next          *time.Time
-	LateMs              *int64
-	Controls            []Control // the commands that steer it now
+// Resident is one of the town's standing residents as the Activity tab lists them: what it is
+// (a model, or "no AI"), what starts it, its last run and result as the town recorded them (nil and
+// "" where nothing is), and its next run: a time, or When, the words for one it does not schedule.
+type Resident struct {
+	Name, What, Starts string
+	Last, Next         *time.Time
+	Result, When       string
 }
 
 // FailureRow is a workflow that ended in an error, with the Thread whose trace shows it.

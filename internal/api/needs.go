@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/plan"
 	"github.com/asitha-w/pw-town/internal/runes"
 )
@@ -62,7 +63,7 @@ func (s *Server) what(ctx context.Context, a *client.Attention) {
 			a.Asker += ", through the Mayor"
 		}
 	case "inbox:direction:plan":
-		if strings.HasPrefix(a.Body, planMore) { // the judge's next round; otherwise no plan exists yet
+		if strings.HasPrefix(a.Body, inbox.PlanMore) { // the judge's next round; otherwise no plan exists yet
 			w.Steps, w.Reason = s.proposed(ctx, a.Investigation)
 			a.Asker = "the Mayor"
 		}
@@ -74,9 +75,6 @@ func (s *Server) what(ctx context.Context, a *client.Attention) {
 
 // toolLine finds the lines of a watch's script that run one of the keys' tools, also as an argv list.
 var toolLine = regexp.MustCompile(`(^|[\s"'\[(])(kubectl|az|gh|gcx)\W{1,4}[a-z]+`)
-
-// planMore starts the body of the inbox row of a judge's next round (flow's confirm).
-const planMore = "The Mayor wants another round"
 
 // proposed is the round the Mayor's latest turn proposes for inv, and why.
 func (s *Server) proposed(ctx context.Context, inv string) ([]client.InvStep, string) {

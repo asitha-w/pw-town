@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -78,6 +79,12 @@ type Row struct {
 	Waits bool `json:"waits,omitempty"`
 	// What is what a waiting direction row waits for: plan, question or runner.
 	What string `json:"what,omitempty"`
+	// Short is its short id (N<n>) for a row for a person; About its Thread's title when the Thread
+	// is not a standing one; Ask and Link what Shows gives.
+	Short string `json:"short,omitempty"`
+	About string `json:"about,omitempty"`
+	Ask   string `json:"ask,omitempty"`
+	Link  string `json:"link,omitempty"`
 }
 
 // titles: one template per kind and subject kind (or What); %s is the subject's id. Each opens
@@ -264,7 +271,12 @@ func ExpireTells(ctx context.Context, q Q, addressee string) error {
 }
 
 const cols = `id, thread_id, kind, addressee, subject, title, body, author, options, coalesce(command,''), state, created_at,
-	expires_at, reply, replied_by, seen_at, wf_id is not null, ` + WhatSQL
+	expires_at, reply, replied_by, seen_at, wf_id is not null, ` + WhatSQL + `, ` + ShortSQL + `,
+	coalesce((select t.title from town.threads t where t.id = thread_id and not t.standing), ''),
+	coalesce((select t.key from town.threads t where t.id = thread_id), '')`
+
+// ShortSQL is a row's short id in SQL, in a query on town.inbox (id is the row's).
+const ShortSQL = `coalesce((select s.short from town.short_ids s where s.kind = 'inbox' and s.ref = id), '')`
 
 // WhatSQL is Row.What in SQL: from the message a waiting row's reply goes on.
 const WhatSQL = `case when message = 'plan' then 'plan' when message = 'runner' then 'runner'
@@ -273,12 +285,46 @@ const WhatSQL = `case when message = 'plan' then 'plan' when message = 'runner' 
 func scan(r interface{ Scan(...any) error }) (Row, error) {
 	var x Row
 	var opts []byte
+	var key string
 	err := r.Scan(&x.ID, &x.Thread, &x.Kind, &x.Addressee, &x.Subject, &x.Title, &x.Body, &x.Author, &opts, &x.Command,
-		&x.State, &x.CreatedAt, &x.ExpiresAt, &x.Reply, &x.RepliedBy, &x.SeenAt, &x.Waits, &x.What)
+		&x.State, &x.CreatedAt, &x.ExpiresAt, &x.Reply, &x.RepliedBy, &x.SeenAt, &x.Waits, &x.What, &x.Short, &x.About, &key)
 	if len(opts) > 0 {
 		json.Unmarshal(opts, &x.Options)
 	}
+	if x.Kind != "tell" {
+		x.Ask, x.Link, x.Command = Shows(x.ID, x.Kind, x.Subject, x.Title, x.Body, x.Command, key, x.Waits)
+	}
 	return x, err
+}
+
+// PlanMore opens the body of a plan row that asks the overseer to confirm the Mayor's next round.
+const PlanMore = "The Mayor wants another round"
+
+var rePull = regexp.MustCompile(`https?://[^\s<>"'()]+/pull/[0-9]+`)
+
+// Shows is what a row shows beyond its code-written title, from its kind, subject, body and its
+// Thread's key: ask, the one line it asks (the question, the round to confirm, the answer's or the
+// notice's first line, what an approval approves); link, the pull request a merge is about (in its
+// body, else its Thread's key); and the command that answers it: pw plan ok for a round to confirm,
+// pw inbox done for what an answer or a watch asks (the overseer does it, then says so), the stored
+// command otherwise. ask and link come from text an agent or a script wrote: data.
+func Shows(id, kind, subject, title, body, command, key string, waits bool) (ask, link, cmd string) {
+	sk, sid, _ := strings.Cut(subject, ":")
+	ask = strings.TrimPrefix(strings.TrimSpace(body), "The worker's question: ")
+	ask, _, _ = strings.Cut(ask, "\n")
+	if kind == Approval && sk != "inv" && sk != "notice" { // a definition, a refused call, a power change: its title says it
+		_, ask, _ = strings.Cut(title, ": ")
+	}
+	if kind == Merge {
+		link = cmp.Or(rePull.FindString(body), rePull.FindString(key))
+	}
+	switch {
+	case waits && strings.HasPrefix(body, PlanMore):
+		command = "pw plan ok " + sid
+	case !waits && (sk == "inv" || sk == "notice"):
+		command = "pw inbox done " + id
+	}
+	return runes.Cut(strings.TrimSpace(ask), 200, "…"), link, command
 }
 
 // Get is one row.

@@ -89,7 +89,10 @@ func printNow(w io.Writer, th client.TownHall) {
 			if !a.Since.IsZero() {
 				age = ago(a.Since)
 			}
-			fmt.Fprintf(w, "  %-8s %5s  %s  [%s]\n", strings.ToUpper(a.Severity), age, a.Title, a.ID)
+			fmt.Fprintf(w, "  %-8s %5s  %s%s  [%s]\n", strings.ToUpper(a.Severity), age, tag(a.Short), clean(cmp.Or(a.About, a.Title), 110), a.ID)
+			if s := asks(a.Ask, a.Link, "", "           "); s != "" {
+				fmt.Fprintln(w, s[1:]) // without its leading newline
+			}
 			if a.Command != "" {
 				who := "through your session"
 				if a.ByOverseer {
@@ -126,6 +129,14 @@ func printNow(w io.Writer, th client.TownHall) {
 	}
 	for _, n := range lane.Next {
 		state := n.State
+		if n.Kind != "watch" { // a job or upkeep: its cron, no next while paused
+			next := "none while paused"
+			if !n.At.IsZero() {
+				next = n.At.Local().Format("01-02 15:04")
+			}
+			fmt.Fprintf(w, "    %s %s: %s, %s, next %s\n", n.Kind, n.Name, state, n.Cron, next)
+			continue
+		}
 		switch n.State {
 		case "paused":
 			fmt.Fprintf(w, "    %swatch %s: PAUSED (every %dm)\n", tag(n.Short), n.Name, n.EveryMin)

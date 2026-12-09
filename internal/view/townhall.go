@@ -12,10 +12,10 @@ import (
 )
 
 // parts are the fragments of the Town Hall the script fetches on a stream event.
-var parts = []string{"header", "tabs", "attention", "agents", "watches", "investigations", "threads", "recent", "knowledge", "roles", "playbooks", "connections", "health", "town-state", "trends", "config", "docs"}
+var parts = []string{"header", "tabs", "attention", "agents", "watches", "investigations", "threads", "recent", "knowledge", "roles", "playbooks", "connections", "health", "trends", "config", "docs"}
 
 // still are the parts that do not read the Town Hall snapshot: each reads its own data.
-var still = []string{"knowledge", "roles", "playbooks", "connections", "health", "town-state", "trends", "config", "docs"}
+var still = []string{"knowledge", "roles", "playbooks", "connections", "health", "trends", "config", "docs"}
 
 // hallData is the snapshot as the templates read it.
 type hallData struct {
@@ -25,10 +25,10 @@ type hallData struct {
 	Connections         []client.Connection
 	Health              client.HealthPage
 	Ref                 client.Reference
-	TownState           client.TownState
+	Engine              client.Engine
 	Trends              client.Trends
 	Doc                 string // the page of the manual that is open
-	Full                bool   // the whole page: the Town State and Trends tabs are read when shown
+	Full                bool   // the whole page: Health's Engine and failures, and Trends, are read when shown
 }
 
 // Conns are the connections in one state: active or revoked.
@@ -134,9 +134,10 @@ func (v *View) hall(r *http.Request, part string) (hallData, error) {
 	if err == nil && (part == "" || part == "health" || part == "header") {
 		d.Health, err = v.Src.Health(r.Context())
 	}
-	// Town State and Trends cost queries a full page need not pay: each is read when its tab is shown
-	if err == nil && part == "town-state" {
-		d.TownState, err = v.Src.TownState(r.Context())
+	// Health's Engine and failures, and Trends, cost queries a full page need not pay: each is read
+	// when its tab is shown, never on the tick
+	if err == nil && part == "health" {
+		d.Engine, err = v.Src.Engine(r.Context())
 	}
 	if err == nil && part == "trends" {
 		d.Trends, err = v.Src.Trends(r.Context())

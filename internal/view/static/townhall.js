@@ -8,9 +8,9 @@
   // each tab and the parts it shows; header and tabs are on every tab
   const tabs = {
     needs: ["attention"], running: ["agents", "watches"],
-    threads: ["threads", "investigations", "recent"], knowledge: ["knowledge"], roles: ["roles"], playbooks: ["playbooks"], connections: ["connections"], health: ["health"], engine: ["town-state"], trends: ["trends"], config: ["config"], docs: ["docs"],
+    threads: ["threads", "investigations", "recent"], knowledge: ["knowledge"], roles: ["roles"], playbooks: ["playbooks"], connections: ["connections"], health: ["health"], trends: ["trends"], config: ["config"], docs: ["docs"],
   };
-  const still = ["knowledge", "roles", "playbooks", "connections", "health", "town-state", "trends", "config", "docs"]; // fetched when their tab is shown, not on every tick
+  const still = ["knowledge", "roles", "playbooks", "connections", "health", "trends", "config", "docs"]; // fetched when their tab is shown, not on every tick
   const always = ["header", "tabs"];
   const down = document.getElementById("down");
   const base = document.title.replace(/^\(\d+\) /, "");
@@ -38,7 +38,7 @@
     document.title = (n > 0 ? "(" + n + ") " : "") + base;
   }
 
-  const moved = { investigations: "threads" }; // old links to a tab that is now part of another
+  const moved = { investigations: "threads", "town-state": "health", engine: "health" }; // old links to a tab that is now part of another
 
   // show the tab the hash names (Inbox by default) and mark its link
   function show() {
