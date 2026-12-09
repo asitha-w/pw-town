@@ -125,7 +125,7 @@ pw now                                    # what needs you, problems, what is ru
 pw stop                                   # the kill switch: every agent stops now
 ```
 
-Each inbox item has a short id (`N4`); `pw inbox show`, `pw inbox done` and `pw reply` take it.
+Each inbox item has an id (`item-4`); `pw inbox show`, `pw inbox done` and `pw reply` take it.
 
 The town's page (`pw view`) is read-only and bound to `127.0.0.1`. Its Documentation tab is the
 manual, written against the live town.
