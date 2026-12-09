@@ -47,28 +47,28 @@ func newDoctor() *cobra.Command {
 	}
 }
 
-// fetchStatus is "<name> · <n> need you · <m> Works live" from the inbox and the Works, or
-// "<name> · town down".
+// fetchStatus is "<name> · <n> need you · <m> Works live · <today's spend>" from the Town Hall,
+// or "<name> · town down".
 func fetchStatus(ctx context.Context, c *town.Config) string {
-	var items []client.Wait
-	var works []client.Work
+	var h client.Hall
 	cl, err := coreClient()
 	if err == nil {
-		_, err = cl.Do(ctx, http.MethodGet, "/v1/inbox", nil, &items)
-	}
-	if err == nil {
-		_, err = cl.Do(ctx, http.MethodGet, "/v1/work", nil, &works)
+		_, err = cl.Do(ctx, http.MethodGet, "/v1/townhall", nil, &h)
 	}
 	if err != nil {
 		return c.Name + " · town down"
 	}
-	return fmt.Sprintf("%s · %d need you · %d Works live", c.Name, len(items), len(works))
+	stopped := ""
+	if h.Town.Stop != nil {
+		stopped = " · STOPPED"
+	}
+	return fmt.Sprintf("%s · %d need you · %d Works live · %s%s", c.Name, h.Town.NeedYou, h.Town.Works, h.Town.Spend(), stopped)
 }
 
 func newStatus() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "The town in one line: what needs you and the Works live",
+		Short: "The town in one line: what needs you, the Works live and today's spend",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, c, err := loadTown()

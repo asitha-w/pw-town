@@ -36,7 +36,7 @@ func runnerWork(ctx dbos.Context, env *runner.Env) {
 }
 
 func newWork() *cobra.Command {
-	w := &cobra.Command{Use: "work", Short: "The running Works, what one agent run was given; say to, send back or stop a Work"}
+	w := &cobra.Command{Use: "work", Short: "The live Works, one Work's story and state, what a run was given; say to, send back or stop a Work"}
 	var asJSON bool
 	list := &cobra.Command{
 		Use: "list [--json]", Short: "The running Works, newest first: phase, runs going and open waits", Args: cobra.NoArgs,
@@ -101,7 +101,7 @@ func newWork() *cobra.Command {
 	}
 	given.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	given.Flags().BoolVar(&transcript, "transcript", false, "print the run's transcript")
-	w.AddCommand(list, given, &cobra.Command{
+	w.AddCommand(list, newWorkLog(), newWorkShow(), given, &cobra.Command{
 		Use:   "stop <work>",
 		Short: "Stop a Work now: its runs are killed, its waits leave the inbox, and it ends stopped (no knowledge is written)",
 		Args:  cobra.ExactArgs(1),

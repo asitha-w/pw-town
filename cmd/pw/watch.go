@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -126,6 +127,27 @@ func newWatch() *cobra.Command {
 						fmt.Fprintln(out, "-- trial --")
 						printTrial(out, d.Trial, tr)
 					}
+				}
+			}
+			return nil
+		},
+	})
+	w.AddCommand(&cobra.Command{
+		Use: "runs <name>", Short: "A watch's runs, newest first: outcome, findings, Works started and ended, error", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var rs []client.WatchRun
+			if err := do(cmd, http.MethodGet, "/v1/defs/watch/"+url.PathEscape(args[0])+"/runs", nil, &rs); err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if len(rs) == 0 {
+				fmt.Fprintln(out, "no run of "+args[0]+" is recorded")
+			}
+			for _, r := range rs {
+				fmt.Fprintf(out, "%s %s · %s v%d · %s · %d findings, %d new Works, %d gone\n", r.At.Local().Format("2006-01-02 15:04"), r.ID, r.Kind, r.Version,
+					r.Outcome, r.Findings, r.Opened, r.Resolved)
+				if r.Error != "" {
+					fmt.Fprintln(out, "  error: "+line(r.Error))
 				}
 			}
 			return nil

@@ -40,7 +40,7 @@ func newRoot() *cobra.Command {
 		// set up and run the town
 		newInit(), newSkill(), newSecret(), newConnection(), newConfig(), newUp(), newDown(), newDoctor(), newStop(), newStart(), newClear(),
 		// see it
-		newStatus(), newInbox(), newWork(), newKnow(), newID(), newRole(),
+		newStatus(), newNow(), newView(), newInbox(), newWork(), newKnow(), newID(), newRole(),
 		// work it
 		newAsk(), newReply(), newX(), newWatch(), newJob(),
 		// what agents and the town's own processes run
