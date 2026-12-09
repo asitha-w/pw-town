@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 
@@ -10,7 +11,8 @@ import (
 )
 
 func newKnowDump() *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use:   "dump <file>",
 		Short: "Write the town's whole knowledge (types, nodes, entries, edges) to a file",
 		Long: "The file is in the format of pg_dump --data-only --schema=knowledge (its COPY blocks), so pw know\n" +
@@ -30,14 +32,19 @@ func newKnowDump() *cobra.Command {
 			if err := os.WriteFile(args[0], b, 0o600); err != nil {
 				return err
 			}
+			if asJSON {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"file": args[0], "bytes": len(b)})
+			}
 			fmt.Fprintf(cmd.OutOrStdout(), "dump: %d bytes to %s\n", len(b), args[0])
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the file and its size as JSON")
+	return cmd
 }
 
 func newKnowLoad() *cobra.Command {
-	var replace bool
+	var replace, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "load <file>",
 		Short: "Load a knowledge dump (pw know dump's, or pg_dump's of the knowledge schema) into the town",
@@ -59,11 +66,15 @@ func newKnowLoad() *cobra.Command {
 			if _, err := c.Do(cmd.Context(), "POST", "/v1/know/load", map[string]any{"file": string(b), "replace": replace}, &out); err != nil {
 				return err
 			}
+			if asJSON {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
+			}
 			fmt.Fprintf(cmd.OutOrStdout(), "load: %d node(s) (%d replaced), %d entr(ies), %d edge(s), %d type(s) added\n",
 				out.Nodes, out.Replaced, out.Entries, out.Edges, out.Types)
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&replace, "replace", false, "overwrite the nodes the town already has")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the counts as JSON")
 	return cmd
 }

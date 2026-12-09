@@ -3,7 +3,7 @@ are fixed; the tables under some pages are read from this town as it is (its set
 knowledge types, its watches and its connections), as data. */}}
 {{define "part-docs"}}<div class="kcols">
 <nav class="ktypes doctree"><h2>Documentation</h2>
-{{$d := .Doc}}{{range $g := (list "The town|overview parts settings" "Storage|tables ids record" "Work|work waits runs roles" "Watches and access|watches connections health" "Knowledge|knowledge" "Reference|cli glossary")}}{{$p := splitg $g}}
+{{$d := .Doc}}{{range $g := (list "The town|overview parts settings" "Storage|storage tables ids record" "Work|work waits runs roles" "Watches and access|watches connections health" "Knowledge|knowledge" "Reference|cli glossary")}}{{$p := splitg $g}}
 <details open><summary>{{index $p 0}}</summary><ul class="lane">
 {{range $q := (slice $p 1)}}<li><a href="?doc={{$q}}#docs"{{if eq $q $d}} class="on"{{end}}>{{doctitle $q}}</a></li>{{end}}</ul></details>{{end}}
 </nav>
@@ -43,6 +43,237 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>limits.record_days</code></td><td>How long <code>town.record</code> keeps each record before upkeep keeps only its day's totals.</td></tr>
 <tr><td><code>findings.flood</code></td><td>The new findings one watch run may print before they start one flood Work instead of one Work each.</td></tr>
 <tr><td><code>hitl.question_timeout</code>, <code>hitl.on_question_timeout</code></td><td>How long a wait waits for you, and what a Work does when nobody replies.</td></tr></table>
+{{end}}
+
+{{define "doc-storage"}}
+<p>One Postgres database: schema <code>town</code> (five tables: what the town is told, what it does now, what happened), schema <code>knowledge</code> (four tables: what it learned), and DBOS's own schema, which holds every workflow. Read from the schema files, <code>internal/store/migrations/</code> and <code>internal/store/enums.sql</code>. Solid lines are foreign keys; dashed lines are references by id that no key holds.</p>
+<div class="erd"><svg viewBox="0 0 784 700" role="img" aria-label="The town&#x27;s database as built: five tables in schema town, four in schema knowledge, and what DBOS holds; foreign keys as solid lines, references by id as dashed lines." xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="100%" height="100%" rx="6" fill="#f3f2ee"/>
+<defs><marker id="erd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a1a1a"/></marker><marker id="erda" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a3400f"/></marker></defs>
+<text x="16" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">VALUES, DEFINITIONS, REACH</text>
+<text x="266" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">WORK, RECORD, DBOS</text>
+<text x="530" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">KNOWLEDGE</text>
+<path d="M590 225V200" fill="none" stroke="#1a1a1a" stroke-width="1.3" marker-end="url(#erd)"/>
+<path d="M590 421V396" fill="none" stroke="#1a1a1a" stroke-width="1.3" marker-end="url(#erd)"/>
+<path d="M740 636.5H752V261.5H741" fill="none" stroke="#1a1a1a" stroke-width="1.3" marker-end="url(#erd)"/>
+<path d="M186 181V206" fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#erd)"/>
+<path d="M266 166.5H252V243.5H227" fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#erd)"/>
+<path d="M266 524.5H238V98.5H265" fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#erd)"/>
+<path d="M476 379.5H500V98.5H477" fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#erd)"/>
+<path d="M476 396.5H488V541.5H477" fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#erd)"/>
+<path d="M476 234.5H516V261.5H529" fill="none" stroke="#a3400f" stroke-width="1.8" marker-end="url(#erda)"/>
+<rect x="16" y="62" width="210" height="119" rx="5" fill="#fbfaf7" stroke="#a3400f" stroke-width="2"/>
+<path d="M16 88V67a5 5 0 0 1 5 -5H221a5 5 0 0 1 5 5V88z" fill="#2c4a6b"/>
+<text x="25" y="79.5" font-size="12.5" font-weight="700" fill="#ffffff">town.enums</text>
+<text x="218" y="79.5" font-size="10" font-weight="700" text-anchor="end" fill="#ffd9c2">values + ids</text>
+<text x="25" y="102" font-size="11" font-weight="700" fill="#1a1a1a">set, value</text>
+<text x="218" y="102" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK</text>
+<text x="25" y="119" font-size="11" font-weight="400" fill="#1a1a1a">set</text>
+<text x="218" y="119" font-size="9.5" text-anchor="end" fill="#5b5b5b">six: record, def, work-phase, id, …</text>
+<text x="25" y="136" font-size="11" font-weight="400" fill="#1a1a1a">value</text>
+<text x="218" y="136" font-size="9.5" text-anchor="end" fill="#5b5b5b">a kind, a state, or an id: run-12</text>
+<text x="25" y="153" font-size="11" font-weight="400" fill="#1a1a1a">ref</text>
+<text x="218" y="153" font-size="9.5" text-anchor="end" fill="#5b5b5b">an id: what it names</text>
+<text x="25" y="170" font-size="11" font-weight="400" fill="#1a1a1a">doc</text>
+<text x="218" y="170" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · body_days; a kind&#x27;s last n</text>
+<rect x="16" y="207" width="210" height="153" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M16 233V212a5 5 0 0 1 5 -5H221a5 5 0 0 1 5 5V233z" fill="#2c4a6b"/>
+<text x="25" y="224.5" font-size="12.5" font-weight="700" fill="#ffffff">town.defs</text>
+<text x="25" y="247" font-size="11" font-weight="700" fill="#1a1a1a">kind, name, version</text>
+<text x="218" y="247" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK</text>
+<text x="25" y="264" font-size="11" font-weight="400" fill="#1a1a1a">kind</text>
+<text x="218" y="264" font-size="9.5" text-anchor="end" fill="#5b5b5b">watch | role | job | setting | runner</text>
+<text x="25" y="281" font-size="11" font-weight="400" fill="#1a1a1a">body</text>
+<text x="218" y="281" font-size="9.5" text-anchor="end" fill="#5b5b5b">text · script, instructions, file</text>
+<text x="25" y="298" font-size="11" font-weight="400" fill="#1a1a1a">doc</text>
+<text x="218" y="298" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · what was defined</text>
+<text x="25" y="315" font-size="11" font-weight="400" fill="#1a1a1a">state</text>
+<text x="218" y="315" font-size="9.5" text-anchor="end" fill="#5b5b5b">proposed … active … retired</text>
+<text x="25" y="332" font-size="11" font-weight="400" fill="#1a1a1a">live</text>
+<text x="218" y="332" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · what happened since</text>
+<text x="25" y="349" font-size="11" font-weight="400" fill="#1a1a1a">by, at</text>
+<text x="218" y="349" font-size="9.5" text-anchor="end" fill="#5b5b5b">who wrote it, when</text>
+<rect x="16" y="386" width="210" height="136" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M16 412V391a5 5 0 0 1 5 -5H221a5 5 0 0 1 5 5V412z" fill="#2c4a6b"/>
+<text x="25" y="403.5" font-size="12.5" font-weight="700" fill="#ffffff">town.connections</text>
+<text x="25" y="426" font-size="11" font-weight="700" fill="#1a1a1a">id</text>
+<text x="218" y="426" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK · connection-3</text>
+<text x="25" y="443" font-size="11" font-weight="400" fill="#1a1a1a">name, tool, target, label</text>
+<text x="25" y="460" font-size="11" font-weight="400" fill="#1a1a1a">agreement</text>
+<text x="218" y="460" font-size="9.5" text-anchor="end" fill="#5b5b5b">your words</text>
+<text x="25" y="477" font-size="11" font-weight="400" fill="#1a1a1a">never</text>
+<text x="218" y="477" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · the hook stops these</text>
+<text x="25" y="494" font-size="11" font-weight="400" fill="#1a1a1a">state</text>
+<text x="218" y="494" font-size="9.5" text-anchor="end" fill="#5b5b5b">active | revoked</text>
+<text x="25" y="511" font-size="11" font-weight="400" fill="#1a1a1a">agreed_at, revoked_at</text>
+<rect x="266" y="62" width="210" height="187" rx="5" fill="#fbfaf7" stroke="#a3400f" stroke-width="2"/>
+<path d="M266 88V67a5 5 0 0 1 5 -5H471a5 5 0 0 1 5 5V88z" fill="#2c4a6b"/>
+<text x="275" y="79.5" font-size="12.5" font-weight="700" fill="#ffffff">town.work</text>
+<text x="468" y="79.5" font-size="10" font-weight="700" text-anchor="end" fill="#ffd9c2">live Works only</text>
+<text x="275" y="102" font-size="11" font-weight="700" fill="#1a1a1a">id</text>
+<text x="468" y="102" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK · = its DBOS workflow id</text>
+<text x="275" y="119" font-size="11" font-weight="700" fill="#1a1a1a">key</text>
+<text x="468" y="119" font-size="9.5" text-anchor="end" fill="#5b5b5b">unique · finding key, ask/, job/</text>
+<text x="275" y="136" font-size="11" font-weight="400" fill="#1a1a1a">title, theme</text>
+<text x="275" y="153" font-size="11" font-weight="400" fill="#1a1a1a">source</text>
+<text x="468" y="153" font-size="9.5" text-anchor="end" fill="#5b5b5b">watch | ask | job</text>
+<text x="275" y="170" font-size="11" font-weight="400" fill="#1a1a1a">watch</text>
+<text x="468" y="170" font-size="9.5" text-anchor="end" fill="#5b5b5b">a watch in defs</text>
+<text x="275" y="187" font-size="11" font-weight="400" fill="#1a1a1a">state</text>
+<text x="468" y="187" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · phase, goal, plan, answer</text>
+<text x="275" y="204" font-size="11" font-weight="400" fill="#1a1a1a">progress</text>
+<text x="468" y="204" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · per run going</text>
+<text x="275" y="221" font-size="11" font-weight="400" fill="#1a1a1a">nodes[]</text>
+<text x="468" y="221" font-size="9.5" text-anchor="end" fill="#5b5b5b">knowledge it concerns</text>
+<text x="275" y="238" font-size="11" font-weight="400" fill="#1a1a1a">started_at</text>
+<rect x="266" y="275" width="210" height="187" rx="5" fill="#fbfaf7" stroke="#a3400f" stroke-width="2"/>
+<path d="M266 301V280a5 5 0 0 1 5 -5H471a5 5 0 0 1 5 5V301z" fill="#2c4a6b"/>
+<text x="275" y="292.5" font-size="12.5" font-weight="700" fill="#ffffff">town.record</text>
+<text x="468" y="292.5" font-size="10" font-weight="700" text-anchor="end" fill="#ffd9c2">what happened</text>
+<text x="275" y="315" font-size="11" font-weight="700" fill="#1a1a1a">id</text>
+<text x="468" y="315" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK · record-812</text>
+<text x="275" y="332" font-size="11" font-weight="400" fill="#1a1a1a">at</text>
+<text x="275" y="349" font-size="11" font-weight="400" fill="#1a1a1a">kind</text>
+<text x="468" y="349" font-size="9.5" text-anchor="end" fill="#5b5b5b">unit | control | call | cost | …</text>
+<text x="275" y="366" font-size="11" font-weight="400" fill="#1a1a1a">name</text>
+<text x="468" y="366" font-size="9.5" text-anchor="end" fill="#5b5b5b">which unit, check, watch</text>
+<text x="275" y="383" font-size="11" font-weight="400" fill="#1a1a1a">work</text>
+<text x="468" y="383" font-size="9.5" text-anchor="end" fill="#5b5b5b">a Work&#x27;s workflow id</text>
+<text x="275" y="400" font-size="11" font-weight="400" fill="#1a1a1a">run</text>
+<text x="468" y="400" font-size="9.5" text-anchor="end" fill="#5b5b5b">a DBOS workflow id</text>
+<text x="275" y="417" font-size="11" font-weight="400" fill="#1a1a1a">labels</text>
+<text x="468" y="417" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · words to filter by</text>
+<text x="275" y="434" font-size="11" font-weight="400" fill="#1a1a1a">measures</text>
+<text x="468" y="434" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · numbers to add up</text>
+<text x="275" y="451" font-size="11" font-weight="400" fill="#1a1a1a">body</text>
+<text x="468" y="451" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · kept body_days</text>
+<rect x="266" y="488" width="210" height="170" rx="5" fill="#fbfaf7" stroke="#a3400f" stroke-width="2"/>
+<path d="M266 514V493a5 5 0 0 1 5 -5H471a5 5 0 0 1 5 5V514z" fill="#4d4d4d"/>
+<text x="275" y="505.5" font-size="12.5" font-weight="700" fill="#ffffff">dbos</text>
+<text x="468" y="505.5" font-size="10" font-weight="700" text-anchor="end" fill="#ffd9c2">asked, not stored</text>
+<text x="275" y="528" font-size="11" font-weight="400" fill="#1a1a1a">Works</text>
+<text x="468" y="528" font-size="9.5" text-anchor="end" fill="#5b5b5b">one workflow per Work</text>
+<text x="275" y="545" font-size="11" font-weight="400" fill="#1a1a1a">runs</text>
+<text x="468" y="545" font-size="9.5" text-anchor="end" fill="#5b5b5b">child workflows of a Work</text>
+<text x="275" y="562" font-size="11" font-weight="400" fill="#1a1a1a">status</text>
+<text x="468" y="562" font-size="9.5" text-anchor="end" fill="#5b5b5b">queued, running, done, failed</text>
+<text x="275" y="579" font-size="11" font-weight="400" fill="#1a1a1a">input, output</text>
+<text x="468" y="579" font-size="9.5" text-anchor="end" fill="#5b5b5b">given, found</text>
+<text x="275" y="596" font-size="11" font-weight="400" fill="#1a1a1a">steps</text>
+<text x="468" y="596" font-size="9.5" text-anchor="end" fill="#5b5b5b">what it did, in order</text>
+<text x="275" y="613" font-size="11" font-weight="400" fill="#1a1a1a">waits</text>
+<text x="468" y="613" font-size="9.5" text-anchor="end" fill="#5b5b5b">event wait, attribute waiting</text>
+<text x="275" y="630" font-size="11" font-weight="400" fill="#1a1a1a">messages</text>
+<text x="468" y="630" font-size="9.5" text-anchor="end" fill="#5b5b5b">your reply to a wait</text>
+<text x="275" y="647" font-size="11" font-weight="400" fill="#1a1a1a">schedules</text>
+<text x="468" y="647" font-size="9.5" text-anchor="end" fill="#5b5b5b">watch, job, upkeep ticks</text>
+<rect x="530" y="114" width="210" height="85" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M530 140V119a5 5 0 0 1 5 -5H735a5 5 0 0 1 5 5V140z" fill="#6a4a25"/>
+<text x="539" y="131.5" font-size="12.5" font-weight="700" fill="#ffffff">knowledge.types</text>
+<text x="539" y="154" font-size="11" font-weight="700" fill="#1a1a1a">name</text>
+<text x="732" y="154" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK</text>
+<text x="539" y="171" font-size="11" font-weight="400" fill="#1a1a1a">schema</text>
+<text x="732" y="171" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · JSON Schema</text>
+<text x="539" y="188" font-size="11" font-weight="400" fill="#1a1a1a">version</text>
+<rect x="530" y="225" width="210" height="170" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M530 251V230a5 5 0 0 1 5 -5H735a5 5 0 0 1 5 5V251z" fill="#6a4a25"/>
+<text x="539" y="242.5" font-size="12.5" font-weight="700" fill="#ffffff">knowledge.nodes</text>
+<text x="539" y="265" font-size="11" font-weight="700" fill="#1a1a1a">id</text>
+<text x="732" y="265" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK · &lt;type&gt;/&lt;slug&gt;</text>
+<text x="539" y="282" font-size="11" font-weight="700" fill="#1a1a1a">type</text>
+<text x="732" y="282" font-size="9.5" text-anchor="end" fill="#8a3b12">FK → types</text>
+<text x="539" y="299" font-size="11" font-weight="400" fill="#1a1a1a">title, state</text>
+<text x="539" y="316" font-size="11" font-weight="400" fill="#1a1a1a">fields</text>
+<text x="732" y="316" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb</text>
+<text x="539" y="333" font-size="11" font-weight="400" fill="#1a1a1a">version</text>
+<text x="732" y="333" font-size="9.5" text-anchor="end" fill="#5b5b5b">optimistic concurrency</text>
+<text x="539" y="350" font-size="11" font-weight="400" fill="#1a1a1a">created_at, updated_at, by</text>
+<text x="539" y="367" font-size="11" font-weight="400" fill="#1a1a1a">tsv</text>
+<text x="732" y="367" font-size="9.5" text-anchor="end" fill="#5b5b5b">generated · word search</text>
+<text x="539" y="384" font-size="11" font-weight="400" fill="#1a1a1a">embedding, embedded_at</text>
+<text x="732" y="384" font-size="9.5" text-anchor="end" fill="#5b5b5b">vector(384)</text>
+<rect x="530" y="421" width="210" height="136" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M530 447V426a5 5 0 0 1 5 -5H735a5 5 0 0 1 5 5V447z" fill="#6a4a25"/>
+<text x="539" y="438.5" font-size="12.5" font-weight="700" fill="#ffffff">knowledge.entries</text>
+<text x="539" y="461" font-size="11" font-weight="700" fill="#1a1a1a">id</text>
+<text x="732" y="461" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK</text>
+<text x="539" y="478" font-size="11" font-weight="700" fill="#1a1a1a">node_id</text>
+<text x="732" y="478" font-size="9.5" text-anchor="end" fill="#8a3b12">FK → nodes, cascade</text>
+<text x="539" y="495" font-size="11" font-weight="400" fill="#1a1a1a">section</text>
+<text x="732" y="495" font-size="9.5" text-anchor="end" fill="#5b5b5b">decision | context | log</text>
+<text x="539" y="512" font-size="11" font-weight="400" fill="#1a1a1a">at, text, ref, by</text>
+<text x="539" y="529" font-size="11" font-weight="700" fill="#1a1a1a">key</text>
+<text x="732" y="529" font-size="9.5" text-anchor="end" fill="#5b5b5b">unique · idempotency</text>
+<text x="539" y="546" font-size="11" font-weight="400" fill="#1a1a1a">tsv, embedding</text>
+<rect x="530" y="583" width="210" height="85" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M530 609V588a5 5 0 0 1 5 -5H735a5 5 0 0 1 5 5V609z" fill="#6a4a25"/>
+<text x="539" y="600.5" font-size="12.5" font-weight="700" fill="#ffffff">knowledge.edges</text>
+<text x="539" y="623" font-size="11" font-weight="700" fill="#1a1a1a">src, rel, dst</text>
+<text x="732" y="623" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK</text>
+<text x="539" y="640" font-size="11" font-weight="700" fill="#1a1a1a">src, dst</text>
+<text x="732" y="640" font-size="9.5" text-anchor="end" fill="#8a3b12">FK → nodes, cascade</text>
+<text x="539" y="657" font-size="11" font-weight="400" fill="#1a1a1a">by, at</text>
+<text x="530" y="40" font-size="11" font-weight="700" fill="#a3400f">when a Work finishes: what it learned</text><text x="530" y="53" font-size="11" font-weight="700" fill="#a3400f">is merged into a knowledge node,</text><text x="530" y="66" font-size="11" font-weight="700" fill="#a3400f">and its row is deleted</text></svg></div>
+<h3>Soft references</h3>
+<table><tr><th>From</th><th>To</th><th>What it says</th></tr>
+<tr><td><code>work.watch</code></td><td><code>defs</code> (kind watch, by name)</td><td>The watch whose finding started the Work.</td></tr>
+<tr><td><code>work.id</code></td><td>a DBOS workflow</td><td>The Work is that workflow; the row is what a person reads of it.</td></tr>
+<tr><td><code>record.work</code></td><td>a Work's workflow id</td><td>Outlives the row: the record of kind work is how a finished Work is found.</td></tr>
+<tr><td><code>record.run</code></td><td>a DBOS workflow id</td><td>The run, watch run or Work it happened in; a control's: what it addressed (<code>watch:pods</code>).</td></tr>
+<tr><td><code>enums.ref</code></td><td>what an id names</td><td>A Work's or run's workflow id, a watch's or role's name, a wait's workflow and message.</td></tr>
+<tr><td><code>work.nodes[]</code></td><td><code>knowledge.nodes.id</code></td><td>The knowledge a Work concerns.</td></tr></table>
+
+<h3>Typed collections</h3>
+<p><code>town.defs</code> holds five kinds; each row is one version of one name.</p>
+<table><tr><th>Kind</th><th><code>body</code></th><th><code>doc</code></th><th><code>live</code></th></tr>
+<tr><td>watch</td><td>the script</td><td>its parsed header: every, output, connections, respond, nodes</td><td>approved_at, failures (in a row; 3 start the backoff), delay_s, until</td></tr>
+<tr><td>role</td><td>the instructions</td><td>about, connections, model, quiet</td><td>approved_at</td></tr>
+<tr><td>job</td><td>the job's file</td><td>its parsed file: every, role, goal</td><td>approved_at</td></tr>
+<tr><td>setting</td><td>(empty)</td><td>the value, who set it and when; <code>stopped</code>: {all}, the kill switch</td><td>(empty)</td></tr>
+<tr><td>runner</td><td>(empty)</td><td>name in town.yaml, place (local, docker), serves</td><td>version, started_at, seen (the heartbeat, every 15 s)</td></tr></table>
+<p><code>town.record</code> holds one row per thing that happened, by kind. Upkeep clears a body after the days its kind's row in <code>enums</code> says, and after <code>limits.record_days</code> folds a day's records into one record of kind day.</p>
+<table><tr><th>Kind</th><th><code>name</code></th><th><code>labels</code></th><th><code>measures</code></th><th><code>body</code>, kept</th></tr>
+<tr><td>unit</td><td>which unit: judge, rounds, agent, ask, know, answer, learn, findings, script, fire, prune</td><td>workflow, outcome, reason, step, profile, role, model, watch, job, target</td><td>cost_usd, waited_ms, ran_ms, round, steps, findings, new, refreshed, resolved</td><td>none</td></tr>
+<tr><td>control</td><td>the command: stop, start, pause, resume, approve, reject, fire, say, again</td><td>target, outcome, note</td><td>none</td><td>none</td></tr>
+<tr><td>call</td><td>who asked: session, a step, a watch</td><td>call, connection, agreement, tool, refused</td><td>none</td><td>tool, argv, stdout, stderr, exit_code, reason, rule; 14 days</td></tr>
+<tr><td>cost</td><td>mayor or worker</td><td>model, watch</td><td>cost_usd, tokens_in, tokens_out, tool:&lt;name&gt;</td><td>none</td></tr>
+<tr><td>check</td><td>the check</td><td>section, ok, severity, cause</td><td>none</td><td>detail, fix, repair; 7 days</td></tr>
+<tr><td>health</td><td>its cause: start, hourly, asked, watch:&lt;name&gt;</td><td>state</td><td>checks, failing, repaired</td><td>lines; 30 days</td></tr>
+<tr><td>watch</td><td>the watch</td><td>run (tick, trial), version, outcome (ok, failed, waiting)</td><td>findings, opened, resolved</td><td>error, output; 14 days</td></tr>
+<tr><td>work</td><td>the Work's key</td><td>outcome, reason, source, watch</td><td>rounds, cost_usd</td><td>none</td></tr>
+<tr><td>day</td><td>as the records it folds</td><td>kind and the labels the Trends group by</td><td>n and the sums</td><td>none</td></tr></table>
+
+<h3>The sets in enums</h3>
+<table><tr><th>Set</th><th>Allowed values</th><th>Holds</th></tr>
+<tr><td><code>record</code></td><td>unit, control, call, cost, check, health, watch, work, day</td><td><code>record.kind</code>; its doc says body_days</td></tr>
+<tr><td><code>def</code></td><td>watch, role, job, setting, runner</td><td><code>defs.kind</code></td></tr>
+<tr><td><code>def-state</code></td><td>proposed, active, paused, retired, rejected</td><td><code>defs.state</code></td></tr>
+<tr><td><code>work-source</code></td><td>watch, ask, job</td><td><code>work.source</code></td></tr>
+<tr><td><code>work-phase</code></td><td>starting, planning, running, judging, waiting, later, held</td><td><code>work.state.phase</code></td></tr>
+<tr><td><code>id</code></td><td>watch, role, job, connection, item, run, work</td><td>the kinds of id, each with its last number, and each id issued with what it names</td></tr></table>
+<table><tr><th>Id kind</th><th>Example</th><th>Names</th></tr>
+<tr><td>work</td><td><code>work-7</code></td><td>a Work (its workflow id)</td></tr>
+<tr><td>run</td><td><code>run-12</code></td><td>a run of a Work, or a watch run</td></tr>
+<tr><td>item</td><td><code>item-4</code></td><td>a wait in the inbox</td></tr>
+<tr><td>watch, role, job</td><td><code>watch-3</code>, <code>role-2</code>, <code>job-1</code></td><td>a definition, one id for all its versions</td></tr>
+<tr><td>connection</td><td><code>connection-3</code></td><td>one agreement of a connection: a new agreement is a new id</td></tr></table>
+<p>A record is named by its own number, <code>record-812</code>, not by enums.</p>
+
+<h3>States</h3>
+<table><tr><th>Entity</th><th>How it moves</th></tr>
+<tr><td>a definition (watch, role, job)</td><td><b>proposed</b> → <b>active</b> on your approval (the active one it replaces is <b>retired</b>), or <b>rejected</b>; active ⇄ <b>paused</b>; a retired role stays on record. One version per name is active or paused at a time.</td></tr>
+<tr><td>a Work (<code>state.phase</code>)</td><td><b>starting</b> → <b>planning</b> (the Mayor plans) → <b>running</b> (a round of runs) → <b>judging</b> (the Mayor judges) → running again, or <b>waiting</b> (a wait open on you), or <b>later</b> (asleep until it judges again); <b>held</b> while the town is stopped. It ends answered, unanswered or stopped: the row is deleted and a record of kind work stays.</td></tr>
+<tr><td>a connection</td><td><b>active</b> → <b>revoked</b> when its tool, target, agreement or never list changes; a new row under a new id takes its place.</td></tr>
+<tr><td>a wait</td><td><b>opened</b>: the Work's step <code>wait-open</code> issues its item, sets the event <code>wait</code> and the attribute <code>waiting</code>, and waits on a message name of its own; <b>cached</b>: the core adds it to its cache of open waits (and rebuilds the cache from DBOS at start); <b>replied</b>: <code>pw reply</code> takes it out of the cache and sends the message, so a second reply is refused; <b>cleared</b>: the step <code>wait-close</code> clears the event, after a reply or a timeout.</td></tr></table>
+
+<h3>Asked of DBOS, not stored</h3>
+<table><tr><th>What</th><th>Where DBOS has it</th></tr>
+<tr><td>a Work's and a run's status</td><td>the workflow's status (queued, running, done, cancelled, failed)</td></tr>
+<tr><td>what a run was given, what it found</td><td>the workflow's input and output</td></tr>
+<tr><td>what a run did</td><td>its steps, in order, with errors</td></tr>
+<tr><td>the runs of a Work</td><td>its child workflows</td></tr>
+<tr><td>the open waits</td><td>the event <code>wait</code> and the attribute <code>waiting</code></td></tr>
+<tr><td>your replies</td><td>messages to the Work's workflow</td></tr>
+<tr><td>the schedules</td><td>DBOS's scheduled workflows: each watch, each job, upkeep</td></tr></table>
 {{end}}
 
 {{define "doc-tables"}}

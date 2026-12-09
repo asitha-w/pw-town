@@ -127,8 +127,8 @@ func TestEveryKnowVerbHasJSON(t *testing.T) {
 			t.Errorf("pw know %s: --json %v, short %q, long %q", c.Name(), c.Flags().Lookup("json") != nil, c.Short, c.Long)
 		}
 	}
-	if verbs != 16 {
-		t.Errorf("%d know verbs; want 16 (find get describe logs new set state log decide context link unlink fold block unblock import)", verbs)
+	if verbs != 18 {
+		t.Errorf("%d know verbs; want 18 (find get describe logs new set state log decide context link unlink fold block unblock import dump load)", verbs)
 	}
 }
 

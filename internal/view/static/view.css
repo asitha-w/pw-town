@@ -185,3 +185,4 @@ details.trace table { margin: .2em 0 .4em 1em; }
 .ttip { position: absolute; pointer-events: none; background: var(--raise); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 13px; white-space: nowrap; z-index: 2; }
 .ttip > b { display: block; font-weight: 600; color: var(--muted); } .trow { display: block; } .ttotal { color: var(--muted); border-top: 1px solid var(--line); margin-top: 3px; }
 .tnone { padding: 28px 0; }
+.kmain { min-width: 0; } .erd { margin: 10px 0 16px; overflow-x: auto; } .erd svg { display: block; width: 100%; min-width: 640px; height: auto; }

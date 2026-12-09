@@ -6,8 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -399,4 +402,44 @@ func get(t *testing.T, h http.Handler, path string) (*http.Response, string) {
 	h.ServeHTTP(rec, req)
 	b, _ := io.ReadAll(rec.Result().Body)
 	return rec.Result(), string(b)
+}
+
+// TestStorageShapeNamesTheSchema: the Data storage shape page names every table the schema files
+// create and every set of town.enums with each of its values, so the page cannot drift from them.
+func TestStorageShapeNamesTheSchema(t *testing.T) {
+	var schema strings.Builder
+	files, _ := filepath.Glob("../store/migrations/*.sql")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schema.Write(b)
+	}
+	enums, err := os.ReadFile("../store/enums.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, page := get(t, New(fakeSource{}, "t").Handler(), "/townhall/part/docs?doc=storage")
+	tables := regexp.MustCompile(`(?i)create table (\w+)\.(\w+)`).FindAllStringSubmatch(schema.String(), -1)
+	if len(tables) != 9 {
+		t.Errorf("%d tables in the schema files; the page draws nine: check it", len(tables))
+	}
+	for _, m := range tables {
+		if !strings.Contains(page, m[1]+"."+m[2]) {
+			t.Errorf("the page does not name table %s.%s", m[1], m[2])
+		}
+	}
+	values := regexp.MustCompile(`\('([a-z-]+)', '([a-z-]+)'`).FindAllStringSubmatch(string(enums), -1)
+	if len(values) < 30 {
+		t.Fatalf("only %d enums values found in the schema files", len(values))
+	}
+	for _, m := range values {
+		row := regexp.MustCompile(`<tr><td><code>` + regexp.QuoteMeta(m[1]) + `</code></td><td>([^<]*)</td>`).FindStringSubmatch(page)
+		if row == nil {
+			t.Errorf("the page does not name the enums set %s", m[1])
+		} else if !slices.Contains(strings.Split(row[1], ", "), m[2]) {
+			t.Errorf("the page's set %s lacks the value %s", m[1], m[2])
+		}
+	}
 }

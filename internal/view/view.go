@@ -126,7 +126,7 @@ func (v *View) render(w http.ResponseWriter, name string, data any) error {
 }
 
 // docTitles names each page of the manual (templates/docs.html, "doc-<page>") in its tree.
-var docTitles = map[string]string{"overview": "How the town works", "parts": "What it is made of", "tables": "The five tables", "ids": "Ids",
+var docTitles = map[string]string{"overview": "How the town works", "parts": "What it is made of", "storage": "Data storage shape", "tables": "The five tables", "ids": "Ids",
 	"work": "How a Work lives", "waits": "How a wait works", "runs": "Runs and agents", "roles": "Roles and playbooks", "watches": "Watches and jobs",
 	"record": "The record", "connections": "Connections and agreements", "health": "Health and the Doctor", "knowledge": "Knowledge",
 	"settings": "Settings and limits", "cli": "The pw commands", "glossary": "Glossary"}
