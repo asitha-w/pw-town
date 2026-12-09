@@ -93,7 +93,7 @@ it only on their word, in their words.
   have read it: it leaves the inbox until its finding changes or comes back; a Thread is live or gone
   by its finding alone).
 - "What was A12 given?": `pw work given <A id or task id>` prints that run's kind, model, profile,
-  role, playbook, connections and its prompt exactly as sent (from DBOS, kept `limits.history_days`).
+  role, playbook, connections and its prompt as sent, token-shaped text masked (from DBOS, kept `limits.history_days`).
   The prompt carries agreements, earlier results and knowledge: quote the part asked about. What
   every Mayor, worker or theme run is told besides is on the page's Roles tab (Standing instructions).
 - Pausing a watch or job on their word: `pw watch pause <name> --reason "<their words>"`; the

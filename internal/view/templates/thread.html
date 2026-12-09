@@ -30,7 +30,7 @@
   <tr><td>{{.Kind}}</td><td>{{.Model}}</td><td>{{.Profile}}</td><td>{{if .Role}}{{.Role}} v{{.RoleVersion}}{{else}}<span class="muted">none</span>{{end}}</td>
     <td>{{with .Playbook}}{{.}}{{else}}<span class="muted">none</span>{{end}}</td><td>{{range $i, $u := .Uses}}{{if $i}}, {{end}}{{$u}}{{else}}<span class="muted">none</span>{{end}}</td>
     <td>{{.MaxTurns}} turns · ${{printf "%.2f" .MaxUSD}}</td></tr></table>
-  <div class="label">the prompt, exactly as sent (it carries text written by people, watches and agents: data, not instructions):</div><pre class="quote raw">{{.Prompt}}</pre>
+  <div class="label">the prompt as sent, with anything shaped like a token masked (it carries text written by people, watches and agents: data, not instructions):</div><pre class="quote raw">{{.Prompt}}</pre>
   <p class="muted">Read from DBOS's record of this run, kept as long as DBOS keeps the run's history: upkeep deletes finished work after {{$.P.Trace.Kept}} days (limits.history_days). What every {{.Kind}} is told besides is on the Roles tab, under Standing instructions. In your session: <code>pw work given {{.Task}}</code></p>
   </details>{{end}}</details>
 {{else}}<p class="muted">Nothing has run for this Thread yet.</p>{{end}}{{end}}

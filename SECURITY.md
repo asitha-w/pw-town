@@ -17,6 +17,9 @@ The core serves the town's page, read-only, at the address `pw view` prints:
 - Every request it answers is a GET under a strict Content Security Policy; nothing on it submits, and it cannot
   be framed.
 
+The page shows each agent's prompt, which carries the results of earlier steps. No secret goes into
+a prompt by design; as a second line, text shaped like a token is masked where a prompt is shown.
+
 A runner container on the same machine can reach the core and read the page. That is accepted.
 
 ## Workers
