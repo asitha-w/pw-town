@@ -185,8 +185,17 @@ func TestWatches(t *testing.T) {
 			_, open := proposal("noise", 1)
 			return !open && state("noise", 1) == "rejected"
 		})
-		if n := records(t, l, `kind = 'control' and name = 'reject' and run = 'watch:noise' and labels->>'outcome' = 'done'`); n != 1 {
-			t.Fatalf("control record of the rejection: %d", n)
+		propose("quiet", strings.ReplaceAll(body(1), "disk", "quiet"))
+		eventually(t, 30*time.Second, "quiet is proposed", func() bool { _, ok := proposal("quiet", 1); return ok })
+		if err := post(ctx, l.session, "/v1/defs/watch/quiet/activate", map[string]int{"version": 1}, nil); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, 30*time.Second, "quiet is active and its proposal gone", func() bool {
+			_, open := proposal("quiet", 1)
+			return !open && state("quiet", 1) == "active"
+		})
+		if n := records(t, l, `kind = 'control' and ((name = 'reject' and run = 'watch:noise') or (name = 'approve' and run = 'watch:quiet')) and labels->>'outcome' = 'done'`); n != 2 {
+			t.Fatalf("control records of the rejection and the approval: %d", n)
 		}
 	})
 }
