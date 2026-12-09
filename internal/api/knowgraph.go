@@ -1,6 +1,6 @@
 package api
 
-// The knowledge graph: GET /v1/know/graph for the View's canvas, and the Knowledge tab.
+// The knowledge graph: GET /v1/know/graph for the page's canvas, and the Knowledge tab.
 
 import (
 	"context"
@@ -96,7 +96,7 @@ func (s *Server) KnowGraph(ctx context.Context, node string, depth int, f client
 	return g, nil
 }
 
-// KnowledgePage is the View's Knowledge tab: the nodes that pass the filter by type (the most
+// KnowledgePage is the page's Knowledge tab: the nodes that pass the filter by type (the most
 // recently active first), the picked node and the graph around it (or of the most recently active
 // nodes when none is picked).
 func (s *Server) KnowledgePage(ctx context.Context, node string, depth int, f client.KnowFilter) (client.KnowPage, error) {

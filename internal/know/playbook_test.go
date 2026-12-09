@@ -14,20 +14,20 @@ import (
 func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 	t.Parallel()
 	pool, ctx := db(t), context.Background()
-	mk(t, pool, Human, "system", "cdc", nil)
+	mk(t, pool, Human, "system", "shop", nil)
 	mk(t, pool, Human, "work", "th-1", map[string]any{"stage": "done"})
 	steps := []any{
-		map[string]any{"id": "A", "role": "investigator", "model": "haiku", "uses": []any{"kube-dev"},
-			"task": "Say which part is missing.", "then": "connector missing gives B; else stop"},
-		map[string]any{"id": "B", "role": "pr-author", "task": "Add the collection to the connector."},
+		map[string]any{"id": "A", "role": "investigator", "model": "haiku", "uses": []any{"kube"},
+			"task": "Say why the pod restarts.", "then": "a limit or a setting in a manifest gives B; else stop"},
+		map[string]any{"id": "B", "role": "pr-author", "task": "Change the manifest in a pull request."},
 	}
-	first := Learned{Playbook: "playbook/cdc-add-collection", Title: "Add a collection to the CDC pipeline", Summary: "Connector first.",
-		Fields: map[string]any{"when": "a collection has no Kafka topic", "goal": "rows arrive", "steps": steps, "limits": "never merge"}}
+	first := Learned{Playbook: "playbook/shop-crash-loop", Title: "A shop workload crash loops", Summary: "The pod first.",
+		Fields: map[string]any{"when": "a deployment in shop restarts", "goal": "it runs without restarts", "steps": steps, "limits": "never merge"}}
 	if err := CheckLearned(ctx, pool, first); err != nil {
 		t.Fatalf("check: %v", err)
 	}
 	for range 2 { // the second is a replay
-		if err := Learn(ctx, pool, "ik00001", "work/th-1", []string{"system/cdc"}, first); err != nil {
+		if err := Learn(ctx, pool, "ik00001", "work/th-1", []string{"system/shop"}, first); err != nil {
 			t.Fatalf("learn: %v", err)
 		}
 	}
@@ -40,16 +40,16 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 		t.Fatalf("written: %+v log %v out %v", d.Node, d.Log, d.Out)
 	}
 	text := PlaybookText(&d.Node)
-	for _, want := range []string{"not yet read by the overseer", "When: a collection has no Kafka topic", "- A · role investigator · model haiku · uses kube-dev",
-		"then: connector missing gives B; else stop", "Limits: never merge"} {
+	for _, want := range []string{"not yet read by the overseer", "When: a deployment in shop restarts", "- A · role investigator · model haiku · uses kube",
+		"then: a limit or a setting in a manifest gives B; else stop", "Limits: never merge"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
 		}
 	}
 	// the same job under another slug is refused: one playbook per job
 	again := first
-	again.Playbook = "playbook/cdc-onboard-a-collection"
-	if err := CheckLearned(ctx, pool, again); err == nil || !strings.Contains(err.Error(), "playbook/cdc-add-collection") {
+	again.Playbook = "playbook/shop-pods-restart"
+	if err := CheckLearned(ctx, pool, again); err == nil || !strings.Contains(err.Error(), "playbook/shop-crash-loop") {
 		t.Fatalf("a second playbook for the same job: %v", err)
 	}
 	// the overseer reads it; the next investigation finds it did not hold and corrects its limits
@@ -57,12 +57,12 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 		t.Fatal(err)
 	}
 	no := false
-	if err := Learn(ctx, pool, "ik00002", "work/th-1", nil, Learned{Playbook: first.Playbook, Worked: &no, Note: "B needs the Kafka topic first",
-		Fields: map[string]any{"limits": "never merge; create the Kafka topic before the connector"}}); err != nil {
+	if err := Learn(ctx, pool, "ik00002", "work/th-1", nil, Learned{Playbook: first.Playbook, Worked: &no, Note: "B must change the base manifest, not the overlay",
+		Fields: map[string]any{"limits": "never merge; change the base manifest, not the overlay"}}); err != nil {
 		t.Fatal(err)
 	}
 	d, _ = Describe(ctx, pool, first.Playbook)
-	if d.Node.Fields["reviewed"] != false || len(d.Log) != 2 || !strings.Contains(d.Log[0].Text+d.Log[1].Text, "changed in ik00002: it did not hold. B needs the Kafka topic first") {
+	if d.Node.Fields["reviewed"] != false || len(d.Log) != 2 || !strings.Contains(d.Log[0].Text+d.Log[1].Text, "changed in ik00002: it did not hold. B must change the base manifest, not the overlay") {
 		t.Fatalf("corrected: %+v %v", d.Node.Fields, d.Log)
 	}
 	// a report alone changes no field and leaves the review standing

@@ -27,7 +27,7 @@ func TestDefs(t *testing.T) {
 	s, ts := testServer(t, pool, routes)
 	s.Dir, s.Town = t.TempDir(), &town.Config{ID: "twn-test"}
 	ctx := context.Background()
-	m := client.New(ts.URL, roleTokens[Session])
+	m := client.New(ts.URL, callerTokens[Session])
 	propose := func(body string) (Def, error) {
 		var d Def
 		_, err := m.Do(ctx, http.MethodPost, "/v1/defs", map[string]string{"body": body}, &d)
@@ -41,7 +41,7 @@ func TestDefs(t *testing.T) {
 	if _, err := propose("#!/bin/sh\n# pw-watch: x\n# every: 10s\n"); status(t, err) != http.StatusBadRequest {
 		t.Fatalf("a watch past the guards: %v; want 400", err)
 	}
-	if _, err := client.New(ts.URL, roleTokens[Runner]).Do(ctx, http.MethodPost, "/v1/defs", map[string]string{"body": crashloops}, nil); status(t, err) != http.StatusForbidden {
+	if _, err := client.New(ts.URL, callerTokens[Runner]).Do(ctx, http.MethodPost, "/v1/defs", map[string]string{"body": crashloops}, nil); status(t, err) != http.StatusForbidden {
 		t.Fatalf("a runner proposing: %v; want 403", err)
 	}
 	d1, err := propose(crashloops)
@@ -57,7 +57,7 @@ func TestDefs(t *testing.T) {
 		t.Fatalf("second propose: %+v %v", d2, err)
 	}
 
-	if _, err := client.New(ts.URL, roleTokens[Runner]).Do(ctx, http.MethodPost, "/v1/defs/watch/crashloops/activate", map[string]any{"version": 2}, nil); status(t, err) != http.StatusForbidden {
+	if _, err := client.New(ts.URL, callerTokens[Runner]).Do(ctx, http.MethodPost, "/v1/defs/watch/crashloops/activate", map[string]any{"version": 2}, nil); status(t, err) != http.StatusForbidden {
 		t.Fatalf("a runner activating: %v; want 403", err)
 	}
 	if err := activate(1); status(t, err) != http.StatusConflict {

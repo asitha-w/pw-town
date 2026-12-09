@@ -68,7 +68,7 @@ func readFile(p string) string { b, _ := os.ReadFile(p); return string(b) }
 func TestDiscover(t *testing.T) {
 	bin := t.TempDir()
 	for name, script := range map[string]string{
-		"kubectl": "echo prod-aks; echo kind-sample",
+		"kubectl": "echo prod-cluster; echo kind-sample",
 		"az":      "echo 'Prod Sub'",
 		"gh":      "echo octo",
 	} {
@@ -84,7 +84,7 @@ func TestDiscover(t *testing.T) {
 		t.Fatalf("proposals %+v", d.Proposals())
 	}
 	y, _ := os.ReadFile(filepath.Join(dir, File))
-	for _, want := range []string{"#   kube-prod-aks: {tool: kubectl, context: prod-aks}", "#   gh: {tool: gh", "#   az: {tool: az"} {
+	for _, want := range []string{"#   kube-prod-cluster: {tool: kubectl, context: prod-cluster}", "#   gh: {tool: gh", "#   az: {tool: az"} {
 		if !strings.Contains(string(y), want) {
 			t.Errorf("town.yaml lacks %q", want)
 		}

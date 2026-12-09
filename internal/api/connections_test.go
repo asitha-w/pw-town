@@ -47,11 +47,11 @@ esac
 		return conns[i]
 	}
 	failing := func() bool {
-		var issues []town.Issue
-		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/debug", nil, &issues); err != nil {
+		var issues []town.Problem
+		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/problems", nil, &issues); err != nil {
 			t.Fatal(err)
 		}
-		return slices.ContainsFunc(issues, func(i town.Issue) bool {
+		return slices.ContainsFunc(issues, func(i town.Problem) bool {
 			return i.ID == "connection-failing" && i.Subject == "connection:kube" && i.Severity == "broken"
 		})
 	}

@@ -392,7 +392,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
           <li style="--c:var(--moss)"><span class="w"><code>disk-filling</code><span class="ev">every 6h</span></span><em class="out">tells you</em><span class="d">Volumes more than 75% full.</span></li>
           <li style="--c:var(--moss)"><span class="w"><code>certs-not-ready</code><span class="ev">every 12h</span></span><em class="out">tells you</em><span class="d">Certificates not ready, or expiring within 14 days.</span></li>
           <li style="--c:var(--falu)"><span class="w"><code>backups-late</code><span class="ev">every 6h</span></span><em class="out">a worker finds why</em><span class="d">No good backup in 26 hours.</span></li>
-          <li style="--c:var(--falu)"><span class="w"><code>dlq-growth</code><span class="ev">every 15m</span></span><em class="out">a worker finds why</em><span class="d">Dead-letter queues that hold records.</span></li>
+          <li style="--c:var(--falu)"><span class="w"><code>crashloops</code><span class="ev">every 15m</span></span><em class="out">a worker finds why</em><span class="d">Pods that restart again and again.</span></li>
           <li style="--c:var(--falu)"><span class="w"><code>my-prs</code><span class="ev">every 10m</span></span><em class="out">a worker takes a step</em><span class="d">Pull requests that are yours to move.</span></li>
         </ul>
         <p class="watch-note">A watch is a script you approve as text. <span class="moss">Tells you</span> costs $0. <span class="falu">A worker</span> is paid and capped. A job is a goal and a role on a schedule, with no script.</p>
@@ -538,14 +538,14 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <span class="k">Playbooks</span>
         <h3>How your town does one job</h3>
         <p>When it applies, the goal, up to eight steps with a role each, and the limits. The Mayor reads the matching one before it plans. You review it, correct it, or write it first.</p>
-        <pre class="art">  playbook  <span class="f">sink-lagging</span>          <span class="m">✓ reviewed</span>
+        <pre class="art">  playbook  <span class="f">shop-crash-loop</span>       <span class="m">✓ reviewed</span>
   ┌────────────────────────────────────────┐
-  │ when    a sink falls behind            │
+  │ when    a shop pod crash loops         │
   │ goal    say why, and what fixes it     │
-  │ steps   <span class="f">A</span>  <span class="r">investigator</span>  read the lag  │
-  │         <span class="f">B</span>  <span class="r">db-reader</span>     compare rows  │
+  │ steps   <span class="f">A</span>  <span class="r">investigator</span>  read the pod  │
+  │         <span class="f">B</span>  <span class="r">db-reader</span>     check the db  │
   │         <span class="f">C</span>  <span class="r">pr-author</span>     open the fix  │
-  │ limits  <span class="y">never restart a connector</span>      │
+  │ limits  <span class="y">never apply or restart</span>         │
   └───────────────────▲────────────────────┘
           ┌───────────┴───────────┐
      <span class="r">the Mayor writes it</span>      <span class="y">or you write it</span>
@@ -610,8 +610,8 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <h2>See it</h2>
     <p class="lead">A read-only page. Every change is a <code>pw</code> command. Example data.</p>
 
-    <figure class="shot" aria-label="Town Hall page, recreated">
-      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · Town Hall</span></div>
+    <figure class="shot" aria-label="The town's page, recreated">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · pw-town acme-town</span></div>
       <div class="th">
         <div class="th-side">
           <div class="th-brand"><span class="mark"></span>pw-town <small>acme-town</small></div>
@@ -630,18 +630,18 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
             <div class="th-card">
               <h4>Inbox (3)</h4>
               <h5>Decide <span>(3) · newest first</span></h5>
-              <div class="rq"><div class="k">direction<span>12m</span></div><div class="t">Direction: worker ikkjqvc.A.1 asks a question</div><code>pw reply direction-orders-lagging-sink "&lt;text&gt;"</code></div>
+              <div class="rq"><div class="k">direction<span>12m</span></div><div class="t">Direction: worker ikkjqvc.A.1 asks a question</div><code>pw reply direction-shop-api-restarts "&lt;text&gt;"</code></div>
               <div class="rq"><div class="k">approval<span>41m</span></div><div class="t">Approval: watch gh-old</div><code>pw watch approve gh-old</code></div>
               <div class="rq"><div class="k">merge<span>1h05m</span></div><div class="t">Merge: watch my-prs has a pull request for you</div><code>pw inbox done merge-shop-12</code></div>
             </div>
             <div class="th-card">
               <h4>Activity</h4>
               <h5>Agents <span>(1 running · 1 waiting · 0 queued)</span></h5>
-              <table class="wt"><tr><td>A214</td><td>orders-find-lagging-sink <span class="wk">· worker · 3m12s</span></td></tr></table>
+              <table class="wt"><tr><td>A214</td><td>shop-why-api-restarts <span class="wk">· worker · 3m12s</span></td></tr></table>
               <h5>Watches <span>(1 running now · 12 on a schedule)</span></h5>
               <table class="wt">
-                <tr><td>W6</td><td>prod-dlq-growth</td><td class="st run">running</td></tr>
-                <tr><td>W8</td><td>prod-connector-tasks</td><td class="st next">next 14:20 UTC</td></tr>
+                <tr><td>W6</td><td>shop-crashloops</td><td class="st run">running</td></tr>
+                <tr><td>W8</td><td>shop-pods-pending</td><td class="st next">next 14:20 UTC</td></tr>
                 <tr><td>W12</td><td>critical-alerts</td><td class="st next">next 16:00 UTC</td></tr>
                 <tr><td>W10</td><td>argocd-drift</td><td class="st next">every 360m</td></tr>
               </table>
@@ -650,11 +650,11 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         </div>
       </div>
     </figure>
-    <p class="caption"><b>Town Hall.</b> What needs you, then what runs now.</p>
+    <p class="caption"><b>The town's page.</b> What needs you, then what runs now.</p>
 
     <figure class="shot term" aria-label="A Thread's run trace, recreated">
       <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · Thread th-shop-12</span></div>
-<pre><span class="b">Run trace</span> <span class="mu">(what the engine ran for this Thread and what led to it, oldest first)</span>
+<pre><span class="b">Run trace</span> <span class="mu">(what DBOS ran for this Thread and what led to it, oldest first)</span>
 
 <span class="b">schedule</span> · <span class="mu">success</span> · 14:00:00 · 100ms
 <span class="b">probe</span>    · <span class="mu">success</span> · 14:00:00 · 8.2s

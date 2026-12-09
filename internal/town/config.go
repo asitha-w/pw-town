@@ -352,13 +352,14 @@ func (c *Config) Save(dir string) error {
 	return os.WriteFile(filepath.Join(dir, File), b, 0o644)
 }
 
-// Problem is one thing wrong with a config: the key's path and what is wrong.
-type Problem struct {
+// ConfigError is one thing wrong with a config: the key's path and what is wrong. A Warning does not
+// make the config invalid.
+type ConfigError struct {
 	Path, Message string
 	Warning       bool
 }
 
-func (p Problem) String() string {
+func (p ConfigError) String() string {
 	if p.Warning {
 		return "warning: " + p.Path + ": " + p.Message
 	}
@@ -373,8 +374,8 @@ var (
 )
 
 // Errors is Validate without the warnings.
-func (c *Config) Errors() []Problem {
-	var out []Problem
+func (c *Config) Errors() []ConfigError {
+	var out []ConfigError
 	for _, p := range c.Validate() {
 		if !p.Warning {
 			out = append(out, p)
@@ -384,11 +385,13 @@ func (c *Config) Errors() []Problem {
 }
 
 // Validate checks every rule a town.yaml must keep.
-func (c *Config) Validate() []Problem {
-	var ps []Problem
-	bad := func(path, f string, a ...any) { ps = append(ps, Problem{Path: path, Message: fmt.Sprintf(f, a...)}) }
+func (c *Config) Validate() []ConfigError {
+	var ps []ConfigError
+	bad := func(path, f string, a ...any) {
+		ps = append(ps, ConfigError{Path: path, Message: fmt.Sprintf(f, a...)})
+	}
 	warn := func(path, f string, a ...any) {
-		ps = append(ps, Problem{Path: path, Message: fmt.Sprintf(f, a...), Warning: true})
+		ps = append(ps, ConfigError{Path: path, Message: fmt.Sprintf(f, a...), Warning: true})
 	}
 	if c.Version != 1 {
 		bad("version", "must be 1")

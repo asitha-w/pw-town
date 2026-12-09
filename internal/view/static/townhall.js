@@ -1,4 +1,4 @@
-// The Town Hall's script: tabs, the stream, fragment swaps, elapsed times,
+// The page's script: tabs, the stream, fragment swaps, elapsed times,
 // copy, the tab title, a notification when something new needs you, the reconnecting state and
 // the core-down bar. The server renders every
 // fragment; this script only puts them in place, shows one tab and counts seconds. Without it every
@@ -38,7 +38,7 @@
     document.title = (n > 0 ? "(" + n + ") " : "") + base;
   }
 
-  const moved = { investigations: "threads", "town-state": "health", engine: "health" }; // old links to a tab that is now part of another
+  const moved = { investigations: "threads" }; // old links to a tab that is now part of another
 
   // show the tab the hash names (Inbox by default) and mark its link
   function show() {

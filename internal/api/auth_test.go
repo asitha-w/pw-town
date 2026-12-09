@@ -19,13 +19,13 @@ import (
 	"github.com/asitha-w/pw-town/internal/store/storetest"
 )
 
-var roleTokens = map[string]string{Session: NewToken("pwm_"), Runner: NewToken("pwr_")}
+var callerTokens = map[string]string{Session: NewToken("pwm_"), Runner: NewToken("pwr_")}
 
 func testServer(t *testing.T, pool *pgxpool.Pool, rs []route) (*Server, *httptest.Server) {
 	t.Helper()
 	tok := Tokens{}
-	for role, v := range roleTokens {
-		tok[role] = HashToken(v)
+	for caller, v := range callerTokens {
+		tok[caller] = HashToken(v)
 	}
 	s := &Server{Pool: pool, Tokens: tok, Version: "test"}
 	ts := httptest.NewServer(s.mux(rs))
@@ -80,16 +80,16 @@ func TestEachRoleReachesWhoami(t *testing.T) {
 	pool := dbPool(t)
 	_, ts := testServer(t, pool, routes)
 	ctx := context.Background()
-	for role, tok := range roleTokens {
+	for caller, tok := range callerTokens {
 		p, err := client.New(ts.URL, tok).Whoami(ctx)
-		if err != nil || p.Role != role {
-			t.Errorf("%s token: whoami = %+v, %v", role, p, err)
+		if err != nil || p.Caller != caller {
+			t.Errorf("%s token: whoami = %+v, %v", caller, p, err)
 		}
 	}
 	for _, kind := range []string{"step", "watch"} {
 		id := "ik00001.v1.s1.1-" + kind
 		p, err := client.New(ts.URL, addTask(t, pool, id, kind, time.Hour)).Whoami(ctx)
-		if err != nil || p != (client.Principal{Role: Task, Kind: kind, Task: id}) {
+		if err != nil || p != (client.Principal{Caller: Task, Kind: kind, Task: id}) {
 			t.Errorf("%s task token: whoami = %+v, %v", kind, p, err)
 		}
 	}
@@ -118,8 +118,8 @@ func TestTaskMessagesArePrintedInTheBanner(t *testing.T) {
 	s, ts := testServer(t, pool, routes)
 	at := time.Date(2026, 11, 16, 10, 14, 0, 0, time.UTC)
 	s.Messages = func(_ context.Context, p client.Principal) []client.Message {
-		if p.Role != Task {
-			t.Errorf("messages asked for a %s token", p.Role)
+		if p.Caller != Task {
+			t.Errorf("messages asked for a %s token", p.Caller)
 		}
 		return []client.Message{{At: at, Text: "check the ingress too"}}
 	}
@@ -133,7 +133,7 @@ func TestTaskMessagesArePrintedInTheBanner(t *testing.T) {
 	if out.String() != want {
 		t.Fatalf("printed %q, want %q", out.String(), want)
 	}
-	m := client.New(ts.URL, roleTokens[Session])
+	m := client.New(ts.URL, callerTokens[Session])
 	if _, err := m.Whoami(context.Background()); err != nil || len(m.Messages()) != 0 {
 		t.Fatalf("a mayor response carried messages: %v %v", m.Messages(), err)
 	}

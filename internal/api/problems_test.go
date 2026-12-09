@@ -13,12 +13,12 @@ import (
 func TestProblems(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
-	ids := func() map[string]town.Issue {
-		var is []town.Issue
-		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/debug", nil, &is); err != nil {
+	ids := func() map[string]town.Problem {
+		var is []town.Problem
+		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/problems", nil, &is); err != nil {
 			t.Fatal(err)
 		}
-		m := map[string]town.Issue{}
+		m := map[string]town.Problem{}
 		for _, i := range is {
 			m[i.ID+" "+i.Subject] = i
 		}

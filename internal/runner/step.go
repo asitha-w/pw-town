@@ -32,7 +32,7 @@ type Steps struct {
 	Claude  []string          // the claude command (argv prefix); tests use fakeclaude
 	Pw      string            // the pw binary the agent runs
 	Scratch string            // task folders; default /var/lib/pw/tasks in a container, else a temp dir
-	Skills  map[string]string // role (worker, mayor) → skill text, appended to the system prompt
+	Skills  map[string]string // a step's kind (worker, mayor) → skill text, appended to the system prompt
 	// Settings is the --settings file's content: the pw guard-bash PreToolUse hook.
 	Settings []byte
 	ExtraEnv []string // tests: fakeclaude's switches
@@ -73,7 +73,7 @@ func (s *Steps) step(ctx dbos.Context, in flow.StepIn) (flow.StepOut, error) {
 func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 	set := in.Settings
 	tools, allowed, env := "Bash", "Bash(pw *)", []string(nil)
-	if in.Role == "worker" && !InContainer() {
+	if in.Kind == "worker" && !InContainer() {
 		tools, allowed = "Bash,Read,Edit,Write,Glob,Grep", "Bash,Read,Edit,Write,Glob,Grep"
 		env = append(ShellEnv(s.Env.Dir, s.Env.Town), "PATH="+filepath.Dir(s.Pw)+":"+os.Getenv("PATH"))
 	}
@@ -84,7 +84,7 @@ func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 		}
 		args := []string{"--tools", tools, "--allowedTools", allowed, "--setting-sources", "", "--strict-mcp-config",
 			"--no-session-persistence", "--settings", settings}
-		if sk := s.Skills[in.Role]; sk != "" {
+		if sk := s.Skills[in.Kind]; sk != "" {
 			args = append(args, "--append-system-prompt", sk)
 		}
 		return append(args, "--max-turns", fmt.Sprint(set.MaxTurns))

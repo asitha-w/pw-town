@@ -218,7 +218,7 @@ func traceRow(d dbos.Context, w dbos.WorkflowStatus, recs []unitRec, kids []dbos
 	}
 	unit := func(r unitRec) client.TraceUnit {
 		u := client.TraceUnit{Name: r.name, USD: r.measures["cost_usd"], Ms: int64(r.measures["ran_ms"] + r.measures["waited_ms"])}
-		for k, dst := range map[string]*string{"outcome": &u.Outcome, "role": &u.Role, "profile": &u.Profile} {
+		for k, dst := range map[string]*string{"outcome": &u.Outcome, "role": &u.Kind, "profile": &u.Profile} {
 			*dst, _ = r.labels[k].(string)
 		}
 		return u

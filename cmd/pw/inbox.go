@@ -148,7 +148,7 @@ func newInbox() *cobra.Command {
 	cmd.Flags().BoolVar(&wait, "wait", false, "wait for a new item")
 	cmd.Flags().DurationVar(&timeout, "timeout", 55*time.Minute, "with --wait: how long")
 	cmd.AddCommand(&cobra.Command{
-		Use: "show <rq>", Short: "One inbox item in full (the body is written by its author)", Args: cobra.ExactArgs(1),
+		Use: "show <item>", Short: "One inbox item in full (the body is written by its author)", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := coreClient()
 			if err != nil {
@@ -178,7 +178,7 @@ func newInbox() *cobra.Command {
 			return nil
 		},
 	}, &cobra.Command{
-		Use: "done <rq>", Short: "Mark done what an answer or a watch asked of you (approval, merge, direction)", Args: cobra.ExactArgs(1),
+		Use: "done <item>", Short: "Mark done what an answer or a watch asked of you (approval, merge, direction)", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return post(cmd, "/v1/inbox/"+url.PathEscape(args[0])+"/done", nil, args[0]+" done")
 		},
@@ -188,7 +188,7 @@ func newInbox() *cobra.Command {
 
 func newReply() *cobra.Command {
 	return &cobra.Command{
-		Use: "reply <rq> \"<text>\"", Short: "Answer a question (or a plan or runner item) in the inbox; never an approval",
+		Use: "reply <item> \"<text>\"", Short: "Answer a question (or a plan or runner item) in the inbox; never an approval",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return post(cmd, "/v1/inbox/"+url.PathEscape(args[0])+"/reply", map[string]string{"text": args[1]}, "replied to "+args[0])

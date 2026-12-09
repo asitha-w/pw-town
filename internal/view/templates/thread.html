@@ -14,15 +14,15 @@
   {{with .Output}}<div class="label">what the script printed:</div><pre class="quote raw">{{.}}</pre>{{else}}<p class="muted">It printed nothing.</p>{{end}}</details>
 {{end}}<p class="label">In your session: <code>pw watch runs {{slice .Thread.Key 6}}</code></p></section>{{end}}
 
-<section class="card" id="trace"><h2>Run trace <span class="muted">(what the engine ran for this Thread and what led to it, oldest first)</span></h2>
+<section class="card" id="trace"><h2>Run trace <span class="muted">(what DBOS ran for this Thread and what led to it, oldest first)</span></h2>
 {{with .Trace.Older}}<p class="muted" id="older">{{.}} older workflows of this Thread, within DBOS's history, are not shown: the trace shows the newest.</p>{{end}}
-{{if .Trace.Old}}<p class="muted">Older than DBOS's history: the investigations below are the town's record, without engine timing.</p>
+{{if .Trace.Old}}<p class="muted">Older than DBOS's history: the investigations below are the town's record, without DBOS's timing.</p>
 {{else}}{{range .Trace.Rows}}<details class="run trace d{{.Depth}}" data-k="t/{{.ID}}"><summary><b>{{.Name}}</b> · <b class="{{if eq .Status "error"}}sev-broken{{else}}muted{{end}}">{{.Status}}</b>
   · {{clock .Start}} · {{ms .Ms}}{{with .Waiting}} · waiting on {{.}}{{end}}{{with .FiresAt}} · fires {{day .}}{{end}}{{with .Runner}} · {{.}}{{end}}
   · <code>{{.ID}}</code>{{if eq .Name "agent"}} · <a href="/v1/tasks/{{.ID}}/transcript">transcript</a>{{end}}</summary>
   {{range .Controls}}<p class="label">To {{.Name}} it, in your session: <code>{{.Cmd}}</code></p>{{end}}
   {{if .Units}}<table><tr><th>Unit</th><th>Outcome</th><th>Who</th><th>Took</th><th>Cost</th><th>Steps (start, took)</th></tr>
-  {{range .Units}}<tr><td>{{or .Name "outside a unit"}}</td><td>{{.Outcome}}</td><td>{{.Role}}{{with .Profile}} · {{.}}{{end}}</td><td>{{if .Name}}{{ms .Ms}}{{end}}</td>
+  {{range .Units}}<tr><td>{{or .Name "outside a unit"}}</td><td>{{.Outcome}}</td><td>{{.Kind}}{{with .Profile}} · {{.}}{{end}}</td><td>{{if .Name}}{{ms .Ms}}{{end}}</td>
     <td>{{if .USD}}${{printf "%.2f" .USD}}{{end}}</td><td class="muted">{{range .Steps}}<span{{if .Error}} class="sev-broken"{{end}}>{{.ID}} {{.Name}} {{clock .Start}} {{ms .Ms}}</span><br>{{end}}</td></tr>{{end}}
   </table>{{else}}<p class="muted">No recorded steps.</p>{{end}}</details>
 {{else}}<p class="muted">Nothing has run for this Thread yet.</p>{{end}}{{end}}
@@ -38,7 +38,7 @@
   <p class="label">Full log and transcripts in your session: <code>pw work log {{.ID}}</code></p>
 </section>{{else}}<section class="card"><p class="muted">No investigation yet.</p></section>{{end}}
 
-<section class="card"><h2>Inbox rows</h2>
+<section class="card"><h2>Inbox items</h2>
 {{range $row := .Inbox}}<article class="row edge-{{if eq .State "open"}}blocked{{else}}note{{end}}">
   <div class="meta">{{with .Short}}<b class="sid">{{.}}</b> · {{end}}<b>{{upper .State}}</b> · {{.Kind}} · {{.ID}} · {{clock .At}}</div>
   <div class="title">{{.Title}}</div>

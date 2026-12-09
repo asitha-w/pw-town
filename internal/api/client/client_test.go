@@ -39,7 +39,7 @@ func TestMessagesArePrintedInTheBanner(t *testing.T) {
 	}))
 	defer ts.Close()
 	c := New(ts.URL, "tok")
-	if p, err := c.Whoami(context.Background()); err != nil || p.Role != "task" {
+	if p, err := c.Whoami(context.Background()); err != nil || p.Caller != "task" {
 		t.Fatalf("whoami = %+v %v", p, err)
 	}
 	var out bytes.Buffer

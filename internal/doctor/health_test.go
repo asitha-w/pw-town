@@ -99,13 +99,13 @@ func TestConnectionFiles(t *testing.T) {
 // report counts them and takes the worst state.
 func TestTownAndReport(t *testing.T) {
 	_, cfg := townWith(t, town.Connection{Tool: "kubectl"})
-	issues := []town.Issue{
-		town.NewIssue("watch-failing", "watch:pods", "Watch pods is failing", "3 failures in a row", ""),
-		town.NewIssue("watch-failing", "watch:lag", "Watch lag is failing", "4 failures in a row", ""),
+	problems := []town.Problem{
+		town.NewProblem("watch-failing", "watch:pods", "Watch pods is failing", "3 failures in a row", ""),
+		town.NewProblem("watch-failing", "watch:lag", "Watch lag is failing", "4 failures in a row", ""),
 	}
 	byName := map[string]client.Health{}
 	var lines []client.Health
-	for _, line := range Town("", cfg, issues) {
+	for _, line := range Town("", cfg, problems) {
 		if line.Name == "watches: pods" || line.Name == "watches: lag" || line.Name == "watches" || line.Name == "runners" {
 			byName[line.Name] = line
 			lines = append(lines, line)

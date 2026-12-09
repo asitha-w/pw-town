@@ -1,6 +1,6 @@
 package flow
 
-// The one wrapper every unit of a core workflow runs through. It checks the engine's gate before a
+// The one wrapper every unit of a core workflow runs through. It checks the town's gate before a
 // unit that starts agent work, runs the unit, and writes the unit's town.telemetry record as a
 // recorded transaction of its own, so a replay after a crash finds it written and writes nothing
 // twice. The record holds names, timings and costs only: never a prompt, an answer, a finding or
@@ -23,7 +23,7 @@ import (
 type run struct {
 	c        *Core
 	ctx      dbos.Context
-	wf       string // the workflow's engine name (WfWork, WfIntake, ...)
+	wf       string // the workflow's DBOS name (WfWork, WfIntake, ...)
 	threadID string
 	watch    string // the watch the work is for, for limits.watch_day_usd and the records' labels
 	units    int    // units run: names each record's step
@@ -34,7 +34,7 @@ type run struct {
 // Unit is one unit as the wrapper runs it.
 type Unit struct {
 	Name  string
-	Gated bool // the engine's gate (kill switch, day spend) is checked first; a halt skips the body
+	Gated bool // the town's gate (kill switch, day spend) is checked first; a halt skips the body
 }
 
 // Rec is what a unit's body adds to its record.

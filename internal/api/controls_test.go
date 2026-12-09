@@ -108,13 +108,13 @@ func TestControls(t *testing.T) {
 	judge.Store("answer")
 	fs := startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan" && strings.Contains(in.Prompt, "shop/asks"):
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan" && strings.Contains(in.Prompt, "shop/asks"):
 			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "Q", "do": "ask", "question": "which shop?"}}}})
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look"}}}})
-		case in.Role == "mayor" && judge.Load() == "later":
+		case in.Kind == "mayor" && judge.Load() == "later":
 			return result(map[string]any{"verdict": "later", "after": "1h", "why": "the rollout is still going"})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "rescheduled", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("seen", 0.9)

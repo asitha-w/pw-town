@@ -88,5 +88,5 @@ func firstLine(s string) string {
 	return runes.Cut(s, 200, "")
 }
 
-// DiskIssue is the Doctor's disk-low check (the same as the CLI's).
-var DiskIssue = town.DiskIssue
+// DiskProblem is the Doctor's disk-low check (the same as the CLI's).
+var DiskProblem = town.DiskProblem

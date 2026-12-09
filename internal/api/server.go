@@ -46,31 +46,31 @@ type Server struct {
 	View        *view.View // the read-only pages; nil serves the API only
 }
 
-// route is one row of the route table: the roles that may call it and its handler.
+// route is one row of the route table: the callers that may call it and its handler.
 type route struct {
 	pattern string // "METHOD /path"
-	roles   []string
+	callers []string
 	handle  func(*Server, http.ResponseWriter, *http.Request)
 }
 
-// knowReaders are the roles that read knowledge.
-var knowReaders = []string{Session, Task, View}
+// knowReaders are the callers that read knowledge.
+var knowReaders = []string{Session, Task, Page}
 
 var routes = []route{
 	{"GET /health", []string{Anyone}, (*Server).health},
 	{"GET /v1/whoami", all, (*Server).whoami},
 	{"POST /v1/runners/heartbeat", []string{Runner}, (*Server).heartbeat},
-	{"GET /v1/connections", []string{Session, View}, (*Server).connections},
-	{"GET /v1/health", []string{Session, View}, (*Server).healthPage},
+	{"GET /v1/connections", []string{Session, Page}, (*Server).connections},
+	{"GET /v1/health", []string{Session, Page}, (*Server).healthPage},
 	{"POST /v1/health", []string{Session, Runner}, (*Server).healthReport},
-	{"GET /v1/debug", []string{Session, View, Runner}, (*Server).debug},
-	{"GET /v1/inbox", []string{Session, View}, (*Server).inboxList},
-	{"GET /v1/inbox/{id}", []string{Session, View}, (*Server).inboxGet},
+	{"GET /v1/problems", []string{Session, Page, Runner}, (*Server).problems},
+	{"GET /v1/inbox", []string{Session, Page}, (*Server).inboxList},
+	{"GET /v1/inbox/{id}", []string{Session, Page}, (*Server).inboxGet},
 	{"POST /v1/inbox/{id}/reply", []string{Session}, (*Server).inboxReply},
 	{"POST /v1/inbox/{id}/done", []string{Session}, (*Server).inboxDone},
-	{"GET /v1/threads", []string{Session, View, Task}, (*Server).threadList},
-	{"GET /v1/threads/{id}", []string{Session, View, Task}, (*Server).threadGet},
-	{"GET /v1/threads/{id}/log", []string{Session, View}, (*Server).threadLog},
+	{"GET /v1/threads", []string{Session, Page, Task}, (*Server).threadList},
+	{"GET /v1/threads/{id}", []string{Session, Page, Task}, (*Server).threadGet},
+	{"GET /v1/threads/{id}/log", []string{Session, Page}, (*Server).threadLog},
 	{"POST /v1/threads", []string{Session}, (*Server).threadOpen},
 	{"POST /v1/threads/{id}/say", []string{Session}, (*Server).threadSay},
 	{"POST /v1/threads/{id}/reinvestigate", []string{Session}, (*Server).threadReinvestigate},
@@ -79,8 +79,8 @@ var routes = []route{
 	{"POST /v1/themes/rename", []string{Session}, (*Server).themesRename},
 	{"POST /v1/themes/sort", []string{Session}, (*Server).themesSort},
 	{"POST /v1/defs", []string{Session}, (*Server).defPropose},
-	{"GET /v1/defs", []string{Session, View}, (*Server).defList},
-	{"GET /v1/defs/{kind}/{name}", []string{Session, View}, (*Server).defGet},
+	{"GET /v1/defs", []string{Session, Page}, (*Server).defList},
+	{"GET /v1/defs/{kind}/{name}", []string{Session, Page}, (*Server).defGet},
 	{"POST /v1/defs/{kind}/{name}/activate", []string{Session}, (*Server).defActivate},
 	{"POST /v1/defs/{kind}/{name}/pause", []string{Session}, (*Server).defPause},
 	{"POST /v1/defs/{kind}/{name}/resume", []string{Session}, (*Server).defResume},
@@ -91,10 +91,10 @@ var routes = []route{
 	{"POST /v1/tasks/{id}/progress", []string{Runner}, (*Server).taskProgress},
 	{"POST /v1/tasks/{id}/usage", []string{Runner}, (*Server).taskUsage},
 	{"PUT /v1/tasks/{id}/transcript", []string{Runner}, (*Server).taskTranscript},
-	{"GET /v1/tasks/{id}/transcript", []string{Session, View}, (*Server).taskTranscriptGet},
+	{"GET /v1/tasks/{id}/transcript", []string{Session, Page}, (*Server).taskTranscriptGet},
 	{"POST /v1/tasks/self/result", []string{Task}, (*Server).result},
 	{"POST /v1/calls/record", []string{Session, Task}, (*Server).callRecord},
-	{"GET /v1/roles", []string{Session, View, Task}, (*Server).roleList},
+	{"GET /v1/roles", []string{Session, Page, Task}, (*Server).roleList},
 	{"PUT /v1/roles", []string{Session}, (*Server).roleSet},
 	{"DELETE /v1/roles/{name}", []string{Session}, (*Server).roleSet},
 	{"GET /v1/know/nodes/{id}", knowReaders, (*Server).knowGet},
@@ -109,35 +109,35 @@ var routes = []route{
 	{"PUT /v1/know/edges", []string{Session}, (*Server).knowEdge},
 	{"DELETE /v1/know/edges", []string{Session}, (*Server).knowEdge},
 	{"POST /v1/tasks/self/question", []string{Task}, (*Server).question},
-	{"GET /v1/investigations/{id}", []string{Session, View}, (*Server).investigationGet},
+	{"GET /v1/investigations/{id}", []string{Session, Page}, (*Server).investigationGet},
 	{"POST /v1/stop", []string{Session}, (*Server).stop},
 	{"POST /v1/start", []string{Session}, (*Server).start},
 	{"POST /v1/clear", []string{Session}, (*Server).clear},
 	{"POST /v1/investigations/{id}/plan", []string{Session}, (*Server).investigationPlan},
 	{"POST /v1/investigations/{id}/answer", []string{Session}, (*Server).investigationAnswer},
 	{"POST /v1/investigations/{id}/stop", []string{Session}, (*Server).investigationStop},
-	{"GET /v1/townhall", []string{Session, View}, (*Server).townhall},
-	{"GET /v1/short/{id}", []string{Session, View}, (*Server).shortID},
-	{"GET /v1/townhall/stream", []string{Session, View}, (*Server).townhallStream},
+	{"GET /v1/townhall", []string{Session, Page}, (*Server).townhall},
+	{"GET /v1/short/{id}", []string{Session, Page}, (*Server).shortID},
+	{"GET /v1/townhall/stream", []string{Session, Page}, (*Server).townhallStream},
 }
 
-// checkRoutes holds the route table to its rule: every route names its roles, all known ones.
+// checkRoutes holds the route table to its rule: every route names its callers, all known ones.
 func checkRoutes(rs []route) error {
 	known := append([]string{Anyone}, all...)
 	for _, r := range rs {
-		if len(r.roles) == 0 {
-			return fmt.Errorf("route %s names no roles", r.pattern)
+		if len(r.callers) == 0 {
+			return fmt.Errorf("route %s names no callers", r.pattern)
 		}
-		for _, role := range r.roles {
-			if !slices.Contains(known, role) {
-				return fmt.Errorf("route %s: unknown role %q", r.pattern, role)
+		for _, caller := range r.callers {
+			if !slices.Contains(known, caller) {
+				return fmt.Errorf("route %s: unknown caller %q", r.pattern, caller)
 			}
 		}
 	}
 	return nil
 }
 
-// Handler is the API under /v1 and /health, and the View's pages everywhere else.
+// Handler is the API under /v1 and /health, and the page everywhere else.
 func (s *Server) Handler() http.Handler {
 	api := s.mux(routes)
 	if s.View == nil {
@@ -159,7 +159,7 @@ func (s *Server) mux(rs []route) http.Handler {
 	}
 	m := http.NewServeMux()
 	for _, rt := range rs {
-		m.HandleFunc(rt.pattern, s.guard(rt.roles, func(w http.ResponseWriter, r *http.Request) {
+		m.HandleFunc(rt.pattern, s.guard(rt.callers, func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(rt.pattern[strings.IndexByte(rt.pattern, ' ')+1:], "/v1/threads/{id}") {
 				r.SetPathValue("id", s.threadByName(r.Context(), r.PathValue("id")))
 			}
@@ -198,7 +198,7 @@ func (s *Server) whoami(w http.ResponseWriter, r *http.Request) { s.reply(w, r, 
 // reply writes v as JSON; a response to a task token also carries its open messages.
 func (s *Server) reply(w http.ResponseWriter, r *http.Request, code int, v any) {
 	p := Who(r)
-	if p.Role != Task || s.Messages == nil {
+	if p.Caller != Task || s.Messages == nil {
 		writeJSON(w, code, v)
 		return
 	}
@@ -234,15 +234,15 @@ func fail(w http.ResponseWriter, code int, msg string) {
 // CoreConfig is what `pw core` needs.
 type CoreConfig struct {
 	Dir         string // the town folder
-	DatabaseURL string // as the pw_core role
-	AdminURL    string // a role that may create roles, to ensure pw_core and pw_dbos; optional
+	DatabaseURL string // as the Postgres role pw_core
+	AdminURL    string // a Postgres role that may create roles, to ensure pw_core and pw_dbos; optional
 	Listen      string // ":8080" in the container, published to 127.0.0.1 only
 	Version     string
 	Log         *slog.Logger
 	Register    func(dbos.Context, *flow.Core) // more workflows (tests)
 }
 
-// RunCore ensures the roles, connects as pw_core, migrates, launches DBOS, and serves the API
+// RunCore ensures the Postgres roles, connects as pw_core, migrates, launches DBOS, and serves the API
 // until ctx ends.
 func RunCore(ctx context.Context, c CoreConfig) error {
 	s, stop, err := StartCore(ctx, c)
@@ -335,7 +335,7 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 	return s, func() { f.Shutdown(); pool.Close() }, nil
 }
 
-// ensureRoles creates the town's database if needed and the pw_core and pw_dbos roles.
+// ensureRoles creates the town's database if needed and the Postgres roles pw_core and pw_dbos.
 func ensureRoles(ctx context.Context, c CoreConfig) error {
 	admin, err := pgxpool.New(ctx, c.AdminURL)
 	if err != nil {

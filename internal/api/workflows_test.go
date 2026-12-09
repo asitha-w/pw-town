@@ -13,7 +13,7 @@ import (
 )
 
 // TestTownStopped: with the kill switch on, the header (on every tab) says the town is stopped, by
-// whom and how to start it, and the Health tab's Engine counts the work pw stop cancelled; pw start
+// whom and how to start it, and the Health tab's workflow counts show the work pw stop cancelled; pw start
 // takes the banner away.
 func TestTownStopped(t *testing.T) {
 	l := startLiveTown(t)
@@ -51,7 +51,7 @@ func TestTownStopped(t *testing.T) {
 	}
 	var cancelled int
 	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
-		e, err := l.srv.Engine(ctx)
+		e, err := l.srv.Workflows(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}

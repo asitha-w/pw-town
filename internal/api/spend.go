@@ -28,12 +28,12 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(r.Body).Decode(&in)
 	ctx, p := r.Context(), Who(r)
-	val, _ := json.Marshal(map[string]any{"by": p.Role, "at": time.Now().UTC(), "all": in.All})
+	val, _ := json.Marshal(map[string]any{"by": p.Caller, "at": time.Now().UTC(), "all": in.All})
 	var cancel []string
 	var invs int
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `insert into town.settings (key, value, updated_by) values ('stopped', $1, $2)
-			on conflict (key) do update set value = $1, updated_by = $2, updated_at = now()`, val, p.Role); err != nil {
+			on conflict (key) do update set value = $1, updated_by = $2, updated_at = now()`, val, p.Caller); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `update town.investigations set outcome = 'stopped', stop_reason = $1, closed_at = now()

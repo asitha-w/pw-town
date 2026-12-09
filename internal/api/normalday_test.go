@@ -34,7 +34,7 @@ func TestNormalDay(t *testing.T) {
 	const found = "the 10:02 deploy changed the config map; the new key is misspelt"
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": found, "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		case !strings.Contains(in.Prompt, "Find why the pod crash loops") || !strings.Contains(in.Prompt, "edited by hand"):
 			return flow.StepOut{Outcome: "failed", Reason: "the worker's prompt lacks the respond text or the knowledge: " + in.Prompt}
@@ -85,11 +85,11 @@ func TestAskStepCrash(t *testing.T) {
 	ctx := context.Background()
 	fs := startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return flow.StepOut{Outcome: "result", Result: json.RawMessage(`{"plan": {"goal": "why is checkout slow", "steps": [
 				{"id": "Q", "do": "ask", "question": "Which namespace runs checkout?"},
 				{"id": "W", "do": "agent", "after": ["Q"], "prompt": "look at checkout in the namespace Q names"}]}}`)}
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "checkout waits on the db", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		case !strings.Contains(in.Prompt, "shop-eu"):
 			return flow.StepOut{Outcome: "failed", Reason: "W's prompt lacks the reply to Q"}

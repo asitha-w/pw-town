@@ -25,7 +25,7 @@ type fakeSteps struct {
 	mu     sync.Mutex
 	runs   map[string]int
 	script func(in flow.StepIn, n int) flow.StepOut // n: how many steps of this role ran before
-	roles  map[string]int
+	kinds  map[string]int
 	f      *flow.Flow // its DBOS process: another process of the app, for sends while the core is down
 }
 
@@ -38,7 +38,7 @@ func startFakeSteps(t *testing.T, l *liveTown, script func(in flow.StepIn, n int
 // parallel (each takes one step at a time).
 func startFakeStepsAs(t *testing.T, l *liveTown, executor string, script func(in flow.StepIn, n int) flow.StepOut) *fakeSteps {
 	t.Helper()
-	fs := &fakeSteps{runs: map[string]int{}, roles: map[string]int{}, script: script}
+	fs := &fakeSteps{runs: map[string]int{}, kinds: map[string]int{}, script: script}
 	cfg, err := town.Load(l.dir)
 	if err != nil {
 		t.Fatal(err)
@@ -46,8 +46,8 @@ func startFakeStepsAs(t *testing.T, l *liveTown, executor string, script func(in
 	step := func(ctx dbos.Context, in flow.StepIn) (flow.StepOut, error) {
 		fs.mu.Lock()
 		fs.runs[in.Task]++
-		n := fs.roles[in.Role+promptKind(in.Prompt)]
-		fs.roles[in.Role+promptKind(in.Prompt)]++
+		n := fs.kinds[in.Kind+promptKind(in.Prompt)]
+		fs.kinds[in.Kind+promptKind(in.Prompt)]++
 		fs.mu.Unlock()
 		return fs.script(in, n), nil
 	}
@@ -180,14 +180,14 @@ func TestInvestigation(t *testing.T) {
 	ctx := context.Background()
 	fs := startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return flow.StepOut{Outcome: "result", Result: json.RawMessage(firstPlan)}
-		case in.Role == "mayor" && n == 0:
+		case in.Kind == "mayor" && n == 0:
 			if !strings.Contains(in.Prompt, "- E: skipped") {
 				return flow.StepOut{Outcome: "failed", Reason: "judge did not see E skipped: " + in.Prompt}
 			}
 			return result(map[string]any{"verdict": "more", "why": "need the events", "steps": []map[string]any{{"id": "D", "do": "agent", "prompt": "events", "after": []string{"C"}}}})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "Decide whether to fix the config map typo", "action": "direction",
 				"evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		case strings.HasSuffix(in.Task, ".A.1"):
@@ -258,7 +258,7 @@ func TestInvestigationNoPlan(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	fs := startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
-		if in.Role == "mayor" {
+		if in.Kind == "mayor" {
 			return flow.StepOut{Outcome: "failed", Reason: "claude-limited"}
 		}
 		return finding("disk is full", 0.95)
@@ -301,8 +301,8 @@ func TestInvestigationNoPlan(t *testing.T) {
 	}
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	if fs.roles["mayor:plan"] != 2 || fs.roles["mayor:judge"] != 0 {
-		t.Fatalf("mayor turns: %v (want 2 plan attempts, no judge)", fs.roles)
+	if fs.kinds["mayor:plan"] != 2 || fs.kinds["mayor:judge"] != 0 {
+		t.Fatalf("mayor turns: %v (want 2 plan attempts, no judge)", fs.kinds)
 	}
 }
 

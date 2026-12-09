@@ -8,13 +8,13 @@ container. The workers runner in a container takes the Mayor's turns and has no 
 
 ## The page
 
-`pw view` serves a read-only page:
+The core serves the town's page, read-only, at the address `pw view` prints:
 
 - It is bound to `127.0.0.1`, and has no login.
 - It answers only to this machine's names (`127.0.0.1`, `localhost`, `::1`) by the request's Host
   name, so a site cannot reach it by DNS rebinding. Its data and live updates are refused to a
   browser request from another origin.
-- Every page is a GET under a strict Content Security Policy; nothing on it submits, and it cannot
+- Every request it answers is a GET under a strict Content Security Policy; nothing on it submits, and it cannot
   be framed.
 
 A runner container on the same machine can reach the core and read the page. That is accepted.

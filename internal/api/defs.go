@@ -102,7 +102,7 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := tx.Exec(ctx, `insert into town.defs (kind, name, version, body, header, state, proposed_by)
 			values ($1, $2, coalesce((select max(version) from town.defs where kind = $1 and name = $2), 0) + 1, $3, $4, 'proposed', $5)`,
-			in.Kind, name, in.Body, header, Who(r).Role); err != nil {
+			in.Kind, name, in.Body, header, Who(r).Caller); err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
 		}

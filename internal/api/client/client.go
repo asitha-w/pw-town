@@ -23,9 +23,9 @@ const MaxWait = 25 * time.Second
 
 // Principal is who is calling: the answer of GET /v1/whoami.
 type Principal struct {
-	Role string `json:"role"`
-	Kind string `json:"kind,omitempty"` // task tokens: step | watch
-	Task string `json:"task,omitempty"` // task tokens: the town.tasks id they belong to
+	Caller string `json:"role"`           // session | runner | task | page; "role" is the name on the wire
+	Kind   string `json:"kind,omitempty"` // task tokens: step | watch
+	Task   string `json:"task,omitempty"` // task tokens: the town.tasks id they belong to
 }
 
 // Message is one message to a running task, carried in messages[] of any response to its token

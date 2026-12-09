@@ -91,7 +91,7 @@ func TestCheckLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	has := func(is []Issue, id string) bool {
+	has := func(is []Problem, id string) bool {
 		for _, i := range is {
 			if i.ID == id {
 				return true

@@ -35,7 +35,7 @@ func TestThemes(t *testing.T) {
 	var prompts []string
 	fail := true
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
-		switch in.Role {
+		switch in.Kind {
 		case "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "fine", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		case "worker":
@@ -146,7 +146,7 @@ func TestThemes(t *testing.T) {
 	if err := post(ctx, l.session, "/v1/themes/rename", map[string]string{"from": "Valkey cleanup", "to": "Valkey"}, nil); err != nil || theme(a) != "Valkey/overseer" {
 		t.Fatalf("rename: %v, %q", err, theme(a))
 	}
-	// the Town Hall groups them
+	// the snapshot groups them
 	th, err := l.srv.buildHall(ctx)
 	if err != nil {
 		t.Fatal(err)

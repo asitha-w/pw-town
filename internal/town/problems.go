@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// Issue is one problem of the town, as pw doctor and the Town Hall show it.
-type Issue struct {
+// Problem is one entry of the problem catalogue seen now, as pw doctor and the page show it.
+type Problem struct {
 	ID       string `json:"id"`
 	Subject  string `json:"subject"`
 	Severity string `json:"severity"` // broken | degraded | note
@@ -49,16 +49,16 @@ var Catalogue = map[string]Kind{
 	"disk-low":           {"CLI", "degraded", "safe", "free disk space"},
 }
 
-// NewIssue fills severity and class from the catalogue; fix defaults to its fix.
-func NewIssue(id, subject, title, evidence, fix string) Issue {
+// NewProblem fills severity and class from the catalogue; fix defaults to its fix.
+func NewProblem(id, subject, title, evidence, fix string) Problem {
 	k, ok := Catalogue[id]
 	if !ok {
-		panic("issue not in the catalogue: " + id)
+		panic("problem not in the catalogue: " + id)
 	}
 	if fix == "" {
 		fix = k.Fix
 	}
-	return Issue{ID: id, Subject: subject, Severity: k.Severity, Title: title, Evidence: evidence, Fix: fix, Class: k.Class}
+	return Problem{ID: id, Subject: subject, Severity: k.Severity, Title: title, Evidence: evidence, Fix: fix, Class: k.Class}
 }
 
 // Health is what the core's /health answered, or why it did not.
@@ -110,11 +110,11 @@ func dirSize(dir string) int64 {
 
 const gb = 1 << 30
 
-// DiskIssue is disk-low for the town folder, or nil.
-func DiskIssue(dir string) *Issue {
+// DiskProblem is disk-low for the town folder, or nil.
+func DiskProblem(dir string) *Problem {
 	free, state := FreeDisk(dir), dirSize(filepath.Join(dir, StateDir))
 	if (free > 0 && free < 2*gb) || state > 5*gb {
-		i := NewIssue("disk-low", "town", "Disk is low", fmt.Sprintf("free %.1f GB; .pw/state %.1f GB", float64(free)/gb, float64(state)/gb), "")
+		i := NewProblem("disk-low", "town", "Disk is low", fmt.Sprintf("free %.1f GB; .pw/state %.1f GB", float64(free)/gb, float64(state)/gb), "")
 		return &i
 	}
 	return nil
@@ -125,28 +125,28 @@ var LocalIDs = []string{"core-down", "postgres-down", "config-invalid", "config-
 
 // CheckLocal is the CLI's side of the catalogue: what can be seen from the town folder without
 // the core. h is the core's health.
-func CheckLocal(dir string, c *Config, h Health) []Issue {
-	var out []Issue
+func CheckLocal(dir string, c *Config, h Health) []Problem {
+	var out []Problem
 	if !h.Up {
-		out = append(out, NewIssue("core-down", "core", "The core does not answer", h.Error, ""))
+		out = append(out, NewProblem("core-down", "core", "The core does not answer", h.Error, ""))
 	} else if h.DB != "ok" {
-		out = append(out, NewIssue("postgres-down", "postgres", "The core cannot reach Postgres", h.DB, ""))
+		out = append(out, NewProblem("postgres-down", "postgres", "The core cannot reach Postgres", h.DB, ""))
 	}
 	if ps := c.Errors(); len(ps) > 0 {
-		out = append(out, NewIssue("config-invalid", "town.yaml", "town.yaml is not valid", ps[0].String(), "pw config validate"))
+		out = append(out, NewProblem("config-invalid", "town.yaml", "town.yaml is not valid", ps[0].String(), "pw config validate"))
 		return out // the rest compares against a config that cannot run
 	}
 	cur, _ := c.Marshal()
 	if old, err := os.ReadFile(filepath.Join(dir, Applied)); err != nil || !bytes.Equal(old, cur) {
-		out = append(out, NewIssue("config-drift", "town.yaml", "town.yaml changed since the last apply", "differs from .pw/state/applied.yaml (pw config diff)", ""))
+		out = append(out, NewProblem("config-drift", "town.yaml", "town.yaml changed since the last apply", "differs from .pw/state/applied.yaml (pw config diff)", ""))
 	}
 	for _, r := range c.Runners {
 		if r.Where == "local" && !c.LocalAlive(dir, r) {
-			out = append(out, NewIssue("local-runner-dead", "runner:"+r.Name, "Local runner "+r.Name+" is not running",
+			out = append(out, NewProblem("local-runner-dead", "runner:"+r.Name, "Local runner "+r.Name+" is not running",
 				"no live process or service", "pw runner restart "+r.Name))
 		}
 	}
-	if i := DiskIssue(dir); i != nil {
+	if i := DiskProblem(dir); i != nil {
 		out = append(out, *i)
 	}
 	return out

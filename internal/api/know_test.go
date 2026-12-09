@@ -24,7 +24,7 @@ func TestKnowGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, ts := testServer(t, pool, routes)
-	m := client.New(ts.URL, roleTokens[Session])
+	m := client.New(ts.URL, callerTokens[Session])
 	for _, q := range []string{
 		`insert into knowledge.nodes (id, type, title, updated_by) select 'system/' || x, 'system', 'node ' || x, 'human' from unnest(array['a','b','c','d','e']) x`,
 		`insert into knowledge.nodes (id, type, title, updated_by, updated_at) values ('work/w-1', 'work', '<script>alert(1)</script>', 'human', now() + interval '1 hour')`,

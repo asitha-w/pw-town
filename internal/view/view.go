@@ -1,6 +1,6 @@
 package view
 
-// The View's server side: read-only pages on 127.0.0.1 with no login. Every page is a GET
+// The page's server side: read-only, served on 127.0.0.1 with no login. Every page is a GET
 // rendered with html/template under a strict CSP; nothing on a page submits; a request under
 // another host name or from another origin is refused.
 
@@ -30,18 +30,18 @@ type Source interface {
 	Connections(context.Context) ([]client.Connection, error)
 	Health(context.Context) (client.HealthPage, error)
 	Reference(context.Context) (client.Reference, error)
-	Engine(context.Context) (client.Engine, error)
+	Workflows(context.Context) (client.Workflows, error)
 	Trends(context.Context) (client.Trends, error)
 }
 
-// View serves the pages.
+// View serves the page.
 type View struct {
 	Src   Source
 	Name  string // the town's name, for titles
 	pages *template.Template
 }
 
-// New makes the View over src.
+// New makes the page over src.
 func New(src Source, name string) *View {
 	var t *template.Template
 	// doc renders one page of the manual (templates/docs.html) by its name
@@ -53,7 +53,7 @@ func New(src Source, name string) *View {
 	return &View{Src: src, Name: name, pages: t}
 }
 
-// Local reports whether r may read as the View: a GET from this machine, under one of its names,
+// Local reports whether r may read as the page: a GET from this machine, under one of its names,
 // with no Origin or this page's own (the page has no login; the port is bound to 127.0.0.1).
 func Local(r *http.Request) bool {
 	if !LocalHost(r) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
@@ -67,7 +67,7 @@ func Local(r *http.Request) bool {
 	return err == nil && u.Host == r.Host && (u.Scheme == "http" || u.Scheme == "https")
 }
 
-// LocalHost: the View answers only to the names of this machine (no DNS rebinding).
+// LocalHost: the page answers only to the names of this machine (no DNS rebinding).
 func LocalHost(r *http.Request) bool {
 	h, _, err := net.SplitHostPort(r.Host)
 	if err != nil {
@@ -76,7 +76,7 @@ func LocalHost(r *http.Request) bool {
 	return h == "127.0.0.1" || h == "localhost" || h == "[::1]" || h == "::1"
 }
 
-// secure sets the headers every View response carries.
+// secure sets the headers every response of the page carries.
 func secure(w http.ResponseWriter) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "+
@@ -87,7 +87,7 @@ func secure(w http.ResponseWriter) {
 	h.Set("Cache-Control", "no-store")
 }
 
-// Handler serves the pages; every path not under /v1 or /health comes here.
+// Handler serves the page; every path not under /v1 or /health comes here.
 func (v *View) Handler() http.Handler {
 	m := http.NewServeMux()
 	static, _ := fs.Sub(files, "static")
@@ -99,9 +99,9 @@ func (v *View) Handler() http.Handler {
 		secure(w)
 		switch {
 		case !LocalHost(r):
-			http.Error(w, "the View answers on 127.0.0.1 only", http.StatusMisdirectedRequest)
+			http.Error(w, "the page answers on 127.0.0.1 only", http.StatusMisdirectedRequest)
 		case r.Method != http.MethodGet && r.Method != http.MethodHead:
-			http.Error(w, "the View is read-only", http.StatusMethodNotAllowed)
+			http.Error(w, "the page is read-only", http.StatusMethodNotAllowed)
 		default:
 			m.ServeHTTP(w, r)
 		}
@@ -127,7 +127,7 @@ func (v *View) render(w http.ResponseWriter, name string, data any) error {
 var docTitles = map[string]string{"overview": "How the town works", "parts": "What it is made of", "workflows": "How work runs", "durable": "Durable work: what DBOS gives and costs", "settings": "Settings and limits",
 	"threads": "Threads", "investigations": "Investigations", "agents": "Agents", "roles": "Roles", "inbox": "The inbox and approvals",
 	"watches": "Watches", "commands": "Commands and the record", "connections": "Connections and agreements", "health": "Health and the Doctor", "graph": "The knowledge graph",
-	"search": "Search, local first", "playbooks": "Playbooks", "compaction": "Compaction", "ids": "Ids", "database": "The database",
+	"search": "Search, local first", "playbooks": "Playbooks", "compaction": "Compaction", "glossary": "Glossary", "ids": "Ids", "database": "The database",
 	"cli": "The pw commands"}
 
 // reLink finds what the page links in untrusted text: an http(s) URL, or a GitHub reference

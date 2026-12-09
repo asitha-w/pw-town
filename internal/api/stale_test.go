@@ -45,7 +45,7 @@ func TestSweepStale(t *testing.T) {
 	if n, err := sweepStale(ctx, db, l.srv.Core.F.Ctx); err != nil || n != 0 {
 		t.Fatalf("a second sweep cancelled %d: %v", n, err)
 	}
-	// the Town Hall's reads of the same rows through DBOS's aggregates
+	// the snapshot's reads of the same rows through DBOS's aggregates
 	if n, err := stepsQueued(l.srv.Core.F.Ctx); err != nil || n != 0 {
 		t.Errorf("steps queued %d: %v", n, err)
 	}

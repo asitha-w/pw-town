@@ -27,7 +27,7 @@ connections:
     tool: gh
   kube-prod-ro:
     tool: kubectl
-    context: prod-aks
+    context: prod-cluster
 agents:
   mayor:
     model: opus

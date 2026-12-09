@@ -27,16 +27,16 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// hallTable says, for each kind of row that needs the overseer or reports trouble, its severity,
+// hallTable says, for each kind of row that needs the overseer or reports a problem, its severity,
 // the generic command that answers it, and the effect: what acting on it does.
 var hallTable = map[string][3]string{
 	"inbox:approval:def/watch":   {"blocked", "pw watch approve <name>", "more reach"},
-	"inbox:direction:question":   {"blocked", `pw reply <rq> "<text>"`, "reply"},
+	"inbox:direction:question":   {"blocked", `pw reply <item> "<text>"`, "reply"},
 	"inbox:direction:plan":       {"blocked", "pw plan submit <inv> <file>", "reply"},
 	"inbox:direction:runner":     {"blocked", "pw up", "repair"},
-	"inbox:direction:answer":     {"blocked", "pw inbox done <rq>", "yours to do"},
-	"inbox:merge:answer":         {"blocked", "pw inbox done <rq>", "yours to do"},
-	"inbox:approval:answer":      {"blocked", "pw inbox done <rq>", "yours to do"},
+	"inbox:direction:answer":     {"blocked", "pw inbox done <item>", "yours to do"},
+	"inbox:merge:answer":         {"blocked", "pw inbox done <item>", "yours to do"},
+	"inbox:approval:answer":      {"blocked", "pw inbox done <item>", "yours to do"},
 	"problem:core-down":          {"broken", "pw doctor", "repair"},
 	"problem:postgres-down":      {"broken", "pw up", "repair"},
 	"problem:config-invalid":     {"broken", "pw config validate", "repair"},
@@ -254,7 +254,7 @@ func (s *Server) residents(ctx context.Context, th client.TownHall) ([]client.Re
 
 // attention is the open inbox rows for the session and the overseer, the ones expired in the last
 // day, and the core's problems, folded and sorted by hallTable.
-func (s *Server) attention(ctx context.Context, ps []town.Issue) ([]client.Attention, error) {
+func (s *Server) attention(ctx context.Context, ps []town.Problem) ([]client.Attention, error) {
 	// Until mapped below, Key holds "<kind> <subject> <what>", Severity the row's state and Link the
 	// Thread's key.
 	rows, err := collect[client.Attention](ctx, s, `select id, 'inbox', kind || ' ' || subject || ' ' || `+inbox.WhatSQL+`, state, title, body, author,
@@ -293,7 +293,7 @@ func (s *Server) attention(ctx context.Context, ps []town.Issue) ([]client.Atten
 		}
 		if a.Command == "" && a.Key != "expired" {
 			inv, _ := strings.CutPrefix(subject, "inv:")
-			a.Command = strings.NewReplacer("<rq>", a.ID, "<thread>", a.Thread, "<inv>", inv, "<id>", sid).Replace(row[1])
+			a.Command = strings.NewReplacer("<item>", a.ID, "<thread>", a.Thread, "<inv>", inv, "<id>", sid).Replace(row[1])
 		}
 		a.Command = strings.ReplaceAll(a.Command, "{id}", a.ID)
 		out = append(out, a)

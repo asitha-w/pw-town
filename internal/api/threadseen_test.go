@@ -18,9 +18,9 @@ func TestThreadSeenLeavesWorkAlone(t *testing.T) {
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return flow.StepOut{Outcome: "result", Result: json.RawMessage(`{"plan": {"goal": "g", "steps": [{"id": "A", "do": "agent", "prompt": "look"}]}}`)}
-		case in.Role == "mayor": // another round, which waits on you (autonomy extension)
+		case in.Kind == "mayor": // another round, which waits on you (autonomy extension)
 			return result(map[string]any{"verdict": "more", "why": "w", "steps": []map[string]any{{"id": "D", "do": "agent", "prompt": "events"}}})
 		}
 		return finding("pods are fine", 0.9)

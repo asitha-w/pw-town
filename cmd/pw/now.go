@@ -20,9 +20,9 @@ func newNow() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "now [--json]",
-		Short: "The Town Hall in the terminal: what needs you, trouble, what is running now, open Threads",
-		Long: "Reads GET /v1/townhall, the snapshot the View's Town Hall shows: Needs you,\n" +
-			"Trouble and notes in their order, each with the command that settles it, then the agents and the\n" +
+		Short: "What the town's page shows, in the terminal: what needs you, problems, what is running now, open Threads",
+		Long: "Reads GET /v1/townhall, the snapshot the town's page is built from: Needs you,\n" +
+			"Problems and notes in their order, each with the command that settles it, then the agents and the\n" +
 			"watches running now and the open Threads. --json prints the snapshot.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -72,7 +72,7 @@ func printNow(w io.Writer, th client.TownHall) {
 	t := th.Town
 	fmt.Fprintf(w, "%s · %s · runners %d/%d · %d need you · %d threads live · $%.2f of $%.2f today\n",
 		t.Name, t.Health, t.Seen, t.Runners, t.NeedYou, t.Threads, t.TodayUSD, t.LimitUSD)
-	groups := []struct{ name, sev string }{{"Needs you", "blocked"}, {"Trouble", "broken degraded"}, {"Notes", "note"}}
+	groups := []struct{ name, sev string }{{"Needs you", "blocked"}, {"Problems", "broken degraded"}, {"Notes", "note"}}
 	for _, g := range groups {
 		var rows []client.Attention
 		for _, a := range th.Attention {

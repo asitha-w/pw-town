@@ -79,7 +79,7 @@ func TestClear(t *testing.T) {
 	sqlExec(t, s, `insert into town.threads (id, key, title, source) values ('th-x', 'shop/slow', 't', 'overseer'), ('th-w', 'watch/w', 'Watch w', 'watch')`,
 		`insert into town.investigations (id, thread_id, started_by, goal) values ('ikx1', 'th-x', 'overseer', 'g')`,
 		`insert into town.tasks (id, kind, investigation, step, queue, token_hash, expires_at) values ('ikx1.A.1', 'step', 'ikx1', 'A', 'agents', 'x', now())`,
-		`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author) values ('rq-x', 'k', 'th-x', 'direction', 'session', 'inv:ikx1', 't', '', 'judge')`,
+		`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author) values ('item-x', 'k', 'th-x', 'direction', 'session', 'inv:ikx1', 't', '', 'judge')`,
 		`insert into town.defs (kind, name, version, body, header, state, proposed_by) values ('watch', 'w', 1, 'x', '{}', 'active', 'session')`,
 		`insert into town.watch_state (name, version) values ('w', 1)`)
 	count := func() string {

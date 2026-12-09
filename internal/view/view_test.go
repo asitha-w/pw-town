@@ -124,11 +124,11 @@ func (f fakeSource) Connections(context.Context) ([]client.Connection, error) { 
 
 func (f fakeSource) Health(context.Context) (client.HealthPage, error) { return f.hp, nil }
 
-func (f fakeSource) Engine(context.Context) (client.Engine, error) {
+func (f fakeSource) Workflows(context.Context) (client.Workflows, error) {
 	if f.calls != nil {
 		f.calls["health"]++
 	}
-	return client.Engine{Failures: []client.FailureRow{{ID: "wf-1", Name: "work", Error: "boom"}}, Queues: []client.QueueRow{{Name: "agents:deep"}}, Runners: []client.RunnerRow{{Name: "deep-1", Serves: []string{"agents:deep"}}}}, nil
+	return client.Workflows{Failures: []client.FailureRow{{ID: "wf-1", Name: "work", Error: "boom"}}, Queues: []client.QueueRow{{Name: "agents:deep"}}, Runners: []client.RunnerRow{{Name: "deep-1", Serves: []string{"agents:deep"}}}}, nil
 }
 
 func (f fakeSource) Trends(context.Context) (client.Trends, error) {
@@ -236,7 +236,7 @@ func TestTownHallPage(t *testing.T) {
 	}
 	checkPage(t, "townhall", body)
 	for _, want := range []string{`<script src="/static/townhall.js" defer></script>`,
-		`id="down" class="downbar" hidden`, "Inbox", "Trouble", "notes</summary>",
+		`id="down" class="downbar" hidden`, "Inbox", "Problems", "notes</summary>",
 		`<a href="#needs" data-tab="needs" data-n="5" class="hot">Inbox<b class="badge">5</b></a>`, `<a id="bell" class="muted" href="#notify" hidden>notify me</a>`, `<summary>task and result</summary>`, `href="#running"`, `href="#threads"`,
 		`<section class="card tab" id="needs">`, `<section class="card tab" id="running">`, `<section class="card tab" id="threads">`,
 		`<div id="p-investigations" class="sub">`, `<aside class="side">`, `<div class="nlabel">Runtime</div>`, `<div class="nlabel">Context</div>`, `<div class="nlabel">Configuration</div>`, `class="step current st-`, "the next round the Mayor proposes",
@@ -277,7 +277,7 @@ func TestThreadPage(t *testing.T) {
 		t.Fatalf("thread: %d\n%s", res.StatusCode, body)
 	}
 	checkPage(t, "thread", body)
-	for _, want := range []string{"Investigation", "Inbox rows", "pw work log", `class="copy"`} {
+	for _, want := range []string{"Investigation", "Inbox items", "pw work log", `class="copy"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("thread page lacks %q", want)
 		}
@@ -304,11 +304,11 @@ func TestThreadPage(t *testing.T) {
 func TestNeedsYouRows(t *testing.T) {
 	var f fakeSource
 	f.th.Attention = []client.Attention{
-		{ID: "rq-watch", Key: "inbox:approval:def/watch", Severity: "blocked", Effect: "more reach", Kind: "approval",
+		{ID: "item-watch", Key: "inbox:approval:def/watch", Severity: "blocked", Effect: "more reach", Kind: "approval",
 			Subject: "def:watch/pods@2", Thread: "th-health", Title: "Watch pods v2 was proposed", Asker: "the Mayor", Body: hostiles[0],
 			Command: "pw watch approve pods", ByOverseer: true,
 			What: &client.What{Name: "pods", Version: 2, Every: "1m", Connections: []string{"kube-sample"}, Reads: []string{hostiles[1]}, Trial: "ok true, 0 findings"}},
-		{ID: "rq-plan", Key: "inbox:direction:plan", Severity: "blocked", Effect: "reply", Kind: "direction", Subject: "inv:ik1", Investigation: "ik1",
+		{ID: "item-plan", Key: "inbox:direction:plan", Severity: "blocked", Effect: "reply", Kind: "direction", Subject: "inv:ik1", Investigation: "ik1",
 			Thread: "th-a", Title: "Direction: investigation ik1 needs a plan", Asker: "the Mayor", Body: "The Mayor wants another round: " + hostiles[0],
 			What: &client.What{Reason: hostiles[0], Steps: []client.InvStep{{ID: "logs", Do: "agent", State: "proposed", Text: hostiles[1]}}}},
 	}
@@ -433,7 +433,7 @@ func TestDocs(t *testing.T) {
 	}
 }
 
-// TestShownTabsReadWhenShown: the whole page reads neither Health's Engine nor the Trends; each tab's
+// TestShownTabsReadWhenShown: the whole page reads neither Health's workflows and queues nor the Trends; each tab's
 // part reads its own once and not the Town Hall snapshot, Health its failures, queues and runners
 // too; Activity, refreshed on every tick, reads the snapshot only.
 func TestShownTabsReadWhenShown(t *testing.T) {
@@ -456,7 +456,7 @@ func TestShownTabsReadWhenShown(t *testing.T) {
 			t.Fatalf("the %s part read it %d times, the snapshot %d", tab, f.calls[tab], f.calls["townhall"])
 		}
 		if tab == "health" && (!regexp.MustCompile(`<b>agents:deep</b>.*\n<td>deep-1 </td>`).MatchString(b) ||
-			!strings.Contains(b, "<h3>Last failures (1)</h3>") || !strings.Contains(b, `<details data-k="engine" id="engine"><summary>Engine</summary>`)) {
+			!strings.Contains(b, "<h3>Last failures (1)</h3>") || !strings.Contains(b, `<details data-k="workflows" id="workflows"><summary>Workflows and queues</summary>`)) {
 			t.Fatalf("the health part shows not its own failures, queue and runner: %s", b)
 		}
 	}

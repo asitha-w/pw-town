@@ -62,9 +62,9 @@ func TestTelemetryReplay(t *testing.T) {
 	ctx := context.Background()
 	fs := startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return flow.StepOut{Outcome: "result", Result: json.RawMessage(`{"plan": {"goal": "g", "steps": [{"id": "A", "do": "agent", "agent": "reader", "prompt": "look"}]}}`)}
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "found it", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("seen", 0.9)
@@ -122,7 +122,7 @@ func TestTelemetryWatchTick(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
-		if in.Role == "mayor" {
+		if in.Kind == "mayor" {
 			return result(map[string]any{"verdict": "answer", "answer": "the pod was rescheduled", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("rescheduled at noon", 0.9)

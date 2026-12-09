@@ -121,7 +121,7 @@ as data. */}}
 </article>{{end}}
 
 {{/* the Health tab: what the Doctor last saw (the town itself, its connections, the Doctor's
-reports), then the workflows that failed last and, folded, the engine: DBOS's workflows and queues.
+reports), then the workflows that failed last and, folded, Workflows and queues: what DBOS holds.
 A check's detail and a failure's error may quote a tool's output: shown as data. */}}
 {{define "part-health"}}{{$h := .Health}}<h2>Health <span class="badge b-{{if eq $h.State "healthy"}}running{{else if eq $h.State "unknown"}}note{{else}}{{$h.State}}{{end}}">{{$h.State}}</span></h2>
 <p class="muted">The Doctor runs on this machine: when the town starts, every hour, when you ask (<code>pw doctor</code>), and before a watch ticks for the connections that watch names. When a connection's check fails and it has a repair command, the Doctor runs the repair once and checks again.{{with $h.At}} Last checked {{day .}}.{{end}}</p>
@@ -131,15 +131,15 @@ A check's detail and a failure's error may quote a tool's output: shown as data.
 <h3>Health reports ({{len $h.Reports}})</h3>
 {{range $h.Reports}}<details class="report"><summary><b class="sid">{{.ID}}</b> {{day .At}} · <span class="badge b-{{if eq .State "healthy"}}running{{else}}{{.State}}{{end}}">{{.State}}</span> · {{.Cause}} · {{.Checks}} checks, {{.Failing}} failing{{if .Repaired}}, {{.Repaired}} repaired{{end}}</summary>{{template "report-table" .Lines}}</details>
 {{else}}<p class="muted">No report yet.</p>{{end}}{{end}}
-{{if .Full}}<p class="muted">The last failures and the engine are read when the tab is shown: <a href="/townhall/part/health">Health</a>.</p>{{else}}{{$w := .Engine}}
+{{if .Full}}<p class="muted">The last failures and the workflows and queues are read when the tab is shown: <a href="/townhall/part/health">Health</a>.</p>{{else}}{{$w := .Workflows}}
 <h3>Last failures ({{len $w.Failures}})</h3>
 <table class="watches"><tr><th>When</th><th>Workflow</th><th>Thread</th><th>Error</th></tr>
 {{range $w.Failures}}<tr><td>{{day .At}}</td><td><b>{{.Name}}</b> <span class="muted">{{.ID}}</span></td>
 <td>{{with .Thread}}<a href="/threads/{{.}}#trace">{{.}}</a>{{else}}<span class="muted">none</span>{{end}}</td><td>{{.Error}}</td></tr>
 {{else}}<tr><td colspan="4" class="muted">No workflow has failed.</td></tr>{{end}}</table>
-<details data-k="engine" id="engine"><summary>Engine</summary>
+<details data-k="workflows" id="workflows"><summary>Workflows and queues</summary>
 <p class="muted">Every run of the town is one of eight workflows, kept by DBOS in the town's Postgres. Queued, running and waiting are as DBOS has them now; done, cancelled and failed are the last day. Work waiting on a person is also running: the columns are not a sum.</p>
-<table class="watches" id="engine-workflows"><tr><th>Workflow</th><th>Queued</th><th>Running</th><th>Waiting on a person</th><th>Done</th><th>Cancelled</th><th>Failed</th></tr>
+<table class="watches" id="workflow-counts"><tr><th>Workflow</th><th>Queued</th><th>Running</th><th>Waiting on a person</th><th>Done</th><th>Cancelled</th><th>Failed</th></tr>
 {{range $w.Workflows}}<tr><td><b>{{.Name}}</b></td><td>{{.Queued}}</td><td>{{.Running}}</td><td>{{.Person}}</td><td>{{.Done}}</td><td>{{.Cancelled}}</td><td>{{.Failed}}</td></tr>{{end}}</table>
 <h3>Queues ({{len $w.Queues}})</h3>
 <table class="watches"><tr><th>Queue</th><th>Waiting</th><th>Running</th><th>Oldest wait</th><th>Served by</th></tr>
@@ -244,8 +244,8 @@ written by people, producers and agents: shown as data. */}}
 {{with .Need "decide"}}<h3>Decide <span class="muted">({{len .}}) · newest first</span></h3>{{template "rows" .}}{{end}}
 {{with .Need "act"}}<h3>Act <span class="muted">({{len .}}) · newest first</span></h3>{{template "rows" .}}{{end}}
 {{if not (.Severity "blocked")}}<p class="muted">Nothing waits for you.</p>{{end}}
-<h2>Trouble ({{len (.Severity "broken" "degraded")}})</h2>
-{{with .Severity "broken" "degraded"}}{{template "rows" .}}{{else}}<p class="muted">No trouble.</p>{{end}}
+<h2>Problems ({{len (.Severity "broken" "degraded")}})</h2>
+{{with .Severity "broken" "degraded"}}{{template "rows" .}}{{else}}<p class="muted">No problems.</p>{{end}}
 {{with .Severity "note"}}<details><summary>{{len .}} notes</summary>{{template "rows" .}}</details>{{end}}
 {{end}}
 
@@ -292,7 +292,7 @@ written by people, producers and agents: shown as data. */}}
   {{- else if eq .Key "inbox:direction:plan"}}{{if and $w $w.Steps}}Confirming runs these steps as the next round. Nothing is unlocked.{{else}}No plan exists yet: the plan you submit runs as the first round.{{end}}
   {{- else if answered .Key}}Do what the first line says, then close the Thread: closing runs nothing. Reinvestigating asks again.
   {{- else if eq .Key "inbox:direction:runner"}}Starting the runner lets the waiting steps run; nothing new is allowed.
-  {{- else}}Acting runs the command shown; read the row first.{{end}}{{end}}
+  {{- else}}Acting runs the command shown; read the item first.{{end}}{{end}}
 
 {{define "part-agents"}}<h3>Residents</h3>
 <table class="watches" id="residents"><tr><th>Resident</th><th>Is</th><th>Started by</th><th>Last run</th><th>Last result</th><th>Next run</th></tr>

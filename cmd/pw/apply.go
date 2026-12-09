@@ -95,7 +95,7 @@ func localRunning(dir string, c *town.Config, r town.Runner) bool { return c.Loc
 func newUp() *cobra.Command {
 	return &cobra.Command{
 		Use:   "up",
-		Short: "Start the town (pw config apply), wait until the core answers, and print the View's address",
+		Short: "Start the town (pw config apply), wait until the core answers, and print the address of the town's page",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dir, c, err := loadTown()
@@ -115,7 +115,7 @@ func newUp() *cobra.Command {
 					return exitErr(ExitError, "the core did not answer %s/health in 2 minutes: pw doctor", url)
 				}
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Town %s is up. View of the Town: %s/\n", c.Name, url)
+			fmt.Fprintf(cmd.OutOrStdout(), "Town %s is up. The town's page: %s/\n", c.Name, url)
 			return nil
 		},
 	}

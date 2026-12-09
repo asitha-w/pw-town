@@ -3,7 +3,7 @@ are written here; settings, tables, knowledge types, watches and connections are
 town, so a page shows this town as it is. A watch's respond line and a connection's label are data. */}}
 {{define "part-docs"}}<div class="kcols">
 <nav class="ktypes doctree"><h2>Documentation</h2>
-{{$d := .Doc}}{{range $g := (list "The town|overview settings" "Town architecture|parts workflows durable" "Work|threads investigations agents roles inbox" "Watches and commands|watches commands" "Access and health|connections health" "Knowledge|graph search playbooks compaction" "Reference|ids database cli")}}
+{{$d := .Doc}}{{range $g := (list "The town|overview settings" "Town architecture|parts workflows durable" "Work|threads investigations agents roles inbox" "Watches and commands|watches commands" "Access and health|connections health" "Knowledge|graph search playbooks compaction" "Reference|glossary ids database cli")}}
 <details open><summary>{{index (split $g "|") 0}}</summary><ul class="lane">
 {{range $p := (split (index (split $g "|") 1) " ")}}<li><a href="?doc={{$p}}#docs"{{if eq $p $d}} class="on"{{end}}>{{doctitle $p}}</a></li>{{end}}</ul></details>{{end}}
 </nav>
@@ -21,7 +21,7 @@ town, so a page shows this town as it is. A watch's respond line and a connectio
 <h3>The trust line</h3>
 <p>Workers run on your machine with your shell, as you would: any tool you have, they have. For each connection (a tool and the town's own login for it) you make an agreement, and the worker is told it and keeps it. A short never list per connection is stopped by a hook, and every command a worker runs is recorded. The Mayor plans and judges and runs nothing against your systems.</p>
 <p>This page is read-only: nothing on it submits. Where something can be changed, it shows the command to run in your session.</p>
-<h3>The Town Hall</h3>
+<h3>The page</h3>
 <p>The sidebar holds the town's status (health, runners seen, what needs you, open Threads) and three groups of pages.</p>
 <table><tr><th>Group</th><th>Pages</th><th>For</th></tr>
 <tr><td>Runtime</td><td>Inbox, Activity, Threads, Trends</td><td>What needs you; what runs now, the town's residents and everything on a schedule; every open Thread with its investigations; the town's figures over time. When the town is stopped, a banner over every tab says so.</td></tr>
@@ -186,10 +186,9 @@ pw thread reinvestigate &lt;thread&gt;    ask again: a failed investigation runs
 </table>
 <div class="label">in your session</div><pre class="quote">pw work log &lt;inv&gt;      everything the investigation did
 pw plan ok &lt;inv&gt;       confirm the round the Mayor proposes
-pw plan stop &lt;inv&gt;     stop it while it waits for a plan or your ok
-pw work stop &lt;inv&gt;     stop it now, whatever it is doing; on an ended one, cancel the later look it waits on
+pw work stop &lt;inv&gt;     stop it now, whatever it is doing (also while it waits for a plan or your ok); on an ended one, cancel the later look it waits on
 pw plan submit &lt;inv&gt; &lt;file&gt;   run your own plan</pre>
-<p>A short id works in place of the long one: <code>pw plan stop I4</code>.</p>
+<p>A short id works in place of the long one: <code>pw work stop I4</code>.</p>
 {{end}}
 
 {{define "doc-agents"}}
@@ -235,12 +234,12 @@ pw role retire &lt;name&gt;</pre>
 {{define "doc-inbox"}}
 <p>The inbox is the one place where the town waits for you, and it holds only what asks you to act. Each item is one of three kinds, and its title opens with it; each row carries the command that settles it.</p>
 <table><tr><th>Kind</th><th>What it is</th><th>What settles it</th></tr>
-<tr><td>approval</td><td>Something the town may not do on its own: a new or changed watch with its trial run, a refused call, a power change; or an answer or a watch that asks you to approve a thing.</td><td><code>pw watch approve &lt;name&gt;</code> or <code>pw job approve &lt;name&gt;</code>, or what its first line says, then <code>pw inbox done &lt;rq&gt;</code></td></tr>
-<tr><td>merge</td><td>A pull request is ready for you to merge.</td><td>Merge it (the item links it), then <code>pw inbox done &lt;rq&gt;</code></td></tr>
-<tr><td>direction</td><td>The town needs your word to go on: a question from an agent, a plan or another round, a runner to start, or a decision an answer or a watch hands you.</td><td><code>pw reply &lt;rq&gt; "&lt;text&gt;"</code>, <code>pw plan ok|stop|submit</code>, <code>pw up</code>, or what its first line says</td></tr>
+<tr><td>approval</td><td>Something the town may not do on its own: a new or changed watch with its trial run, a refused call, a power change; or an answer or a watch that asks you to approve a thing.</td><td><code>pw watch approve &lt;name&gt;</code> or <code>pw job approve &lt;name&gt;</code>, or what its first line says, then <code>pw inbox done &lt;item&gt;</code></td></tr>
+<tr><td>merge</td><td>A pull request is ready for you to merge.</td><td>Merge it (the item links it), then <code>pw inbox done &lt;item&gt;</code></td></tr>
+<tr><td>direction</td><td>The town needs your word to go on: a question from an agent, a plan or another round, a runner to start, or a decision an answer or a watch hands you.</td><td><code>pw reply &lt;item&gt; "&lt;text&gt;"</code>, <code>pw plan ok|stop|submit</code>, <code>pw up</code>, or what its first line says</td></tr>
 </table>
 <p>Each item shows, first, its short id (<code>N7</code>, which works in place of its long id), then the Thread it is about, the one line it asks as its writer wrote it (the question, the round to confirm, the answer's first line, the pull request to merge) and the command that answers it. <code>pw inbox</code>, <code>pw now</code> and the Inbox tab show the same.</p>
-<p>An answer that asks nothing of you puts nothing in the inbox: it is on its Thread, which shows as unread in <code>pw now</code>. The Mayor says with each answer whether it asks for approval, merge or direction, and the answer's first line then opens with Approve, Merge or Decide. An item about a watch's finding goes away by itself when the watch no longer sees the finding, or sees it in another state. A failing watch and a spend limit show as problems on the Town Hall, not in the inbox.</p>
+<p>An answer that asks nothing of you puts nothing in the inbox: it is on its Thread, which shows as unread in <code>pw now</code>. The Mayor says with each answer whether it asks for approval, merge or direction, and the answer's first line then opens with Approve, Merge or Decide. An item about a watch's finding goes away by itself when the watch no longer sees the finding, or sees it in another state. A failing watch and a spend limit show as problems on the page, not in the inbox.</p>
 <p>An approval is given from your session, on your word. Nothing in a container can give one.</p>
 {{end}}
 
@@ -342,12 +341,12 @@ pw config apply                                                      make it so<
 <tr><td>health reports</td><td>One per run: when, why, the state, and every check as it went. A quiet check before a watch's tick leaves no report.</td></tr>
 </table>
 <h3>Repair</h3>
-<p>When a connection's check fails and the connection has a <code>repair</code> command, the Doctor runs it once, with your shell, and checks again. It is for what is safe to run unattended: starting a port-forward, refreshing a token. A connection that is still unreachable is one problem in the Town Hall, named by the connection, and the watches that need it wait for it: they are not failing, so they do not back off.</p>
+<p>When a connection's check fails and the connection has a <code>repair</code> command, the Doctor runs it once, with your shell, and checks again. It is for what is safe to run unattended: starting a port-forward, refreshing a token. A connection that is still unreachable is one problem on the page, named by the connection, and the watches that need it wait for it: they are not failing, so they do not back off.</p>
 <div class="label">in your session</div><pre class="quote">pw doctor                                                    the health check, now
 pw connection check grafana                                  one connection
 pw config set connections.grafana.repair "sh ~/bin/grafana-port-forward.sh"
 pw config set connections.grafana.check "gcx datasources list"   a check of your own (the tool first)</pre>
-<p>The <a href="#health">Health page</a> shows the three sections live, then the workflows that failed last and, folded under Engine, what DBOS holds for the eight workflows and the queues.</p>
+<p>The <a href="#health">Health page</a> shows the three sections live, then the workflows that failed last and, folded under Workflows and queues, what DBOS holds for the eight workflows and the queues.</p>
 {{end}}
 {{define "doc-graph"}}
 <p>Town knowledge is a graph in Postgres. A node is one thing; an entry is one dated line of its history; an edge links two nodes.</p>
@@ -430,6 +429,42 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 <p>Today nodes are grouped by the system they link to. Grouping by meaning, for nodes that were never linked, is not built yet.</p>
 {{end}}
 
+{{define "doc-glossary"}}
+<p>Each word the town uses, once. The manual, the commands and the code use these words and no others.</p>
+<table><tr><th>Word</th><th>What it is</th></tr>
+<tr><td>town</td><td>One engineer's set of agents: a folder with <code>town.yaml</code>, its core, its Postgres and its runners.</td></tr>
+<tr><td>the page</td><td>This read-only page, served by the core on 127.0.0.1 (<code>pw view</code> prints its address), built from the town's snapshot (the API calls it the Town Hall: <code>/v1/townhall</code>).</td></tr>
+<tr><td>core</td><td>The town's own process (<code>pw core</code>, in Docker): the API, the workflows on DBOS and this page.</td></tr>
+<tr><td>runner</td><td>A process that takes work from the town's queues: the workers runner (Docker, the Mayor's turns) or the local runner (your machine: worker steps, watch scripts, the Doctor).</td></tr>
+<tr><td>connection</td><td>A tool, the town's own login for it, and where it points: a kubectl context, an az, gh or Grafana login.</td></tr>
+<tr><td>agreement</td><td>Your words for what a worker may do with a connection; it is in the brief of every step that uses it.</td></tr>
+<tr><td>never list</td><td>A connection's commands that a hook stops before they run (in town.yaml: <code>never</code>).</td></tr>
+<tr><td>watch</td><td>A script you approve as text that runs on a schedule; each line it prints is a finding (<code>pw watch</code>).</td></tr>
+<tr><td>watch run</td><td>One run of a watch (short id R): the workflows <code>probe</code> on the core and <code>script</code> on a runner.</td></tr>
+<tr><td>job</td><td>A goal and a role on a schedule, with no script (<code>pw job</code>); each run is an investigation.</td></tr>
+<tr><td>schedule</td><td>The cron that starts a watch run, a job's run or the daily upkeep; the workflow <code>schedule</code>.</td></tr>
+<tr><td>finding</td><td>One thing wrong right now, as one line a watch prints, with a key.</td></tr>
+<tr><td>Thread</td><td>The one place everything about one thing is kept: its findings, investigations, what you said, the answer (the town's work on it is <code>threads.work</code>).</td></tr>
+<tr><td>theme</td><td>A few words that file open Threads together, written by a run of the <code>theme</code> profile.</td></tr>
+<tr><td>investigation</td><td>The town's work on a Thread towards an answer: a plan, rounds, the Mayor's judgement (the workflow and <code>pw work</code> call it work).</td></tr>
+<tr><td>plan</td><td>The steps an investigation runs, written by the Mayor, a watch's <code>respond:</code> line or you (<code>pw plan submit</code>).</td></tr>
+<tr><td>step</td><td>One entry of a plan: an agent step (a worker's task) or an ask (a question to you).</td></tr>
+<tr><td>task</td><td>One agent's run or one watch run as the town keeps it (<code>town.tasks</code>, kind <code>step</code> or <code>watch</code>), with a token while it runs.</td></tr>
+<tr><td>agent</td><td>One run of a model on one task: a Mayor turn, a worker step or a theme run (the workflow <code>agent</code>).</td></tr>
+<tr><td>round</td><td>The steps an investigation runs before the Mayor judges them; <code>limits.max_rounds</code> caps them.</td></tr>
+<tr><td>Mayor</td><td>The agent that plans and judges an investigation; it runs nothing against your systems.</td></tr>
+<tr><td>worker</td><td>The agent that carries out one step on your machine, with your shell and the connections the step uses.</td></tr>
+<tr><td>role</td><td>A kind of worker you define: what it does, its connections and its model (<code>pw role</code>; built in: investigator, pr-author).</td></tr>
+<tr><td>profile</td><td>An agent's model, turns and money: mayor, worker, theme and your own (in town.yaml: <code>agents</code>).</td></tr>
+<tr><td>playbook</td><td>How the town does one job: when, goal, steps and limits, a node in Town knowledge the Mayor reads before it plans.</td></tr>
+<tr><td>inbox item</td><td>Something that waits for you: an approval, a merge or a direction (<code>pw inbox</code>).</td></tr>
+<tr><td>problem</td><td>One entry of the town's catalogue that holds now, such as <code>watch-failing</code>; Problems in <code>pw now</code> and on this page, and in <code>pw doctor</code>.</td></tr>
+<tr><td>health report</td><td>One run of the Doctor: its checks of the town and every connection, kept on the Health tab (short id H).</td></tr>
+<tr><td>call</td><td>One command a worker or a watch ran through a connection, kept with its output (<code>pw x</code>; ids <code>call-…</code>).</td></tr>
+<tr><td>short id</td><td>A letter and a number that stands for a long id, such as N7 or I4; commands take it (<code>pw id</code>).</td></tr>
+</table>
+{{end}}
+
 {{define "doc-ids"}}
 <p>Each thing has a long id, which is its key in the database, and where people need to talk about it, a short one: a letter and a number from Postgres (<code>town.short_ids</code>).</p>
 <table><tr><th>Short</th><th>What</th><th>Long id looks like</th></tr>
@@ -450,7 +485,7 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 <tr><td></td><td>a token</td><td><code>pws_</code> your session's, <code>pwr_</code> a runner's, <code>pwt_</code> one task's, which works only while the task runs</td></tr>
 </table>
 <div class="label">in your session</div><pre class="quote">pw id A12                what a short id stands for
-pw plan stop I4          plan, work, watch, job, role and answer take a short id
+pw work stop I4          plan, work, watch, job, role and answer take a short id
 pw inbox done N7         inbox show, inbox done and reply take an item's
 pw watch pause W3</pre>
 {{end}}

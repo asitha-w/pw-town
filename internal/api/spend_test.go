@@ -83,7 +83,7 @@ func TestStop(t *testing.T) {
 		}
 	})
 	fs := startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
-		if in.Role == "worker" && strings.Contains(in.Task, ".A.1") && n == 0 {
+		if in.Kind == "worker" && strings.Contains(in.Task, ".A.1") && n == 0 {
 			<-release // the first investigation's step runs until the test lets it go
 		}
 		return quickInvestigation(in, n)

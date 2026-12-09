@@ -39,7 +39,7 @@ type TownLine struct {
 	Stop     *Stopped `json:"stop,omitempty"` // the kill switch, while it is on
 }
 
-// Attention is one row of Needs you or Trouble.
+// Attention is one row of Needs you, Problems or Notes.
 type Attention struct {
 	ID         string     `json:"id"`     // the inbox id, or "<problem>:<subject>"
 	Source     string     `json:"source"` // inbox | problem
@@ -244,7 +244,7 @@ type Recent struct {
 	Thread string    `json:"thread,omitempty"`
 }
 
-// ThreadPage is the Thread page of the View: the Thread, its latest investigations' work logs
+// ThreadPage is what the Thread page shows: the Thread, its latest investigations' work logs
 // (findings, plans, steps, calls, answers) and its inbox rows.
 type ThreadPage struct {
 	Thread         ThreadRow   `json:"thread"`
@@ -256,7 +256,7 @@ type ThreadPage struct {
 	Trace          Trace       `json:"trace"`
 }
 
-// Trace is the run trace of a Thread: the workflows the engine ran for it and those that led there,
+// Trace is the run trace of a Thread: the workflows DBOS ran for it and those that led there,
 // as a tree in Rows (each with its depth), oldest first. Old is set when the Thread has
 // investigations but DBOS's history no longer holds their workflows: the page then shows only the
 // town's record.
@@ -288,7 +288,7 @@ type TraceRow struct {
 type TraceUnit struct {
 	Name    string      `json:"name"`
 	Outcome string      `json:"outcome,omitempty"`
-	Role    string      `json:"role,omitempty"`
+	Kind    string      `json:"role,omitempty"` // an agent unit's kind: worker or mayor
 	Profile string      `json:"profile,omitempty"`
 	USD     float64     `json:"usd,omitempty"`
 	Ms      int64       `json:"ms"`
@@ -374,19 +374,19 @@ type InvRow struct {
 	ProposedWhy string     `json:"proposed_why,omitempty"`
 }
 
-// Engine is the Health tab's folded Engine section and its Last failures: the eight workflows, the
+// Workflows is the Health tab's folded Workflows and queues section and its Last failures: the eight workflows, the
 // queues and the runners of town.yaml that serve them, and the workflows that failed last.
-type Engine struct {
-	Workflows []EngineRow  `json:"workflows"`
-	Queues    []QueueRow   `json:"queues"`
-	Runners   []RunnerRow  `json:"runners"` // name, where and serves only
-	Failures  []FailureRow `json:"failures"`
+type Workflows struct {
+	Workflows []WorkflowRow `json:"workflows"`
+	Queues    []QueueRow    `json:"queues"`
+	Runners   []RunnerRow   `json:"runners"` // name, where and serves only
+	Failures  []FailureRow  `json:"failures"`
 }
 
-// EngineRow is one workflow name: queued (or delayed), running, of those running the ones waiting
+// WorkflowRow is one workflow name: queued (or delayed), running, of those running the ones waiting
 // on a person, and of the last day those that ended done, cancelled (pw stop cancels the work it
 // ends) and failed (in an error).
-type EngineRow struct {
+type WorkflowRow struct {
 	Name                                             string
 	Queued, Running, Person, Done, Cancelled, Failed int
 }

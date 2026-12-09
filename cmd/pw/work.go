@@ -36,7 +36,7 @@ func newWork() *cobra.Command {
 	var transcript string
 	logCmd := &cobra.Command{
 		Use:   "log <inv> [--json] [--transcript <task id>]",
-		Short: "An investigation in time order: its plans, steps with findings, tool calls, inbox rows and who replied, costs",
+		Short: "An investigation in time order: its plans, steps with findings, tool calls, inbox items and who replied, costs",
 		Long: "Text written by agents (findings, questions) is shown as data, labelled with who wrote it.\n" +
 			"--transcript <task id> prints one step's transcript (claude's stream-json) instead.",
 		Args: cobra.ExactArgs(1),
@@ -80,7 +80,7 @@ func newWork() *cobra.Command {
 	logCmd.Flags().StringVar(&transcript, "transcript", "", "print this step's transcript")
 	w.AddCommand(logCmd, &cobra.Command{
 		Use:   "stop <inv>",
-		Short: "Stop an investigation now: it ends stopped, its steps are killed, its Thread is free; or cancel the later look an ended one waits on",
+		Short: "Stop an investigation now, also one waiting for a plan or your ok: it ends stopped, its steps are killed, its Thread is free; or cancel the later look an ended one waits on",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var out struct{ Stopped string }

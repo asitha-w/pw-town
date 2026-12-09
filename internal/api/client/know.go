@@ -242,7 +242,7 @@ func (f KnowFilter) Query() string {
 	return "&" + q.Encode()
 }
 
-// KnowPage is the View's Knowledge tab: nodes by type (each type's count and its most recently
+// KnowPage is the page's Knowledge tab: nodes by type (each type's count and its most recently
 // updated nodes), the picked node as pw know describe shows it, and the graph around it.
 type KnowPage struct {
 	Types  []KnowTypeNodes `json:"types"`

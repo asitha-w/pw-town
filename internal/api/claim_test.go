@@ -19,7 +19,7 @@ func TestStepClaimAfterLongWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	var claim map[string]string
-	if err := post(ctx, client.New(ts.URL, roleTokens[Runner]), "/v1/tasks/ikw0001.A.1/claim", nil, &claim); err != nil {
+	if err := post(ctx, client.New(ts.URL, callerTokens[Runner]), "/v1/tasks/ikw0001.A.1/claim", nil, &claim); err != nil {
 		t.Fatal(err)
 	}
 	var left time.Duration

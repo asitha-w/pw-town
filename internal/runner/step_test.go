@@ -66,7 +66,7 @@ func TestStepKilled(t *testing.T) {
 			s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "tasks"),
 				ExtraEnv: []string{"COST=" + c.cost}}
 			start := time.Now()
-			got := s.run(context.Background(), flow.StepIn{Task: "ik1.A.1", Role: "worker", Prompt: "p",
+			got := s.run(context.Background(), flow.StepIn{Task: "ik1.A.1", Kind: "worker", Prompt: "p",
 				Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
 			if got != c.want || time.Since(start) > 10*time.Second {
 				t.Fatalf("reason %q after %s, want %q within 10s", got, time.Since(start), c.want)
@@ -86,7 +86,7 @@ func TestStepSettingsUnwritable(t *testing.T) {
 	st.Store("running")
 	env := &Env{Dir: dir, Town: &town.Config{}, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
 	s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "tasks")}
-	got := s.run(context.Background(), flow.StepIn{Task: "ik1.A.2", Role: "worker", Prompt: "p",
+	got := s.run(context.Background(), flow.StepIn{Task: "ik1.A.2", Kind: "worker", Prompt: "p",
 		Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
 	if !strings.Contains(got, "settings") {
 		t.Errorf("reason %q, want the settings failure", got)
@@ -101,15 +101,15 @@ func TestStepSettingsUnwritable(t *testing.T) {
 func TestStepShell(t *testing.T) {
 	dir := t.TempDir()
 	claude, argsF := filepath.Join(dir, "claude"), filepath.Join(dir, "args")
-	os.WriteFile(claude, []byte("#!/bin/sh\necho \"$@\" > "+argsF+".$PW_ROLE_T\nenv >> "+argsF+".$PW_ROLE_T\n"), 0o755)
+	os.WriteFile(claude, []byte("#!/bin/sh\necho \"$@\" > "+argsF+".$PW_KIND_T\nenv >> "+argsF+".$PW_KIND_T\n"), 0o755)
 	var st atomic.Value
 	st.Store("running")
 	InContainer = func() bool { return false }
 	c := &town.Config{Connections: map[string]town.Connection{"kube-dev": {Tool: "kubectl", Context: "dev"}, "gh": {Tool: "gh"}}}
 	env := &Env{Dir: dir, Town: c, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
-	for _, role := range []string{"worker", "mayor"} {
-		s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "tasks"), ExtraEnv: []string{"PW_ROLE_T=" + role}}
-		s.run(context.Background(), flow.StepIn{Task: "ik1." + role, Role: role, Prompt: "p", Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
+	for _, kind := range []string{"worker", "mayor"} {
+		s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "tasks"), ExtraEnv: []string{"PW_KIND_T=" + kind}}
+		s.run(context.Background(), flow.StepIn{Task: "ik1." + kind, Kind: kind, Prompt: "p", Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
 	}
 	w, _ := os.ReadFile(argsF + ".worker")
 	for _, want := range []string{"--allowedTools Bash,Read,Edit,Write,Glob,Grep", "KUBECONFIG=" + filepath.Join(dir, town.ConnectionDir("kube-dev"), "kubeconfig"),

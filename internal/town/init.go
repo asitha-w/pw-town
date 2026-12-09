@@ -29,7 +29,7 @@ const (
 	SecretClaude     = "claude/token"
 )
 
-// TokenFile is the file of a role token (session, runner).
+// TokenFile is the file of a caller's token (session, runner).
 func TokenFile(role string) string { return "tokens/" + role }
 
 // DBPasswordFile is the file of a Postgres role's password (postgres, pw_core, pw_dbos).
@@ -128,7 +128,7 @@ func writeNew(path string, b []byte, mode fs.FileMode) error {
 	return os.WriteFile(path, b, mode)
 }
 
-// writeSecrets makes the Postgres passwords, the core's signing key and the role tokens. The core
+// writeSecrets makes the Postgres passwords, the core's signing key and the callers' tokens. The core
 // reads token hashes (tokens.json), never the tokens.
 func writeSecrets(dir string) error {
 	sec := func(name string, b []byte) error {

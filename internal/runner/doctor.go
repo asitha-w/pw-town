@@ -28,7 +28,7 @@ func Examine(ctx context.Context, dir string, c *town.Config, core *client.Clien
 	var lines []client.Health
 	full := len(connections) == 0
 	if full {
-		lines = doctor.Town(dir, c, doctor.Issues(ctx, dir, c, core))
+		lines = doctor.Town(dir, c, doctor.Problems(ctx, dir, c, core))
 	}
 	lines = append(lines, doctor.Connections(ctx, dir, c, connections, full, AsConnection(dir, c))...)
 	report := doctor.Report(cause, lines)

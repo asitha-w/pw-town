@@ -144,7 +144,7 @@ func (s *Server) checkMore(ctx context.Context, inv string, steps []plan.Step) e
 }
 
 // taskProgress is POST /v1/tasks/{id}/progress (runner): {turns, cost_usd, last, at}, shown in the
-// Town Hall's agent lane; {} when nothing changed. The answer is the task's state: a runner whose
+// page's agent lane; {} when nothing changed. The answer is the task's state: a runner whose
 // task has failed (pw stop cancelled it) kills its run.
 func (s *Server) taskProgress(w http.ResponseWriter, r *http.Request) {
 	var in map[string]any

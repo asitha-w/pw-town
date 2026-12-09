@@ -21,24 +21,24 @@ import (
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
-// investigationPlan is POST /v1/investigations/{id}/plan, body {"text": "<plan>" | "ok" | "stop"}:
-// pw plan submit and pw plan ok.
+// investigationPlan is POST /v1/investigations/{id}/plan, body {"text": "<plan>" | "ok"}:
+// pw plan submit and pw plan ok. pw work stop ends one that waits here (investigationStop).
 func (s *Server) investigationPlan(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text string `json:"text"`
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil || strings.TrimSpace(in.Text) == "" {
-		fail(w, http.StatusBadRequest, `body: {"text": "<plan as YAML or JSON>" | "ok" | "stop"}`)
+		fail(w, http.StatusBadRequest, `body: {"text": "<plan as YAML or JSON>" | "ok"}`)
 		return
 	}
 	id := r.PathValue("id")
-	var rq string
-	err := s.Pool.QueryRow(r.Context(), `select id from town.inbox where message = 'plan' and subject = $1 and state = 'open'`, "inv:"+id).Scan(&rq)
+	var item string
+	err := s.Pool.QueryRow(r.Context(), `select id from town.inbox where message = 'plan' and subject = $1 and state = 'open'`, "inv:"+id).Scan(&item)
 	if err != nil {
 		fail(w, http.StatusConflict, fmt.Sprintf("investigation %s is not waiting for a plan (it is %s)", id, s.phase(r.Context(), id)))
 		return
 	}
-	row, code, err := s.planReply(r.Context(), id, rq, in.Text)
+	row, code, err := s.planReply(r.Context(), id, item, in.Text)
 	if err != nil {
 		fail(w, code, err.Error())
 		return
@@ -58,9 +58,9 @@ func (s *Server) phase(ctx context.Context, id string) string {
 
 // planReply checks a reply to an open plan row and, in one transaction, stores the plan version and
 // closes the row, which sends it to the investigation (nothing is written unless the send
-// commits with it). With no plan yet the text is a whole plan; after a judge `more` it is "ok",
-// "stop", or the steps to run instead (a plan's steps: list, or a whole plan whose steps are used).
-func (s *Server) planReply(ctx context.Context, inv, rq, text string) (inbox.Row, int, error) {
+// commits with it). With no plan yet the text is a whole plan; after a judge `more` it is "ok"
+// or the steps to run instead (a plan's steps: list, or a whole plan whose steps are used).
+func (s *Server) planReply(ctx context.Context, inv, item, text string) (inbox.Row, int, error) {
 	var version int
 	var latest []byte
 	if err := s.Pool.QueryRow(ctx, `select coalesce(max(version), 0), (select body from town.plans where investigation = $1
@@ -71,7 +71,6 @@ func (s *Server) planReply(ctx context.Context, inv, rq, text string) (inbox.Row
 	var doc *plan.Doc
 	reply := text
 	switch {
-	case text == "stop":
 	case text == "ok" && version == 0:
 		return inbox.Row{}, http.StatusBadRequest, errors.New("no plan is proposed: submit one (pw plan submit <inv> <file>)")
 	case text == "ok":
@@ -85,7 +84,7 @@ func (s *Server) planReply(ctx context.Context, inv, rq, text string) (inbox.Row
 	default:
 		var steps plan.Doc
 		if err := yaml.Unmarshal([]byte(text), &steps); err != nil || len(steps.Steps) == 0 {
-			return inbox.Row{}, http.StatusBadRequest, errors.New("give the steps to run (steps: [...]), ok or stop")
+			return inbox.Row{}, http.StatusBadRequest, errors.New("give the steps to run (steps: [...]) or ok")
 		}
 		doc = &plan.Doc{}
 		if err := json.Unmarshal(latest, doc); err != nil {
@@ -112,9 +111,9 @@ func (s *Server) planReply(ctx context.Context, inv, rq, text string) (inbox.Row
 			return inbox.Row{}, http.StatusInternalServerError, err
 		}
 	}
-	row, err := inbox.Close(ctx, s.dbosCtx(), tx, rq, reply, "session")
+	row, err := inbox.Close(ctx, s.dbosCtx(), tx, item, reply, "session")
 	if errors.Is(err, inbox.ErrNotOpen) {
-		return row, http.StatusConflict, fmt.Errorf("%s is not open: the plan was already given", rq)
+		return row, http.StatusConflict, fmt.Errorf("%s is not open: the plan was already given", item)
 	}
 	if err != nil {
 		return row, http.StatusInternalServerError, err
@@ -165,9 +164,9 @@ func (s *Server) investigationAnswer(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		var rq string // the Mayor's answer row, if it has one: you have read it
-		if tx.QueryRow(ctx, `select id from town.inbox where wait_key = $1 and state = 'open'`, id+":answer").Scan(&rq) == nil {
-			_, err = inbox.Close(ctx, nil, tx, rq, "replaced by the overseer's answer", "session")
+		var item string // the Mayor's answer item, if it has one: you have read it
+		if tx.QueryRow(ctx, `select id from town.inbox where wait_key = $1 and state = 'open'`, id+":answer").Scan(&item) == nil {
+			_, err = inbox.Close(ctx, nil, tx, item, "replaced by the overseer's answer", "session")
 		}
 		return err
 	})

@@ -30,10 +30,10 @@ func (s *Server) callRecord(w http.ResponseWriter, r *http.Request) {
 	ctx, p := r.Context(), Who(r)
 	by, kind, reason := "session", "session", in.Reason
 	var connection *string
-	if _, ok := s.Town.Connections[in.Connection]; ok && p.Role == Session {
+	if _, ok := s.Town.Connections[in.Connection]; ok && p.Caller == Session {
 		connection = &in.Connection
 	}
-	if p.Role == Task {
+	if p.Caller == Task {
 		by, kind, reason = p.Task, p.Kind, "in the worker's shell"
 		var uses []string
 		s.Pool.QueryRow(ctx, `select coalesce(array(select jsonb_array_elements_text(scope->'connections')), '{}') from town.tasks where id = $1`, p.Task).Scan(&uses)

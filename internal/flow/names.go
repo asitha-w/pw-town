@@ -24,7 +24,7 @@ const (
 	AgentsPrefix = "agents:"
 )
 
-// Workflows: the engine's eight names, the same whoever or whatever started the work. The town's
+// Workflows: DBOS's eight workflow names, the same whoever or whatever started the work. The town's
 // own words (watch, Thread, investigation, playbook, Mayor) are what a person works with; these are
 // what DBOS records and lists. Each is used through its constant only, never spelled out.
 const (

@@ -28,18 +28,18 @@ func TestInvestigationKnowledge(t *testing.T) {
 	}
 	prompts, mayor := make(chan string, 4), make(chan string, 8)
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
-		if in.Role == "mayor" {
+		if in.Kind == "mayor" {
 			mayor <- in.Prompt
 		}
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return flow.StepOut{Outcome: "result", Result: json.RawMessage(`{"plan": {"goal": "why is shop slow",
 				"steps": [{"id": "A", "do": "agent", "prompt": "look at the pods"}]}}`)}
-		case in.Role == "mayor" && strings.Contains(in.Prompt, "--- playbook ---"):
+		case in.Kind == "mayor" && strings.Contains(in.Prompt, "--- playbook ---"):
 			return result(map[string]any{"verdict": "answer", "answer": "the cache was cold", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}},
 				"playbook": map[string]any{"id": "playbook/shop-slow", "worked": false, "note": "the cache restarts by itself now",
 					"fields": map[string]any{"limits": "never restart the cache by hand"}}})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "the config map has a typo", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		prompts <- in.Prompt

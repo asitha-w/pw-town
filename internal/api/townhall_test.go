@@ -52,7 +52,7 @@ func hallServer(t *testing.T) (*Server, *client.Client) {
 	c.Connections = map[string]town.Connection{"kube": {Tool: "kubectl", Context: "kind-x"}}
 	c.Limits.TownDayUSD = 1
 	s.Town, s.Dir = c, dir
-	return s, client.New(ts.URL, roleTokens[Session])
+	return s, client.New(ts.URL, callerTokens[Session])
 }
 
 func sqlExec(t *testing.T, s *Server, sql ...string) {
@@ -83,20 +83,20 @@ func TestTownHallSnapshot(t *testing.T) {
 	sqlExec(t, s,
 		`insert into town.threads (id, key, title, source, summary, work) values ('th-a', 'k/a', 'pods in shop', 'watch', '`+hostile2+`', 'investigating')`,
 		`insert into town.investigations (id, thread_id, started_by, goal) values ('ik1', 'th-a', 'watch:w', 'why')`,
-		inboxRow("rq-watch", "approval", "overseer", "def:watch/w@2", hostile1, "2 minutes"),
-		inboxRow("rq-ques", "direction", "session", "task:ik1.v1.a.1", hostile1, "5 minutes"),
-		inboxRow("rq-plan", "direction", "session", "inv:ik1", "The Mayor wants another round: see the steps", "6 minutes"),
-		inboxRow("rq-answ", "merge", "session", "inv:ik1", "", "7 minutes"),
-		inboxRow("rq-runr", "direction", "session", "inv:ik1", "", "8 minutes"),
-		inboxRow("rq-tell", "tell", "task:ik1.v1.a.1", "task:ik1.v1.a.1", "", "1 minute"), // not for a person
-		inboxRow("rq-exp1", "direction", "session", "inv:ik1", "", "3 hours"),
-		inboxRow("rq-exp2", "direction", "session", "inv:ik1", "", "3 days"),
-		inboxRow("rq-pr", "merge", "session", "inv:ik1", "Merge it: https://github.com/acme/shop/pull/12.\n\nWhy: it fixes the pods.", "9 minutes"),
-		`update town.inbox set thread_id = 'th-a' where id = 'rq-pr'`,
-		`update town.inbox set wf_id = 'wf', message = case id when 'rq-plan' then 'plan' when 'rq-runr' then 'runner' else 'reply:' || id end
-		   where id in ('rq-ques', 'rq-plan', 'rq-runr', 'rq-exp1', 'rq-exp2')`,
-		`update town.inbox set state = 'expired', expires_at = created_at + interval '1 hour' where id like 'rq-exp%'`,
-		`update town.inbox set command = 'pw watch approve w' where id = 'rq-watch'`,
+		inboxRow("item-watch", "approval", "overseer", "def:watch/w@2", hostile1, "2 minutes"),
+		inboxRow("item-ques", "direction", "session", "task:ik1.v1.a.1", hostile1, "5 minutes"),
+		inboxRow("item-plan", "direction", "session", "inv:ik1", "The Mayor wants another round: see the steps", "6 minutes"),
+		inboxRow("item-answ", "merge", "session", "inv:ik1", "", "7 minutes"),
+		inboxRow("item-runr", "direction", "session", "inv:ik1", "", "8 minutes"),
+		inboxRow("item-tell", "tell", "task:ik1.v1.a.1", "task:ik1.v1.a.1", "", "1 minute"), // not for a person
+		inboxRow("item-exp1", "direction", "session", "inv:ik1", "", "3 hours"),
+		inboxRow("item-exp2", "direction", "session", "inv:ik1", "", "3 days"),
+		inboxRow("item-pr", "merge", "session", "inv:ik1", "Merge it: https://github.com/acme/shop/pull/12.\n\nWhy: it fixes the pods.", "9 minutes"),
+		`update town.inbox set thread_id = 'th-a' where id = 'item-pr'`,
+		`update town.inbox set wf_id = 'wf', message = case id when 'item-plan' then 'plan' when 'item-runr' then 'runner' else 'reply:' || id end
+		   where id in ('item-ques', 'item-plan', 'item-runr', 'item-exp1', 'item-exp2')`,
+		`update town.inbox set state = 'expired', expires_at = created_at + interval '1 hour' where id like 'item-exp%'`,
+		`update town.inbox set command = 'pw watch approve w' where id = 'item-watch'`,
 		`insert into town.settings (key, value, updated_by) values ('stopped', '{}', 'session')`,
 		`insert into town.watch_state (name, version, failures, delay_s, last_error) values ('w', 1, 3, 60, '`+hostile1+`')`,
 		`insert into town.usage (who, ref, model, cost_usd) values ('worker', 't1', 'sonnet', 1.5)`,
@@ -118,9 +118,9 @@ func TestTownHallSnapshot(t *testing.T) {
 	th := getHall(t, c)
 
 	want := map[string]string{ // id → key
-		"rq-watch": "inbox:approval:def/watch",
-		"rq-ques":  "inbox:direction:question", "rq-plan": "inbox:direction:plan", "rq-answ": "inbox:merge:answer",
-		"rq-runr": "inbox:direction:runner", "rq-exp1": "expired", "rq-pr": "inbox:merge:answer",
+		"item-watch": "inbox:approval:def/watch",
+		"item-ques":  "inbox:direction:question", "item-plan": "inbox:direction:plan", "item-answ": "inbox:merge:answer",
+		"item-runr": "inbox:direction:runner", "item-exp1": "expired", "item-pr": "inbox:merge:answer",
 		"runner-missing:runner:workers": "problem:runner-missing", "watch-failing:watch:w": "problem:watch-failing",
 		"spend-over:limits.town_day_usd": "problem:spend-over", "town-stopped:town": "problem:town-stopped",
 		"claude-auth:claude": "problem:claude-auth",
@@ -150,8 +150,8 @@ func TestTownHallSnapshot(t *testing.T) {
 	}
 	// each row says what it asks in one line and carries the command that answers it: a round to
 	// confirm is pw plan ok, what an answer asks is done and then marked so, a merge names its PR
-	cmds := map[string]string{"rq-watch": "pw watch approve w", "rq-ques": `pw reply rq-ques "<text>"`, "rq-plan": "pw plan ok ik1",
-		"rq-answ": "pw inbox done rq-answ", "rq-runr": "pw up", "rq-exp1": "", "rq-pr": "pw inbox done rq-pr",
+	cmds := map[string]string{"item-watch": "pw watch approve w", "item-ques": `pw reply item-ques "<text>"`, "item-plan": "pw plan ok ik1",
+		"item-answ": "pw inbox done item-answ", "item-runr": "pw up", "item-exp1": "", "item-pr": "pw inbox done item-pr",
 		"watch-failing:watch:w": "pw watch show w", "town-stopped:town": "pw start"}
 	for id, cmd := range cmds {
 		if got[id].Command != cmd {
@@ -159,15 +159,15 @@ func TestTownHallSnapshot(t *testing.T) {
 		}
 	}
 	for id, w := range map[string][4]string{ // short, about, ask, link
-		"rq-watch": {"N1", "", "", ""}, "rq-ques": {"N2", "", hostile1, ""}, "rq-plan": {"N3", "", "The Mayor wants another round: see the steps", ""},
-		"rq-pr": {"N8", "pods in shop", "Merge it: https://github.com/acme/shop/pull/12.", "https://github.com/acme/shop/pull/12"},
+		"item-watch": {"N1", "", "", ""}, "item-ques": {"N2", "", hostile1, ""}, "item-plan": {"N3", "", "The Mayor wants another round: see the steps", ""},
+		"item-pr": {"N8", "pods in shop", "Merge it: https://github.com/acme/shop/pull/12.", "https://github.com/acme/shop/pull/12"},
 	} {
 		if a := got[id]; a.Short != w[0] || a.About != w[1] || a.Ask != w[2] || a.Link != w[3] {
 			t.Errorf("%s: short %q about %q ask %q link %q, want %q", id, a.Short, a.About, a.Ask, a.Link, w)
 		}
 	}
 	var x client.ShortID
-	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/short/n8", nil, &x); err != nil || x.Kind != "inbox" || x.Ref != "rq-pr" {
+	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/short/n8", nil, &x); err != nil || x.Kind != "inbox" || x.Ref != "item-pr" {
 		t.Errorf("N8: %+v %v", x, err)
 	}
 	var shorts int // one for each row for a person, none for a tell to a worker
@@ -177,8 +177,8 @@ func TestTownHallSnapshot(t *testing.T) {
 		t.Fatalf("inbox: %v; %d short ids", err, shorts)
 	}
 	for _, r := range list {
-		if r.ID == "rq-pr" && (r.Short != "N8" || r.About != "pods in shop" || r.Link != got["rq-pr"].Link || r.Command != "pw inbox done rq-pr") {
-			t.Errorf("GET /v1/inbox shows rq-pr as %+v", r)
+		if r.ID == "item-pr" && (r.Short != "N8" || r.About != "pods in shop" || r.Link != got["item-pr"].Link || r.Command != "pw inbox done item-pr") {
+			t.Errorf("GET /v1/inbox shows item-pr as %+v", r)
 		}
 	}
 	if st := th.Town.Stop; st == nil || st.By != "session" {
@@ -193,34 +193,34 @@ func TestTownHallSnapshot(t *testing.T) {
 		res["Mayor"].What != s.Town.AgentSettings("mayor").Model || res["Mayor"].When != "per investigation; 1 running now" {
 		t.Errorf("residents %+v", th.Residents)
 	}
-	if !got["rq-watch"].ByOverseer || got["rq-ques"].ByOverseer || !got["claude-auth:claude"].ByOverseer {
+	if !got["item-watch"].ByOverseer || got["item-ques"].ByOverseer || !got["claude-auth:claude"].ByOverseer {
 		t.Errorf("by_overseer: %+v", got)
 	}
-	if got["rq-watch"].Body != hostile1 || got["rq-ques"].Body != hostile1 || got["watch-failing:watch:w"].Body != "3 failures in a row: "+hostile1 {
-		t.Errorf("bodies are not the data unaltered: %q %q", got["rq-watch"].Body, got["watch-failing:watch:w"].Body)
+	if got["item-watch"].Body != hostile1 || got["item-ques"].Body != hostile1 || got["watch-failing:watch:w"].Body != "3 failures in a row: "+hostile1 {
+		t.Errorf("bodies are not the data unaltered: %q %q", got["item-watch"].Body, got["watch-failing:watch:w"].Body)
 	}
 	// what each row is, who asked and what acting does
 	for id, w := range map[string][4]string{ // kind, subject, investigation, effect
-		"rq-watch": {"approval", "def:watch/w@2", "", "more reach"},
-		"rq-ques":  {"direction", "task:ik1.v1.a.1", "ik1", "reply"}, "rq-plan": {"direction", "inv:ik1", "ik1", "reply"},
-		"rq-answ": {"merge", "inv:ik1", "ik1", "yours to do"}, "rq-runr": {"direction", "inv:ik1", "ik1", "repair"},
-		"rq-exp1":                       {"expired", "inv:ik1", "", "to read"},
+		"item-watch": {"approval", "def:watch/w@2", "", "more reach"},
+		"item-ques":  {"direction", "task:ik1.v1.a.1", "ik1", "reply"}, "item-plan": {"direction", "inv:ik1", "ik1", "reply"},
+		"item-answ": {"merge", "inv:ik1", "ik1", "yours to do"}, "item-runr": {"direction", "inv:ik1", "ik1", "repair"},
+		"item-exp1":                     {"expired", "inv:ik1", "", "to read"},
 		"runner-missing:runner:workers": {"problem", "", "", "repair"}, "claude-auth:claude": {"problem", "", "", "more reach"},
 	} {
 		if a := got[id]; a.Kind != w[0] || a.Subject != w[1] || a.Investigation != w[2] || a.Effect != w[3] {
 			t.Errorf("%s: kind %q subject %q investigation %q effect %q, want %v", id, a.Kind, a.Subject, a.Investigation, a.Effect, w)
 		}
 	}
-	if w := got["rq-watch"].What; w == nil || w.Name != "w" || w.Version != 2 || w.Every != "1h" || len(w.Connections) != 1 ||
-		len(w.Reads) != 1 || w.Reads[0] != "pw x kubectl get pods -A" || w.Trial != "ok true, 2 findings " || got["rq-watch"].Asker != "the Mayor" {
-		t.Errorf("the watch's approval: %+v %+v", got["rq-watch"], w)
+	if w := got["item-watch"].What; w == nil || w.Name != "w" || w.Version != 2 || w.Every != "1h" || len(w.Connections) != 1 ||
+		len(w.Reads) != 1 || w.Reads[0] != "pw x kubectl get pods -A" || w.Trial != "ok true, 2 findings " || got["item-watch"].Asker != "the Mayor" {
+		t.Errorf("the watch's approval: %+v %+v", got["item-watch"], w)
 	}
-	if w := got["rq-plan"].What; w == nil || w.Reason != hostile2 || len(w.Steps) != 2 || w.Steps[0].Text != "look at "+hostile1 ||
+	if w := got["item-plan"].What; w == nil || w.Reason != hostile2 || len(w.Steps) != 2 || w.Steps[0].Text != "look at "+hostile1 ||
 		w.Steps[1].Text != "list the pods" || w.Steps[1].State != "proposed" {
 		t.Errorf("the proposed round: %+v", w)
 	}
-	if got["rq-ques"].Asker != "worker step ik1.v1.a.1, through the Mayor" || got["rq-call"].What != nil {
-		t.Errorf("asker %q; a call without its event has no details: %+v", got["rq-ques"].Asker, got["rq-call"].What)
+	if got["item-ques"].Asker != "worker step ik1.v1.a.1, through the Mayor" || got["item-call"].What != nil {
+		t.Errorf("asker %q; a call without its event has no details: %+v", got["item-ques"].Asker, got["item-call"].What)
 	}
 	last := -1
 	for i, a := range th.Attention {
@@ -248,7 +248,7 @@ func TestTownHallSnapshot(t *testing.T) {
 	if ag.Running != 2 || ag.Waiting != 1 || len(ag.Rows) != 3 {
 		t.Errorf("agents %+v", ag)
 	}
-	if r := rows["ik1.v1.a.1"]; r.State != "parked" || r.WaitingOn != "rq-ques" {
+	if r := rows["ik1.v1.a.1"]; r.State != "parked" || r.WaitingOn != "item-ques" {
 		t.Errorf("parked step: %+v", r)
 	}
 	if r := rows["ik1.v1.b.1"]; r.Last != hostile2 || !r.Quiet || r.Turns != 3 || r.Thread != "th-a" {
@@ -261,9 +261,9 @@ func TestTownHallSnapshot(t *testing.T) {
 		t.Errorf("threads %+v", th.Threads)
 	}
 
-	// the Town Hall page renders this snapshot, the agents' text escaped
+	// the page renders this snapshot, the agents' text escaped
 	page := viewGet(t, s, "/")
-	for _, want := range []string{"code title rq-watch", "pw watch approve w", "&lt;script&gt;alert(1)&lt;/script&gt;", ">quiet</b>", "Town Health",
+	for _, want := range []string{"code title item-watch", "pw watch approve w", "&lt;script&gt;alert(1)&lt;/script&gt;", ">quiet</b>", "Town Health",
 		`<b class="sid">N8</b> pods in shop`, `<a href="https://github.com/acme/shop/pull/12" target="_blank" rel="noopener noreferrer">`,
 		`id="town-stopped"`, `<td><b>Theme filer</b></td>`} {
 		if !strings.Contains(page, want) {
@@ -320,7 +320,7 @@ func TestTownHallStream(t *testing.T) {
 	s, c := hallServer(t)
 	url := c.URL + "/v1/townhall/stream"
 	req, _ := http.NewRequest(http.MethodGet, url, nil)
-	req.Header.Set("Authorization", "Bearer "+roleTokens[Session])
+	req.Header.Set("Authorization", "Bearer "+callerTokens[Session])
 	req.Header.Set("Origin", "http://evil.example")
 	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != http.StatusForbidden {
 		t.Fatalf("forged Origin: %v %v", res.StatusCode, err)
@@ -386,7 +386,7 @@ func TestViewLocal(t *testing.T) {
 	for _, x := range []struct{ method, path, origin, host string }{
 		{http.MethodGet, "/v1/townhall/stream", "http://evil.example", ""},
 		{http.MethodGet, "/v1/townhall", "", "evil.example"},
-		{http.MethodPost, "/v1/inbox/rq-x/reply", c.URL, ""},
+		{http.MethodPost, "/v1/inbox/item-x/reply", c.URL, ""},
 	} {
 		if got := try(x.method, x.path, x.origin, x.host); got != http.StatusForbidden && got != http.StatusUnauthorized {
 			t.Errorf("%s %s (origin %q, host %q) with no token: %d", x.method, x.path, x.origin, x.host, got)
@@ -423,9 +423,9 @@ func TestInvestigationsTab(t *testing.T) {
 		task("ik1.mayor.1", "ik1", "mayor", "done", "x", "null"),
 		task("ik2.a.1", "ik2", "a", "running", "", "null"),
 		`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author) values
-		   ('rq-ask', 'ik1:question:1', 'th-a', 'direction', 'session', 'inv:ik1', 't', 'which ns?', 'mayor'),
-		   ('rq-more', 'ik4:plan:1', 'th-d', 'direction', 'session', 'inv:ik4', 't', 'The Mayor wants another round: more', 'core')`,
-		`update town.inbox set message = case id when 'rq-more' then 'plan' else 'reply:' || id end where id in ('rq-ask', 'rq-more')`,
+		   ('item-ask', 'ik1:question:1', 'th-a', 'direction', 'session', 'inv:ik1', 't', 'which ns?', 'mayor'),
+		   ('item-more', 'ik4:plan:1', 'th-d', 'direction', 'session', 'inv:ik4', 't', 'The Mayor wants another round: more', 'core')`,
+		`update town.inbox set message = case id when 'item-more' then 'plan' else 'reply:' || id end where id in ('item-ask', 'item-more')`,
 		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, result, expires_at) values
 		   ('ik4.mayor.1', 'step', 'ik4', 'mayor', 'mayor', 'agents:staff', 'x', 'done',
 		    '{"verdict": "more", "why": "w", "steps": [{"id": "n", "do": "agent", "prompt": "next"}]}', now())`,

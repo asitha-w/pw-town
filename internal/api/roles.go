@@ -151,7 +151,7 @@ func (s *Server) roleSet(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		err = saveRole(ctx, s.Pool, role, Who(r).Role)
+		err = saveRole(ctx, s.Pool, role, Who(r).Caller)
 	}
 	if err == nil {
 		err = LoadRoles(ctx, s.Pool, s.Town)

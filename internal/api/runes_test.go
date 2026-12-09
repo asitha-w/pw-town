@@ -14,7 +14,7 @@ func TestThreadTitleCutKeepsRunes(t *testing.T) {
 	_, ts := testServer(t, pool, routes)
 	title := "a" + strings.Repeat("ø", 100) // 201 bytes; byte 120 falls inside a rune
 	var tp Thread
-	if err := post(context.Background(), client.New(ts.URL, roleTokens[Session]), "/v1/threads", map[string]any{"title": title}, &tp); err != nil {
+	if err := post(context.Background(), client.New(ts.URL, callerTokens[Session]), "/v1/threads", map[string]any{"title": title}, &tp); err != nil {
 		t.Fatal(err)
 	}
 	if tp.Title != title[:119] {

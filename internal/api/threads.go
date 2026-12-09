@@ -108,7 +108,7 @@ func (s *Server) threadByName(ctx context.Context, name string) string {
 // taskThread: a task token reads only the Thread its investigation belongs to.
 func (s *Server) taskMayRead(ctx context.Context, r *http.Request, threadID string) bool {
 	p := Who(r)
-	if p.Role != Task {
+	if p.Caller != Task {
 		return true
 	}
 	var n int
@@ -251,7 +251,7 @@ func (s *Server) threadSay(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "body: {\"text\": \"...\"}")
 		return
 	}
-	entry, _ := json.Marshal([]said{{At: time.Now().UTC(), By: p.Role, Text: runes.Cut(in.Text, 4000, "")}})
+	entry, _ := json.Marshal([]said{{At: time.Now().UTC(), By: p.Caller, Text: runes.Cut(in.Text, 4000, "")}})
 	tag, err := s.Pool.Exec(r.Context(), `update town.threads set details = jsonb_set(details, '{said}',
 		coalesce((select jsonb_agg(e) from (select e from jsonb_array_elements(details->'said') e
 		  offset greatest(jsonb_array_length(coalesce(details->'said','[]')) - 49, 0)) x), '[]') || $2::jsonb)

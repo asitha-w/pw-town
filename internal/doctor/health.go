@@ -16,20 +16,20 @@ import (
 // Exec runs one command (the tool first) as a connection of the town on this machine.
 type Exec func(ctx context.Context, connection string, argv []string) (stdout, stderr string, code int)
 
-// Issues is every problem seen now: the town folder's side of the catalogue and, when the core
+// Problems is every problem seen now: the town folder's side of the catalogue and, when the core
 // answers, the core's side.
-func Issues(ctx context.Context, dir string, c *town.Config, core *client.Client) []town.Issue {
+func Problems(ctx context.Context, dir string, c *town.Config, core *client.Client) []town.Problem {
 	h := town.CoreHealth(c.Ports.Core, 2*time.Second)
 	out := town.CheckLocal(dir, c, h)
 	if !h.Up || core == nil {
 		return out
 	}
-	var seen []town.Issue
+	var seen []town.Problem
 	cctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	core.Do(cctx, http.MethodGet, "/v1/debug", nil, &seen)
+	core.Do(cctx, http.MethodGet, "/v1/problems", nil, &seen)
 	for _, i := range seen {
-		if !slices.ContainsFunc(out, func(o town.Issue) bool { return o.ID == i.ID && o.Subject == i.Subject }) {
+		if !slices.ContainsFunc(out, func(o town.Problem) bool { return o.ID == i.ID && o.Subject == i.Subject }) {
 			out = append(out, i) // postgres-down is seen from both sides
 		}
 	}
@@ -58,7 +58,7 @@ var townChecks = []struct {
 // Town is the town section: this machine's install checks, then one line per check of the
 // catalogue, or one per problem when a check fails. Outside a town (c nil) it is the install
 // checks alone.
-func Town(dir string, c *town.Config, issues []town.Issue) []client.Health {
+func Town(dir string, c *town.Config, problems []town.Problem) []client.Health {
 	var out []client.Health
 	for _, check := range Install(dir, c) {
 		if check.Name == "disk" {
@@ -75,21 +75,21 @@ func Town(dir string, c *town.Config, issues []town.Issue) []client.Health {
 	}
 	for _, group := range townChecks {
 		failing := false
-		for _, issue := range issues {
-			if !slices.Contains(group.ids, issue.ID) {
+		for _, p := range problems {
+			if !slices.Contains(group.ids, p.ID) {
 				continue
 			}
 			failing = true
 			name := group.name
-			if _, subject, ok := strings.Cut(issue.Subject, ":"); ok {
+			if _, subject, ok := strings.Cut(p.Subject, ":"); ok {
 				name += ": " + subject // one line per runner, queue or watch
 			}
-			severity := issue.Severity
+			severity := p.Severity
 			if severity == "note" {
 				severity = "degraded"
 			}
 			out = append(out, client.Health{Section: "town", Name: name, Severity: severity,
-				Detail: issue.Title + ": " + issue.Evidence, Fix: issue.Fix})
+				Detail: p.Title + ": " + p.Evidence, Fix: p.Fix})
 		}
 		if !failing {
 			out = append(out, client.Health{Section: "town", Name: group.name, OK: true})

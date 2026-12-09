@@ -15,17 +15,17 @@ func TestGuard(t *testing.T) {
 		in    []byte
 		allow bool
 	}{
-		{in("Bash", "pw debug --json", false, 0), true},
+		{in("Bash", "pw now --json", false, 0), true},
 		{in("Bash", `pw advise "disk is low; prune soon"`, false, 0), true},
 		{in("Bash", "pw x kubectl get pods -n 'a b'", false, 0), true},
 		{in("Bash", "pw", false, 0), true},
-		{in("Bash", "pw debug && rm -rf /", false, 0), false},
+		{in("Bash", "pw now && rm -rf /", false, 0), false},
 		{in("Bash", "pwd", false, 0), false},
 		{in("Bash", `pw advise "$(cat /etc/passwd)"`, false, 0), false},
-		{in("Bash", "pw debug | sh", false, 0), false},
-		{in("Bash", "pw debug", true, 0), false},
-		{in("Bash", "pw debug", false, 200000), false},
-		{in("Read", "pw debug", false, 0), false},
+		{in("Bash", "pw now | sh", false, 0), false},
+		{in("Bash", "pw now", true, 0), false},
+		{in("Bash", "pw now", false, 200000), false},
+		{in("Read", "pw now", false, 0), false},
 		{[]byte("{"), false},
 		{in("Bash", "ls; pw", false, 0), false},
 		{in("Bash", "'pw' debug", false, 0), true},

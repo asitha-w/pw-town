@@ -72,7 +72,7 @@ func TestTraceFinished(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
-		if in.Role == "mayor" {
+		if in.Kind == "mayor" {
 			return result(map[string]any{"verdict": "answer", "answer": "rescheduled", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("rescheduled at noon", 0.9)
@@ -171,11 +171,11 @@ func TestTraceRunning(t *testing.T) {
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan" && strings.Contains(in.Prompt, "shop/asks"):
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan" && strings.Contains(in.Prompt, "shop/asks"):
 			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "Q", "do": "ask", "question": "which shop?"}}}})
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look"}}}})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "later", "after": "1h", "why": "the rollout is still going"})
 		}
 		return finding("seen", 0.9)
@@ -253,15 +253,15 @@ func scheduleFire(t *testing.T, l *liveTown, name string) {
 	}
 }
 
-// engineMatches: the Health tab's Engine counts equal what DBOS lists workflow by workflow, the work
+// engineMatches: the Health tab's workflow counts equal what DBOS lists workflow by workflow, the work
 // that waits on a person is counted, the later look is queued, upkeep is on the Activity tab's
 // schedule table with its next fire, and both render.
 func engineMatches(t *testing.T, l *liveTown) {
 	t.Helper()
 	d := l.srv.Core.F.Ctx
-	e, err := l.srv.Engine(context.Background())
+	e, err := l.srv.Workflows(context.Background())
 	if err != nil || len(e.Workflows) != 8 {
-		t.Fatalf("engine: %v %+v", err, e.Workflows)
+		t.Fatalf("workflows: %v %+v", err, e.Workflows)
 	}
 	count := func(name string, opts ...dbos.ListWorkflowsOption) int {
 		ws, err := dbos.ListWorkflows(d, append(opts, dbos.WithFilterName(name), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))...)

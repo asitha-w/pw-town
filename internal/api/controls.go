@@ -19,6 +19,7 @@ import (
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/asitha-w/pw-town/internal/watch"
 )
@@ -50,14 +51,32 @@ func controlRun(kind, name string) string {
 	return "invalid"
 }
 
-// investigationStop is POST /v1/investigations/{id}/stop: pw work stop. A running investigation
-// ends stopped (cancelled) as the kill switch ends each: its tasks fail, its open rows are
-// withdrawn, its Thread goes idle, and after commit its workflow is cancelled with its children. An
-// ended one whose later look has not started has the look cancelled: the look's intake reads the
-// same row under the same lock, finds no later look to make, and starts nothing.
+// investigationStop is POST /v1/investigations/{id}/stop: pw work stop. One that waits for a plan
+// or for your ok on the Mayor's next round gets the reply "stop" on that wait, and its workflow
+// ends it as it ends one with no plan (stopped, no-plan). Any other running investigation ends
+// stopped (cancelled) as the kill switch ends each: its tasks fail, its open rows are withdrawn, its
+// Thread goes idle, and after commit its workflow is cancelled with its children. An ended one
+// whose later look has not started has the look cancelled: the look's intake reads the same row
+// under the same lock, finds no later look to make, and starts nothing.
 func (s *Server) investigationStop(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("id")
 	s.steered(w, r, "stop", id, func(w http.ResponseWriter) string {
+		var item string
+		if s.Pool.QueryRow(ctx, `select id from town.inbox where message = 'plan' and subject = $1 and state = 'open'`, "inv:"+id).Scan(&item) == nil {
+			err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+				_, err := inbox.Close(ctx, s.dbosCtx(), tx, item, "stop", "session")
+				return err
+			})
+			if err == nil {
+				s.reply(w, r, http.StatusOK, map[string]string{"investigation": id, "stopped": flow.WfWork})
+				return flow.WfWork
+			}
+			if !errors.Is(err, inbox.ErrNotOpen) {
+				fail(w, http.StatusInternalServerError, err.Error())
+				return flow.WfWork
+			}
+			// the wait was answered a moment ago: the investigation runs on, and is cancelled below
+		}
 		var cancel []string
 		var code int
 		var why string

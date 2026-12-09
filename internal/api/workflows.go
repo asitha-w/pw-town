@@ -14,18 +14,18 @@ import (
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
-// Engine is the Health tab's Engine section and Last failures, from DBOS's aggregates, queues and
+// Workflows is the Health tab's Workflows and queues section and Last failures, from DBOS's aggregates, queues and
 // failed workflows (its client), town.yaml's runners and the inbox rows a workflow waits on a person
 // for. DBOS's aggregates scan its workflow history: the page reads them only when Health is shown.
-func (s *Server) Engine(ctx context.Context) (client.Engine, error) {
-	e := client.Engine{Workflows: []client.EngineRow{}, Failures: []client.FailureRow{}}
+func (s *Server) Workflows(ctx context.Context) (client.Workflows, error) {
+	e := client.Workflows{Workflows: []client.WorkflowRow{}, Failures: []client.FailureRow{}}
 	if s.Core == nil || s.Core.F == nil {
 		return e, nil
 	}
 	d := s.Core.F.Ctx
-	rows := map[string]*client.EngineRow{}
+	rows := map[string]*client.WorkflowRow{}
 	for _, n := range []string{flow.WfSchedule, flow.WfProbe, flow.WfScript, flow.WfIntake, flow.WfWork, flow.WfAgent, flow.WfUpkeep, flow.WfTheme} {
-		e.Workflows = append(e.Workflows, client.EngineRow{Name: n})
+		e.Workflows = append(e.Workflows, client.WorkflowRow{Name: n})
 	}
 	for i := range e.Workflows {
 		rows[e.Workflows[i].Name] = &e.Workflows[i]

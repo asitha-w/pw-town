@@ -17,7 +17,7 @@ import (
 )
 
 // coreCheck is one row of the catalogue found by the core.
-type coreCheck func(ctx context.Context, s *Server) ([]town.Issue, error)
+type coreCheck func(ctx context.Context, s *Server) ([]town.Problem, error)
 
 // coreChecks maps each catalogue id whose "found by" names the core to its check; TestCatalogue
 // holds the keys to the table.
@@ -38,8 +38,8 @@ var coreChecks = map[string]coreCheck{
 }
 
 // Problems runs every core check once; a check that fails to run is itself not a problem row.
-func (s *Server) Problems(ctx context.Context) []town.Issue {
-	var out []town.Issue
+func (s *Server) Problems(ctx context.Context) []town.Problem {
+	var out []town.Problem
 	seen := map[string]bool{}
 	ids := make([]string, 0, len(coreChecks))
 	for id := range coreChecks {
@@ -56,7 +56,7 @@ func (s *Server) Problems(ctx context.Context) []town.Issue {
 		is, err := f(ctx, s)
 		if err != nil {
 			if s.Log != nil {
-				s.Log.Warn("debug check", "id", id, "err", err)
+				s.Log.Warn("problem check", "id", id, "err", err)
 			}
 			continue
 		}
@@ -65,22 +65,23 @@ func (s *Server) Problems(ctx context.Context) []town.Issue {
 	return out
 }
 
-func (s *Server) debug(w http.ResponseWriter, r *http.Request) {
+// problems is GET /v1/problems: every problem the core finds now.
+func (s *Server) problems(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	out := s.Problems(ctx)
 	if out == nil {
-		out = []town.Issue{}
+		out = []town.Problem{}
 	}
 	s.reply(w, r, http.StatusOK, out)
 }
 
-func checkPostgres(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkPostgres(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
-		return []town.Issue{town.NewIssue("postgres-down", "postgres", "The core has no database", "not connected", "")}, nil
+		return []town.Problem{town.NewProblem("postgres-down", "postgres", "The core has no database", "not connected", "")}, nil
 	}
 	if err := s.Pool.Ping(ctx); err != nil {
-		return []town.Issue{town.NewIssue("postgres-down", "postgres", "The core cannot reach Postgres", err.Error(), "")}, nil
+		return []town.Problem{town.NewProblem("postgres-down", "postgres", "The core cannot reach Postgres", err.Error(), "")}, nil
 	}
 	return nil, nil
 }
@@ -95,8 +96,8 @@ func liveRunners(ctx context.Context, s *Server) ([]seenRunner, error) {
 	return collect[seenRunner](ctx, s, `select id, name, serves, last_seen_at from town.runners`)
 }
 
-// issues runs a query and makes one problem of each row.
-func issues(ctx context.Context, s *Server, sql string, row func(pgx.CollectableRow) (town.Issue, error), args ...any) ([]town.Issue, error) {
+// problemRows runs a query and makes one problem of each row.
+func problemRows(ctx context.Context, s *Server, sql string, row func(pgx.CollectableRow) (town.Problem, error), args ...any) ([]town.Problem, error) {
 	rows, err := s.Pool.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
@@ -119,7 +120,7 @@ func served(rs []seenRunner) map[string]bool {
 	return q
 }
 
-func checkRunners(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkRunners(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Town == nil || s.Pool == nil {
 		return nil, nil
 	}
@@ -131,7 +132,7 @@ func checkRunners(ctx context.Context, s *Server) ([]town.Issue, error) {
 	for _, r := range rs {
 		byID[r.ID] = r
 	}
-	var out []town.Issue
+	var out []town.Problem
 	for _, r := range s.Town.Runners {
 		for i, id := range r.ExecutorIDs {
 			x, ok := byID[id]
@@ -150,13 +151,13 @@ func checkRunners(ctx context.Context, s *Server) ([]town.Issue, error) {
 			if r.Where == "local" {
 				fix = "pw runner restart " + r.Name
 			}
-			out = append(out, town.NewIssue("runner-missing", "runner:"+name, "Runner "+name+" is not seen", ev, fix))
+			out = append(out, town.NewProblem("runner-missing", "runner:"+name, "Runner "+name+" is not seen", ev, fix))
 		}
 	}
 	return out, nil
 }
 
-func checkQueues(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkQueues(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
@@ -166,7 +167,7 @@ func checkQueues(ctx context.Context, s *Server) ([]town.Issue, error) {
 	}
 	srv := served(rs)
 	qs, err := queueLoads(s.dbosCtx())
-	var is []town.Issue
+	var is []town.Problem
 	for _, q := range qs {
 		if q.Waiting == 0 {
 			continue
@@ -175,24 +176,24 @@ func checkQueues(ctx context.Context, s *Server) ([]town.Issue, error) {
 		ev := fmt.Sprintf("%d waiting, oldest %s", q.Waiting, age)
 		switch {
 		case !srv[q.Name]:
-			is = append(is, town.NewIssue("queue-unserved", "queue:"+q.Name, "Queue "+q.Name+" has work and no live runner", ev, ""))
+			is = append(is, town.NewProblem("queue-unserved", "queue:"+q.Name, "Queue "+q.Name+" has work and no live runner", ev, ""))
 		case q.Waiting > 20 || age > 10*time.Minute:
-			is = append(is, town.NewIssue("queue-backed-up", "queue:"+q.Name, "Queue "+q.Name+" is backed up", ev, ""))
+			is = append(is, town.NewProblem("queue-backed-up", "queue:"+q.Name, "Queue "+q.Name+" is backed up", ev, ""))
 		}
 	}
 	return is, err
 }
 
-func checkStuck(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkStuck(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
 	ws, err := dbos.ListWorkflows(s.dbosCtx(), dbos.WithFilterStatus(dbos.WorkflowStatusPending),
 		dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
-	var is []town.Issue
+	var is []town.Problem
 	for _, w := range ws {
 		if !w.Deadline.IsZero() && w.Deadline.Before(time.Now()) && len(is) < 20 {
-			is = append(is, town.NewIssue("workflow-stuck", "workflow:"+w.ID, "Workflow "+w.Name+" is past its timeout",
+			is = append(is, town.NewProblem("workflow-stuck", "workflow:"+w.ID, "Workflow "+w.Name+" is past its timeout",
 				"deadline "+w.Deadline.UTC().Format(time.RFC3339), ""))
 		}
 	}
@@ -201,7 +202,7 @@ func checkStuck(ctx context.Context, s *Server) ([]town.Issue, error) {
 
 // checkDeadInvestigations finds a running investigation whose workflow DBOS will not resume: it
 // holds its Thread until you ask again.
-func checkDeadInvestigations(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkDeadInvestigations(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
@@ -218,10 +219,10 @@ func checkDeadInvestigations(ctx context.Context, s *Server) ([]town.Issue, erro
 		ids[i] = o.ID
 	}
 	dead, err := flow.DeadWorkflows(s.dbosCtx(), ids)
-	var is []town.Issue
+	var is []town.Problem
 	for _, o := range open {
 		if st, ok := dead[o.ID]; ok && len(is) < 20 {
-			is = append(is, town.NewIssue("investigation-dead", "investigation:"+o.ID, "Investigation "+o.ID+" on "+o.Thread+" stopped and was not closed",
+			is = append(is, town.NewProblem("investigation-dead", "investigation:"+o.ID, "Investigation "+o.ID+" on "+o.Thread+" stopped and was not closed",
 				"workflow "+st, "pw thread reinvestigate "+o.Thread))
 		}
 	}
@@ -230,15 +231,15 @@ func checkDeadInvestigations(ctx context.Context, s *Server) ([]town.Issue, erro
 
 // checkConnections reads what the Doctor last saw: a connection whose check failed, and whose
 // repair, if it has one, did not help.
-func checkConnections(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkConnections(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	return issues(ctx, s, `select name, detail, fix from town.health where section = 'connection' and not ok order by name`,
-		func(r pgx.CollectableRow) (town.Issue, error) {
+	return problemRows(ctx, s, `select name, detail, fix from town.health where section = 'connection' and not ok order by name`,
+		func(r pgx.CollectableRow) (town.Problem, error) {
 			var name, detail, fix string
 			err := r.Scan(&name, &detail, &fix)
-			return town.NewIssue("connection-failing", "connection:"+name, "Connection "+name+" does not reach its system", detail, fix), err
+			return town.NewProblem("connection-failing", "connection:"+name, "Connection "+name+" does not reach its system", detail, fix), err
 		})
 }
 
@@ -253,7 +254,7 @@ func firstLine(s string) string {
 }
 
 // checkClaude reads the last agent run's fail_reason: 'claude-auth' or 'claude-limited'.
-func checkClaude(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkClaude(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
@@ -265,14 +266,14 @@ func checkClaude(ctx context.Context, s *Server) ([]town.Issue, error) {
 	}
 	switch reason {
 	case "claude-auth":
-		return []town.Issue{town.NewIssue("claude-auth", "claude", "Claude refused the town's token", "run "+id, "")}, nil
+		return []town.Problem{town.NewProblem("claude-auth", "claude", "Claude refused the town's token", "run "+id, "")}, nil
 	case "claude-limited":
-		return []town.Issue{town.NewIssue("claude-limited", "claude", "Agent runs are rate limited", "run "+id, "")}, nil
+		return []town.Problem{town.NewProblem("claude-limited", "claude", "Agent runs are rate limited", "run "+id, "")}, nil
 	}
 	return nil, nil
 }
 
-func checkSpend(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkSpend(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Town == nil || s.Pool == nil || s.Town.Limits.TownDayUSD <= 0 {
 		return nil, nil
 	}
@@ -284,14 +285,14 @@ func checkSpend(ctx context.Context, s *Server) ([]town.Issue, error) {
 	ev := fmt.Sprintf("$%.2f of $%.2f today", spent, lim)
 	switch {
 	case spent >= lim:
-		return []town.Issue{town.NewIssue("spend-over", "limits.town_day_usd", "Today's spend limit is reached", ev, "")}, nil
+		return []town.Problem{town.NewProblem("spend-over", "limits.town_day_usd", "Today's spend limit is reached", ev, "")}, nil
 	case spent >= 0.8*lim:
-		return []town.Issue{town.NewIssue("spend-near", "limits.town_day_usd", "Today's spend is near the limit", ev, "")}, nil
+		return []town.Problem{town.NewProblem("spend-near", "limits.town_day_usd", "Today's spend is near the limit", ev, "")}, nil
 	}
 	return nil, nil
 }
 
-func checkStopped(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkStopped(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
@@ -301,19 +302,19 @@ func checkStopped(ctx context.Context, s *Server) ([]town.Issue, error) {
 	if err != nil {
 		return nil, nil
 	}
-	return []town.Issue{town.NewIssue("town-stopped", "town", "The town is stopped", "stopped by "+by, "")}, nil
+	return []town.Problem{town.NewProblem("town-stopped", "town", "The town is stopped", "stopped by "+by, "")}, nil
 }
 
-func checkWatches(ctx context.Context, s *Server) ([]town.Issue, error) {
+func checkWatches(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	return issues(ctx, s, `select name, failures, coalesce(last_error,'') from town.watch_state where delay_s > 0 order by name`,
-		func(r pgx.CollectableRow) (town.Issue, error) {
+	return problemRows(ctx, s, `select name, failures, coalesce(last_error,'') from town.watch_state where delay_s > 0 order by name`,
+		func(r pgx.CollectableRow) (town.Problem, error) {
 			var name, e string
 			var n int
 			err := r.Scan(&name, &n, &e)
-			return town.NewIssue("watch-failing", "watch:"+name, "Watch "+name+" is failing",
+			return town.NewProblem("watch-failing", "watch:"+name, "Watch "+name+" is failing",
 				fmt.Sprintf("%d failures in a row: %s", n, firstLine(e)), "pw watch show "+name), err
 		})
 }

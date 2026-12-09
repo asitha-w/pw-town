@@ -1,2 +1,3 @@
-// Package view holds the View of the Town: handlers, templates, SSE and the Town Hall page.
+// Package view holds the town's page: handlers, templates, SSE, and the tabs built from the Town
+// Hall snapshot.
 package view

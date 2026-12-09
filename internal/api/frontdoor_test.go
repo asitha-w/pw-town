@@ -44,9 +44,9 @@ func TestFrontDoor(t *testing.T) {
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look"}}}})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "found it", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("seen", 0.9)
@@ -148,7 +148,7 @@ func TestLaterLook(t *testing.T) {
 	var offers []string // the connections line of each plan prompt
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			for _, line := range strings.Split(in.Prompt, "\n") {
 				if strings.HasPrefix(line, "Connections (uses") {
 					mu.Lock()
@@ -157,9 +157,9 @@ func TestLaterLook(t *testing.T) {
 				}
 			}
 			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look", "uses": []string{"kube"}}}}})
-		case in.Role == "mayor" && judged.Add(1) == 1:
+		case in.Kind == "mayor" && judged.Add(1) == 1:
 			return result(map[string]any{"verdict": "later", "after": "3s", "why": "the rollout is still going"})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "rolled out", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("seen", 0.9)
@@ -228,9 +228,9 @@ func TestSignalQueued(t *testing.T) {
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look"}}}})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "found it", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("seen", 0.9)
@@ -282,13 +282,13 @@ func TestLaterLookRefusesOtherConnections(t *testing.T) {
 	var plans, judged atomic.Int32
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			uses := map[int32]string{1: "kube"}[plans.Add(1)]
 			uses = cmp.Or(uses, "gh") // the look's plan reaches for a connection the first never used
 			return result(map[string]any{"plan": map[string]any{"goal": "g", "steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look", "uses": []string{uses}}}}})
-		case in.Role == "mayor" && judged.Add(1) == 1:
+		case in.Kind == "mayor" && judged.Add(1) == 1:
 			return result(map[string]any{"verdict": "later", "after": "2s", "why": "the rollout is still going"})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "rolled out", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("seen", 0.9)

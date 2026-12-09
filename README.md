@@ -121,7 +121,7 @@ takes `--help`.
 ```sh
 pw ask "why do pods in shop restart?"     # an investigation; the answer comes to your inbox
 pw watch propose crashloops.py            # trial a watch and ask for your approval
-pw now                                    # what needs you, trouble, what is running
+pw now                                    # what needs you, problems, what is running
 pw stop                                   # the kill switch: every agent stops now
 ```
 

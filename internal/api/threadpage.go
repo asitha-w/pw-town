@@ -10,7 +10,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/inbox"
 )
 
-// ThreadPage is what the View's Thread page shows: the Thread, its run trace, the work logs of its last
+// ThreadPage is what the Thread page shows: the Thread, its run trace, the work logs of its last
 // five investigations (newest first), its inbox rows and, for a watch's own Thread, its runs.
 func (s *Server) ThreadPage(ctx context.Context, id string) (client.ThreadPage, error) {
 	var p client.ThreadPage

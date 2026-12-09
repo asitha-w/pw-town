@@ -38,7 +38,7 @@ func answer(code int, body string) http.HandlerFunc {
 
 // A refusal (403) is exit 4 whichever command meets it.
 func TestForbiddenExits4(t *testing.T) {
-	for _, args := range [][]string{{"thread", "seen", "th-1"}, {"threads"}, {"plan", "ok", "ik1"}, {"inbox", "show", "rq-1"}, {"stop"}} {
+	for _, args := range [][]string{{"thread", "seen", "th-1"}, {"threads"}, {"plan", "ok", "ik1"}, {"inbox", "show", "item-1"}, {"stop"}} {
 		_, err := runPw(t, answer(http.StatusForbidden, `{"error": "not yours"}`), args...)
 		if exitCode(err) != ExitStopped {
 			t.Errorf("pw %s: %v (exit %d), want exit 4", strings.Join(args, " "), err, exitCode(err))

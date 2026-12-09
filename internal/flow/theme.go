@@ -146,7 +146,7 @@ func (c *Core) theme(ctx dbos.Context, in ThemeIn) (ThemeOut, error) {
 			}, dbos.WithStepName("task:"+task)); err != nil {
 				return err
 			}
-			h, err := dbos.Enqueue[StepOut](ctx, QueueStaff, WfAgent, StepIn{Task: task, Role: "theme", Prompt: themePrompt(b),
+			h, err := dbos.Enqueue[StepOut](ctx, QueueStaff, WfAgent, StepIn{Task: task, Kind: "theme", Prompt: themePrompt(b),
 				Profile: "theme", Settings: c.capped(c.Town.AgentSettings("theme"))}, dbos.WithEnqueueWorkflowID(task),
 				dbos.WithEnqueueTimeout(ThemeDeadline), dbos.WithEnqueueAttributes(attrs(WfAgent, "", map[string]any{"profile": "theme"})))
 			if err != nil {

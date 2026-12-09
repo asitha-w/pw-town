@@ -19,11 +19,11 @@ func TestReplayKeepsStartSettings(t *testing.T) {
 	ctx := context.Background()
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		switch {
-		case in.Role == "mayor" && promptKind(in.Prompt) == ":plan":
+		case in.Kind == "mayor" && promptKind(in.Prompt) == ":plan":
 			return flow.StepOut{Outcome: "result", Result: json.RawMessage(`{"plan": {"goal": "g", "steps": [{"id": "A", "do": "agent", "prompt": "look"}]}}`)}
-		case in.Role == "mayor" && n == 0:
+		case in.Kind == "mayor" && n == 0:
 			return result(map[string]any{"verdict": "more", "why": "w", "steps": []map[string]any{{"id": "D", "do": "agent", "prompt": "events"}}})
-		case in.Role == "mayor":
+		case in.Kind == "mayor":
 			return result(map[string]any{"verdict": "answer", "answer": "it was D", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
 		return finding("pods are fine", 0.9)

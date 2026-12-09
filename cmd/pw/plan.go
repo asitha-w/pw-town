@@ -1,6 +1,6 @@
 package main
 
-// Your session's commands on investigations: pw ask, pw plan submit|ok|stop, pw answer.
+// Your session's commands on investigations: pw ask, pw plan submit|ok, pw answer.
 
 import (
 	"fmt"
@@ -34,13 +34,6 @@ func newPlan() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return planText(cmd, args[0], "ok", "the round runs: "+args[0])
-		},
-	}, &cobra.Command{
-		Use:   "stop <inv>",
-		Short: "End an investigation that waits for a plan or for your ok on the Mayor's next round",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return planText(cmd, args[0], "stop", "stopped: "+args[0])
 		},
 	})
 	return p

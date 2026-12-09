@@ -18,7 +18,7 @@ const (
 
 // Halt says why no new agent work may start: HaltKill while the town is stopped (pw stop),
 // HaltSpend when today's spend (UTC) of the town, or of the watch the work is for, has reached its
-// limit (the Town Hall and pw now show that as the problem spend-over). "" lets the work start.
+// limit (the page and pw now show that as the problem spend-over). "" lets the work start.
 func (c *Core) Halt(ctx context.Context, q inbox.Q, watch string) (string, error) {
 	var stopped bool
 	var town, wday float64
