@@ -1,6 +1,6 @@
 package plan
 
-// These are the task-specific parts of a prompt; how
+// These are the parts of a prompt that are a step's own; how
 // to work, the pw commands and how to submit are in the worker and Mayor skills.
 
 import (
@@ -62,7 +62,7 @@ type Brief struct {
 	Work, Key, Title, Summary, Goal string
 	Nodes                           []string
 	Known                           string   // describe text of the nodes, as workers get it
-	Said                            []string // what the overseer said to the Work (pw work again, pw work say), oldest first
+	Said                            []string // what the overseer said to the Work (pw again, pw say), oldest first
 	Town                            string   // TownOffer: the Mayor has no town.yaml to read
 	Playbook                        string   // the playbook that matches the goal best, in full
 	Finding                         string   // a watch's Work: the finding it is about (key, summary, details)

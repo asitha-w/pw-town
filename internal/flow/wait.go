@@ -7,7 +7,7 @@ package flow
 // (waits.go) holds the open waits for the page and the reply path.
 //
 // News for a Work goes to it under the message name news: what its watch saw of its finding, and
-// what the overseer said to it (pw work say). DBOS's Recv listens on one name at a time, so a Work
+// what the overseer said to it (pw say). DBOS's Recv listens on one name at a time, so a Work
 // waiting on wait-<n> would not hear it: the sender also sends a nudge (a Reply from news) under the
 // open wait's name, read from the event, and the Work reads the news itself. The Work reads its
 // news once more right after it opens a wait, so news sent before the event was set is read too.
@@ -54,7 +54,7 @@ type Reply struct {
 const (
 	NewsStill = "still" // the watch printed it again
 	NewsGone  = "gone"  // the watch no longer prints it
-	NewsSaid  = "said"  // the overseer said something to the Work (pw work say): Summary is the words
+	NewsSaid  = "said"  // the overseer said something to the Work (pw say): Summary is the words
 )
 
 // News is what a watch's run says about a Work's finding, or what the overseer said to the Work.

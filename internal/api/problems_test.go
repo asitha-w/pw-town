@@ -61,14 +61,14 @@ func TestProblems(t *testing.T) {
 	if i := got["connection-failing connection:kube"]; i.Class != "overseer" || i.Fix != "! pw connection login kube" {
 		t.Errorf("connection row %+v", i)
 	}
-	// a Work whose workflow DBOS will not resume is named, and pw work stop ends it
-	if i, ok := got["work-dead work:work-1"]; !ok || i.Fix != "pw work stop work-1" {
+	// a Work whose workflow DBOS will not resume is named, and pw end ends it
+	if i, ok := got["work-dead work:work-1"]; !ok || i.Fix != "pw end work-1" {
 		t.Errorf("dead Work: %+v %v", i, ok)
 	}
 	if err := post(ctx, l.session, "/v1/work/work-1/stop", map[string]string{}, nil); err != nil {
 		t.Errorf("stop a Work past its recovery attempts: %v", err)
 	}
 	if _, ok := ids()["work-dead work:work-1"]; ok {
-		t.Error("the dead Work is still reported after pw work stop")
+		t.Error("the dead Work is still reported after pw end")
 	}
 }

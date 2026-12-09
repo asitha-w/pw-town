@@ -163,6 +163,18 @@ type HITL struct {
 // Duration is a Go duration that also takes days ("7d").
 type Duration time.Duration
 
+// Every is a duration as a person writes it: 6h, 1h30m, 90s, never 6h0m0s.
+func Every(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = s[:len(s)-2]
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = s[:len(s)-2]
+	}
+	return s
+}
+
 func ParseDuration(s string) (time.Duration, error) {
 	if d, ok := strings.CutSuffix(s, "d"); ok {
 		n, err := strconv.Atoi(d)

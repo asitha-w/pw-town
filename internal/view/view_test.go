@@ -278,7 +278,7 @@ func TestInboxAndHeader(t *testing.T) {
 	if !strings.Contains(header, `id="town-stopped"`) || !strings.Contains(header, "<code>pw start</code>") {
 		t.Errorf("no stop banner in the header: %s", header)
 	}
-	for _, want := range []string{`<b class="badge b-decide">item-4</b>`, `<code>pw reply item-4 yes</code>`, `<code>pw reply item-4 no</code>`,
+	for _, want := range []string{`<details class="item" data-k="it/item-4" open>`, `<b class="badge b-decide">item-4</b>`, `<code>pw reply item-4 yes</code>`, `<code>pw reply item-4 no</code>`,
 		`<a href="https://github.com/acme/shop/issues/12" target="_blank" rel="noopener noreferrer">acme/shop#12</a>`,
 		`<a href="https://example.com/x" target="_blank" rel="noopener noreferrer">https://example.com/x</a>`, `<a href="/work/work_a1">work-7</a>`} {
 		if !strings.Contains(inbox, want) {
@@ -297,11 +297,11 @@ func TestActivity(t *testing.T) {
 	f.h.Works = []client.WorkRow{{ID: "work-7", Ref: "work_a1", Title: "The shop is slow", Theme: "pods", Phase: "running", Round: 2, SpentUSD: 0.42, StartedAt: at,
 		Said: []client.Said{{Text: "look at the cache first", At: at}}, Runs: []client.RunRow{{ID: "run-12", Step: "logs", Profile: "deep", Status: "running", Turns: 5, Last: "kubectl get pods", Started: at}}}}
 	f.h.Schedules = []client.Schedule{{ID: "watch-3", Name: "pods", Kind: "watch", Every: "5m", State: "active", Next: at, LiveWorks: 1,
-		Controls: []client.Control{{Name: "pause", Cmd: "pw watch pause pods"}}}, {Name: "nightly", Kind: "job", State: "paused"}}
+		Controls: []client.Control{client.DefControl("pause", "watch-3", "watch", "pods")}}, {Name: "nightly", Kind: "job", State: "paused"}}
 	_, b := get(t, New(f, "home").Handler(), "/townhall/part/activity")
 	for _, want := range []string{`<td><b>the Doctor</b></td><td>health checks, no AI</td><td><span class="wstate active">● yes</span>`, `<span class="wstate paused">❚❚ no</span>`,
 		`<b class="sid">work-7</b> The shop is slow`, "round 2 · $0.42", `<b class="sid">run-12</b>`, "<code>kubectl get pods</code>", "look at the cache first",
-		`<code>pw watch pause pods</code>`, `nightly <span class="muted">job</span>`, "not while paused", `<a href="/work/work_a1">Open work-7</a>`} {
+		`<code>pw pause watch-3</code>`, `nightly <span class="muted">job</span>`, "not while paused", `<a href="/work/work_a1">Open work-7</a>`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("Activity lacks %q", want)
 		}
@@ -338,7 +338,7 @@ func TestWorkPage(t *testing.T) {
 		Record: &client.Finished{Record: "record-812", Outcome: "answered", Rounds: 2, CostUSD: 1.5, At: at}}
 	_, b = get(t, New(f, "home").Handler(), "/work/work-7")
 	for _, want := range []string{"How it ended", "<b>answered</b>", "record-812", `<a href="/?node=work%2fwork-7#knowledge">work/work-7</a>`, "Its runs are no longer kept",
-		`<code>pw work again work-7 "what was wrong"</code>`} {
+		`<code>pw again work-7 "what was wrong"</code>`, `<code>pw show work-7</code>`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the finished Work page lacks %q", want)
 		}

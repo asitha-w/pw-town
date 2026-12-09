@@ -200,7 +200,7 @@ func (s *Server) question(w http.ResponseWriter, r *http.Request) {
 
 // runProgress is POST /v1/runs/{id}/progress (runner): {turns, cost_usd, last, at}, kept on its
 // Work's row; {} when nothing changed. The answer is the run's state: a runner whose run is no
-// longer pending (pw work stop or pw stop cancelled it) kills it.
+// longer pending (pw end or pw stop cancelled it) kills it.
 func (s *Server) runProgress(w http.ResponseWriter, r *http.Request) {
 	var in map[string]any
 	if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
@@ -230,7 +230,7 @@ type Usage struct {
 	TokensIn  int64   `json:"tokens_in"`
 	TokensOut int64   `json:"tokens_out"`
 	// Tools is how many times the run called each tool (Bash, Read, an MCP tool, ...): kept on its
-	// task (progress.tools) until its agent record takes it as measures.
+	// Work's row (progress.tools) until its agent record takes it as measures.
 	Tools map[string]int `json:"tools,omitempty"`
 }
 

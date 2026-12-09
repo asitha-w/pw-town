@@ -67,7 +67,7 @@ func ParseJob(text string, c *Config) (Job, error) {
 	case j.Every < JobMinEvery || j.Every > JobMaxEvery:
 		return j, fmt.Errorf("`# every:` is %s to %s", JobMinEvery, JobMaxEvery)
 	case !role:
-		return j, fmt.Errorf("`# role:` names one of the town's roles (pw role list), not %q", j.Role)
+		return j, fmt.Errorf("`# role:` names one of the town's roles (pw list role), not %q", j.Role)
 	case j.Goal == "" || len(j.Goal) > 4000:
 		return j, fmt.Errorf("the goal after the header is 1 to 4000 characters")
 	}

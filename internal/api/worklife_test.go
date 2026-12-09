@@ -287,7 +287,7 @@ func TestWorkLife(t *testing.T) {
 	}
 }
 
-// workPage checks a finished Work as the page and pw work log read it: found by its id, with its
+// workPage checks a finished Work as the page and pw show read it: found by its id, with its
 // record, its knowledge node, its runs from DBOS with what each was given and its steps, and its
 // story with the overseer's reply; the page renders it.
 func workPage(t *testing.T, l *liveTown, short, ref string) {

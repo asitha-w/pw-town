@@ -87,7 +87,7 @@ func runAs(cmd *cobra.Command, dir string, cfg *town.Config, connection string, 
 	case connection == "" && len(found) > 1:
 		return client.Call{}, exitErr(ExitError, "more than one %s connection (%s): pass --connection", argv[0], strings.Join(found, ", "))
 	case cfg.Connections[connection].Tool != argv[0]:
-		return client.Call{}, exitErr(ExitError, "the town has no %s connection %s (pw connection list)", argv[0], connection)
+		return client.Call{}, exitErr(ExitError, "the town has no %s connection %s (pw list connection)", argv[0], connection)
 	}
 	c := client.Call{ID: NewCallID(), Connection: connection, Tool: argv[0], Argv: argv[1:], Reason: reason}
 	ran := client.RanCommand{ID: c.ID, Command: strings.Join(argv, " "), Connection: connection, Reason: reason}

@@ -16,7 +16,7 @@ the core. */}}
   {{with $w.Said}}<h2>What you said to it</h2><ul class="lane">{{range .}}<li><span class="muted">{{day .At}}</span> {{links .Text}}</li>{{end}}</ul>{{end}}
   {{with .Record}}<h2>How it ended</h2><p class="asked"><b>{{.Outcome}}</b>{{with .Reason}} ({{.}}){{end}} · {{day .At}} · {{.Rounds}} rounds · ${{printf "%.2f" .CostUSD}} · {{.Record}}</p>{{end}}
   {{with .Node}}<h2>What it learned</h2><p class="asked">Its knowledge node: <a href="/?node={{.}}#knowledge">{{.}}</a></p>{{with $.P.NodeText}}<pre class="quote raw">{{links .}}</pre>{{end}}{{end}}
-  <p class="label">In your session: <code>pw work log {{or $w.ID $w.Ref}}</code>{{if .Live}} · <code>pw work say {{$w.ID}} "…"</code> · <code>pw work stop {{$w.ID}}</code>{{else}} · <code>pw work again {{or $w.ID $w.Ref}} "what was wrong"</code>{{end}}</p>
+  <p class="label">In your session: <code>pw show {{or $w.ID $w.Ref}}</code>{{if .Live}} · <code>pw say {{$w.ID}} "…"</code> · <code>pw end {{$w.ID}}</code>{{else}} · <code>pw again {{or $w.ID $w.Ref}} "what was wrong"</code>{{end}}</p>
 </section>
 
 <section class="card" id="story"><h2>Story <span class="muted">(in the order it happened)</span></h2>
@@ -41,7 +41,7 @@ the core. */}}
   {{with .Calls}}<details class="run" data-k="c/{{len .}}"><summary>Its tool calls ({{len .}})</summary>
   <table><tr><th>When</th><th>Command</th><th>Connection</th><th>Exit</th><th>Output</th></tr>
   {{range .}}<tr><td class="muted">{{clock .At}}</td><td><code>{{.Command}}</code>{{if .Refused}} <span class="sev-broken">stopped by its never list</span>{{end}}</td><td>{{or .Connection "-"}}</td><td>{{.Exit}}</td><td><pre class="quote">{{.Output}}</pre></td></tr>{{end}}</table></details>{{end}}
-  {{if .ID}}<p class="label">In your session: <code>pw work given {{.ID}}</code></p>{{end}}
+  {{if .ID}}<p class="label">In your session: <code>pw show {{.ID}}</code></p>{{end}}
 </details>{{else}}<p class="muted">{{if .Pruned}}Its runs are no longer kept.{{else}}No run yet.{{end}}</p>{{end}}
 </section>
 {{end}}{{template "bottom" .}}{{end}}

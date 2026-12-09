@@ -60,8 +60,14 @@ func newRunner() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&name, "name", "", "the runner's name in town.yaml")
 	cmd.MarkFlagRequired("name")
-	cmd.AddCommand(&cobra.Command{
-		Use: "restart <name>", Short: "Restart a local runner (its launchd/systemd service, or its process)",
+	return cmd
+}
+
+// newRestartRunner is pw config restart-runner: a local runner restarted, beside the other commands
+// that change the town's runners.
+func newRestartRunner() *cobra.Command {
+	return &cobra.Command{
+		Use: "restart-runner <name>", Short: "Restart a local runner (its launchd/systemd service, or its process)",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, c, err := loadTown()
@@ -80,6 +86,5 @@ func newRunner() *cobra.Command {
 			fmt.Fprintf(cmd.OutOrStdout(), "restarted local runner %s\n", r.Name)
 			return nil
 		},
-	})
-	return cmd
+	}
 }

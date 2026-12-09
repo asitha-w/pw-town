@@ -62,7 +62,7 @@ type WorkIn struct {
 	Notify  string `json:"notify,omitempty"`
 	// Quiet: the finding needs no worker (respond: false); the overseer is told, nobody plans.
 	Quiet bool `json:"quiet,omitempty"`
-	// Again: the overseer sent a finished Work of this key back (pw work again).
+	// Again: the overseer sent a finished Work of this key back (pw again).
 	Again *Again `json:"again,omitempty"`
 }
 
@@ -180,7 +180,7 @@ type works struct {
 	parks   map[string]plan.Park // parked steps: their worker's question waits for the Mayor
 	ks      map[string]int       // continuations run of each step
 	killed  map[string]int       // runs of each step the kill switch cancelled: not an attempt
-	said    []string             // what the overseer said to the Work (pw work again's words, then pw work say)
+	said    []string             // what the overseer said to the Work (pw again's words, then pw say)
 	heard   int                  // said messages read
 	turns   int
 	qa      []plan.Exchange
@@ -441,12 +441,12 @@ func (w *works) ruleAnswer() string {
 
 // answer ends the Work with its answer. One that asks the overseer to act (approval, merge or
 // direction) waits for them to say it is done, or for its finding to go, first; or for them to send
-// it back (again, pw work again): then it returns true and the Work works another round, with what
+// it back (again, pw again): then it returns true and the Work works another round, with what
 // they said and without its done rule.
 func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, bool, error) {
 	w.setState("", map[string]any{"answer": runes.Cut(text, 4000, ""), "by": by})
 	if action != "" && action != "none" {
-		r, _, err := w.ask(text+"\n\nReply done when it is done, or again with what is wrong (pw work again).", []string{"done", "again"}, 30*24*time.Hour)
+		r, _, err := w.ask(text+"\n\nReply done when it is done, or again with what is wrong (pw again).", []string{"done", "again"}, 30*24*time.Hour)
 		if err != nil {
 			return WorkOut{}, false, err
 		}
@@ -591,7 +591,7 @@ func (w *works) savePlan() error {
 	return nil
 }
 
-// StopWork cancels a Work and the runs it has going (pw work stop), takes its waits out of the
+// StopWork cancels a Work and the runs it has going (pw end), takes its waits out of the
 // cache, and ends it: a record of kind work (stopped), its row deleted. What it learned so far is
 // in its runs' records; knowledge gets nothing from a Work that was stopped.
 func (c *Core) StopWork(ctx context.Context, id string) error {
@@ -623,7 +623,7 @@ func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []
 				'watch', nullif($7, ''))), jsonb_build_object('rounds', $8::int, 'cost_usd', `+Spent(`work = $3`)+`)
 			where exists (select 1 from town.work where id = $3)`, RecordWork, in.Key, id, out.Outcome, out.Reason, in.Source, in.Watch, rounds)
 		if err != nil || tag.RowsAffected() == 0 {
-			return err // ended already (pw work stop)
+			return err // ended already (pw end)
 		}
 		_, err = tx.Exec(ctx, `delete from town.work where id = $1`, id)
 		return err
@@ -654,10 +654,10 @@ func (w *works) hold(why string) (bool, error) {
 // Errors of Say and Again.
 var (
 	ErrNotLive = errors.New("no live Work of that id")
-	ErrBusy    = errors.New("the Work is working: say it with pw work say")
+	ErrBusy    = errors.New("the Work is working: say it with pw say")
 )
 
-// Say gives a live Work the overseer's words (pw work say): kept on its state (said) for a person
+// Say gives a live Work the overseer's words (pw say): kept on its state (said) for a person
 // to read, and sent to it as news, which it reads before its next round and while it waits; the
 // Mayor reads them from its next turn on.
 func (c *Core) Say(ctx context.Context, id, words string) error {
@@ -669,7 +669,7 @@ func (c *Core) Say(ctx context.Context, id, words string) error {
 	return SendNews(c.F.Ctx, id, News{State: NewsSaid, Summary: runes.Cut(words, 2000, "")})
 }
 
-// Again sends a Work back with what was wrong (pw work again) and returns the Work that works on
+// Again sends a Work back with what was wrong (pw again) and returns the Work that works on
 // it. A live Work waiting on done (its answer asked the overseer to act) gets the words and the
 // reply again, and works another round; another live Work is busy (ErrBusy). A finished one starts
 // a new Work on its key, one generation on, whose Mayor reads the finished Work's knowledge node

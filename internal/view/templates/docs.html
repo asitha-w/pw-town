@@ -300,7 +300,7 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>watch-3</code>, <code>job-1</code>, <code>role-2</code></td><td>a watch, a job, a role</td></tr>
 <tr><td><code>connection-3</code></td><td>a connection's agreement: a new agreement is a new id</td></tr>
 <tr><td><code>record-812</code></td><td>a record, by its own number</td></tr></table>
-<p><code>pw id &lt;id&gt;</code> says what an id names. Upkeep lets go of the ids of Works, runs and items whose workflow DBOS no longer keeps.</p>
+<p><code>pw show &lt;id&gt;</code> shows what an id names. Upkeep lets go of the ids of Works, runs and items whose workflow DBOS no longer keeps.</p>
 {{end}}
 
 {{define "doc-record"}}
@@ -324,7 +324,7 @@ knowledge types, its watches and its connections), as data. */}}
 <li><b>Rounds.</b> The plan's ready steps run together as runs, child workflows of the Work. The Mayor judges each round: an answer, another round, a question for you, or later (the Work sleeps and judges again).</li>
 <li><b>Waits.</b> When it needs you it opens a wait: an item in your inbox (next page).</li>
 <li><b>Finish.</b> What it learned goes into its knowledge node <code>work/work-7</code>, linked to the systems it concerned. Its row is deleted; its record of kind work stays, and DBOS keeps its runs for <code>limits.history_days</code>.</li></ol>
-<p>You steer a live Work with <code>pw work say work-7 "…"</code> (it reads your words before its next round) and end it with <code>pw work stop work-7</code>. A mistake in its work is never fixed by hand: tell it with <code>pw work again work-7 "what was wrong"</code>, and a new Work on the same key reads the old one's knowledge and your words first.</p>
+<p><code>pw show work-7</code> shows a Work's state and its story. You steer a live Work with <code>pw say work-7 "…"</code> (it reads your words before its next round) and end it for good with <code>pw end work-7</code>. A mistake in its work is never fixed by hand: tell it with <code>pw again work-7 "what was wrong"</code>, and a new Work on the same key reads the old one's knowledge and your words first.</p>
 <p><code>pw stop</code> holds every Work where it is and kills the runs going; <code>pw start</code> lets them go on.</p>
 {{end}}
 
@@ -343,12 +343,12 @@ knowledge types, its watches and its connections), as data. */}}
 <p>A role is a kind of worker you describe: what it does, the connections it uses, its model. The Mayor picks a role for a step when it plans; a playbook says how the town did a job before. Your own instructions for the Mayor are the role named <code>mayor</code>.</p>
 {{range .Ref.Roles}}<details data-k="role/{{.Name}}"><summary><b class="sid">{{.Short}}</b> <b>{{.Name}}</b> v{{.Version}} · {{.About}}</summary><pre class="quote">{{.Body}}</pre></details>
 {{else}}<p class="muted">The town has no role.</p>{{end}}
-<p><code>pw role show &lt;name&gt;</code>, <code>pw role set &lt;file&gt;</code>, <code>pw role retire &lt;name&gt;</code>.</p>
+<p><code>pw show role-2 &gt; role.md</code> prints a role as its file; <code>pw define role.md</code> sets it, live at once; <code>pw retire role-2</code> retires it.</p>
 {{end}}
 
 {{define "doc-watches"}}
 <p>A watch is a small script, no AI, that runs on its schedule on a runner and prints findings. Each new finding starts a Work; a finding printed again is news to its Work; a finding no longer printed ends its Work as gone. More new findings in one run than <code>findings.flood</code> start one flood Work.</p>
-<p>A watch is proposed (<code>pw watch propose &lt;file&gt;</code>), tried once, and runs only after you approve it (<code>pw watch approve &lt;name&gt;</code>). A job is a goal and a role on a schedule, approved the same way. After three failed runs in a row a watch backs off.</p>
+<p>A watch is proposed and tried once (<code>pw define &lt;file&gt;</code>), and runs only after you approve it: its proposal is an item in your inbox, <code>pw reply item-5 approve</code> (or <code>reject</code>). A job is a goal and a role on a schedule, proposed and approved the same way. <code>pw pause</code>, <code>pw resume</code> and <code>pw fire</code> take a watch's or a job's id. After three failed runs in a row a watch backs off.</p>
 <table><tr><th>Id</th><th>Watch</th><th>State</th><th>Every</th><th>Output</th><th>Connections</th></tr>
 {{range .Ref.Watches}}<tr><td><b class="sid">{{.Short}}</b></td><td>{{.Name}} v{{.Version}}</td><td>{{.State}}</td><td>{{printf "%.0f" .EveryMin}}m</td><td>{{.Output}}</td><td>{{or .Connections "every read-only login"}}</td></tr>
 {{else}}<tr><td colspan="6" class="muted">No watch yet.</td></tr>{{end}}</table>
@@ -374,16 +374,44 @@ knowledge types, its watches and its connections), as data. */}}
 {{end}}
 
 {{define "doc-cli"}}
+<p>Every command that names a thing takes its id (<code>work-7</code>, <code>watch-3</code>, <code>item-4</code>); a watch's, job's or role's name works too where only one of them has it.</p>
+<h3>Every day</h3>
 <table><tr><th>Command</th><th>What it does</th></tr>
-<tr><td><code>pw now</code></td><td>What needs you, trouble, what is running and the live Works.</td></tr>
-<tr><td><code>pw status</code>, <code>pw view</code></td><td>The town in one line; the page's link.</td></tr>
-<tr><td><code>pw inbox</code>, <code>pw reply &lt;item&gt; …</code></td><td>The open waits; answer one.</td></tr>
-<tr><td><code>pw ask "…"</code></td><td>Start a Work on your question.</td></tr>
-<tr><td><code>pw work list|log|show|given|say|again|stop</code></td><td>The live Works; a Work's story and state; what a run was given; steer one.</td></tr>
-<tr><td><code>pw watch …</code>, <code>pw job …</code></td><td>Propose, try, approve, fire, pause, resume; <code>pw watch runs &lt;watch&gt;</code>.</td></tr>
-<tr><td><code>pw know …</code></td><td>Find, describe, write, dump and load knowledge.</td></tr>
-<tr><td><code>pw role …</code>, <code>pw connection …</code>, <code>pw config …</code></td><td>Roles, connections, town.yaml.</td></tr>
-<tr><td><code>pw stop</code>, <code>pw start</code>, <code>pw doctor</code></td><td>The kill switch; the health check.</td></tr></table>
+<tr><td><code>pw now</code></td><td>What needs you with the exact replies, trouble, what is running, the live Works, and the page's link. <code>--line</code>: the town in one line.</td></tr>
+<tr><td><code>pw inbox</code></td><td>The open waits: each item, its question and the replies it takes.</td></tr>
+<tr><td><code>pw reply item-4 &lt;option or words&gt;</code></td><td>Answer one. A proposed watch or job is approved or rejected here: <code>pw reply item-5 approve</code>.</td></tr>
+<tr><td><code>pw ask "…"</code></td><td>Start a Work on your question; prints its id.</td></tr>
+<tr><td><code>pw show &lt;id&gt;</code></td><td>Anything with an id: a Work's state and story (<code>--given</code>: what each run was given), a run, a watch or job with its versions, schedule and runs, a role as its file, an item, a connection, a record.</td></tr>
+<tr><td><code>pw say work-7 "…"</code></td><td>Tell a live Work something; it reads it before its next round.</td></tr>
+<tr><td><code>pw again work-7 "what was wrong"</code></td><td>Send a Work back: a finished one starts again on its key, reading what it learned and your words first.</td></tr>
+<tr><td><code>pw end work-7</code></td><td>End one Work for good: its runs are killed, its waits leave the inbox, no knowledge is written.</td></tr>
+<tr><td><code>pw stop</code>, <code>pw start</code></td><td>The kill switch: stop holds every Work and kills the runs going; start lets them go on.</td></tr></table>
+<h3>Watches, jobs and roles</h3>
+<table><tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>pw define &lt;file&gt;</code></td><td>Propose a watch (tried once) or a job, or set a role; the file says which. A proposal waits for <code>pw reply &lt;item&gt; approve</code>.</td></tr>
+<tr><td><code>pw list [watch|job|role|work|connection]</code></td><td>Each kind by id, or all of them grouped.</td></tr>
+<tr><td><code>pw pause watch-3 --reason "…"</code>, <code>pw resume watch-3</code></td><td>Stop and start a watch's or a job's schedule.</td></tr>
+<tr><td><code>pw fire job-1</code></td><td>Fire a watch's or a job's schedule now, as at a tick.</td></tr>
+<tr><td><code>pw retire role-2</code></td><td>Retire a role: no new step may name it.</td></tr></table>
+<h3>Knowledge</h3>
+<table><tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>pw know find "…"</code>, <code>pw know describe</code>, <code>pw know get</code>, <code>pw know logs</code></td><td>Find nodes; one node in a screen, as JSON, its log.</td></tr>
+<tr><td><code>pw know new</code>, <code>pw know set</code>, <code>pw know state</code>, <code>pw know log</code>, <code>pw know decide</code>, <code>pw know context</code></td><td>Write a node, its fields, where it stands, a log line, a decision, a finding with its depth elsewhere.</td></tr>
+<tr><td><code>pw know link</code>, <code>pw know unlink</code>, <code>pw know block</code>, <code>pw know unblock</code></td><td>Edges between nodes; work waiting on work.</td></tr>
+<tr><td><code>pw know fold</code></td><td>Fold work nodes into a digest.</td></tr>
+<tr><td><code>pw know import</code>, <code>pw know dump</code>, <code>pw know load</code></td><td>Read a Markdown bundle; move knowledge between towns.</td></tr></table>
+<h3>The town itself</h3>
+<table><tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>pw init</code>, <code>pw up</code>, <code>pw down</code></td><td>Make this folder a town; start it; stop it (data stays).</td></tr>
+<tr><td><code>pw doctor</code></td><td>The health check: this machine, the town, each connection.</td></tr>
+<tr><td><code>pw config get</code>, <code>pw config set</code>, <code>pw config validate</code>, <code>pw config diff</code>, <code>pw config apply</code></td><td>Read, change, check and apply <code>town.yaml</code>.</td></tr>
+<tr><td><code>pw config add-runner</code>, <code>pw config restart-runner</code></td><td>Add a runner; restart a local one.</td></tr>
+<tr><td><code>pw connection add</code>, <code>pw connection login</code>, <code>pw connection check</code></td><td>Give the town a login (kube, gcx; az, gh) and check them. <code>pw list connection</code> lists them.</td></tr>
+<tr><td><code>pw secret claude</code></td><td>Store the Claude token the town's agents use.</td></tr>
+<tr><td><code>pw x kubectl …</code></td><td>Run one command as a connection of the town, recorded.</td></tr>
+<tr><td><code>pw clear</code></td><td>Clear the town's work; what you set up stays.</td></tr>
+<tr><td><code>pw skill install</code>, <code>pw version</code></td><td>The /pw skill for every folder; this pw's version.</td></tr></table>
+<p class="muted">Agents and the town's own processes run <code>pw result</code>, <code>pw question</code>, <code>pw core</code> and <code>pw runner</code>; help does not list them.</p>
 {{end}}
 
 {{define "doc-glossary"}}

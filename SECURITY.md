@@ -8,7 +8,7 @@ container. The workers runner in a container takes the Mayor's turns and has no 
 
 ## The page
 
-The core serves the town's page, read-only, at the address `pw view` prints:
+The core serves the town's page, read-only, at the address `pw up` and `pw now` print:
 
 - It is bound to `127.0.0.1`, and has no login.
 - It answers only to this machine's names (`127.0.0.1`, `localhost`, `::1`) by the request's Host

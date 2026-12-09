@@ -87,7 +87,7 @@ func newConfig() *cobra.Command {
 			}
 			return nil
 		},
-	}, newApply())
+	}, newApply(), newRestartRunner())
 	return cfg
 }
 

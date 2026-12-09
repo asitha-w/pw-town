@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/town"
 )
 
 // TestWatches: a watch's script and what its runs do. Its pw x kubectl is recorded as the run's
@@ -20,7 +23,8 @@ import (
 // its Work, a failed run changes nothing, and a burst becomes one flood Work. Three failures in a
 // row back the watch off and a tick in backoff runs nothing; a paused watch runs nothing and its
 // Works wait on. A proposal waits for the overseer: a new version withdraws the older one's, an
-// approval makes it active, a rejection rejected.
+// approval makes it active, a rejection rejected; through the CLI, pw define proposes and tries a
+// watch and pw reply <item> approve makes it active.
 func TestWatches(t *testing.T) {
 	l := startLiveTown(t)
 	ctx, pool := context.Background(), l.srv.Pool
@@ -196,6 +200,36 @@ func TestWatches(t *testing.T) {
 		})
 		if n := records(t, l, `kind = 'control' and ((name = 'reject' and run = 'watch:noise') or (name = 'approve' and run = 'watch:quiet')) and labels->>'outcome' = 'done'`); n != 2 {
 			t.Fatalf("control records of the rejection and the approval: %d", n)
+		}
+	})
+
+	t.Run("pw define, then pw reply approve", func(t *testing.T) {
+		dir := t.TempDir()
+		tok, _ := town.ReadSecret(l.dir, town.TokenFile("session"))
+		pw := func(args ...string) string {
+			t.Helper()
+			c := exec.Command(pwBinary(t), args...)
+			c.Dir, c.Env = dir, append(os.Environ(), "PW_TOKEN="+tok, "PW_CORE_URL="+l.url)
+			out, err := c.CombinedOutput()
+			if err != nil {
+				t.Fatalf("pw %v: %v\n%s", args, err, out)
+			}
+			return string(out)
+		}
+		os.WriteFile(filepath.Join(dir, "cli.sh"), []byte("#!/bin/sh\n# pw-watch: cli\n# every: 5m\necho\n"), 0o644)
+		out := pw("define", "cli.sh")
+		m := regexp.MustCompile(`approval asked: pw reply (item-[0-9]+) approve`).FindStringSubmatch(out)
+		if !regexp.MustCompile(`proposed watch-[0-9]+ \(watch cli\) v1\ntrying it once\.\.\.\nok, nothing found`).MatchString(out) || m == nil {
+			t.Fatalf("pw define:\n%s", out)
+		}
+		if out := pw("reply", m[1], "approve"); out != "replied to "+m[1]+"\n" {
+			t.Fatalf("pw reply: %q", out)
+		}
+		eventually(t, 30*time.Second, "cli is active", func() bool {
+			return strings.Contains(pw("list", "watch"), " cli ") && strings.Contains(pw("show", "cli"), "v1   active")
+		})
+		if out := pw("show", "cli"); !strings.Contains(out, "active · every 5m") {
+			t.Fatalf("pw show cli:\n%s", out)
 		}
 	})
 }

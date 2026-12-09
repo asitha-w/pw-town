@@ -38,7 +38,7 @@ var Catalogue = map[string]Kind{
 	"queue-unserved":     {"core", "broken", "safe", "pw config apply"},
 	"queue-backed-up":    {"core", "degraded", "safe", "pw config set runners.<n>.count <k>"},
 	"workflow-stuck":     {"core", "degraded", "safe", "pw down, then pw up"},
-	"work-dead":          {"core", "degraded", "safe", "pw work stop <work>"},
+	"work-dead":          {"core", "degraded", "safe", "pw end <work>"},
 	"waits-differ":       {"core", "degraded", "safe", "none: the cache now holds what DBOS holds"},
 	"connection-failing": {"core", "broken", "overseer", "pw connection login <name>"},
 	"claude-auth":        {"core", "broken", "overseer", "pw secret claude"},
@@ -46,7 +46,7 @@ var Catalogue = map[string]Kind{
 	"spend-near":         {"core", "note", "safe", "none"},
 	"spend-over":         {"core", "degraded", "safe", "pw config set limits..."},
 	"town-stopped":       {"core", "degraded", "safe", "pw start"},
-	"watch-failing":      {"core", "degraded", "safe", "pw watch show <name>"},
+	"watch-failing":      {"core", "degraded", "safe", "pw show <watch>"},
 	"disk-low":           {"CLI", "degraded", "safe", "free disk space"},
 }
 
@@ -144,7 +144,7 @@ func CheckLocal(dir string, c *Config, h Health) []Problem {
 	for _, r := range c.Runners {
 		if r.Where == "local" && !c.LocalAlive(dir, r) {
 			out = append(out, NewProblem("local-runner-dead", "runner:"+r.Name, "Local runner "+r.Name+" is not running",
-				"no live process or service", "pw runner restart "+r.Name))
+				"no live process or service", "pw config restart-runner "+r.Name))
 		}
 	}
 	if i := DiskProblem(dir); i != nil {

@@ -2,14 +2,10 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"fmt"
-	"net/http"
-	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/doctor"
 	"github.com/asitha-w/pw-town/internal/runner"
 	"github.com/asitha-w/pw-town/internal/town"
@@ -43,42 +39,6 @@ func newDoctor() *cobra.Command {
 			townErr := printHealth(out, section(report.Lines, "town"))
 			fmt.Fprintln(out, "\nConnections")
 			return cmp.Or(printHealth(out, section(report.Lines, "connection")), townErr)
-		},
-	}
-}
-
-// fetchStatus is "<name> · <n> need you · <m> Works live · <today's spend>" from the Town Hall,
-// or "<name> · town down".
-func fetchStatus(ctx context.Context, c *town.Config) string {
-	var h client.Hall
-	cl, err := coreClient()
-	if err == nil {
-		_, err = cl.Do(ctx, http.MethodGet, "/v1/townhall", nil, &h)
-	}
-	if err != nil {
-		return c.Name + " · town down"
-	}
-	stopped := ""
-	if h.Town.Stop != nil {
-		stopped = " · STOPPED"
-	}
-	return fmt.Sprintf("%s · %d need you · %d Works live · %s%s", c.Name, h.Town.NeedYou, h.Town.Works, h.Town.Spend(), stopped)
-}
-
-func newStatus() *cobra.Command {
-	return &cobra.Command{
-		Use:   "status",
-		Short: "The town in one line: what needs you, the Works live and today's spend",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, c, err := loadTown()
-			if err != nil {
-				return err
-			}
-			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
-			defer cancel()
-			fmt.Fprintln(cmd.OutOrStdout(), fetchStatus(ctx, c))
-			return nil
 		},
 	}
 }

@@ -1,6 +1,8 @@
 package client
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"time"
@@ -21,7 +23,7 @@ type Hall struct {
 	Kept      int        `json:"kept_days"` // limits.history_days: how long DBOS keeps a finished Work's runs
 }
 
-// TownLine is the header, pw status and the top of pw now.
+// TownLine is the header and the top of pw now (all of pw now --line).
 type TownLine struct {
 	Name     string   `json:"name"`
 	Health   string   `json:"health"` // running | degraded | broken | stopped
@@ -40,7 +42,7 @@ type TownLine struct {
 // spend line does not print it (town.yaml cannot leave limits.town_day_usd unset).
 const NoDayLimitUSD = 1000
 
-// Spend is today's use as the header, pw now and pw status say it, only what the runs reported:
+// Spend is today's use as the header and pw now say it, only what the runs reported:
 // the cost against the limit when they reported a cost, runs and tokens when they reported none.
 func (t TownLine) Spend() string {
 	switch {
@@ -125,7 +127,7 @@ type WorkNews struct {
 	Run     string `json:"run,omitempty"`
 }
 
-// Said is what the overseer said to a Work (pw work say).
+// Said is what the overseer said to a Work (pw say).
 type Said struct {
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
@@ -217,6 +219,25 @@ type WorkPage struct {
 	Pruned   bool        `json:"pruned,omitempty"` // DBOS no longer holds the Work's workflow
 }
 
+// RunPage is GET /v1/runs/{id}: one agent run and the Work (work-7) it is a run of.
+type RunPage struct {
+	Work string `json:"work"`
+	Run  RunRow `json:"run"`
+}
+
+// Record is GET /v1/records/{id}: one record of town.record, its body masked.
+type Record struct {
+	ID       string          `json:"id"` // record-812
+	At       time.Time       `json:"at"`
+	Kind     string          `json:"kind"`
+	Name     string          `json:"name"`
+	Work     string          `json:"work,omitempty"` // work-7, or its workflow id once the id is gone
+	Run      string          `json:"run,omitempty"`  // run-12, or the workflow it happened in
+	Labels   json.RawMessage `json:"labels"`
+	Measures json.RawMessage `json:"measures"`
+	Body     json.RawMessage `json:"body"`
+}
+
 // StoryLine is one thing that happened to a Work, in the order it happened: What is a word from
 // code (start, unit names, asked, replied, said, finished); Text is data, masked.
 type StoryLine struct {
@@ -245,7 +266,7 @@ type Schedule struct {
 	Controls  []Control  `json:"controls,omitempty"`
 }
 
-// Paused is the record of a pause (pw watch|job pause): when, and the reason given, if any.
+// Paused is the record of a pause (pw pause): when, and the reason given, if any.
 type Paused struct {
 	At   time.Time `json:"at"`
 	Note string    `json:"note,omitempty"`
@@ -354,9 +375,10 @@ type Control struct {
 	Path string `json:"path"` // POST
 }
 
-// DefControl is fire, pause or resume of a watch's or a job's schedule.
-func DefControl(verb, kind, name string) Control {
-	return Control{verb, "pw " + kind + " " + verb + " " + name, "/v1/defs/" + kind + "/" + url.PathEscape(name) + "/" + verb}
+// DefControl is fire, pause or resume of a watch's or a job's schedule; the command names it by its
+// id (watch-3), or by its name when it has none.
+func DefControl(verb, id, kind, name string) Control {
+	return Control{verb, "pw " + verb + " " + cmp.Or(id, name), "/v1/defs/" + kind + "/" + url.PathEscape(name) + "/" + verb}
 }
 
 // Trends is the Trends tab: figures from town.record by day and by week, each with the one SQL
@@ -397,7 +419,7 @@ type TrendLeft struct {
 	Needs  string `json:"needs"`
 }
 
-// WatchRun is one run of a watch, from its record of kind watch (pw watch runs): Output and Error
+// WatchRun is one run of a watch, from its record of kind watch (pw show <watch>): Output and Error
 // are what the script printed, masked, as data.
 type WatchRun struct {
 	ID       string    `json:"id"`  // record-812

@@ -13,8 +13,8 @@ pw connection add kube --context kind-pw-sample
 pw up
 pw connection check
 pw x kubectl get pods -A
-pw ask "How many pods are running, by namespace?"   # then: pw work log <the id it prints>
-pw watch propose <repo>/test/e2e/watches/crashloops.py && pw watch approve crashloops
+pw ask "How many pods are running, by namespace?"   # then: pw show <the id it prints>
+pw define <repo>/test/e2e/watches/crashloops.py   # then: pw reply <the item it prints> approve
 sh test/e2e/sample/break.sh frontend-oom     # a Work starts within about two minutes
 ```
 

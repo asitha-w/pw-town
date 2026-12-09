@@ -5,47 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
-	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/runner"
 )
-
-func newConnectionList() *cobra.Command {
-	var all, asJSON bool
-	cmd := &cobra.Command{
-		Use:   "list [--all]",
-		Short: "Each connection by id (connection-3): what it reaches, its health, its agreement and the commands run under it",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			var conns []client.Connection
-			if err := do(cmd, http.MethodGet, "/v1/connections", nil, &conns); err != nil {
-				return err
-			}
-			if asJSON {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(conns)
-			}
-			for _, c := range conns {
-				if c.State != "active" && !all {
-					continue
-				}
-				health := "not checked yet (pw doctor)"
-				if c.Health != nil {
-					health = healthWord(*c.Health) + " · " + c.Health.Detail
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%-4s %-8s %s · %s · %s · %d commands, %d stopped in 7 days\n     health: %s\n     agreed: %s\n     never:  %s\n",
-					c.ID, c.State, cmp.Or(c.Label, c.Target, c.Name), c.Name, c.Tool, c.Calls7d, c.Refused7d, health, c.Agreement, strings.Join(c.Never, "; "))
-			}
-			return nil
-		},
-	}
-	cmd.Flags().BoolVar(&all, "all", false, "also the revoked agreements")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
-	return cmd
-}
 
 func newConnectionCheck() *cobra.Command {
 	var asJSON bool
@@ -65,7 +30,7 @@ func newConnectionCheck() *cobra.Command {
 			}
 			if len(args) == 1 {
 				if _, ok := cfg.Connections[args[0]]; !ok {
-					return exitErr(ExitError, "no connection named %s (pw connection list)", args[0])
+					return exitErr(ExitError, "no connection named %s (pw list connection)", args[0])
 				}
 			}
 			core, _ := coreClient() // the town may be down: the checks still run

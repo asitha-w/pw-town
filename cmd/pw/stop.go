@@ -16,7 +16,7 @@ func newStop() *cobra.Command {
 		Short: "The kill switch: stop all agents now (runs are killed, no new run starts, watch ticks pause)",
 		Long: "Every agent run is cancelled and its claude killed within seconds; no new run starts and watch ticks are\n" +
 			"skipped. The Works stay: each holds where it is and goes on after pw start, running again the steps whose\n" +
-			"runs were killed. To end one Work: pw work stop. Your own pw x calls still work unless --all.",
+			"runs were killed. To end one Work for good: pw end. Your own pw x calls still work unless --all.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var out map[string]any
@@ -50,7 +50,7 @@ func newClear() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clear [--yes]",
 		Short: "Clear the town's work: every Work is stopped and the inbox emptied. Knowledge, roles, agreements, watches and settings stay",
-		Long: "Stops every Work (as pw work stop: its record stays, it writes no knowledge), so its waits leave the inbox;\n" +
+		Long: "Stops every Work (as pw end: its record stays, it writes no knowledge), so its waits leave the inbox;\n" +
 			"clears each watch's backoff and the ids of Works, runs and items. A finding that still holds starts a Work\n" +
 			"again at its watch's next run. Town knowledge, roles, agreements, watches, settings and town.record are not\n" +
 			"touched. Without --yes it only says what would go. With --yes the town must be stopped first (pw stop).",

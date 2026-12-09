@@ -60,7 +60,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 }
 
 // clear is POST /v1/clear (your session): the town's work state goes, what you set up stays. Gone:
-// the Works (each stopped as pw work stop does: its record stays), each watch's backoff, and the ids
+// the Works (each ended as pw end does: its record stays), each watch's backoff, and the ids
 // of Works, runs and items. Kept: Town knowledge, roles, agreements, watches and their versions, settings,
 // town.record. Only while the town is stopped, so nothing is running; {"yes": false} only counts.
 func (s *Server) clear(w http.ResponseWriter, r *http.Request) {

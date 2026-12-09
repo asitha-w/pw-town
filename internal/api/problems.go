@@ -150,7 +150,7 @@ func checkRunners(ctx context.Context, s *Server) ([]town.Problem, error) {
 			}
 			fix := ""
 			if r.Where == "local" {
-				fix = "pw runner restart " + r.Name
+				fix = "pw config restart-runner " + r.Name
 			}
 			out = append(out, town.NewProblem("runner-missing", "runner:"+name, "Runner "+name+" is not seen", ev, fix))
 		}
@@ -202,7 +202,7 @@ func checkStuck(ctx context.Context, s *Server) ([]town.Problem, error) {
 }
 
 // checkDeadWorks finds a Work whose workflow DBOS will not resume: its row stays until it is
-// stopped (pw work stop).
+// stopped (pw end).
 func checkDeadWorks(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil || s.dbosCtx() == nil {
 		return nil, nil
@@ -228,7 +228,7 @@ func checkDeadWorks(ctx context.Context, s *Server) ([]town.Problem, error) {
 	var is []town.Problem
 	for _, o := range open {
 		if st, ok := dead[o.ID]; ok && len(is) < 20 {
-			is = append(is, town.NewProblem("work-dead", "work:"+o.Short, "Work "+o.Short+" stopped and was not finished", "workflow "+st, "pw work stop "+o.Short))
+			is = append(is, town.NewProblem("work-dead", "work:"+o.Short, "Work "+o.Short+" stopped and was not finished", "workflow "+st, "pw end "+o.Short))
 		}
 	}
 	return is, err
@@ -324,14 +324,14 @@ func checkWatches(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	return problemRows(ctx, s, `select d.name, (d.live->>'failures')::int, coalesce((select r.body->>'error' from town.record r
+	return problemRows(ctx, s, `select d.name, coalesce(town.id_of('watch', d.name), d.name), (d.live->>'failures')::int, coalesce((select r.body->>'error' from town.record r
 		where r.kind = $1 and r.name = d.name and r.labels->>'run' = 'tick' order by r.at desc, r.id desc limit 1), '') from town.defs d
 		where d.kind = 'watch' and d.state in ('active', 'paused') and (d.live->>'delay_s')::int > 0 order by d.name`,
 		func(r pgx.CollectableRow) (town.Problem, error) {
-			var name, e string
+			var name, id, e string
 			var n int
-			err := r.Scan(&name, &n, &e)
+			err := r.Scan(&name, &id, &n, &e)
 			return town.NewProblem("watch-failing", "watch:"+name, "Watch "+name+" is failing",
-				fmt.Sprintf("%d failures in a row: %s", n, firstLine(e)), "pw watch show "+name), err
+				fmt.Sprintf("%d failures in a row: %s", n, firstLine(e)), "pw show "+id), err
 		}, flow.RecordWatch)
 }

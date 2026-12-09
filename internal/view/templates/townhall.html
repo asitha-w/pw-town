@@ -49,7 +49,7 @@ the watch's text: data, its links made safe; the commands are the core's. Then t
 {{with .Problems "broken" "degraded"}}{{template "problems" .}}{{else}}<p class="muted">No problems.</p>{{end}}
 {{with .Problems "note"}}<details><summary>{{len .}} notes</summary>{{template "problems" .}}</details>{{end}}{{end}}
 
-{{define "item"}}<details class="item" data-k="it/{{.Item}}">
+{{define "item"}}<details class="item" data-k="it/{{.Item}}" open>
 <summary><span><b class="badge b-decide">{{.Item}}</b></span>
   <span class="t">{{links (headline .Question)}}</span>
   <span class="c">{{.WorkID}}</span>
@@ -124,7 +124,7 @@ the watch's text: data, its links made safe; the commands are the core's. Then t
 <div class="body">
   <div class="asked"><a href="/work/{{.Ref}}">Open {{or .ID .Record}}</a> · {{.Source}}{{with .Watch}} · watch {{.}}{{end}} · key {{.Key}} · {{.Record}}{{with .Reason}} · {{.}}{{end}}</div>
   {{with .Node}}<div class="asked">what it learned: <a href="?node={{.}}#knowledge">{{.}}</a></div>{{end}}
-  <div class="copybox"><code>pw work log {{or .ID .Ref}}</code> <button class="copy" type="button">copy</button></div>
+  <div class="copybox"><code>pw show {{or .ID .Record}}</code> <button class="copy" type="button">copy</button></div>
 </div></details>{{end}}</div>{{else}}<p class="muted">No Work has finished yet.</p>{{end}}{{end}}
 
 {{/* Definitions: every version of each watch and job; a body and a trial's output are data. */}}
@@ -135,7 +135,7 @@ the watch's text: data, its links made safe; the commands are the core's. Then t
 <td><span class="wstate {{if eq .State "active"}}active{{else if eq .State "paused"}}paused{{end}}">{{.State}}</span></td><td>{{.By}} · {{day .At}}</td><td>{{or .Trial "-"}}</td>
 <td>{{with .Proposal}}<b>{{.Item}}</b> waits on you{{range .Replies}}<br><code>{{.}}</code>{{end}}{{else}}<span class="muted">-</span>{{end}}</td></tr>
 <tr><td></td><td colspan="6"><details data-k="d/{{.Kind}}/{{.Name}}/{{.Version}}"><summary>its {{if eq .Kind "watch"}}script{{else}}file{{end}}, as written</summary><pre class="quote">{{.Body}}</pre></details></td></tr>
-{{else}}<tr><td colspan="7" class="muted">No watch or job yet. In your session: <code>pw watch propose &lt;file&gt;</code>.</td></tr>{{end}}</table>{{end}}
+{{else}}<tr><td colspan="7" class="muted">No watch or job yet. In your session: <code>pw define &lt;file&gt;</code>.</td></tr>{{end}}</table>{{end}}
 
 {{/* the Health tab: what the Doctor last saw, the core's problems, then the workflows that failed
 last and, folded, Workflows and queues: what DBOS holds. A check's detail and a failure's error may
@@ -210,9 +210,9 @@ text and a playbook's fields are written by the overseer and by agents: shown as
   {{if eq .Kind "mayor"}}{{$mine := false}}{{range $.Ref.Roles}}{{if eq .Name "mayor"}}{{$mine = true}}
   <div class="label">yours, the role mayor, version {{.Version}} (the Mayor reads it at every turn, before its own):</div><pre class="quote">{{.Body}}</pre>
   {{with .Older}}<details data-k="mayor-old"><summary>{{len .}} older version(s)</summary>{{range .}}<div class="label">v{{.Version}}</div><pre class="quote">{{.Body}}</pre>{{end}}</details>{{end}}{{end}}{{end}}
-  {{if not $mine}}<p class="muted">You have given the Mayor no instructions of your own. Write a role named <code>mayor</code> and store it with <code>pw role set</code>.</p>{{end}}
-  <div class="copybox"><code>pw role show mayor &gt; mayor.md</code> <button class="copy" type="button">copy</button></div>
-  <div class="copybox"><code>pw role set mayor.md</code> <button class="copy" type="button">copy</button></div>{{end}}
+  {{if not $mine}}<p class="muted">You have given the Mayor no instructions of your own. Write a role named <code>mayor</code> and store it with <code>pw define mayor.md</code>.</p>{{end}}
+  {{if $mine}}<div class="copybox"><code>pw show mayor &gt; mayor.md</code> <button class="copy" type="button">copy</button></div>
+  <div class="copybox"><code>pw define mayor.md</code> <button class="copy" type="button">copy</button></div>{{end}}{{end}}
   {{with .Skill}}<details data-k="skill/{{$k}}"><summary>its skill, built in, the same in every town</summary><pre class="quote tall">{{.}}</pre></details>{{else}}<p class="muted">No skill: its prompt carries all it is told.</p>{{end}}
 </article>{{end}}
 <h2>Roles ({{len .Ref.Roles}})</h2>
@@ -223,10 +223,11 @@ text and a playbook's fields are written by the overseer and by agents: shown as
   <div class="facts">last 7 days: <b>{{.Runs7d}}</b> workers{{with .LastRun}} · last {{day .}}{{end}}</div>
   <details data-k="role/{{.Name}}"><summary>instructions</summary><pre class="quote">{{.Body}}</pre></details>
   {{$n := .Name}}{{with .Older}}<details data-k="role-old/{{$n}}"><summary>{{len .}} older version(s)</summary>{{range .}}<div class="label">v{{.Version}}</div><pre class="quote">{{.Body}}</pre>{{end}}</details>{{end}}
+  <div class="label">change it, in your session or terminal: save it, edit it, define it</div>
+  <div class="copybox"><code>pw show {{or .Short .Name}} &gt; {{.Name}}.md</code> <button class="copy" type="button">copy</button></div>
+  <div class="copybox"><code>pw define {{.Name}}.md</code> <button class="copy" type="button">copy</button></div>
 </article>{{end}}{{else}}<p class="muted">The town has no role.</p>{{end}}
-<div class="label">change one, in your session or terminal</div>
-<div class="copybox"><code>pw role show &lt;name&gt; &gt; role.md</code> <button class="copy" type="button">copy</button></div>
-<div class="copybox"><code>pw role set role.md</code> <button class="copy" type="button">copy</button></div>{{end}}
+<p class="muted">A new role is a file that starts with <code># pw-role: &lt;name&gt;</code> and <code># about: &lt;one line&gt;</code>: <code>pw define role.md</code>.</p>{{end}}
 
 {{define "part-playbooks"}}<h2>Playbooks ({{len .Ref.Playbooks}})</h2>
 <p class="muted">A playbook says how the town does one job: when it applies, the goal, the agents to run and the decisions between them, the limits. It is written for the Mayor, which reads the one that matches before it plans and decides what each worker is given. The Mayor writes one when a job was done for the first time and corrects one that did not hold; those wait for you to read them.</p>

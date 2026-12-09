@@ -115,24 +115,26 @@ takes `--help`.
 
 | To | Commands |
 |---|---|
-| set up and run | `init`, `skill install`, `secret claude`, `connection add\|login\|list\|check`, `config get\|set\|validate\|diff\|apply\|add-runner`, `up`, `down`, `runner restart`, `doctor`, `stop`, `start`, `clear` |
-| see | `status`, `now`, `view`, `inbox`, `work list\|log\|show\|given`, `watch runs`, `know`, `id`, `version` |
-| work | `ask`, `reply`, `work say\|again\|stop`, `x`, `role`, `watch`, `job`, `know dump\|load` |
-| run by agents and the town itself | `result`, `question`, `core`, `runner` |
+| every day | `now` (`--line`: one line), `inbox`, `reply`, `ask`, `show`, `say`, `again`, `end`, `stop`, `start`, `know` |
+| watches, jobs and roles | `define`, `list`, `pause`, `resume`, `fire`, `retire` |
+| the town itself | `init`, `up`, `down`, `doctor`, `config get\|set\|validate\|diff\|apply\|add-runner\|restart-runner`, `connection add\|login\|check`, `secret claude`, `x`, `clear`, `skill install`, `version` |
+
+Agents and the town's own processes also run `result`, `question`, `core` and `runner`; help does
+not list them.
 
 ```sh
 pw ask "why do pods in shop restart?"     # a Work; prints its id (work-7)
-pw work log work-7                        # its story so far, in order
-pw watch propose crashloops.py            # trial a watch and ask for your approval
+pw show work-7                            # its state and its story so far, in order
+pw define crashloops.py                   # try a watch once and ask for your approval (pw reply item-5 approve)
 pw now                                    # what needs you, problems, what is running
 pw stop                                   # the kill switch: every agent stops now
 ```
 
 Ids are words and numbers: `work-7` a Work, `item-4` a wait in your inbox, `run-12` a run,
-`watch-3` a watch. `pw reply item-4 yes` answers a wait; `pw id <id>` says what one names. A mistake
-in the town's work is never fixed by hand: `pw work again work-7 "what was wrong"`.
+`watch-3` a watch. `pw reply item-4 yes` answers a wait; `pw show <id>` shows what one names. A mistake
+in the town's work is never fixed by hand: `pw again work-7 "what was wrong"`.
 
-The town's page (`pw view`) is read-only and bound to `127.0.0.1`. Its Documentation tab is the
+The town's page (its link is at the end of `pw now`) is read-only and bound to `127.0.0.1`. Its Documentation tab is the
 manual, written against the live town.
 
 ## Health

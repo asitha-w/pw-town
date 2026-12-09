@@ -111,7 +111,7 @@ func TestTownAndReport(t *testing.T) {
 			lines = append(lines, line)
 		}
 	}
-	if _, whole := byName["watches"]; whole || byName["watches: pods"].Severity != "degraded" || byName["watches: lag"].Fix != "pw watch show <name>" || !byName["runners"].OK {
+	if _, whole := byName["watches"]; whole || byName["watches: pods"].Severity != "degraded" || byName["watches: lag"].Fix != "pw show <watch>" || !byName["runners"].OK {
 		t.Fatalf("the town section: %+v", byName)
 	}
 	lines = append(lines, client.Health{Section: "connection", Name: "kube", OK: true, Repair: "repaired"})

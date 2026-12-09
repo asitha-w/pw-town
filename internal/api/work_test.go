@@ -161,7 +161,7 @@ func workState(t *testing.T, l *liveTown, id string) map[string]any {
 // TestWorkEngine: what a Work does besides plan, run and answer, on one core. A worker's question
 // goes to the Mayor, who answers it or sends it on to the overseer. The overseer says something to a
 // running and to a waiting Work, sends an answer back, and sends a finished Work again. pw stop holds
-// the Works and kills their runs; pw start lets them go on; pw work stop ends one. The spend limits
+// the Works and kills their runs; pw start lets them go on; pw end ends one. The spend limits
 // open the more | stop wait. Every control leaves a record.
 func TestWorkEngine(t *testing.T) {
 	l := startLiveTown(t)
@@ -336,7 +336,7 @@ func TestWorkEngine(t *testing.T) {
 		}
 	})
 
-	t.Run("pw stop holds the Works and pw start lets them go on; pw work stop ends one", func(t *testing.T) {
+	t.Run("pw stop holds the Works and pw start lets them go on; pw end ends one", func(t *testing.T) {
 		held, _ := ask(t, l, "[s:held] slow pods")
 		eventually(t, 30*time.Second, "step A runs", func() bool { _, _, runs := scenes["held"].seen(); return len(runs) == 1 })
 		if err := post(ctx, l.session, "/v1/stop", map[string]bool{"all": false}, nil); err != nil {

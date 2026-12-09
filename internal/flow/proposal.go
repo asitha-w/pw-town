@@ -3,7 +3,7 @@ package flow
 // A proposal: a watch (after a good trial) or a job waits for the overseer's approval. It is a
 // short workflow that waits through WaitForPerson and applies the answer with Core.Decide, which
 // the API sets (the definition's state, its schedule). Its id names the version, so one version
-// has one proposal; pw watch approve and pw job approve answer it as a reply would.
+// has one proposal; pw reply <item> approve or reject answers it.
 
 import (
 	"context"

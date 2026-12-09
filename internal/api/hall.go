@@ -1,6 +1,6 @@
 package api
 
-// The Town Hall: what needs the overseer and what runs now, for the page, pw now and pw status
+// The Town Hall: what needs the overseer and what runs now, for the page and pw now
 // (GET /v1/townhall). The inbox is the core's cache of open waits; the Works are their rows; the
 // schedules are town.defs and town.record; nothing here reads a DBOS table.
 
@@ -250,7 +250,7 @@ func (s *Server) schedules(ctx context.Context) ([]client.Schedule, error) {
 			every = w.Every
 		}
 		_, every = flow.Cron(every)
-		sc.Every = strings.TrimSuffix(strings.TrimSuffix(every.String(), "0s"), "0m")
+		sc.Every = town.Every(every)
 		if x.Error != nil {
 			sc.LastError = masked(runes.Cut(*x.Error, 300, "…"))
 		}
@@ -271,9 +271,9 @@ func (s *Server) schedules(ctx context.Context) ([]client.Schedule, error) {
 					sc.Next = flow.NextTick(every, after.Add(-time.Nanosecond))
 				}
 			}
-			sc.Controls = []client.Control{client.DefControl("fire", x.Kind, x.Name), client.DefControl("pause", x.Kind, x.Name)}
+			sc.Controls = []client.Control{client.DefControl("fire", x.ID, x.Kind, x.Name), client.DefControl("pause", x.ID, x.Kind, x.Name)}
 		} else {
-			sc.Controls = []client.Control{client.DefControl("resume", x.Kind, x.Name)}
+			sc.Controls = []client.Control{client.DefControl("resume", x.ID, x.Kind, x.Name)}
 		}
 		out = append(out, sc)
 	}

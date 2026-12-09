@@ -106,7 +106,7 @@ func newConnection() *cobra.Command {
 		},
 	}
 	login.Flags().StringVar(&name, "name", "", "the connection's name (default az or gh)")
-	conn.AddCommand(add, login, newConnectionList(), newConnectionCheck())
+	conn.AddCommand(add, login, newConnectionCheck())
 	return conn
 }
 
@@ -119,7 +119,7 @@ func saveConnection(cmd *cobra.Command, dir string, c *town.Config, name string)
 	if err != nil {
 		who = "check failed: " + who
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "Connection %s added (%s), with the default agreement (pw connection list). Now: pw config apply\n", name, who)
+	fmt.Fprintf(cmd.OutOrStdout(), "Connection %s added (%s), with the default agreement. Now: pw config apply; pw list connection then shows it by id\n", name, who)
 	return nil
 }
 

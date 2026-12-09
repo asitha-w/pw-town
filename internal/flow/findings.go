@@ -19,6 +19,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/runes"
+	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/asitha-w/pw-town/internal/watch"
 )
 
@@ -208,5 +209,5 @@ func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, fin
 // approvalBody is what the overseer reads before approving a watch: the load and the trial.
 func approvalBody(name string, s *watch.Spec, res ApplyOut, output string) string {
 	return fmt.Sprintf("Approve the watch %s? It runs every %s (%.0f runs an hour), timeout %s, output %s. Trial: %d findings.\n%s",
-		name, s.Every, s.CallsPerHour(), s.Timeout, s.Output, res.Findings, runes.Cut(output, 2000, ""))
+		name, town.Every(s.Every), s.CallsPerHour(), s.Timeout, s.Output, res.Findings, runes.Cut(output, 2000, ""))
 }

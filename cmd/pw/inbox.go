@@ -31,7 +31,7 @@ func newAsk() *cobra.Command {
 			if err := do(cmd, http.MethodPost, "/v1/work", body, &x); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s\nfollow it: pw work list; its questions: pw inbox\n", x.ID)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s\nfollow it: pw show %s; its questions: pw inbox\n", x.ID, x.ID)
 			return nil
 		},
 	}

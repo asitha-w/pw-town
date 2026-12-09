@@ -22,6 +22,7 @@ import (
 // Def is one version of a definition: proposed by the Mayor, activated only by
 // the overseer's approval, versioned by name.
 type Def struct {
+	ID         string          `json:"id"` // watch-3: one id for all its versions
 	Kind       string          `json:"kind"`
 	Name       string          `json:"name"`
 	Version    int             `json:"version"`
@@ -35,14 +36,14 @@ type Def struct {
 }
 
 // defCols are a Def's columns from town.defs d; its trial is its version's newest trial record.
-const defCols = `kind, name, version, body, doc, state, (select jsonb_build_object('run', r.run, 'ok', r.labels->>'outcome' = 'ok',
+const defCols = `coalesce(town.id_of(kind, name), ''), kind, name, version, body, doc, state, (select jsonb_build_object('run', r.run, 'ok', r.labels->>'outcome' = 'ok',
 	'findings', r.measures->'findings', 'output', r.body->'output', 'error', r.body->'error', 'at', r.at) from town.record r where r.kind = 'watch'
 	and r.name = d.name and r.labels->>'run' = 'trial' and r.labels->>'version' = d.version::text order by r.id desc limit 1),
 	by, at, (live->>'approved_at')::timestamptz`
 
 func scanDef(row pgx.Row) (Def, error) {
 	var d Def
-	err := row.Scan(&d.Kind, &d.Name, &d.Version, &d.Body, &d.Doc, &d.State, &d.Trial, &d.By, &d.At, &d.ApprovedAt)
+	err := row.Scan(&d.ID, &d.Kind, &d.Name, &d.Version, &d.Body, &d.Doc, &d.State, &d.Trial, &d.By, &d.At, &d.ApprovedAt)
 	return d, err
 }
 
@@ -65,7 +66,7 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		var j town.Job
 		j, err = town.ParseJob(in.Body, s.Town)
 		spec, name = j, j.Name
-		ask = fmt.Sprintf("Approve the job %s? Every %s a Work (key job/%s) has a worker of role %s work on this goal:\n%s", j.Name, j.Every, j.Name, j.Role, j.Goal)
+		ask = fmt.Sprintf("Approve the job %s? Every %s a Work (key job/%s) has a worker of role %s work on this goal:\n%s", j.Name, town.Every(j.Every), j.Name, j.Role, j.Goal)
 	} else {
 		in.Kind = town.WatchKind
 		var ws *watch.Spec
@@ -246,8 +247,8 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 	}
 }
 
-// decide is Core.Decide: a proposal's answer. A version decided already (pw watch approve answered
-// it first) is no error.
+// decide is Core.Decide: a proposal's answer. A version decided already (its activate or reject route
+// answered it first) is no error.
 func (s *Server) decide(ctx context.Context, kind, name string, version int, approve bool) error {
 	state := map[bool]string{true: "active", false: "rejected"}[approve]
 	_, err := s.changeDef(ctx, kind, name, version, []string{"proposed"}, state, approve)
@@ -331,7 +332,7 @@ func (s *Server) defTrial(w http.ResponseWriter, r *http.Request) {
 		var v int
 		if err := s.Pool.QueryRow(ctx, `select version from town.defs where kind = 'watch' and name = $1 and state = 'proposed'
 			order by version desc limit 1`, name).Scan(&v); err != nil {
-			fail(w, http.StatusConflict, "no proposed version of "+name+" (pw watch propose <file>)")
+			fail(w, http.StatusConflict, "no proposed version of "+name+" (pw define <file>)")
 			return
 		}
 		id, err := s.Core.StartWatch(flow.WatchTickIn{Name: name, Kind: "trial", Version: v})

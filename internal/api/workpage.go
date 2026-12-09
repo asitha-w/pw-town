@@ -1,6 +1,6 @@
 package api
 
-// One Work, live or finished (GET /v1/work/{id}: the page's Work page, pw work log and show): its
+// One Work, live or finished (GET /v1/work/{id}: the page's Work page and pw show): its
 // row while it lives; its record of kind work and its knowledge node once it ended; its runs from
 // DBOS (ListWorkflows by parent) with what each was given, found and did, while DBOS keeps them;
 // their costs and tool calls from town.record; and its story in order.
@@ -285,7 +285,7 @@ func (s *Server) story(ctx context.Context, p client.WorkPage, steps []dbos.Step
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 
-// watchRuns is GET /v1/defs/watch/{name}/runs (pw watch runs): a watch's runs, newest first, from
+// watchRuns is GET /v1/defs/watch/{name}/runs (pw show <watch>): a watch's runs, newest first, from
 // its records of kind watch; what the script printed is masked.
 func (s *Server) watchRuns(w http.ResponseWriter, r *http.Request) {
 	rs, err := collect[client.WatchRun](r.Context(), s, `select 'record-' || id, coalesce(run, ''), coalesce(labels->>'run', ''), at,

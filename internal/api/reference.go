@@ -54,7 +54,7 @@ func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) 
 			{Who: "Workers", Model: c.AgentSettings("worker").Model, Set: "pw config set agents.worker.model <model>"}}
 		for _, role := range r.Roles {
 			if role.Model != "" {
-				r.Agents = append(r.Agents, client.RefAgent{Who: "Workers with role " + role.Name, Model: role.Model, Set: "# model: in the role's file, then pw role set"})
+				r.Agents = append(r.Agents, client.RefAgent{Who: "Workers with role " + role.Name, Model: role.Model, Set: "# model: in the role's file, then pw define"})
 			}
 		}
 	}
