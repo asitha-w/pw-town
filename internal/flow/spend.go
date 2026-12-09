@@ -24,8 +24,7 @@ func (c *Core) Halt(ctx context.Context, q inbox.Q, watch string) (string, error
 	var town, wday float64
 	var day string
 	err := q.QueryRow(ctx, `select exists (select 1 from town.settings where key = 'stopped'),
-		coalesce((select sum(cost_usd) from town.usage where at >= date_trunc('day', now(), 'UTC')), 0)::float8,
-		coalesce((select sum(cost_usd) from town.usage where watch = $1 and at >= date_trunc('day', now(), 'UTC')), 0)::float8,
+		`+Spent(Today)+`, `+Spent(`labels->>'watch' = $1 and `+Today)+`,
 		to_char(now() at time zone 'utc', 'YYYY-MM-DD')`, watch).Scan(&stopped, &town, &wday, &day)
 	if err != nil || stopped {
 		return map[bool]string{true: HaltKill}[stopped], err

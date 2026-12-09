@@ -1,7 +1,7 @@
 package api
 
 // GET /v1/investigations/{id}: the work log of one investigation (pw work log), read from the
-// tables that hold each part, in time order. Nothing here is written twice.
+// tables that hold each part and from town.record, in time order. Nothing here is written twice.
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
@@ -84,7 +85,7 @@ func (s *Server) workLog(ctx context.Context, id string) (WorkLog, error) {
 	})
 	if err == nil {
 		err = q(`select t.id, coalesce(t.profile, ''), t.state, coalesce(t.fail_reason, ''), coalesce(t.result::text, ''), t.started_at,
-			coalesce((select sum(cost_usd) from town.usage u where u.ref = t.id), 0)::float8 from town.tasks t where t.investigation = $1`,
+			`+flow.Spent(`run = t.id`)+` from town.tasks t where t.investigation = $1`,
 			func(scan func(...any) error) error {
 				var e WorkEntry
 				var profile, state, why, res string
@@ -100,22 +101,23 @@ func (s *Server) workLog(ctx context.Context, id string) (WorkLog, error) {
 			})
 	}
 	if err == nil {
-		err = q(`select c.id, c.asked_by, coalesce(c.tool, ''), coalesce(c.argv, '[]'), c.decision,
-			coalesce(c.rule, ''), c.exit_code, c.started_at from town.tool_calls c where c.asked_by in
-			(select id from town.tasks where investigation = $1) or c.asked_by like $1 || '.%'`, func(scan func(...any) error) error {
-			var e WorkEntry
-			var tool, decision, rule string
-			var argv []string
-			var exit *int
-			err := scan(&e.Ref, &e.By, &tool, &argv, &decision, &rule, &exit, &e.At)
-			e.Kind = "call"
-			e.Text = strings.TrimSpace(fmt.Sprintf("%s %s: %s %s", tool, strings.Join(argv, " "), decision, rule))
-			if exit != nil {
-				e.Text += fmt.Sprintf(" (exit %d)", *exit)
-			}
-			add(e)
-			return err
-		})
+		err = q(`select coalesce(c.labels->>'call', ''), c.run, coalesce(c.body->>'tool', c.labels->>'tool'), coalesce(c.body->'argv', '[]'),
+			case when c.labels->>'refused' = 'yes' then 'refused' else 'allowed' end, coalesce(c.body->>'rule', ''), (c.body->>'exit_code')::int, c.at
+			from town.record c where c.kind = '`+flow.RecordCall+`' and (c.run in (select id from town.tasks where investigation = $1) or c.run like $1 || '.%')`,
+			func(scan func(...any) error) error {
+				var e WorkEntry
+				var tool, decision, rule string
+				var argv []string
+				var exit *int
+				err := scan(&e.Ref, &e.By, &tool, &argv, &decision, &rule, &exit, &e.At)
+				e.Kind = "call" // what the command said is shown masked, as a shown prompt is
+				e.Text = masked(strings.TrimSpace(fmt.Sprintf("%s %s: %s %s", tool, strings.Join(argv, " "), decision, rule)))
+				if exit != nil {
+					e.Text += fmt.Sprintf(" (exit %d)", *exit)
+				}
+				add(e)
+				return err
+			})
 	}
 	if err == nil {
 		err = q(`select id, kind, title, author, state, created_at, reply, replied_by, replied_at from town.inbox where subject = 'inv:' || $1

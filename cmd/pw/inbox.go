@@ -46,7 +46,7 @@ func age(t time.Time) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// line is one row: `N7 direction-shop-12 direction 12m "<Thread or title>"`, then what it asks,
+// line is one row: `item-7 direction-shop-12 direction 12m "<Thread or title>"`, then what it asks,
 // the pull request of a merge and the command that answers it, each on a line of its own.
 func (r inboxRow) line() string {
 	s := fmt.Sprintf("%s%s %s %s %q", tag(r.Short), r.ID, r.Kind, age(r.CreatedAt), clean(cmp.Or(r.About, r.Title), 110))

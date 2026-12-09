@@ -46,18 +46,19 @@ func (s *Server) callRecord(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	decision, rule := "allowed", ""
+	rule := ""
 	if in.Never != "" {
-		decision, rule = "refused", "never: "+in.Never
+		rule = "never: " + in.Never
 	}
-	argv, _ := json.Marshal(words[1:])
-	// the call, and its telemetry record (names only) when the call is new
-	if _, err := s.Pool.Exec(ctx, `with c as (insert into town.tool_calls (id, asked_by, asked_kind, connection, tool, argv, reason, decision, rule, exit_code, stdout, stderr, started_at)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''), $10, $11, $12, now()) on conflict (id) do nothing returning *)
-		insert into town.telemetry (kind, name, run, labels) select $13, asked_kind, asked_by, jsonb_strip_nulls(jsonb_build_object('connection', connection,
-			'tool', `+flow.CallTool+`, 'refused', case when decision = 'refused' then 'yes' else 'no' end)) from c`,
-		in.ID, by, kind, connection, path.Base(words[0]), argv, reason, decision, rule, in.ExitCode, runes.Cut(in.Stdout, 64<<10, "…"),
-		runes.Cut(in.Stderr, 16<<10, "…"), flow.TelemetryCall); err != nil {
+	body, _ := json.Marshal(map[string]any{"tool": path.Base(words[0]), "argv": words[1:], "reason": reason, "rule": rule, "exit_code": in.ExitCode,
+		"stdout": runes.Cut(in.Stdout, 64<<10, "…"), "stderr": runes.Cut(in.Stderr, 16<<10, "…")})
+	// the call's record, once per call id (the hook may report a call again); its labels carry the
+	// agreement in force (town.connections.id) and the names the Trends count by
+	if _, err := s.Pool.Exec(ctx, `insert into town.record (kind, name, run, labels, body)
+		select $1, $2, $3, jsonb_strip_nulls(jsonb_build_object('call', $6::text, 'connection', $4::text, 'agreement',
+			(select id from town.connections c where c.name = $4 and c.state = 'active'), 'tool', case when $5 in ('kubectl', 'az', 'gh', 'git', 'gcx') then $5 else 'other' end, 'refused', $7::text)), $8
+		where not exists (select 1 from town.record where kind = $1 and run = $3 and labels->>'call' = $6)`,
+		flow.RecordCall, kind, by, connection, path.Base(words[0]), in.ID, map[bool]string{true: "yes", false: "no"}[in.Never != ""], body); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}

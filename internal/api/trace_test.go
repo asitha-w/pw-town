@@ -23,7 +23,7 @@ import (
 
 // traceMatches fails unless a trace holds exactly the given workflows, each under its DBOS parent
 // (one level deeper), each with every step DBOS recorded for it once, and its units in the order
-// of their town.telemetry records.
+// of their town.record records.
 func traceMatches(t *testing.T, l *liveTown, tr client.Trace, ids []string) {
 	t.Helper()
 	ctx, d := context.Background(), l.srv.Core.F.Ctx
@@ -50,7 +50,7 @@ func traceMatches(t *testing.T, l *liveTown, tr client.Trace, ids []string) {
 			}
 		}
 		var want []string
-		rows, _ := l.srv.Pool.Query(ctx, `select name from town.telemetry where run = $1 order by (measures->>'steps_from')::int`, row.ID)
+		rows, _ := l.srv.Pool.Query(ctx, `select name from town.record where kind = 'unit' and run = $1 order by (measures->>'steps_from')::int`, row.ID)
 		for rows.Next() {
 			var x string
 			rows.Scan(&x)
@@ -125,7 +125,7 @@ func TestTraceFinished(t *testing.T) {
 		t.Fatalf("given: %q, kept %d days", kinds, p.Trace.Kept)
 	}
 	var tools string
-	l.srv.Pool.QueryRow(ctx, `select string_agg(key || '=' || value, ' ' order by key) from town.telemetry, jsonb_each_text(measures)
+	l.srv.Pool.QueryRow(ctx, `select string_agg(key || '=' || value, ' ' order by key) from town.record, jsonb_each_text(measures)
 		where kind = 'unit' and name = 'agent' and labels->>'role' = 'worker' and run = $1 and key like 'tool:%'`, inv).Scan(&tools)
 	if tools != "tool:Bash=2 tool:Read=1" {
 		t.Fatalf("the worker's record counts tools %q", tools)
@@ -250,12 +250,12 @@ func TestTraceRunning(t *testing.T) {
 func scheduleFire(t *testing.T, l *liveTown, name string) {
 	t.Helper()
 	var late int64
-	if err := l.srv.Pool.QueryRow(context.Background(), `select (measures->>'late_ms')::bigint from town.telemetry where name = $1 and labels->>'watch' = $2
+	if err := l.srv.Pool.QueryRow(context.Background(), `select (measures->>'late_ms')::bigint from town.record where name = $1 and labels->>'watch' = $2
 		and run <> 'old' order by id desc limit 1`, flow.UnitFire, name).Scan(&late); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.srv.Pool.Exec(context.Background(), `insert into town.telemetry (kind, name, at, run, labels, measures) values ($1, $2,
-		now() - interval '3 days', 'old', jsonb_build_object('watch', $3::text), '{"late_ms": 7}')`, flow.TelemetryUnit, flow.UnitFire, name); err != nil {
+	if _, err := l.srv.Pool.Exec(context.Background(), `insert into town.record (kind, name, at, run, labels, measures) values ($1, $2,
+		now() - interval '3 days', 'old', jsonb_build_object('watch', $3::text), '{"late_ms": 7}')`, flow.RecordUnit, flow.UnitFire, name); err != nil {
 		t.Fatal(err)
 	}
 	lane, err := l.srv.watchLane(context.Background())

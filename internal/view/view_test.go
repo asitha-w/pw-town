@@ -368,18 +368,18 @@ func TestLinks(t *testing.T) {
 
 // TestActivityAndHeader: the stopped banner is the header's, so it shows on every tab; Activity
 // has the residents and one table of everything on a schedule, with the late figure and the
-// commands; an inbox row opens with its short id, then its Thread and what it asks.
+// commands; an inbox row opens with its id, then its Thread and what it asks.
 func TestActivityAndHeader(t *testing.T) {
 	var f fakeSource
 	at := time.Now()
 	f.th.Town.Stop = &client.Stopped{By: "session", Since: at}
 	late := int64(1500)
-	f.th.Watches.Next = []client.NextRun{{Name: "pods", Kind: "watch", Short: "W1", State: "active", EveryMin: 5, At: at, LateMs: &late,
+	f.th.Watches.Next = []client.NextRun{{Name: "pods", Kind: "watch", Short: "watch-1", State: "active", EveryMin: 5, At: at, LateMs: &late,
 		Controls: []client.Control{{Name: "pause", Cmd: "pw watch pause pods"}}},
 		{Name: "nightly", Kind: "job", State: "paused", Cron: "0 0 2 * * *"}, {Name: "town:upkeep", Kind: "upkeep", State: "active", Cron: "CRON_TZ=UTC 0 30 3 * * *", At: at}}
 	f.th.Residents = []client.Resident{{Name: "Doctor", What: "no AI", Starts: "every hour", When: "within the hour after its last round"},
 		{Name: "Theme filer", What: "haiku", Starts: "a Thread opening", Last: &at, Result: "result, filed 2 of 2", When: "when a Thread opens"}}
-	f.th.Attention = []client.Attention{{ID: "direction-shop-12", Short: "N7", Key: "inbox:direction:question", Severity: "blocked", Kind: "direction",
+	f.th.Attention = []client.Attention{{ID: "direction-shop-12", Short: "item-7", Key: "inbox:direction:question", Severity: "blocked", Kind: "direction",
 		Subject: "inv:ik1", About: "The shop is slow, see acme/shop#12", Ask: "Restart the pods? " + hostiles[0], Command: `pw reply direction-shop-12 "<text>"`}}
 	h := New(f, "home").Handler()
 	_, header := get(t, h, "/townhall/part/header")
@@ -399,7 +399,7 @@ func TestActivityAndHeader(t *testing.T) {
 		t.Errorf("residents: %s", agents)
 	}
 	checkPage(t, "attention", strings.Replace(inbox, `href="https://github.com/acme/shop/issues/12"`, `href="#gh"`, 1)) // the one link out is the reference
-	if !regexp.MustCompile(`<span class="t"><b class="sid">N7</b> The shop is slow, see <a href="https://github.com/acme/shop/issues/12" target="_blank" rel="noopener noreferrer">acme/shop#12</a><span class="sub">Restart the pods\? &lt;script&gt;`).MatchString(inbox) ||
+	if !regexp.MustCompile(`<span class="t"><b class="sid">item-7</b> The shop is slow, see <a href="https://github.com/acme/shop/issues/12" target="_blank" rel="noopener noreferrer">acme/shop#12</a><span class="sub">Restart the pods\? &lt;script&gt;`).MatchString(inbox) ||
 		!strings.Contains(inbox, `<code>pw reply direction-shop-12 &#34;&lt;text&gt;&#34;</code>`) {
 		t.Errorf("the inbox row: %s", inbox)
 	}

@@ -1,6 +1,80 @@
 -- The town's own tables. Town knowledge is 0002.
 create schema town;
 
+-- enums: every value a kind column may hold, and every id the town has issued. The binary writes
+-- the allowed values at every start (store/enums.sql); town.held keeps a column to them.
+create table town.enums (
+  set   text not null,                -- 'record': the kinds of town.record; 'id': the kinds of id, and each id issued
+  value text not null,                -- a record kind ('call'), an id kind ('run') or an id issued ('run-12')
+  ref   text,                         -- an id issued: what it names (a task's id, a watch's name, ...)
+  doc   jsonb not null default '{}',  -- a record kind: {"body_days": 14}; an id kind: {"n": 12}, the last number issued
+  primary key (set, value));
+create index enums_ref on town.enums (ref) where set = 'id';
+
+-- held keeps columns of a row to values in enums. Its arguments are pairs of a column and the set
+-- its values come from, so a table takes it with one line:
+--   create trigger x_held before insert or update on town.x for each row execute function town.held('kind', 'record');
+-- On enums itself it holds an id issued ('run-12') to its kind ('run').
+create function town.held() returns trigger language plpgsql as $$
+declare v text; i int := 0;
+begin
+  while i < tg_nargs loop
+    v := to_jsonb(new) ->> tg_argv[i];
+    if tg_table_name = 'enums' then v := substring(v from '^(.*)-[0-9]+$'); end if;
+    if v is not null and not exists (select 1 from town.enums e where e.set = tg_argv[i + 1] and e.value = v) then
+      raise exception 'town.%: % is not a value of %', tg_table_name, coalesce(v, ''), tg_argv[i + 1] using errcode = 'check_violation';
+    end if;
+    i := i + 2;
+  end loop;
+  return new;
+end $$;
+create trigger enums_held before insert or update on town.enums for each row
+  when (new.set = 'id' and new.value ~ '-[0-9]+$') execute function town.held('value', 'id');
+
+-- issue gives the next id of kind k to what r names: 'run-12'. The kind's own row keeps the last
+-- number; its row lock makes two issuers take turns, so each gets a number of its own.
+create function town.issue(k text, r text) returns text language plpgsql as $$
+declare v text;
+begin
+  update town.enums e set doc = e.doc || jsonb_build_object('n', coalesce((e.doc->>'n')::int, 0) + 1)
+    where e.set = 'id' and e.value = k returning k || '-' || (e.doc->>'n') into v;
+  if v is null then
+    raise exception 'town.issue: % is not a kind of id', k using errcode = 'check_violation';
+  end if;
+  insert into town.enums (set, value, ref) values ('id', v, r);
+  return v;
+end $$;
+
+-- id_of is the id issued to what r names under kind k, or null.
+create function town.id_of(k text, r text) returns text language sql stable as
+$$ select e.value from town.enums e where e.set = 'id' and e.ref = r and e.value like k || '-%' limit 1 $$;
+
+-- record: everything that happened. The fixed columns find a record; labels are words to filter and
+-- group by; measures are numbers to add up; body is what a person may read (a call's arguments and
+-- output, a health report's lines), kept for the days its kind's row in enums says. After
+-- limits.record_days upkeep folds a day's records into one record of kind day per name and the
+-- labels the Trends group by: the count (n) and the sums of the measures. A record is named by its
+-- own number, record-812. Kinds: unit (a piece of a workflow's work), control (a command that
+-- steered one), call (a command run with a connection, or refused), cost (what one agent run cost),
+-- check (one check of the Doctor), health (one round of the Doctor), day.
+create table town.record (
+  id       bigint generated always as identity primary key,
+  at       timestamptz not null default now(),
+  kind     text not null,
+  name     text not null,             -- unit: which unit; control: which; call: who asked (session, step, watch);
+                                      -- cost: mayor or worker; check: the check; health: its cause
+  work     text,                      -- the Thread it belongs to
+  run      text,                      -- the DBOS workflow or task it happened in; a control's: what it addressed
+  labels   jsonb not null default '{}',
+  measures jsonb not null default '{}',
+  body     jsonb);
+create index record_by on town.record (kind, name, at);
+create index record_at on town.record (kind, at);
+create index record_run on town.record (run);
+create index record_work on town.record (work) where work is not null;
+create index record_investigation on town.record ((labels->>'investigation')) where kind = 'cost';
+create trigger record_held before insert or update on town.record for each row execute function town.held('kind', 'record');
+
 -- settings: the few switches that are state, not configuration
 create table town.settings (
   key        text primary key,          -- 'stopped': the kill switch
@@ -22,7 +96,7 @@ create table town.runners (
 -- the agreement a worker using it is given. When its tool, target, agreement or never list changes
 -- the row is revoked and a new one made under a new id, so what the town was allowed stays on record.
 create table town.connections (
-  id         text primary key,            -- 'C3'
+  id         text primary key,            -- 'connection-3', issued by town.issue
   name       text not null,               -- the connection's name in town.yaml
   tool       text not null,
   target     text not null default '',    -- the kubectl or gcx context; '' when the tool's own login decides
@@ -65,8 +139,8 @@ create table town.watch_state (
   live_threads int  not null default 0);
 
 -- watch_runs: the history of a watch, the newest few of each kept. A watch run is recorded twice,
--- under the same id: its town.tasks row (kind watch) carries its token, its state and its short id
--- R<n> while it runs, as every task's does; this row keeps what it found for the watch's history.
+-- under the same id: its town.tasks row (kind watch) carries its token, its state and its id
+-- run-<n> while it runs, as every task's does; this row keeps what it found for the watch's history.
 create table town.watch_runs (
   id          text primary key,           -- the run's workflow id
   name        text not null,
@@ -173,69 +247,6 @@ create table town.tasks (
 create index tasks_running on town.tasks (kind, started_at) where state in ('running','parked');
 create index tasks_inv on town.tasks (investigation, started_at);
 
--- tool_calls: one row per command run with a connection, or stopped by its never list
-create table town.tool_calls (
-  id            text primary key,       -- 'call-<ulid>'
-  asked_by      text not null,          -- task id | 'session'
-  asked_kind    text not null check (asked_kind in ('session','step','watch')),
-  connection    text,                   -- its name; null when the command used none
-  connection_id text,                   -- the agreement in force (town.connections.id), set by trigger
-  tool          text,
-  argv          jsonb,
-  reason        text,
-  decision      text not null check (decision in ('allowed','refused')),
-  rule          text,                   -- refused: the never list entry
-  exit_code     int,
-  stdout        text,                   -- capped; pruned to null after retention
-  stderr        text,
-  started_at    timestamptz not null,
-  ended_at      timestamptz not null default now());
-create index tool_calls_by on town.tool_calls (asked_by, started_at);
-create index tool_calls_connection on town.tool_calls (connection, started_at desc);
-
-create function town.call_connection() returns trigger language plpgsql as $$
-begin
-  new.connection_id := (select id from town.connections c where c.name = new.connection and c.state = 'active');
-  return new;
-end $$;
-create trigger tool_calls_connection before insert on town.tool_calls for each row execute function town.call_connection();
-
--- usage: what Claude cost
-create table town.usage (
-  id            bigint generated always as identity primary key,
-  who           text not null check (who in ('mayor','worker')),
-  ref           text not null,          -- task id
-  investigation text,
-  thread_id     text,
-  watch         text,                   -- set when the investigation came from a watch's Thread
-  model         text not null,
-  cost_usd      numeric(10,4) not null,
-  tokens_in     bigint not null default 0,
-  tokens_out    bigint not null default 0,
-  at            timestamptz not null default now());
-create index usage_day on town.usage (at);
-create index usage_watch on town.usage (watch, at) where watch is not null;
-
--- telemetry: the town measuring itself. One row per unit a workflow ran (kind 'unit'), written by
--- the core once, in the same transaction as DBOS's record of it, so a replay never writes it twice.
--- Few columns; what to group by and what to add up are documents, so a new measure needs no new
--- column. Names, timings and costs only: never a prompt, an answer, a finding or a secret. After
--- limits.telemetry_days upkeep leaves a day's records as day records: per name and the labels the
--- Trends group by, the count (n) and the sums of the measures.
-create table town.telemetry (
-  id       bigint generated always as identity primary key,
-  at       timestamptz not null default now(),  -- when the thing ended
-  kind     text not null,                       -- 'unit', 'control' (a command that steered it), 'call' (a recorded call), or 'day' (a day's totals)
-  name     text not null,                       -- which unit, workflow or schedule
-  thread_id text,
-  run      text not null,                       -- the DBOS workflow id it happened in; a control's: what it addressed
-  labels   jsonb not null default '{}',         -- words: workflow, role, model, queue, runner, outcome, reason, watch; a call's
-                                                -- connection, tool, refused; a pause's note (the reason given)
-  measures jsonb not null default '{}');        -- numbers: waited_ms, ran_ms, cost_usd, tokens_in, tokens_out, attempt, round, tool:<name>
-create index telemetry_by on town.telemetry (kind, name, at);
-create index telemetry_at on town.telemetry (at);
-create index telemetry_run on town.telemetry (run);
-
 -- inbox: what waits on a person, every row under a Thread
 create table town.inbox (
   id          text primary key,          -- what it asks and about what: merge-<repo>-<n>, approve-watch-<name> (inbox.RowName)
@@ -260,80 +271,27 @@ create table town.inbox (
   notified_at timestamptz, reminded_at timestamptz, seen_at timestamptz);
 create index inbox_open on town.inbox (addressee, created_at) where state = 'open';
 
--- health: what the Doctor last saw, one row per check
-create table town.health (
-  section    text not null check (section in ('town','connection')),
-  name       text not null,              -- town: 'docker', 'runner:local', 'watch:<name>'; connection: its name
-  ok         boolean not null,
-  severity   text not null default '' check (severity in ('','degraded','broken')),   -- of a failing check
-  detail     text not null default '',   -- what was seen, one line
-  fix        text not null default '',   -- the command that fixes it, when it is yours to run
-  repair     text,                       -- null, or how the Doctor's own repair went: 'repaired' | 'failed: <why>'
-  checked_at timestamptz not null default now(),
-  ok_at      timestamptz,                -- the last time it passed
-  primary key (section, name));
-
--- health_reports: one row per run of the Doctor, the newest kept
-create table town.health_reports (
-  id       text primary key,             -- 'H12'
-  at       timestamptz not null default now(),
-  cause    text not null,                -- 'hourly' | 'asked' | 'start' | 'watch:<name>'
-  state    text not null check (state in ('healthy','degraded','broken')),
-  checks   int  not null,
-  failing  int  not null,
-  repaired int  not null default 0,
-  lines    jsonb not null);              -- [{"section", "name", "ok", "detail", "fix", "repair"}]
-create index health_reports_at on town.health_reports (at desc);
-
--- short ids: a small number for each thing a person names out loud. A<n> an agent's task, R<n> one
--- run of a watch, W<n> a watch, I<n> an investigation, P<n> a role, J<n> a job, N<n> an inbox item
--- for a person (what needs you); C<n> a connection's agreement and H<n> a health report carry
--- theirs as their own id. The long id stays the key everywhere;
--- this table only maps the short one to it. Rows are made by trigger, so no writer can forget one.
-create table town.short_ids (
-  short text primary key,                -- 'A12'
-  kind  text not null check (kind in ('agent','run','watch','investigation','role','job','inbox')),
-  ref   text not null,                   -- tasks.id | defs.name | investigations.id | inbox.id
-  at    timestamptz not null default now(),
-  unique (kind, ref));
-create sequence town.short_a;
-create sequence town.short_r;
-create sequence town.short_w;
-create sequence town.short_i;
-create sequence town.short_p;
-create sequence town.short_c;
-create sequence town.short_h;
-create sequence town.short_n;
-create sequence town.short_j;
-
-create function town.short_id() returns trigger language plpgsql as $$
-declare k text; p text; r text;
+-- issue_id gives each thing a person names out loud its id, once: run-<n> an agent's task or a watch
+-- run, investigation-<n> an investigation, item-<n> an inbox item for a person, and watch-<n>,
+-- role-<n>, job-<n> a definition (one id for all its versions). A connection takes its id as its
+-- key (town.issue in its insert). Made by trigger, so no writer can forget one.
+create function town.issue_id() returns trigger language plpgsql as $$
+declare k text; r text;
 begin
-  if tg_table_name = 'tasks' then
-    r := new.id;
-    if new.kind = 'watch' then k := 'run'; p := 'r'; else k := 'agent'; p := 'a'; end if;
-  elsif tg_table_name = 'investigations' then
-    k := 'investigation'; p := 'i'; r := new.id;
-  elsif tg_table_name = 'inbox' then
-    k := 'inbox'; p := 'n'; r := new.id;
-  elsif new.kind = 'watch' then
-    k := 'watch'; p := 'w'; r := new.name;
-  elsif new.kind = 'job' then
-    k := 'job'; p := 'j'; r := new.name;
-  else
-    k := 'role'; p := 'p'; r := new.name;
+  if tg_table_name = 'tasks' then k := 'run'; r := new.id;
+  elsif tg_table_name = 'investigations' then k := 'investigation'; r := new.id;
+  elsif tg_table_name = 'inbox' then k := 'item'; r := new.id;
+  else k := new.kind; r := new.name;
   end if;
-  insert into town.short_ids (short, kind, ref)
-    select upper(p) || nextval(('town.short_' || p)::regclass), k, r
-    where not exists (select 1 from town.short_ids s where s.kind = k and s.ref = r)
-    on conflict do nothing;
+  perform pg_advisory_xact_lock(hashtext(k || ':' || r));
+  if town.id_of(k, r) is null then perform town.issue(k, r); end if;
   return null;
 end $$;
-create trigger tasks_short after insert on town.tasks for each row execute function town.short_id();
-create trigger investigations_short after insert on town.investigations for each row execute function town.short_id();
-create trigger defs_short after insert on town.defs for each row execute function town.short_id();
-create trigger inbox_short after insert on town.inbox for each row
-  when (new.addressee in ('session', 'overseer')) execute function town.short_id();
+create trigger tasks_id after insert on town.tasks for each row execute function town.issue_id();
+create trigger investigations_id after insert on town.investigations for each row execute function town.issue_id();
+create trigger defs_id after insert on town.defs for each row execute function town.issue_id();
+create trigger inbox_id after insert on town.inbox for each row
+  when (new.addressee in ('session', 'overseer')) execute function town.issue_id();
 
 -- town_changed: one statement trigger per live table, the table's name as the payload
 create function town.changed() returns trigger language plpgsql as
@@ -350,5 +308,5 @@ create trigger defs_changed after insert or update on town.defs
   for each statement execute function town.changed();
 create trigger settings_changed after insert or update on town.settings
   for each statement execute function town.changed();
-create trigger health_changed after insert or update on town.health
-  for each statement execute function town.changed();
+create trigger record_changed after insert on town.record for each row
+  when (new.kind in ('check', 'health')) execute function town.changed();

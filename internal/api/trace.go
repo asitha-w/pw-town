@@ -19,7 +19,7 @@ import (
 // Thread gains some every tick; the older ones are counted, not shown.
 var maxTrace = 40
 
-// trace is the run trace of a Thread, read from DBOS through its client and from town.telemetry:
+// trace is the run trace of a Thread, read from DBOS through its client and from town.record:
 // the workflows whose thread attribute is the Thread, the ancestors that led there from another Thread
 // (on a finding's Thread: the watch's intake, probe and fire), and under each its recorded steps,
 // grouped by the unit whose record spans them. Per load: one ListWorkflows by attribute (the
@@ -163,7 +163,7 @@ func (s *Server) steer(ctx context.Context, rows []client.TraceRow) error {
 	return nil
 }
 
-// unitRec is one unit's town.telemetry record as the trace reads it.
+// unitRec is one unit's town.record record as the trace reads it.
 type unitRec struct {
 	name     string
 	from, to int
@@ -172,7 +172,7 @@ type unitRec struct {
 }
 
 func (s *Server) unitRecords(ctx context.Context, runs []string) (map[string][]unitRec, error) {
-	rows, err := s.Pool.Query(ctx, `select run, name, labels, measures from town.telemetry where kind = $1 and run = any($2) order by id`, flow.TelemetryUnit, runs)
+	rows, err := s.Pool.Query(ctx, `select run, name, labels, measures from town.record where kind = $1 and run = any($2) order by id`, flow.RecordUnit, runs)
 	if err != nil {
 		return nil, err
 	}

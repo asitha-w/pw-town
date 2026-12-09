@@ -51,7 +51,7 @@ func TestPrune(t *testing.T) {
 		t.Fatalf("left %s once all finished", got)
 	}
 	// upkeep, as its schedule starts it: the prune, then the roll-up leaves an old record as its day's
-	if _, err := db.Exec(ctx, `insert into town.telemetry (kind, name, at, run, measures) values ('unit', 'agent', now() - interval '200 days', 'old', '{"cost_usd":1}')`); err != nil {
+	if _, err := db.Exec(ctx, `insert into town.record (kind, name, at, run, measures) values ('unit', 'agent', now() - interval '200 days', 'old', '{"cost_usd":1}')`); err != nil {
 		t.Fatal(err)
 	}
 	h, err := dbos.TriggerSchedule[any](l.srv.Core.F.Ctx, flow.ScheduleUpkeep)
@@ -60,7 +60,7 @@ func TestPrune(t *testing.T) {
 	}
 	var day, units int
 	db.QueryRow(ctx, `select count(*) filter (where kind = 'day' and name = 'agent' and measures = '{"n": 1, "cost_usd": 1}'),
-		count(*) filter (where kind = 'unit' and name in ('prune', 'rollup') and labels->>'workflow' = 'upkeep') from town.telemetry`).Scan(&day, &units)
+		count(*) filter (where kind = 'unit' and name in ('prune', 'rollup') and labels->>'workflow' = 'upkeep') from town.record`).Scan(&day, &units)
 	if err != nil || day != 1 || units != 2 {
 		t.Fatalf("upkeep: %d day records, %d unit records, %v", day, units, err)
 	}

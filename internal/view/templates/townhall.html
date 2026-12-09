@@ -34,11 +34,11 @@ you act on. Without the script these are anchors and every section shows, one un
 <a href="#config" data-tab="config">Config</a>
 <a href="#docs" data-tab="docs">Documentation</a></div>{{end}}
 
-{{/* the Trends tab: figures from town.telemetry alone, each a table by day and by week with the
+{{/* the Trends tab: figures from town.record alone, each a table by day and by week with the
 one SQL statement that gives it. trends.js draws the picked figure as a chart from its table's cells
 and hides the others; without the script every figure shows, its table folded. Read-only. */}}
 {{define "part-trends"}}<h2>Trends</h2>{{if .Full}}<p class="muted">Read when the tab is shown: <a href="/townhall/part/trends">the figures</a>.</p>{{else}}
-<p class="muted">Figures from the town's records of itself (town.telemetry): by day for the last 14 days and by week (from Monday) for the last 12, UTC. Each comes from the one statement under it; run it on the table and the numbers are the same. Records older than <code>limits.telemetry_days</code> are kept as their day's totals, which give the same figures. <code>-</code>: no number.</p>
+<p class="muted">Figures from the town's records of itself (town.record): by day for the last 14 days and by week (from Monday) for the last 12, UTC. Each comes from the one statement under it; run it on the table and the numbers are the same. Records older than <code>limits.record_days</code> are kept as their day's totals, which give the same figures. <code>-</code>: no number.</p>
 <div id="trend-pick"></div>
 {{range .Trends.Figures}}<div class="trend" data-key="{{.Key}}" data-aspect="{{.Aspect}}" data-form="{{.Form}}" data-chart="{{.Chart}}"><h3>{{.Title}}</h3><p class="muted">{{.About}}</p>
 <details data-k="trend-n-{{.Key}}"><summary>The numbers</summary>
@@ -326,7 +326,7 @@ written by people, producers and agents: shown as data. */}}
 </ul>
 <table class="watches" id="schedules"><tr><th>Id</th><th>On a schedule</th><th>State</th><th>Every</th><th>Last</th><th>Next, about</th><th>Late</th><th>In your session</th></tr>
 {{range .Next}}<tr><td>{{with .Short}}<b class="sid">{{.}}</b>{{end}}</td><td>{{.Name}} <span class="muted">{{.Kind}}</span></td><td><span class="wstate {{.State}}">{{if eq .State "active"}}● on schedule{{else if eq .State "paused"}}❚❚ paused{{else if eq .State "waiting"}}▲ waits for connection {{.WaitingOn}}{{else}}▲ backing off{{end}}</span>
-  {{if eq .State "paused"}}<br><span class="muted">{{with .Paused}}by you on {{day .At}}{{with .Note}}: {{.}}{{end}}{{else}}no record of the pause is kept: it is older than limits.telemetry_days{{end}}</span>
+  {{if eq .State "paused"}}<br><span class="muted">{{with .Paused}}by you on {{day .At}}{{with .Note}}: {{.}}{{end}}{{else}}no record of the pause is kept: it is older than limits.record_days{{end}}</span>
   {{else if eq .State "backoff"}}<br><span class="muted">failed {{.Failures}} times in a row; next try about {{day .At}}</span>{{end}}</td>
 <td>{{if eq .Kind "watch"}}{{.EveryMin}}m{{else}}<code>{{.Cron}}</code>{{end}}</td><td>{{with .Last}}{{day .}}{{else}}<span class="muted">not yet</span>{{end}}</td>
 <td>{{if or (eq .State "paused") .At.IsZero}}<span class="muted">not while paused</span>{{else}}{{day .At}}{{end}}</td>

@@ -99,7 +99,7 @@ func TestTownHallSnapshot(t *testing.T) {
 		`update town.inbox set command = 'pw watch approve w' where id = 'item-watch'`,
 		`insert into town.settings (key, value, updated_by) values ('stopped', '{}', 'session')`,
 		`insert into town.watch_state (name, version, failures, delay_s, last_error) values ('w', 1, 3, 60, '`+hostile1+`')`,
-		`insert into town.usage (who, ref, model, cost_usd) values ('worker', 't1', 'sonnet', 1.5)`,
+		`insert into town.record (kind, name, run, labels, measures) values ('cost', 'worker', 't1', '{"model": "sonnet"}', '{"cost_usd": 1.5}')`,
 		`insert into town.tasks (id, kind, queue, token_hash, state, fail_reason, ended_at, expires_at)
 		   values ('wk-old', 'step', 'agents', 'x', 'failed', 'claude-auth', now() - interval '1 hour', now())`,
 		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, progress, expires_at, started_at) values
@@ -159,25 +159,25 @@ func TestTownHallSnapshot(t *testing.T) {
 		}
 	}
 	for id, w := range map[string][4]string{ // short, about, ask, link
-		"item-watch": {"N1", "", "", ""}, "item-ques": {"N2", "", hostile1, ""}, "item-plan": {"N3", "", "The Mayor wants another round: see the steps", ""},
-		"item-pr": {"N8", "pods in shop", "Merge it: https://github.com/acme/shop/pull/12.", "https://github.com/acme/shop/pull/12"},
+		"item-watch": {"item-1", "", "", ""}, "item-ques": {"item-2", "", hostile1, ""}, "item-plan": {"item-3", "", "The Mayor wants another round: see the steps", ""},
+		"item-pr": {"item-8", "pods in shop", "Merge it: https://github.com/acme/shop/pull/12.", "https://github.com/acme/shop/pull/12"},
 	} {
 		if a := got[id]; a.Short != w[0] || a.About != w[1] || a.Ask != w[2] || a.Link != w[3] {
 			t.Errorf("%s: short %q about %q ask %q link %q, want %q", id, a.Short, a.About, a.Ask, a.Link, w)
 		}
 	}
-	var x client.ShortID
-	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/short/n8", nil, &x); err != nil || x.Kind != "inbox" || x.Ref != "item-pr" {
-		t.Errorf("N8: %+v %v", x, err)
+	var x client.IDRef
+	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/id/item-8", nil, &x); err != nil || x.Kind != "item" || x.Ref != "item-pr" {
+		t.Errorf("item-8: %+v %v", x, err)
 	}
-	var shorts int // one for each row for a person, none for a tell to a worker
-	s.Pool.QueryRow(context.Background(), `select count(*) from town.short_ids where kind = 'inbox'`).Scan(&shorts)
+	var ids int // one for each row for a person, none for a tell to a worker
+	s.Pool.QueryRow(context.Background(), `select count(*) from town.enums where set = 'id' and value like 'item-%'`).Scan(&ids)
 	var list []inbox.Row
-	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/inbox", nil, &list); err != nil || shorts != 8 {
-		t.Fatalf("inbox: %v; %d short ids", err, shorts)
+	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/inbox", nil, &list); err != nil || ids != 8 {
+		t.Fatalf("inbox: %v; %d ids", err, ids)
 	}
 	for _, r := range list {
-		if r.ID == "item-pr" && (r.Short != "N8" || r.About != "pods in shop" || r.Link != got["item-pr"].Link || r.Command != "pw inbox done item-pr") {
+		if r.ID == "item-pr" && (r.Short != "item-8" || r.About != "pods in shop" || r.Link != got["item-pr"].Link || r.Command != "pw inbox done item-pr") {
 			t.Errorf("GET /v1/inbox shows item-pr as %+v", r)
 		}
 	}
@@ -264,7 +264,7 @@ func TestTownHallSnapshot(t *testing.T) {
 	// the page renders this snapshot, the agents' text escaped
 	page := viewGet(t, s, "/")
 	for _, want := range []string{"code title item-watch", "pw watch approve w", "&lt;script&gt;alert(1)&lt;/script&gt;", ">quiet</b>", "Town Health",
-		`<b class="sid">N8</b> pods in shop`, `<a href="https://github.com/acme/shop/pull/12" target="_blank" rel="noopener noreferrer">`,
+		`<b class="sid">item-8</b> pods in shop`, `<a href="https://github.com/acme/shop/pull/12" target="_blank" rel="noopener noreferrer">`,
 		`id="town-stopped"`, `<td><b>Theme filer</b></td>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)
@@ -429,7 +429,7 @@ func TestInvestigationsTab(t *testing.T) {
 		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, result, expires_at) values
 		   ('ik4.mayor.1', 'step', 'ik4', 'mayor', 'mayor', 'agents:staff', 'x', 'done',
 		    '{"verdict": "more", "why": "w", "steps": [{"id": "n", "do": "agent", "prompt": "next"}]}', now())`,
-		`insert into town.usage (who, ref, investigation, model, cost_usd) values ('worker', 'ik1.a.1', 'ik1', 'sonnet', 0.25)`,
+		`insert into town.record (kind, name, run, labels, measures) values ('cost', 'worker', 'ik1.a.1', '{"model": "sonnet", "investigation": "ik1"}', '{"cost_usd": 0.25}')`,
 	)
 	invs := map[string]client.InvRow{}
 	order := []string{}
@@ -500,23 +500,26 @@ func TestShortIDs(t *testing.T) {
 		   ('role', 'sre', 1, '', '{}', 'active', 'session', now()),
 		   ('job', 'budget', 1, '', '{}', 'proposed', 'session', null)`)
 	th := getHall(t, c)
-	if len(th.Agents.Rows) != 1 || th.Agents.Rows[0].Short != "A1" {
-		t.Fatalf("agents: %+v, want the task as A1", th.Agents.Rows)
+	if len(th.Agents.Rows) != 1 || th.Agents.Rows[0].Short != "run-1" {
+		t.Fatalf("agents: %+v, want the task as run-1", th.Agents.Rows)
 	}
-	if len(th.Watches.Next) != 1 || th.Watches.Next[0].Short != "W1" {
-		t.Fatalf("watches: %+v, want one watch W1 over both versions", th.Watches.Next)
+	if len(th.Watches.Next) != 1 || th.Watches.Next[0].Short != "watch-1" {
+		t.Fatalf("watches: %+v, want one watch watch-1 over both versions", th.Watches.Next)
 	}
-	if len(th.Investigations) != 1 || th.Investigations[0].Short != "I1" {
-		t.Fatalf("investigations: %+v, want I1", th.Investigations)
+	if len(th.Investigations) != 1 || th.Investigations[0].Short != "investigation-1" {
+		t.Fatalf("investigations: %+v, want investigation-1", th.Investigations)
 	}
-	for short, want := range map[string]string{"a1": "agent ik1.v1.a.1", "R1": "run watch-w-1", "W1": "watch w", "I1": "investigation ik1",
-		"P1": "role sre", "J1": "job budget"} {
-		var x client.ShortID
-		if _, err := c.Do(context.Background(), http.MethodGet, "/v1/short/"+short, nil, &x); err != nil || x.Kind+" "+x.Ref != want {
-			t.Errorf("%s: %+v, err %v; want %s", short, x, err, want)
+	// an agent's task and a watch run are both runs, numbered together
+	for id, want := range map[string]string{"run-1": "run ik1.v1.a.1", "RUN-2": "run watch-w-1", "watch-1": "watch w", "investigation-1": "investigation ik1",
+		"role-1": "role sre", "job-1": "job budget"} {
+		var x client.IDRef
+		if _, err := c.Do(context.Background(), http.MethodGet, "/v1/id/"+id, nil, &x); err != nil || x.Kind+" "+x.Ref != want {
+			t.Errorf("%s: %+v, err %v; want %s", id, x, err, want)
 		}
 	}
-	if _, err := c.Do(context.Background(), http.MethodGet, "/v1/short/A99", nil, nil); err == nil {
-		t.Error("an unknown short id resolved")
+	for _, id := range []string{"run-99", "run", "A1"} {
+		if _, err := c.Do(context.Background(), http.MethodGet, "/v1/id/"+id, nil, nil); err == nil {
+			t.Errorf("%s resolved", id)
+		}
 	}
 }

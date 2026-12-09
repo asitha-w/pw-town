@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/plan"
 	"github.com/asitha-w/pw-town/internal/runes"
@@ -25,13 +26,13 @@ func (s *Server) investigations(ctx context.Context) ([]client.InvRow, error) {
 	}
 	rows, err := s.Pool.Query(ctx, `select i.id, i.thread_id, t.title, i.goal, i.started_by, coalesce(i.route, ''),
 		coalesce(i.outcome, ''), coalesce(i.answer, ''), i.rounds, i.created_at, i.closed_at,
-		coalesce((select sum(cost_usd) from town.usage u where u.investigation = i.id), 0)::float8,
+		`+flow.Spent(`labels->>'investigation' = i.id`)+`,
 		coalesce((select array_agg(b.id || ' ' || b.kind order by b.created_at) from town.inbox b where b.state = 'open'
 			and b.addressee in ('session', 'overseer') and (b.subject = 'inv:' || i.id or b.subject like 'task:' || i.id || '.%')), '{}'),
 		coalesce((select body from town.plans p where p.investigation = i.id order by version desc limit 1), '{}'),
 		exists (select 1 from town.inbox b where b.message = 'plan' and b.state = 'open' and b.subject = 'inv:' || i.id
 			and b.body like $1 || '%'),
-		coalesce((select short from town.short_ids s where s.kind = 'investigation' and s.ref = i.id), '')
+		coalesce(town.id_of('investigation', i.id), '')
 		from town.investigations i join town.threads t on t.id = i.thread_id
 		where i.outcome is null or i.id in (select id from town.investigations where outcome is not null order by closed_at desc limit 10)
 		order by i.created_at desc limit 100`, inbox.PlanMore)
@@ -153,9 +154,9 @@ func (s *Server) stepStates(ctx context.Context, ids []string) (map[string]clien
 
 // taskFacts are the columns of a task t the page shows beside its state: when it ended, its role,
 // its result's one line, what it cost and the model it ran on.
-const taskFacts = `t.ended_at, coalesce(t.profile, ''), left(coalesce(t.result->>'finding', t.result->>'answer', ''), 300),
-	coalesce((select sum(u.cost_usd) from town.usage u where u.ref = t.id), 0)::float8,
-	coalesce((select max(u.model) from town.usage u where u.ref = t.id), '')`
+var taskFacts = `t.ended_at, coalesce(t.profile, ''), left(coalesce(t.result->>'finding', t.result->>'answer', ''), 300),
+	` + flow.Spent(`run = t.id`) + `,
+	coalesce((select max(r.labels->>'model') from town.record r where r.kind = '` + flow.RecordCost + `' and r.run = t.id), '')`
 
 // mayorTurns is every Mayor turn of the investigations ids, oldest first, keyed by investigation.
 func (s *Server) mayorTurns(ctx context.Context, ids []string) (map[string][]client.InvStep, error) {

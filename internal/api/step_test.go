@@ -118,10 +118,10 @@ func TestStepOnRunner(t *testing.T) {
 	}
 	var usage int
 	var state string
-	l.srv.Pool.QueryRow(ctx, `select count(*) from town.usage where investigation = $1`, id).Scan(&usage)
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.record where kind = 'cost' and labels->>'investigation' = $1`, id).Scan(&usage)
 	l.srv.Pool.QueryRow(ctx, `select state from town.tasks where id = $1`, work).Scan(&state)
 	if usage != 3 || state != "done" {
-		t.Fatalf("usage rows %d, task %s", usage, state)
+		t.Fatalf("cost records %d, task %s", usage, state)
 	}
 }
 

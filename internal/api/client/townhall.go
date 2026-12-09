@@ -92,7 +92,7 @@ type Attention struct {
 	// About is the title of the row's Thread (a finding's summary or the overseer's question), when
 	// the Thread is not a standing one: what the row is about, as people read it.
 	About string `json:"about,omitempty"`
-	// Short is an inbox row's short id (N<n>); Ask and Link what it asks in one line and the pull
+	// Short is an inbox row's id (item-4); Ask and Link what it asks in one line and the pull
 	// request a merge is about (inbox.Shows): text from its author, data.
 	Short string `json:"short,omitempty"`
 	Ask   string `json:"ask,omitempty"`
@@ -126,7 +126,7 @@ type Agents struct {
 // AgentRow is a task (State running or parked) or an investigation with no live task (State is
 // the town's work on its Thread: idle, investigating or waiting; Task empty).
 type AgentRow struct {
-	Short         string    `json:"short,omitempty"` // the short id: A<n> of the task, I<n> of an investigation with none
+	Short         string    `json:"short,omitempty"` // its id: run-<n> of the task, investigation-<n> of an investigation with none
 	Task          string    `json:"task,omitempty"`
 	Name          string    `json:"name,omitempty"` // <domain>-<goal>, the task's name as people read it
 	Kind          string    `json:"kind"`           // step | mayor | investigation
@@ -169,7 +169,7 @@ type RunnerRow struct {
 
 // RunningWatch is a run of a watch that is in flight.
 type RunningWatch struct {
-	Short   string    `json:"short,omitempty"` // R<n>, once its task row exists
+	Short   string    `json:"short,omitempty"` // run-<n>, once its task row exists
 	ID      string    `json:"id"`
 	Name    string    `json:"name"`  // the watch
 	Run     string    `json:"run"`   // trial | tick
@@ -188,7 +188,7 @@ type NextRun struct {
 	EveryMin  int        `json:"every_min"`            // a watch's interval
 	Cron      string     `json:"cron,omitempty"`       // a job's or upkeep's schedule
 	Last      *time.Time `json:"last,omitempty"`       // the last run; nil before the first
-	Short     string     `json:"short"`                // W<n>, the watch's short id
+	Short     string     `json:"short"`                // watch-<n>, the watch's id
 	WaitingOn string     `json:"waiting_on,omitempty"` // state waiting: the connection it could not reach
 	Failures  int        `json:"failures,omitempty"`   // state backoff: the runs that failed in a row
 	Paused    *Paused    `json:"paused,omitempty"`     // state paused: who paused it, when, why, as recorded
@@ -203,12 +203,12 @@ type Paused struct {
 	Note string    `json:"note,omitempty"`
 }
 
-// ShortID is GET /v1/short/{id}: what a short id (A12, R7, W3, I4) stands for. Ref is the task id,
-// the watch's name or the investigation id.
-type ShortID struct {
-	Short string `json:"short"`
-	Kind  string `json:"kind"` // agent | run | watch | investigation | role | connection (Ref is its name)
-	Ref   string `json:"ref"`
+// IDRef is GET /v1/id/{id}: what an id the town issued (run-12, watch-3, item-4) names. Ref is the
+// task id, the definition's or the connection's name, the investigation id or the inbox item's id.
+type IDRef struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // run | watch | role | job | connection | item | investigation
+	Ref  string `json:"ref"`
 }
 
 // QueueRow is a queue with work waiting or running.
@@ -336,7 +336,7 @@ type Given struct {
 	Prompt      string   `json:"prompt"`
 }
 
-// TraceUnit is one unit run of a workflow (its town.telemetry record) and the recorded steps it
+// TraceUnit is one unit run of a workflow (its town.record record) and the recorded steps it
 // spans; Name "" holds the steps outside any unit, and the steps of a unit still under way.
 type TraceUnit struct {
 	Name    string      `json:"name"`
@@ -373,7 +373,7 @@ type WatchRun struct {
 // InboxLine is one inbox row of a Thread, open or closed.
 type InboxLine struct {
 	ID, Kind, State, Title, Body, Author, Command string
-	Short, Ask                                    string // its N<n> and what it asks (inbox.Shows)
+	Short, Ask                                    string // its item-<n> and what it asks (inbox.Shows)
 	At                                            time.Time
 	Reply, RepliedBy                              string
 }
@@ -405,7 +405,7 @@ type InvStep struct {
 // last ten ended. Goal and ThreadTitle are data; Steps are the latest plan's, in plan order, plus
 // the Mayor's latest turn; Proposed is a round the Mayor proposed that you have not confirmed.
 type InvRow struct {
-	Short       string     `json:"short,omitempty"` // I<n>
+	Short       string     `json:"short,omitempty"` // investigation-<n>
 	ID          string     `json:"id"`
 	Thread      string     `json:"thread"`
 	ThreadTitle string     `json:"thread_title"`
@@ -489,7 +489,7 @@ func DefControl(verb, kind, name string) Control {
 	return Control{verb, "pw " + kind + " " + verb + " " + name, "/v1/defs/" + kind + "/" + url.PathEscape(name) + "/" + verb}
 }
 
-// Trends is the Trends tab: figures from town.telemetry by day and by week, each with the one SQL
+// Trends is the Trends tab: figures from town.record by day and by week, each with the one SQL
 // statement that gives it, and the figures the records cannot give.
 type Trends struct {
 	Figures []TrendFigure `json:"figures"`

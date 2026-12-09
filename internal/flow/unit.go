@@ -1,7 +1,7 @@
 package flow
 
 // The one wrapper every unit of a core workflow runs through. It checks the town's gate before a
-// unit that starts agent work, runs the unit, and writes the unit's town.telemetry record as a
+// unit that starts agent work, runs the unit, and writes the unit's town.record record as a
 // recorded transaction of its own, so a replay after a crash finds it written and writes nothing
 // twice. The record holds names, timings and costs only: never a prompt, an answer, a finding or
 // a secret.
@@ -101,8 +101,9 @@ func (w *run) write(u Unit, rec *Rec, first int) error {
 			var model *string
 			var usd float64
 			var in, out int64
-			if err := tx.QueryRow(ctx, `select max(model), coalesce(sum(cost_usd), 0)::float8, coalesce(sum(tokens_in), 0)::bigint,
-				coalesce(sum(tokens_out), 0)::bigint from town.usage where ref = $1`, rec.Task).Scan(&model, &usd, &in, &out); err != nil {
+			if err := tx.QueryRow(ctx, `select max(labels->>'model'), coalesce(sum((measures->>'cost_usd')::float8), 0),
+				coalesce(sum((measures->>'tokens_in')::bigint), 0)::bigint, coalesce(sum((measures->>'tokens_out')::bigint), 0)::bigint
+				from town.record where kind = $2 and run = $1`, rec.Task, RecordCost).Scan(&model, &usd, &in, &out); err != nil {
 				return false, err
 			}
 			measures["cost_usd"], measures["tokens_in"], measures["tokens_out"] = usd, float64(in), float64(out)
@@ -119,8 +120,8 @@ func (w *run) write(u Unit, rec *Rec, first int) error {
 		}
 		lj, _ := json.Marshal(labels)
 		mj, _ := json.Marshal(measures)
-		_, err := tx.Exec(ctx, `insert into town.telemetry (kind, name, thread_id, run, labels, measures)
-			values ($1, $2, nullif($3, ''), $4, $5, $6)`, TelemetryUnit, u.Name, w.threadID, wf, lj, mj)
+		_, err := tx.Exec(ctx, `insert into town.record (kind, name, work, run, labels, measures)
+			values ($1, $2, nullif($3, ''), $4, $5, $6)`, RecordUnit, u.Name, w.threadID, wf, lj, mj)
 		return err == nil, err
 	}, dbos.WithStepName(fmt.Sprintf("telemetry:%s:%d", u.Name, w.units)))
 	return err

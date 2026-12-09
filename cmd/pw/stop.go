@@ -66,7 +66,7 @@ func newClear() *cobra.Command {
 			if yes {
 				verb = "cleared"
 			}
-			for _, k := range []string{"inbox items", "threads", "investigations", "plans", "tasks", "watch states", "watch runs", "short ids"} {
+			for _, k := range []string{"inbox items", "threads", "investigations", "plans", "tasks", "watch states", "watch runs", "ids"} {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s %d %s\n", verb, out[k], k)
 			}
 			if !yes {

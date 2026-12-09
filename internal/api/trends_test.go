@@ -117,19 +117,20 @@ func sameAsStatements(t *testing.T, s *Server, pool *pgxpool.Pool) map[string]ma
 
 // TestTrends: on a town with known records, each figure on the Trends tab equals its statement, a
 // few by value; upkeep's roll-up leaves the old records as day records and every figure unchanged.
-// town.telemetry has only the indexes its readers use: by kind and name (Trends, the schedules on Activity), by
-// time (upkeep) and by run (the trace).
+// town.record has only the indexes its readers use: by kind and name (Trends, the schedules on Activity), by
+// kind and time (upkeep, today's spend), by run (the trace, a run's cost and calls), by Thread (its cost) and
+// by investigation (a cost record's, for the spend limits).
 func TestTrends(t *testing.T) {
 	ctx := context.Background()
 	pool := dbPool(t)
 	s := &Server{Pool: pool}
 	var idx string
-	if pool.QueryRow(ctx, `select string_agg(indexname, ' ' order by indexname) from pg_indexes where schemaname = 'town' and tablename = 'telemetry'`).Scan(&idx); idx != "telemetry_at telemetry_by telemetry_pkey telemetry_run" {
-		t.Fatalf("town.telemetry's indexes: %s", idx)
+	if pool.QueryRow(ctx, `select string_agg(indexname, ' ' order by indexname) from pg_indexes where schemaname = 'town' and tablename = 'record'`).Scan(&idx); idx != "record_at record_by record_investigation record_pkey record_run record_work" {
+		t.Fatalf("town.record's indexes: %s", idx)
 	}
 	add := func(kind, name, ago, labels, measures string) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `insert into town.telemetry (kind, name, at, run, thread_id, labels, measures)
+		if _, err := pool.Exec(ctx, `insert into town.record (kind, name, at, run, work, labels, measures)
 			values ($1, $2, now() - $3::interval, 'wf-1', 'th-1', $4, $5)`, kind, name, ago, labels, measures); err != nil {
 			t.Fatal(err)
 		}
@@ -176,11 +177,11 @@ func TestTrends(t *testing.T) {
 	}
 
 	var gone, put int
-	if err := pool.QueryRow(ctx, flow.RollUpSQL, 1, "upkeep-1").Scan(&gone, &put); err != nil {
+	if err := pool.QueryRow(ctx, flow.RollUpSQL, 1, "upkeep-1").Scan(&gone, &put, new(int)); err != nil {
 		t.Fatal(err)
 	}
 	var raw, days int
-	pool.QueryRow(ctx, `select count(*) filter (where kind <> 'day'), count(*) filter (where kind = 'day') from town.telemetry`).Scan(&raw, &days)
+	pool.QueryRow(ctx, `select count(*) filter (where kind <> 'day'), count(*) filter (where kind = 'day') from town.record`).Scan(&raw, &days)
 	if gone != 4*15 || raw != 15 || put != days || days == 0 {
 		t.Fatalf("roll-up: %d records gone, %d day records written; %d records and %d day records left", gone, put, raw, days)
 	}
@@ -195,7 +196,7 @@ func TestTrends(t *testing.T) {
 		}
 	}
 	// a second roll-up finds nothing to roll
-	if err := pool.QueryRow(ctx, flow.RollUpSQL, 1, "upkeep-2").Scan(&gone, &put); err != nil || gone != 0 || put != 0 {
+	if err := pool.QueryRow(ctx, flow.RollUpSQL, 1, "upkeep-2").Scan(&gone, &put, new(int)); err != nil || gone != 0 || put != 0 {
 		t.Fatalf("second roll-up: %d gone, %d written, %v", gone, put, err)
 	}
 }

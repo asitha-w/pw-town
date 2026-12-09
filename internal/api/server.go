@@ -118,7 +118,7 @@ var routes = []route{
 	{"POST /v1/investigations/{id}/answer", []string{Session}, (*Server).investigationAnswer},
 	{"POST /v1/investigations/{id}/stop", []string{Session}, (*Server).investigationStop},
 	{"GET /v1/townhall", []string{Session, Page}, (*Server).townhall},
-	{"GET /v1/short/{id}", []string{Session, Page}, (*Server).shortID},
+	{"GET /v1/id/{id}", []string{Session, Page}, (*Server).idRef},
 	{"GET /v1/townhall/stream", []string{Session, Page}, (*Server).townhallStream},
 }
 

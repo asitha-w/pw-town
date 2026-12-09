@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -31,7 +32,7 @@ func SyncConnections(ctx context.Context, pool *pgxpool.Pool, cfg *town.Config) 
 			return err
 		}
 		if _, err := tx.Exec(ctx, `insert into town.connections (id, name, tool, target, label, agreement, never)
-			select 'C' || nextval('town.short_c'), $1, $2, $3, $6, $4, $5::jsonb
+			select town.issue('connection', $1), $1, $2, $3, $6, $4, $5::jsonb
 			where not exists (select 1 from town.connections where name = $1 and state = 'active')`,
 			name, c.Tool, c.Context, text, never, c.Label); err != nil {
 			return err
@@ -43,9 +44,6 @@ func SyncConnections(ctx context.Context, pool *pgxpool.Pool, cfg *town.Config) 
 	if _, err := tx.Exec(ctx, `update town.connections set state = 'revoked', revoked_at = now() where state = 'active' and name <> all($1)`, live); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `delete from town.health where section = 'connection' and name <> all($1)`, live); err != nil {
-		return err
-	}
 	return tx.Commit(ctx)
 }
 
@@ -53,10 +51,10 @@ func SyncConnections(ctx context.Context, pool *pgxpool.Pool, cfg *town.Config) 
 // revoked ones, each with the commands recorded under it; an active one with its health.
 func (s *Server) Connections(ctx context.Context) ([]client.Connection, error) {
 	rows, err := s.Pool.Query(ctx, `select c.id, c.name, c.tool, c.target, c.label, c.agreement, c.never, c.state, c.agreed_at, c.revoked_at,
-		count(t.id) filter (where t.started_at > now() - interval '7 days'),
-		count(t.id) filter (where t.started_at > now() - interval '7 days' and t.decision = 'refused'), max(t.started_at)
-		from town.connections c left join town.tool_calls t on t.connection_id = c.id group by c.id
-		order by c.state, substr(c.id, 2)::int limit 200`)
+		count(t.id) filter (where t.at > now() - interval '7 days'),
+		count(t.id) filter (where t.at > now() - interval '7 days' and t.labels->>'refused' = 'yes'), max(t.at)
+		from town.connections c left join town.record t on t.kind = $1 and t.labels->>'agreement' = c.id group by c.id
+		order by c.state, substring(c.id from '[0-9]+$')::int limit 200`, flow.RecordCall)
 	if err != nil {
 		return nil, err
 	}

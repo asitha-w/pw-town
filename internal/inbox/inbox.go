@@ -79,7 +79,7 @@ type Row struct {
 	Waits bool `json:"waits,omitempty"`
 	// What is what a waiting direction row waits for: plan, question or runner.
 	What string `json:"what,omitempty"`
-	// Short is its short id (N<n>) for a row for a person; About its Thread's title when the Thread
+	// Short is its id (item-4) for a row for a person; About its Thread's title when the Thread
 	// is not a standing one; Ask and Link what Shows gives.
 	Short string `json:"short,omitempty"`
 	About string `json:"about,omitempty"`
@@ -275,8 +275,8 @@ const cols = `id, thread_id, kind, addressee, subject, title, body, author, opti
 	coalesce((select t.title from town.threads t where t.id = thread_id and not t.standing), ''),
 	coalesce((select t.key from town.threads t where t.id = thread_id), '')`
 
-// ShortSQL is a row's short id in SQL, in a query on town.inbox (id is the row's).
-const ShortSQL = `coalesce((select s.short from town.short_ids s where s.kind = 'inbox' and s.ref = id), '')`
+// ShortSQL is a row's id (item-4) in SQL, in a query on town.inbox (id is the row's).
+const ShortSQL = `coalesce(town.id_of('item', id), '')`
 
 // WhatSQL is Row.What in SQL: from the message a waiting row's reply goes on.
 const WhatSQL = `case when message = 'plan' then 'plan' when message = 'runner' then 'runner'

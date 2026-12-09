@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed migrations/*.sql roles.sql grant_dbos.sql
+//go:embed migrations/*.sql roles.sql grant_dbos.sql enums.sql
 var files embed.FS
 
 // Role is a Postgres login role and its password (from .pw/secrets/).
@@ -45,7 +45,8 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 }
 
 // Migrate applies, in name order and in one transaction under an advisory lock, every embedded
-// migration not yet in public.schema_migrations. With all of them applied it changes nothing.
+// migration not yet in public.schema_migrations, then writes the allowed values of town.enums
+// (enums.sql). With all of them applied it changes nothing.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	names, _ := fs.Glob(files, "migrations/*.sql") // sorted; the pattern is valid
 	return run(ctx, pool, "migrate", func(tx pgx.Tx) error {
@@ -64,7 +65,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 				}
 			}
 		}
-		return nil
+		return execFile(ctx, tx, "enums.sql")
 	})
 }
 

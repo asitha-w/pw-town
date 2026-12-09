@@ -46,8 +46,8 @@ func TestMigrateTwiceIsANoOp(t *testing.T) {
 		t.Fatalf("second migrate changed the database:\nbefore %s\nafter  %s", before, after)
 	}
 	var tables int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = 'town'").Scan(&tables); err != nil || tables != 17 {
-		t.Fatalf("town tables: %d, err %v; want the 17 of 0001_town.sql", tables, err)
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = 'town'").Scan(&tables); err != nil || tables != 13 {
+		t.Fatalf("town tables: %d, err %v; want the 13 of 0001_town.sql", tables, err)
 	}
 }
 
@@ -128,6 +128,7 @@ func TestInboxInsertNotifiesTownChanged(t *testing.T) {
 			VALUES ('rq-0a1b2c', 'ik00001:plan', 'th-health', 'direction', 'session', 'inv:ik00001', 'Plan needed for ik00001', 'core')`,
 		"threads":  `INSERT INTO town.threads (id, key, title, source, watch) VALUES ('th-0a1b2c', 'shop/web', 'crash loop', 'watch', 'pods')`,
 		"settings": `INSERT INTO town.settings (key, value, updated_by) VALUES ('stopped', '{"all": false}', 'session')`,
+		"record":   `INSERT INTO town.record (kind, name) VALUES ('check', 'docker')`,
 	} {
 		mustExec(t, pool, insert)
 		wctx, cancel := context.WithTimeout(ctx, 5*time.Second)

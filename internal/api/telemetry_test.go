@@ -17,18 +17,18 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// unitRecords counts a run's town.telemetry records by unit, and fails on two records of one unit
+// unitRecords counts a run's town.record records by unit, and fails on two records of one unit
 // run (the same unit over the same steps) or on a record that is not the run's.
 func unitRecords(t *testing.T, pool *pgxpool.Pool, run, threadID, wf string) map[string]int {
 	t.Helper()
 	ctx := context.Background()
 	var twice int
-	pool.QueryRow(ctx, `select count(*) from (select 1 from town.telemetry where run = $1
+	pool.QueryRow(ctx, `select count(*) from (select 1 from town.record where run = $1
 		group by name, measures->>'steps_from' having count(*) > 1) d`, run).Scan(&twice)
 	if twice > 0 {
 		t.Fatalf("%d units of %s have more than one record", twice, run)
 	}
-	rows, err := pool.Query(ctx, `select name, kind, coalesce(thread_id, ''), labels->>'workflow' from town.telemetry where run = $1`, run)
+	rows, err := pool.Query(ctx, `select name, kind, coalesce(work, ''), labels->>'workflow' from town.record where run = $1`, run)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +39,8 @@ func unitRecords(t *testing.T, pool *pgxpool.Pool, run, threadID, wf string) map
 		if err := rows.Scan(&name, &kind, &c, &w); err != nil {
 			t.Fatal(err)
 		}
-		if kind != flow.TelemetryUnit || c != threadID || w != wf {
-			t.Fatalf("record %s of %s: kind %q, thread %q, workflow %q; want %q, %q, %q", name, run, kind, c, w, flow.TelemetryUnit, threadID, wf)
+		if kind != flow.RecordUnit || c != threadID || w != wf {
+			t.Fatalf("record %s of %s: kind %q, thread %q, workflow %q; want %q, %q, %q", name, run, kind, c, w, flow.RecordUnit, threadID, wf)
 		}
 		got[name]++
 	}
@@ -103,12 +103,12 @@ func TestTelemetryReplay(t *testing.T) {
 	var waited, ran *float64
 	var runner, role, profile, step string
 	s2.Pool.QueryRow(ctx, `select (measures->>'waited_ms')::float8, (measures->>'ran_ms')::float8, labels->>'runner', labels->>'role',
-		labels->>'profile', labels->>'step' from town.telemetry where run = $1 and name = $2 and labels->>'role' = 'worker'`, id, flow.UnitAgent).Scan(&waited, &ran, &runner, &role, &profile, &step)
+		labels->>'profile', labels->>'step' from town.record where run = $1 and name = $2 and labels->>'role' = 'worker'`, id, flow.UnitAgent).Scan(&waited, &ran, &runner, &role, &profile, &step)
 	if waited == nil || ran == nil || runner != "fake-steps" || role != "worker" || profile != "reader" || step != "A" {
 		t.Fatalf("A's record: waited %v, ran %v, runner %q, role %q, profile %q, step %q", waited, ran, runner, role, profile, step)
 	}
 	var mayorProfile, mayorStep *string
-	s2.Pool.QueryRow(ctx, `select labels->>'profile', labels->>'step' from town.telemetry where run = $1 and name = $2 and labels->>'role' = 'mayor' limit 1`,
+	s2.Pool.QueryRow(ctx, `select labels->>'profile', labels->>'step' from town.record where run = $1 and name = $2 and labels->>'role' = 'mayor' limit 1`,
 		id, flow.UnitAgent).Scan(&mayorProfile, &mayorStep)
 	if mayorProfile == nil || *mayorProfile != "mayor" || mayorStep != nil {
 		t.Fatalf("a Mayor turn's agent record: profile %v, step %v", mayorProfile, mayorStep)
@@ -171,7 +171,7 @@ func TestTelemetryWatchTick(t *testing.T) {
 	sameCounts(t, "schedule", unitRecords(t, l.srv.Pool, h.GetWorkflowID(), own, flow.WfSchedule), map[string]int{flow.UnitFire: 1})
 	var target, fired string
 	var late *float64
-	l.srv.Pool.QueryRow(ctx, `select labels->>'target', labels->>'watch', (measures->>'late_ms')::float8 from town.telemetry where run = $1`,
+	l.srv.Pool.QueryRow(ctx, `select labels->>'target', labels->>'watch', (measures->>'late_ms')::float8 from town.record where run = $1`,
 		h.GetWorkflowID()).Scan(&target, &fired, &late)
 	if target != flow.WfProbe || fired != "zoo" || late == nil {
 		t.Fatalf("fire record: target %q, watch %q, late %v", target, fired, late)
@@ -183,12 +183,12 @@ func TestTelemetryWatchTick(t *testing.T) {
 	var outcome, runner, watchLabel string
 	var opened float64
 	l.srv.Pool.QueryRow(ctx, `select s.labels->>'outcome', s.labels->>'runner', s.labels->>'watch', (c.measures->>'new')::float8
-		from town.telemetry s, town.telemetry c where s.run = $1 and c.run = $2`, probe, intake).Scan(&outcome, &runner, &watchLabel, &opened)
+		from town.record s, town.record c where s.run = $1 and c.run = $2`, probe, intake).Scan(&outcome, &runner, &watchLabel, &opened)
 	if outcome != "ok" || runner != "runner-l1" || watchLabel != "zoo" || opened != 1 {
 		t.Fatalf("script record: outcome %q, runner %q, watch %q; threads record: %v opened", outcome, runner, watchLabel, opened)
 	}
 	var leaked int
-	l.srv.Pool.QueryRow(ctx, `select count(*) from town.telemetry where labels::text ~* 'zebra|rescheduled|find why'`).Scan(&leaked)
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.record where labels::text ~* 'zebra|rescheduled|find why'`).Scan(&leaked)
 	if leaked > 0 {
 		t.Fatalf("%d records carry words of the finding, the prompt or the answer", leaked)
 	}
@@ -216,7 +216,7 @@ func TestTelemetryWatchTick(t *testing.T) {
 	if _, err := rh.GetResult(dbos.WithHandleTimeout(30 * time.Second)); err != nil {
 		t.Fatalf("an old run's replay: %v", err)
 	}
-	l.srv.Pool.QueryRow(ctx, `select count(*) from town.telemetry where run = $1`, old).Scan(&again)
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.record where run = $1`, old).Scan(&again)
 	if again != 0 {
 		t.Fatalf("the replay wrote %d records", again)
 	}

@@ -99,7 +99,7 @@ func TestFrontDoor(t *testing.T) {
 		t.Fatalf("job tick: %v, route %q", err, route)
 	}
 	var target, job string
-	l.srv.Pool.QueryRow(ctx, `select labels->>'target', labels->>'job' from town.telemetry where run = $1 and name = $2`,
+	l.srv.Pool.QueryRow(ctx, `select labels->>'target', labels->>'job' from town.record where run = $1 and name = $2`,
 		h.GetWorkflowID(), flow.UnitFire).Scan(&target, &job)
 	if target != flow.SigJob || job != "budget" {
 		t.Fatalf("the job's fire record: target %q, job %q", target, job)

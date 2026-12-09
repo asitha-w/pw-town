@@ -26,13 +26,13 @@ func TestReference(t *testing.T) {
 	for _, tb := range r.Tables {
 		cols[tb.Name] = len(tb.Columns)
 	}
-	if cols["town.connections"] != 10 || cols["knowledge.edges"] != 5 || cols["town.short_ids"] != 4 {
+	if cols["town.connections"] != 10 || cols["knowledge.edges"] != 5 || cols["town.enums"] != 4 || cols["town.record"] != 9 {
 		t.Errorf("tables: %v", cols)
 	}
 	if !strings.Contains(r.Settings, "town_day_usd: 1") || !strings.Contains(r.Settings, "autonomy:") {
 		t.Errorf("settings: %s", r.Settings)
 	}
-	if len(r.Watches) != 1 || r.Watches[0].Short != "W1" || r.Watches[0].EveryMin != 10 || r.Watches[0].Connections != "kube" || r.Watches[0].Respond != "look" {
+	if len(r.Watches) != 1 || r.Watches[0].Short != "watch-1" || r.Watches[0].EveryMin != 10 || r.Watches[0].Connections != "kube" || r.Watches[0].Respond != "look" {
 		t.Errorf("watches: %+v", r.Watches)
 	}
 }

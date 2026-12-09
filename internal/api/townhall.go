@@ -167,8 +167,9 @@ func (s *Server) townLine(ctx context.Context, th client.TownHall) (client.TownL
 		}
 	}
 	err := s.Pool.QueryRow(ctx, `select (select count(*) from town.runners where last_seen_at > now() - interval '60 seconds'),
-		coalesce(sum(cost_usd), 0)::float8, count(*)::int, coalesce(sum(tokens_in + tokens_out), 0)::bigint
-		from town.usage where at >= date_trunc('day', now(), 'UTC')`).Scan(&t.Seen, &t.TodayUSD, &t.Runs, &t.Tokens)
+		coalesce(sum((measures->>'cost_usd')::float8), 0), count(*)::int,
+		coalesce(sum((measures->>'tokens_in')::bigint + (measures->>'tokens_out')::bigint), 0)::bigint
+		from town.record where kind = $1 and `+flow.Today, flow.RecordCost).Scan(&t.Seen, &t.TodayUSD, &t.Runs, &t.Tokens)
 	var st client.Stopped
 	if s.Pool.QueryRow(ctx, `select updated_by, updated_at, coalesce((value->>'all')::boolean, false) from town.settings
 		where key = 'stopped'`).Scan(&st.By, &st.Since, &st.All) == nil {
@@ -214,11 +215,11 @@ func (s *Server) residents(ctx context.Context, th client.TownHall) ([]client.Re
 	var filed, asked *float64
 	err := s.Pool.QueryRow(ctx, `select d.at, d.cause, d.state, r.at, t.at, t.labels->>'outcome', (t.measures->>'filed')::float8,
 		(t.measures->>'threads')::float8, j.at, j.labels->>'outcome' from (select 1) x
-		left join lateral (select at, cause, state from town.health_reports order by at desc limit 1) d on true
-		left join lateral (select at from town.health_reports where cause in ('start', 'hourly') order by at desc limit 1) r on true
-		left join lateral (select at, labels, measures from town.telemetry where kind = $1 and name = $2 order by at desc limit 1) t on true
-		left join lateral (select at, labels from town.telemetry where kind = $1 and name = $3 order by at desc limit 1) j on true`,
-		flow.TelemetryUnit, flow.UnitTheme, flow.UnitJudge).Scan(&doc.Last, &docCause, &docState, &round, &theme.Last, &themeOut, &filed, &asked, &mayor.Last, &turn)
+		left join lateral (select at, name as cause, labels->>'state' as state from town.record where kind = $4 order by at desc limit 1) d on true
+		left join lateral (select at from town.record where kind = $4 and name in ('start', 'hourly') order by at desc limit 1) r on true
+		left join lateral (select at, labels, measures from town.record where kind = $1 and name = $2 order by at desc limit 1) t on true
+		left join lateral (select at, labels from town.record where kind = $1 and name = $3 order by at desc limit 1) j on true`,
+		flow.RecordUnit, flow.UnitTheme, flow.UnitJudge, flow.RecordHealth).Scan(&doc.Last, &docCause, &docState, &round, &theme.Last, &themeOut, &filed, &asked, &mayor.Last, &turn)
 	if docCause != nil && docState != nil {
 		doc.Result = *docState + ", " + *docCause
 	}
@@ -315,14 +316,14 @@ func (s *Server) attention(ctx context.Context, ps []town.Problem) ([]client.Att
 	return out, nil
 }
 
-// shortID is GET /v1/short/{id}: what a short id stands for.
-func (s *Server) shortID(w http.ResponseWriter, r *http.Request) {
-	x := client.ShortID{Short: strings.ToUpper(r.PathValue("id"))}
-	if err := s.Pool.QueryRow(r.Context(), `select kind, ref from town.short_ids where short = $1 union all
-		select 'connection', name from town.connections where id = $1`, x.Short).Scan(&x.Kind, &x.Ref); err != nil {
-		fail(w, http.StatusNotFound, "no such short id: "+x.Short)
+// idRef is GET /v1/id/{id}: what an id the town issued (run-12, watch-3, connection-3) names.
+func (s *Server) idRef(w http.ResponseWriter, r *http.Request) {
+	x := client.IDRef{ID: strings.ToLower(r.PathValue("id"))}
+	if err := s.Pool.QueryRow(r.Context(), `select ref from town.enums where set = 'id' and value = $1 and ref is not null`, x.ID).Scan(&x.Ref); err != nil {
+		fail(w, http.StatusNotFound, "no such id: "+x.ID)
 		return
 	}
+	x.Kind = x.ID[:strings.LastIndex(x.ID, "-")]
 	s.reply(w, r, http.StatusOK, x)
 }
 
@@ -354,12 +355,12 @@ func (s *Server) agents(ctx context.Context) (client.Agents, error) {
 		coalesce(t.investigation, ''), coalesce(i.thread_id, ''), coalesce(t.step, ''), coalesce(t.profile, ''), '',
 		t.started_at, coalesce(t.progress, '{}'), coalesce((select b.id from town.inbox b where b.subject = 'task:' || t.id
 		and b.state = 'open' and b.addressee in ('session', 'overseer') order by b.created_at desc limit 1), ''),
-		coalesce((select short from town.short_ids s where s.kind = 'agent' and s.ref = t.id), ''), coalesce(t.name, ''), coalesce(tp.title, '')
+		coalesce(town.id_of('run', t.id), ''), coalesce(t.name, ''), coalesce(tp.title, '')
 		from town.tasks t left join town.investigations i on i.id = t.investigation
 		left join town.threads tp on tp.id = i.thread_id
 		where t.kind = 'step' and t.state in ('running', 'parked')
 		union all select '', 'investigation', tp.work, i.id, i.thread_id, '', '', '', i.created_at, '{}', '',
-		coalesce((select short from town.short_ids s where s.kind = 'investigation' and s.ref = i.id), ''), '', tp.title from town.investigations i
+		coalesce(town.id_of('investigation', i.id), ''), '', tp.title from town.investigations i
 		join town.threads tp on tp.id = i.thread_id where i.outcome is null
 		and not exists (select 1 from town.tasks t where t.investigation = i.id and t.state in ('running', 'parked'))
 		order by 9 desc`)
@@ -456,7 +457,7 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 	// (flow.Cron); in backoff, the first point after its last run plus the delay.
 	rows, err := s.Pool.Query(ctx, `select d.name, coalesce((d.header->>'every')::bigint, 0), case when d.state <> 'active' then d.state
 			when w.waiting_on is not null then 'waiting' when coalesce(w.delay_s, 0) > 0 then 'backoff' else 'active' end,
-		w.last_run_at, coalesce(w.delay_s, 0), coalesce((select short from town.short_ids s where s.kind = 'watch' and s.ref = d.name), ''),
+		w.last_run_at, coalesce(w.delay_s, 0), coalesce(town.id_of('watch', d.name), ''),
 		coalesce(w.waiting_on, ''), coalesce(w.failures, 0)
 		from town.defs d left join town.watch_state w on w.name = d.name where d.kind = 'watch' and d.state in ('active', 'paused')
 		order by d.state, d.name limit 50`)
@@ -514,7 +515,7 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 		dbos.WithFilterStatus(dbos.WorkflowStatusPending, dbos.WorkflowStatusEnqueued), dbos.WithFilterLoadOutput(false), dbos.WithFilterLimit(50))
 	for _, w := range ws {
 		run := runningWatch(w)
-		s.Pool.QueryRow(ctx, `select short from town.short_ids where kind = 'run' and ref = $1`, w.ID).Scan(&run.Short) // none before its task row
+		s.Pool.QueryRow(ctx, `select town.id_of('run', $1)`, w.ID).Scan(&run.Short) // none before its task row
 		d.Rows = append(d.Rows, run)
 	}
 	d.Running = len(d.Rows)
@@ -545,7 +546,7 @@ func runningWatch(w dbos.WorkflowStatus) client.RunningWatch {
 var hallParts = map[string][]string{
 	"inbox": {"header", "attention", "investigations"}, "settings": {"header", "attention", "agents"}, "runners": {"header", "attention"},
 	"tasks": {"agents", "recent", "investigations"}, "threads": {"header", "threads", "recent", "agents", "investigations"},
-	"defs": {"watches", "recent"}, "health": {"header", "tabs", "attention", "watches"},
+	"defs": {"watches", "recent"}, "record": {"header", "tabs", "attention", "watches"},
 }
 
 const (

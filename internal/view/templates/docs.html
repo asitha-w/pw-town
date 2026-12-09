@@ -56,7 +56,7 @@ pw stop      halt every agent at once (the kill switch); pw start lets them run 
 <tr><td><code>intake</code></td><td>core</td><td>The one front door: a probe's findings, <code>pw ask</code>, <code>pw thread reinvestigate</code>, an alert, a job's run and the Mayor's later look all come here. In one transaction it opens, refreshes and clears Threads and creates the investigations they call for; then it starts them. Nothing else starts <code>work</code>.</td><td>nothing</td></tr>
 <tr><td><code>work</code></td><td>core</td><td>An investigation: acts on a plan, round after round, until it answers or stops.</td><td><b>the plan</b>: which steps, how many, in what order</td></tr>
 <tr><td><code>agent</code></td><td>a runner</td><td>One Claude run: a worker step or a Mayor turn.</td><td>the prompt</td></tr>
-<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>, and leaves town.telemetry's records older than <code>limits.telemetry_days</code> as their day's totals. Then it lets go of finished Threads (see Threads).</td><td>nothing</td></tr>
+<tr><td><code>upkeep</code></td><td>core</td><td>Daily at 03:30 UTC: deletes DBOS's record of finished work older than <code>limits.history_days</code>, clears the body of each record older than its kind keeps one, and leaves town.record's records older than <code>limits.record_days</code> as their day's totals. Then it lets go of finished Threads (see Threads).</td><td>nothing</td></tr>
 <tr><td><code>theme</code></td><td>core</td><td>Started by intake when a signal opens a Thread, and by <code>pw themes sort</code>: one run of the <code>theme</code> agent profile (haiku unless town.yaml says otherwise) files the open Threads without a theme under one in use or a new one of a few words. A run that fails files nothing; those Threads go with the next run.</td><td>nothing</td></tr>
 </table>
 <h3>The dynamic core: one workflow that acts on a plan</h3>
@@ -132,7 +132,7 @@ loop:
 <tr><td><code>limits.watch_day_usd</code></td><td>The most the investigations started by one watch may spend in a day.</td></tr>
 <tr><td><code>limits.town_day_usd</code></td><td>The most the whole town may spend in a day, as the runs report their cost (an estimate at API prices; on a subscription seat nothing is billed per run). Over it, no new agent starts. The spend line in <code>pw now</code>, <code>pw status</code> and the Config tab prints it only when it is under $1000; it prints what the runs reported today, and their runs and tokens when they reported no cost.</td></tr>
 <tr><td><code>limits.history_days</code></td><td>How long DBOS keeps its record of finished work (14 by default). A daily run at 03:30 UTC deletes what is older; what people need is in the town's own tables already.</td></tr>
-<tr><td><code>limits.telemetry_days</code></td><td>How long town.telemetry keeps each record (90 by default). The same daily run leaves older records as one record per day, name and grouping labels with their count and sums, so the Trends tab shows the same figures.</td></tr>
+<tr><td><code>limits.record_days</code></td><td>How long town.record keeps each record (90 by default). The same daily run leaves older records as one record per day, name and grouping labels with their count and sums, so the Trends tab shows the same figures.</td></tr>
 <tr><td><code>hitl</code></td><td>How long a worker's question waits for you, what happens then, and how many a step may ask.</td></tr>
 <tr><td><code>agents</code></td><td>The agent profiles: model, turns and spend per run.</td></tr>
 <tr><td><code>threads.flood</code></td><td>More new findings than this in one watch run open one Thread for the run, not one each.</td></tr>
@@ -169,11 +169,11 @@ pw thread reinvestigate &lt;thread&gt;    ask again: a failed investigation runs
 <p>Seeing a Thread accepts its answer and settles its notices; a question or plan an investigation waits on stays in the inbox, and a running investigation goes on.</p>
 <h3>The Thread page</h3>
 <p>A Thread's page shows its finding, its answer, its investigations and their work logs, its inbox items and its run trace: every workflow DBOS ran for the Thread, with its units and steps. Under each agent run, <b>What it was given</b> folds out what that run started with, read from DBOS's record of the run, not built again: its kind (mayor, worker or theme), its model, its profile, its role and version, its playbook, the connections its step uses, its limits, and the prompt exactly as it was sent. The prompt holds the agreements of the step's connections, the town's environment, what Town knowledge holds and the results of earlier steps, so it says everything the run was told besides the standing instructions of its kind (the Roles tab). It is kept as long as DBOS keeps the run: upkeep deletes finished work after <code>limits.history_days</code>. The page reads it only when it is opened.</p>
-<div class="label">in your session</div><pre class="quote">pw work given A12        what agent task A12 was given, its prompt in full</pre>
+<div class="label">in your session</div><pre class="quote">pw work given run-12     what agent task run-12 was given, its prompt in full</pre>
 {{end}}
 
 {{define "doc-investigations"}}
-<p>An investigation is the town trying to answer one Thread. One runs per Thread at a time. Its short id is <code>I&lt;n&gt;</code>.</p>
+<p>An investigation is the town trying to answer one Thread. One runs per Thread at a time. Its id is <code>investigation-&lt;n&gt;</code>.</p>
 <ol>
 <li><b>Playbook.</b> The town looks for the playbook that matches the Thread's goal.</li>
 <li><b>Route.</b> With a playbook, the Mayor plans from it. Without one, a watch's Thread with a <code>respond:</code> line gets the responder: one worker step that follows that line, with the watch's logins. Every other Thread goes to the Mayor.</li>
@@ -192,7 +192,7 @@ pw work given &lt;task&gt;   what one agent run was given: its kind, model, role
 pw plan ok &lt;inv&gt;       confirm the round the Mayor proposes
 pw work stop &lt;inv&gt;     stop it now, whatever it is doing (also while it waits for a plan or your ok); on an ended one, cancel the later look it waits on
 pw plan submit &lt;inv&gt; &lt;file&gt;   run your own plan</pre>
-<p>A short id works in place of the long one: <code>pw work stop I4</code>.</p>
+<p>Its id works in place of the long one: <code>pw work stop investigation-4</code>.</p>
 {{end}}
 
 {{define "doc-agents"}}
@@ -208,7 +208,7 @@ pw plan submit &lt;inv&gt; &lt;file&gt;   run your own plan</pre>
 pw config apply</pre>
 <h3>How to tell agents apart</h3>
 <table><tr><th>What</th><th>Example</th><th>Meaning</th></tr>
-<tr><td>short id</td><td><code>A12</code></td><td>The handle. A number from Postgres, one per agent task. Use it when you talk about the run.</td></tr>
+<tr><td>id</td><td><code>run-12</code></td><td>The handle. A number the town issues, one per agent task or watch run. Use it when you talk about the run.</td></tr>
 <tr><td>name</td><td><code>shop-find-crash-loop</code></td><td>The label: <code>&lt;domain&gt;-&lt;goal&gt;</code>. The Mayor writes it in the plan. For a watch's responder the town builds it from the watch and the finding's key. Names may repeat.</td></tr>
 <tr><td>task id</td><td><code>ik1267z.v1.A.1</code></td><td>The key in the database: investigation, plan version, step, attempt.</td></tr>
 </table>
@@ -246,13 +246,13 @@ pw role retire &lt;name&gt;</pre>
 <tr><td>merge</td><td>A pull request is ready for you to merge.</td><td>Merge it (the item links it), then <code>pw inbox done &lt;item&gt;</code></td></tr>
 <tr><td>direction</td><td>The town needs your word to go on: a question from an agent, a plan or another round, a runner to start, or a decision an answer or a watch hands you.</td><td><code>pw reply &lt;item&gt; "&lt;text&gt;"</code>, <code>pw plan ok|stop|submit</code>, <code>pw up</code>, or what its first line says</td></tr>
 </table>
-<p>Each item shows, first, its short id (<code>N7</code>, which works in place of its long id), then the Thread it is about, the one line it asks as its writer wrote it (the question, the round to confirm, the answer's first line, the pull request to merge) and the command that answers it. <code>pw inbox</code>, <code>pw now</code> and the Inbox tab show the same.</p>
+<p>Each item shows, first, its id (<code>item-7</code>, which works in place of its long id), then the Thread it is about, the one line it asks as its writer wrote it (the question, the round to confirm, the answer's first line, the pull request to merge) and the command that answers it. <code>pw inbox</code>, <code>pw now</code> and the Inbox tab show the same.</p>
 <p>An answer that asks nothing of you puts nothing in the inbox: it is on its Thread, which shows as unread in <code>pw now</code>. The Mayor says with each answer whether it asks for approval, merge or direction, and the answer's first line then opens with Approve, Merge or Decide. An item about a watch's finding goes away by itself when the watch no longer sees the finding, or sees it in another state. A failing watch and a spend limit show as problems on the page, not in the inbox.</p>
 <p>An approval is given from your session, on your word. Nothing in a container can give one.</p>
 {{end}}
 
 {{define "doc-watches"}}
-<p>A watch is the deterministic part of the town: a small Python or shell script that runs on a schedule on your machine. It spends no tokens. Its short id is <code>W&lt;n&gt;</code>; one run of it is <code>R&lt;n&gt;</code>.</p>
+<p>A watch is the deterministic part of the town: a small Python or shell script that runs on a schedule on your machine. It spends no tokens. Its id is <code>watch-&lt;n&gt;</code>; one run of it is <code>run-&lt;n&gt;</code>.</p>
 <h3>The script</h3>
 <pre class="quote">#!/usr/bin/env python3
 # pw-watch: pods-crashing        the name
@@ -289,7 +289,7 @@ pw role retire &lt;name&gt;</pre>
 # respond: "Take this pull request through one round of fixes and answers."</pre>
 <p>A script that counts from a point in time reads <code>PW_WATCH_SINCE</code> from its environment: when the watch was first approved, as RFC 3339 (in a trial: now). What was there before the watch existed is then not its finding, and no date is written into the script.</p>
 <h3>Its life</h3>
-<p><b>proposed</b> (a trial run is recorded) → you approve → <b>active</b> (on its schedule) ↔ <b>paused</b>. Its schedule keeps a fixed grid in UTC, so every process of the town agrees on each tick and DBOS starts it once: <code>every:</code> is a divisor of an hour in minutes (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30) or of a day in hours (1, 2, 3, 4, 6, 8, 12, 24), and another value takes the nearest of those. A watch that keeps failing backs off: its next run moves later. The Activity page shows each watch as on schedule, paused, backing off (how many runs failed in a row, and the next try) or waiting for a connection the Doctor cannot reach, with its last and next run. A paused watch or job shows who paused it and when, and the reason given with <code>--reason</code>; past <code>limits.telemetry_days</code> that record is gone and the page says so.</p>
+<p><b>proposed</b> (a trial run is recorded) → you approve → <b>active</b> (on its schedule) ↔ <b>paused</b>. Its schedule keeps a fixed grid in UTC, so every process of the town agrees on each tick and DBOS starts it once: <code>every:</code> is a divisor of an hour in minutes (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30) or of a day in hours (1, 2, 3, 4, 6, 8, 12, 24), and another value takes the nearest of those. A watch that keeps failing backs off: its next run moves later. The Activity page shows each watch as on schedule, paused, backing off (how many runs failed in a row, and the next try) or waiting for a connection the Doctor cannot reach, with its last and next run. A paused watch or job shows who paused it and when, and the reason given with <code>--reason</code>; past <code>limits.record_days</code> that record is gone and the page says so.</p>
 <p>A watch script runs on your machine and calls the real tools through the town's connections. It is approved by you as text before it ever runs on a schedule, and it has no model in it. The worker its respond line starts runs with your shell, a role if the watch names one, and the connections' agreements. A watch run may read Town knowledge and nothing else of the town.</p>
 <h3>Watches in this town</h3>
 <table><tr><th>Id</th><th>Watch</th><th>State</th><th>Every</th><th>Output</th><th>Reads through</th></tr>
@@ -312,7 +312,7 @@ pw watch runs &lt;name&gt;         what each run found and printed</pre>
 <tr><td>you or the front desk</td><td><code>pw x</code>: one command, no shell.</td><td>The command, output and exit code, as the session's.</td></tr>
 <tr><td>the Doctor</td><td>One fixed read-only command per connection, to see that it reaches its system.</td><td>The result, in the health report.</td></tr>
 </table>
-<p>The record is <code>town.tool_calls</code>. A command a never list names is not run and is recorded as refused.</p>
+<p>The record is <code>town.record</code> (kind <code>call</code>). A command a never list names is not run and is recorded as refused.</p>
 <div class="label">in your session</div><pre class="quote">pw x --reason "why" --connection kube-dev kubectl get pods -A
 pw work log &lt;inv&gt;                    every command an investigation's workers ran</pre>
 {{end}}
@@ -323,7 +323,7 @@ pw work log &lt;inv&gt;                    every command an investigation's work
 <tr><td>the agreement</td><td>Your words for what a worker may do with the connection: "open pull requests, never merge".</td><td>The worker. The Mayor names the connections a step uses, and the town puts their agreements into that worker's brief, word for word.</td></tr>
 <tr><td>the never list</td><td>Commands that are stopped whatever the worker thinks: <code>gh pr merge</code>, <code>kubectl delete</code>.</td><td>A hook on the worker, before the command runs. It stops the plain cases; it is not a wall.</td></tr>
 <tr><td>the check and the repair</td><td>How the Doctor sees that the connection reaches its system, and the command it runs once when it does not.</td><td>The Doctor (see Health and the Doctor).</td></tr>
-<tr><td>the record</td><td>Every command a worker ran, with its output, under the agreement in force.</td><td><code>town.tool_calls</code>. A worker cites these as evidence.</td></tr>
+<tr><td>the record</td><td>Every command a worker ran, with its output, under the agreement in force.</td><td><code>town.record</code>, kind <code>call</code>; its output is kept 14 days. A worker cites these as evidence.</td></tr>
 </table>
 <p>A worker's commands reach a system through the town's connection, never with whatever you happen to be logged in to: <code>kubectl</code> sees only the town's kubeconfigs, and <code>gh</code> and <code>git push</code> use the town's gh login. A pull request a worker opens is yours on GitHub: your name, the repository's own style, no mention of the town.</p>
 <p>When a connection's tool, target, agreement or never list changes, its agreement is revoked and a new one is made under a new id, so the history of what the town was allowed stays in <code>town.connections</code>.</p>
@@ -455,7 +455,7 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 <tr><td>agreement</td><td>Your words for what a worker may do with a connection; it is in the brief of every step that uses it.</td></tr>
 <tr><td>never list</td><td>A connection's commands that a hook stops before they run (in town.yaml: <code>never</code>).</td></tr>
 <tr><td>watch</td><td>A script you approve as text that runs on a schedule; each line it prints is a finding (<code>pw watch</code>).</td></tr>
-<tr><td>watch run</td><td>One run of a watch (short id R): the workflows <code>probe</code> on the core and <code>script</code> on a runner.</td></tr>
+<tr><td>watch run</td><td>One run of a watch (id <code>run-&lt;n&gt;</code>): the workflows <code>probe</code> on the core and <code>script</code> on a runner.</td></tr>
 <tr><td>job</td><td>A goal and a role on a schedule, with no script (<code>pw job</code>); each run is an investigation.</td></tr>
 <tr><td>schedule</td><td>The cron that starts a watch run, a job's run or the daily upkeep; the workflow <code>schedule</code>.</td></tr>
 <tr><td>finding</td><td>One thing wrong right now, as one line a watch prints, with a key.</td></tr>
@@ -474,35 +474,34 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 <tr><td>playbook</td><td>How the town does one job: when, goal, steps and limits, a node in Town knowledge the Mayor reads before it plans.</td></tr>
 <tr><td>inbox item</td><td>Something that waits for you: an approval, a merge or a direction (<code>pw inbox</code>).</td></tr>
 <tr><td>problem</td><td>One entry of the town's catalogue that holds now, such as <code>watch-failing</code>; Problems in <code>pw now</code> and on this page, and in <code>pw doctor</code>.</td></tr>
-<tr><td>health report</td><td>One run of the Doctor: its checks of the town and every connection, kept on the Health tab (short id H).</td></tr>
+<tr><td>health report</td><td>One run of the Doctor: its checks of the town and every connection, kept on the Health tab as a record (<code>record-&lt;n&gt;</code>).</td></tr>
 <tr><td>call</td><td>One command a worker or a watch ran through a connection, kept with its output (<code>pw x</code>; ids <code>call-…</code>).</td></tr>
-<tr><td>short id</td><td>A letter and a number that stands for a long id, such as N7 or I4; commands take it (<code>pw id</code>).</td></tr>
+<tr><td>id</td><td>The kind's word and a number that stands for a long id, such as <code>item-7</code> or <code>run-12</code>; commands take it (<code>pw id</code>).</td></tr>
 </table>
 {{end}}
 
 {{define "doc-ids"}}
-<p>Each thing has a long id, which is its key in the database, and where people need to talk about it, a short one: a letter and a number from Postgres (<code>town.short_ids</code>).</p>
-<table><tr><th>Short</th><th>What</th><th>Long id looks like</th></tr>
-<tr><td><code>A12</code></td><td>an agent's task</td><td><code>ik1267z.v1.A.1</code></td></tr>
-<tr><td><code>R7</code></td><td>one run of a watch</td><td>the run's workflow id</td></tr>
-<tr><td><code>W3</code></td><td>a watch</td><td>its name, <code>gh-new</code></td></tr>
-<tr><td><code>I4</code></td><td>an investigation</td><td><code>ik1267z</code></td></tr>
-<tr><td><code>P1</code></td><td>a role</td><td>its name</td></tr>
-<tr><td><code>J2</code></td><td>a job</td><td>its name</td></tr>
-<tr><td><code>C2</code></td><td>a connection's agreement</td><td>the same</td></tr>
-<tr><td><code>H9</code></td><td>a health report</td><td>the same</td></tr>
-<tr><td><code>N7</code></td><td>an inbox item for you</td><td>what it asks and about what: <code>merge-shop-12</code></td></tr>
+<p>Each thing has a long id, which is its key in the database, and where people need to talk about it, an id the town issues: the kind's word and a number (<code>town.enums</code>, set <code>id</code>).</p>
+<table><tr><th>Id</th><th>What</th><th>Long id looks like</th></tr>
+<tr><td><code>run-12</code></td><td>an agent's task or one run of a watch</td><td><code>ik1267z.v1.A.1</code>, the run's workflow id</td></tr>
+<tr><td><code>watch-3</code></td><td>a watch</td><td>its name, <code>gh-new</code></td></tr>
+<tr><td><code>investigation-4</code></td><td>an investigation</td><td><code>ik1267z</code></td></tr>
+<tr><td><code>role-1</code></td><td>a role</td><td>its name</td></tr>
+<tr><td><code>job-2</code></td><td>a job</td><td>its name</td></tr>
+<tr><td><code>connection-2</code></td><td>a connection's agreement</td><td>the same</td></tr>
+<tr><td><code>item-7</code></td><td>an inbox item for you</td><td>what it asks and about what: <code>merge-shop-12</code></td></tr>
+<tr><td><code>record-812</code></td><td>a record, such as a health report</td><td>the same: its own number</td></tr>
 <tr><td></td><td>a Thread</td><td>what it is about: <code>th-shop-12</code> (a pull request or issue: repository and number), <code>th-disk-filling-volume-data-1</code> (a watch's finding), <code>th-why-is-the-shop-slow</code> (a title); commands also take it without <code>th-</code></td></tr>
 <tr><td></td><td>an inbox item</td><td>what it asks and about what: <code>merge-shop-12</code>, <code>approve-watch-gh-old</code>, <code>direction-why-is-the-shop-slow</code>; a second one about the same thing gets <code>-2</code></td></tr>
-<tr><td></td><td>a tool call</td><td><code>call-…</code></td></tr>
+<tr><td></td><td>a tool call</td><td><code>call-…</code>, in its record's labels</td></tr>
 <tr><td></td><td>a knowledge node</td><td><code>system/shop</code></td></tr>
 <tr><td></td><td>the town</td><td><code>twn-</code> and six letters or digits, made by <code>pw init</code></td></tr>
 <tr><td></td><td>a token</td><td><code>pws_</code> your session's, <code>pwr_</code> a runner's, <code>pwt_</code> one task's, which works only while the task runs</td></tr>
 </table>
-<div class="label">in your session</div><pre class="quote">pw id A12                what a short id stands for
-pw work stop I4          plan, work, watch, job, role and answer take a short id
-pw inbox done N7         inbox show, inbox done and reply take an item's
-pw watch pause W3</pre>
+<div class="label">in your session</div><pre class="quote">pw id run-12             what an id names
+pw work stop investigation-4   plan, work, watch, job, role and answer take an id
+pw inbox done item-7     inbox show, inbox done and reply take an item's
+pw watch pause watch-3</pre>
 {{end}}
 
 {{define "doc-database"}}
@@ -512,14 +511,11 @@ pw watch pause W3</pre>
 <tr><td><code>town.threads</code></td><td>Threads.</td></tr>
 <tr><td><code>town.investigations</code>, <code>town.plans</code></td><td>Investigations and each version of their plan.</td></tr>
 <tr><td><code>town.tasks</code></td><td>One row per agent step and watch run: state, name, result, progress, runner.</td></tr>
-<tr><td><code>town.tool_calls</code></td><td>Every command run through a connection, by whom, its output, and the agreement it ran under.</td></tr>
 <tr><td><code>town.inbox</code></td><td>What waits for you, and what you said.</td></tr>
 <tr><td><code>town.defs</code>, <code>town.watch_state</code>, <code>town.watch_runs</code></td><td>Watches by version, their schedule state and their run history.</td></tr>
 <tr><td><code>town.connections</code></td><td>Each connection's agreement, with its id and its history.</td></tr>
-<tr><td><code>town.health</code>, <code>town.health_reports</code></td><td>Each check as the Doctor last saw it, and its runs.</td></tr>
-<tr><td><code>town.short_ids</code></td><td>Short id to long id.</td></tr>
-<tr><td><code>town.usage</code></td><td>What each agent run cost.</td></tr>
-<tr><td><code>town.telemetry</code></td><td>The town measuring itself: one record per piece of a workflow it ran, with its time and cost (an agent run's also counts its calls by tool), one per control you sent, and one per recorded call (kind <code>call</code>: its connection, its tool and whether the never list refused it, never the command). Names and numbers, and the reason you give a pause.</td></tr>
+<tr><td><code>town.enums</code></td><td>Every value a kind column may hold (a trigger refuses any other), and every id the town has issued with what it names.</td></tr>
+<tr><td><code>town.record</code></td><td>Everything that happened, one record each, by kind: <code>unit</code> a piece of a workflow it ran, with its time and cost (an agent run's also counts its calls by tool); <code>control</code> a control you sent, with the reason you give a pause; <code>call</code> a command run through a connection or refused, with the agreement it ran under, and its arguments and output in its body; <code>cost</code> what one agent run cost; <code>check</code> and <code>health</code> each check of the Doctor and each of its rounds; <code>day</code> a day's old records as their totals. A body is kept for the days its kind's row in <code>town.enums</code> says, and shown masked.</td></tr>
 <tr><td><code>town.runners</code>, <code>town.settings</code></td><td>Runners seen, and switches such as stopped.</td></tr>
 </table>
 {{end}}

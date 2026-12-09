@@ -85,7 +85,7 @@ func TestIntakeSeesWorkEndInBetween(t *testing.T) {
 		t.Fatalf("reinvestigate after the work ended: %v %v", err, out)
 	}
 	var signal int
-	db.QueryRow(ctx, `select count(*) from town.telemetry where thread_id = 'th-race' and name = $1 and labels->>'signal' = 'reinvestigate'`, flow.UnitSignal).Scan(&signal)
+	db.QueryRow(ctx, `select count(*) from town.record where work = 'th-race' and name = $1 and labels->>'signal' = 'reinvestigate'`, flow.UnitSignal).Scan(&signal)
 	if signal != 1 {
 		t.Fatalf("%d records of the signal's unit", signal)
 	}
@@ -138,7 +138,7 @@ func TestReinvestigateRevivesFailedRun(t *testing.T) {
 	var outcome string
 	var twice int
 	l.srv.Pool.QueryRow(ctx, `select coalesce(outcome, '') from town.investigations where id = $1`, inv).Scan(&outcome)
-	l.srv.Pool.QueryRow(ctx, `select count(*) - count(distinct measures->>'steps_from') from town.telemetry where run = $1`, inv).Scan(&twice)
+	l.srv.Pool.QueryRow(ctx, `select count(*) - count(distinct measures->>'steps_from') from town.record where run = $1`, inv).Scan(&twice)
 	if ran := fs.twice(); outcome != "answered" || len(ran) > 0 || twice != 0 {
 		t.Fatalf("the revived run: %s; ran %v again; %d unit records twice", outcome, ran, twice)
 	}

@@ -91,7 +91,7 @@ func (s *Server) Workflows(ctx context.Context) (client.Workflows, error) {
 // their last fire and its late_ms from their newest fire record of the last two days, longer than
 // any schedule's interval (DBOS's last fire resets when the core re-applies the schedules at start,
 // and stands in when there is no record; upkeep has none). DBOS's schedules are one row each and the
-// fire records are read through telemetry_by: cheap enough for the Activity tab's every tick.
+// fire records are read through record_by: cheap enough for the Activity tab's every tick.
 func (s *Server) schedules(ctx context.Context) ([]client.NextRun, error) {
 	all, err := dbos.ListSchedules(s.Core.F.Ctx)
 	if err != nil {
@@ -103,8 +103,8 @@ func (s *Server) schedules(ctx context.Context) ([]client.NextRun, error) {
 	}
 	last := map[string]*fire{}
 	rows, err := s.Pool.Query(ctx, `select distinct on (labels->>'job', labels->>'watch') coalesce(labels->>'job', ''), coalesce(labels->>'watch', ''),
-		at, (measures->>'late_ms')::bigint from town.telemetry where kind = $1 and name = $2 and at > now() - interval '2 days'
-		order by labels->>'job', labels->>'watch', id desc`, flow.TelemetryUnit, flow.UnitFire)
+		at, (measures->>'late_ms')::bigint from town.record where kind = $1 and name = $2 and at > now() - interval '2 days'
+		order by labels->>'job', labels->>'watch', id desc`, flow.RecordUnit, flow.UnitFire)
 	if err != nil {
 		return nil, err
 	}

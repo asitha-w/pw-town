@@ -13,7 +13,7 @@ import (
 type Role struct {
 	Name        string   `json:"name"`
 	Version     int      `json:"version"`
-	Short       string   `json:"short,omitempty"`       // its short id, P<n>
+	Short       string   `json:"short,omitempty"`       // its id, role-<n>
 	About       string   `json:"about"`                 // one line: what the Mayor picks it by
 	Connections []string `json:"connections,omitempty"` // the connections a step with this role uses when it names none
 	Model       string   `json:"model,omitempty"`

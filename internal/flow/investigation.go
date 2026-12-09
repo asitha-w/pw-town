@@ -307,8 +307,8 @@ func (c *Core) startInvestigation(ctx context.Context, tx dbos.Tx, in Investigat
 	st.Settings = invSettings{Autonomy: c.Town.Autonomy, MaxRounds: c.Town.Limits.MaxRounds, InvestigationUSD: c.Town.Limits.InvestigationUSD,
 		QuestionTimeout: c.Town.HITL.QuestionTimeout.D(), OnQuestionTimeout: c.Town.HITL.OnQuestionTimeout}
 	if st.Follows != "" {
-		if err := tx.QueryRow(ctx, `select coalesce(sum(rounds), 0), coalesce((select sum(cost_usd) from town.usage where investigation in
-			(select id from town.investigations where (id = $1 or follows = $1) and id <> $2)), 0)::float8
+		if err := tx.QueryRow(ctx, `select coalesce(sum(rounds), 0), `+Spent(`labels->>'investigation' in
+			(select id from town.investigations where (id = $1 or follows = $1) and id <> $2)`)+`
 			from town.investigations where (id = $1 or follows = $1) and id <> $2`, st.Follows, in.ID).Scan(&st.Settings.UsedRounds, &st.Settings.SpentUSD); err != nil {
 			return st, err
 		}
@@ -469,7 +469,7 @@ func (r *inv) outOfRounds(round, limit int) string {
 	}
 	spent, err := dbos.RunAsStep(r.ctx, func(ctx context.Context) (float64, error) {
 		var usd float64
-		err := r.c.Pool.QueryRow(ctx, `select coalesce(sum(cost_usd), 0)::float8 from town.usage where investigation = $1`, r.id).Scan(&usd)
+		err := r.c.Pool.QueryRow(ctx, `select `+Spent(`labels->>'investigation' = $1`), r.id).Scan(&usd)
 		return usd, err
 	}, dbos.WithStepName(fmt.Sprintf("spent:%d", round)))
 	if err == nil && spent+r.set.SpentUSD >= r.set.InvestigationUSD {

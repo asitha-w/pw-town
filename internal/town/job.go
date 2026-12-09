@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The kinds of town.defs: what a definition is. Each has its own short id letter (W, P, J).
+// The kinds of town.defs: what a definition is. Each is the word of its ids (watch-3, role-2, job-1).
 const (
 	WatchKind = "watch"
 	RoleKind  = "role"

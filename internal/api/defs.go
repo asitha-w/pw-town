@@ -216,11 +216,11 @@ func (s *Server) defPause(w http.ResponseWriter, r *http.Request) {
 
 // paused is when a watch or a job was paused, with the words given, from the newest pause
 // control record (only your session may pause); nil when none is kept (older than
-// limits.telemetry_days).
+// limits.record_days).
 func (s *Server) paused(ctx context.Context, kind, name string) *client.Paused {
 	var p client.Paused
-	if s.Pool.QueryRow(ctx, `select at, coalesce(labels->>'note', '') from town.telemetry where kind = $1 and name = 'pause'
-		and run = $2 and labels->>'outcome' = 'done' order by id desc limit 1`, flow.TelemetryControl, kind+":"+name).Scan(&p.At, &p.Note) != nil {
+	if s.Pool.QueryRow(ctx, `select at, coalesce(labels->>'note', '') from town.record where kind = $1 and name = 'pause'
+		and run = $2 and labels->>'outcome' = 'done' order by id desc limit 1`, flow.RecordControl, kind+":"+name).Scan(&p.At, &p.Note) != nil {
 		return nil
 	}
 	return &p

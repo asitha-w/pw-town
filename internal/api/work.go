@@ -45,11 +45,11 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 	}
 	// A worker cites the calls of its step's attempt (a continuation those of the runs before its
 	// park too); the Mayor cites any call of the investigation.
-	q, arg := `select c.id from town.tool_calls c join town.tasks t on t.id = c.asked_by join town.tasks me on me.id = $1
-		where t.investigation = me.investigation and t.step = me.step and t.attempt = me.attempt`, p.Task
+	q, arg := `select c.labels->>'call' from town.record c join town.tasks t on t.id = c.run join town.tasks me on me.id = $1
+		where c.kind = 'call' and t.investigation = me.investigation and t.step = me.step and t.attempt = me.attempt`, p.Task
 	if profile == "mayor" {
-		q, arg = `select c.id from town.tool_calls c where left(c.asked_by, length($1) + 1) = $1 || '.'
-			or c.asked_by in (select id from town.tasks where investigation = $1)`, inv
+		q, arg = `select c.labels->>'call' from town.record c where c.kind = 'call' and (left(c.run, length($1) + 1) = $1 || '.'
+			or c.run in (select id from town.tasks where investigation = $1))`, inv
 	}
 	cited := plan.Cited{Calls: map[string]bool{}, Node: func(id string) bool {
 		var ok bool
@@ -184,17 +184,19 @@ type Usage struct {
 
 var toolName = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 
-// taskUsage is POST /v1/tasks/{id}/usage (runner): one usage row per run, idempotent per task.
+// taskUsage is POST /v1/tasks/{id}/usage (runner): one cost record per run, idempotent per task.
 func (s *Server) taskUsage(w http.ResponseWriter, r *http.Request) {
 	var u Usage
 	if json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&u) != nil || u.CostUSD < 0 || len(u.Tools) > 64 {
 		fail(w, http.StatusBadRequest, "body: {\"model\", \"cost_usd\", \"tokens_in\", \"tokens_out\"}")
 		return
 	}
-	_, err := s.Pool.Exec(r.Context(), `insert into town.usage (who, ref, investigation, thread_id, watch, model, cost_usd, tokens_in, tokens_out)
-		select case when t.profile = 'mayor' then 'mayor' else 'worker' end, t.id, t.investigation, i.thread_id, tp.watch, $2, $3, $4, $5
+	_, err := s.Pool.Exec(r.Context(), `insert into town.record (kind, name, work, run, labels, measures)
+		select $6, case when t.profile = 'mayor' then 'mayor' else 'worker' end, i.thread_id, t.id,
+		jsonb_strip_nulls(jsonb_build_object('model', $2::text, 'investigation', t.investigation, 'watch', tp.watch)),
+		jsonb_build_object('cost_usd', $3::float8, 'tokens_in', $4::bigint, 'tokens_out', $5::bigint)
 		from town.tasks t left join town.investigations i on i.id = t.investigation left join town.threads tp on tp.id = i.thread_id
-		where t.id = $1 and not exists (select 1 from town.usage where ref = $1)`, r.PathValue("id"), u.Model, u.CostUSD, u.TokensIn, u.TokensOut)
+		where t.id = $1 and not exists (select 1 from town.record where kind = $6 and run = $1)`, r.PathValue("id"), u.Model, u.CostUSD, u.TokensIn, u.TokensOut, flow.RecordCost)
 	for k, n := range u.Tools { // names and counts only
 		if !toolName.MatchString(k) || n < 0 {
 			delete(u.Tools, k)

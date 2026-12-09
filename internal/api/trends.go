@@ -13,8 +13,8 @@ import (
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
-// The Trends tab: figures from town.telemetry alone, by day for the last 14 days and by week for
-// the last 12 (UTC, weeks from Monday). Each figure is one SQL statement over flow.TelemetryFacts,
+// The Trends tab: figures from town.record alone, by day for the last 14 days and by week for
+// the last 12 (UTC, weeks from Monday). Each figure is one SQL statement over flow.RecordFacts,
 // shown under it, so a reader can run it on the table and get the same numbers. The tab draws one
 // figure at a time as a chart (static/trends.js) from the same cells.
 
@@ -37,7 +37,7 @@ func lbl(k string) string   { return "(f.labels->>'" + k + "')" }
 
 const (
 	unitIs      = "f.labels->>'kind' = 'unit' and "
-	callIs      = "f.labels->>'kind' = '" + flow.TelemetryCall + "'"
+	callIs      = "f.labels->>'kind' = '" + flow.RecordCall + "'"
 	answered    = "f.name = 'answer' and (f.labels->>'outcome') = 'answered'"
 	perPeriodOf = " over (partition by p.by, p.s)"
 )
@@ -110,7 +110,7 @@ func (t trend) chart() string {
 
 // SQL is the figure's one statement: by, the period's start, the column and the number.
 func (t trend) SQL() string {
-	return "with facts as (" + flow.TelemetryFacts(trendSince) + "),\n" + trendPeriods + "\nselect p.by, p.s, " + t.grp + " as grp, " + t.val +
+	return "with facts as (" + flow.RecordFacts(trendSince) + "),\n" + trendPeriods + "\nselect p.by, p.s, " + t.grp + " as grp, " + t.val +
 		" as value\nfrom periods p join facts f on f.day >= p.s and f.day < p.e" + t.each + "\nwhere " + t.where + "\ngroup by 1, 2, 3 order by 1, 2, 3"
 }
 

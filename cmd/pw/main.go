@@ -38,7 +38,7 @@ func newRoot() *cobra.Command {
 		Short:             "pw-town: a small town of agents that does platform legwork for one engineer",
 		SilenceUsage:      true,
 		SilenceErrors:     true,
-		PersistentPreRunE: shortArgs,
+		PersistentPreRunE: idArgs,
 	}
 	root.AddCommand(
 		// set up and run the town
@@ -52,13 +52,13 @@ func newRoot() *cobra.Command {
 	return root
 }
 
-var shortArg = regexp.MustCompile(`^[AIJNPRWaijnprw][0-9]+$`) // not C or H: a connection and a health report carry theirs as their id
+var idArg = regexp.MustCompile(`(?i)^(watch|role|job|investigation|run|item)-[0-9]+$`) // not connection: a connection's id is its key
 
-// shortArgs lets the commands that name a watch, a role, a job, an investigation, a task or an inbox
-// item take its short id (W3, P2, J1, I4, A12, N7): each such argument is replaced by what it stands
-// for before the command runs. Commands that carry free text or a tool's own arguments (x, ask, know, ...) are left
+// idArgs lets the commands that name a watch, a role, a job, an investigation, a task or an inbox
+// item take its id (watch-3, role-2, job-1, investigation-4, run-12, item-7): each such argument is
+// replaced by what it names before the command runs. Commands that carry free text or a tool's own arguments (x, ask, know, ...) are left
 // alone; reply takes one for its item, never in its text.
-func shortArgs(cmd *cobra.Command, args []string) error {
+func idArgs(cmd *cobra.Command, args []string) error {
 	top := cmd
 	for top.Parent() != nil && top.Parent().Parent() != nil {
 		top = top.Parent()
@@ -67,11 +67,11 @@ func shortArgs(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	for i, a := range args {
-		if !shortArg.MatchString(a) || top.Name() == "reply" && i > 0 {
+		if !idArg.MatchString(a) || top.Name() == "reply" && i > 0 {
 			continue
 		}
-		var x client.ShortID
-		if err := do(cmd, http.MethodGet, "/v1/short/"+a, nil, &x); err != nil {
+		var x client.IDRef
+		if err := do(cmd, http.MethodGet, "/v1/id/"+a, nil, &x); err != nil {
 			return err
 		}
 		args[i] = x.Ref
@@ -81,15 +81,15 @@ func shortArgs(cmd *cobra.Command, args []string) error {
 
 func newID() *cobra.Command {
 	return &cobra.Command{
-		Use:   "id <short id>",
-		Short: "What a short id stands for: A12 an agent's task, R7 a watch run, W3 a watch, P2 a role, J1 a job, I4 an investigation, N7 an inbox item, C3 a connection's agreement",
+		Use:   "id <id>",
+		Short: "What an id names: run-12 an agent's task or a watch run, watch-3 a watch, role-2 a role, job-1 a job, investigation-4 an investigation, item-7 an inbox item, connection-3 a connection's agreement",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var x client.ShortID
-			if err := do(cmd, http.MethodGet, "/v1/short/"+args[0], nil, &x); err != nil {
+			var x client.IDRef
+			if err := do(cmd, http.MethodGet, "/v1/id/"+args[0], nil, &x); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s is %s %s\n", x.Short, x.Kind, x.Ref)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s is %s %s\n", x.ID, x.Kind, x.Ref)
 			return nil
 		},
 	}

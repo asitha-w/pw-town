@@ -42,7 +42,7 @@ const (
 const ScheduleUpkeep = "town:upkeep"
 
 // Units: the named pieces of a workflow's work, each run through the one wrapper (run.unit), which
-// writes one town.telemetry record of kind TelemetryUnit for each.
+// writes one town.record of kind RecordUnit for each.
 const (
 	UnitRoute    = "route"    // read the Thread and route it
 	UnitPlaybook = "playbook" // find the playbook the Mayor plans from
@@ -60,30 +60,24 @@ const (
 	UnitPrune    = "prune"    // delete DBOS's record of old finished work
 	UnitLater    = "later"    // start the Mayor's later look: intake, delayed, back on the same Thread
 	UnitFire     = "fire"     // a schedule fires: start its target (probe or job) and record how late it was
-	UnitRollUp   = "rollup"   // leave old town.telemetry records as their day's totals
+	UnitRollUp   = "rollup"   // clear old bodies of town.record and leave old records as their day's totals
 	UnitSettle   = "settle"   // let go of finished Threads: a closing line in Town knowledge, then the rows
 	UnitTheme    = "theme"    // one theme agent run and what it filed
 )
 
-// TelemetryUnit is the kind of a town.telemetry record that one unit run left.
-const TelemetryUnit = "unit"
+// The kinds of town.record, as 0001_town.sql says them (each a value of the set record in town.enums).
+const (
+	RecordUnit, RecordControl, RecordCall, RecordCost = "unit", "control", "call", "cost"
+	RecordCheck, RecordHealth, RecordDay              = "check", "health", "day"
+)
 
-// TelemetryControl is the kind of the record a control from the overseer left (pw work stop, pw
-// watch fire, ...): its name the control, its labels the target workflow and the outcome.
-const TelemetryControl = "control"
+// Spent is the SQL for the dollars of the cost records that match where (an SQL condition).
+func Spent(where string) string {
+	return `coalesce((select sum((measures->>'cost_usd')::float8) from town.record where kind = '` + RecordCost + `' and ` + where + `), 0)::float8`
+}
 
-// TelemetryCall is the kind of the record each recorded call leaves (POST /v1/calls/record): its
-// name who asked (step, watch or session), its labels the connection, the tool (CallTool) and
-// whether the never list refused it. No command text, no output.
-const TelemetryCall = "call"
-
-// CallTool is the SQL for a call's tool label from town.tool_calls.tool (the command's first word):
-// one of the tools the town knows, else other. scripts/move-town-data.sh backfills with the same.
-const CallTool = `case when tool in ('kubectl', 'az', 'gh', 'git', 'gcx') then tool else 'other' end`
-
-// TelemetryDay is the kind of the record upkeep leaves for a day's records once they are old: per
-// name and kept labels, the count (n) and the sums of the measures (TelemetryFacts).
-const TelemetryDay = "day"
+// Today is the SQL condition on a record of today (UTC), as the spend limits count it.
+const Today = `at >= date_trunc('day', now(), 'UTC')`
 
 // Messages (DBOS calls the channel of Send/Recv a "topic"; it is not a town Thread).
 const (

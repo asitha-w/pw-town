@@ -33,11 +33,11 @@ func TestProblems(t *testing.T) {
 		`insert into town.settings (key, value, updated_by) values ('stopped', '{}', 'session')`,
 		`insert into town.settings (key, value, updated_by, updated_at) values ('doctor', '{}', 'doctor', now() - interval '3 hours')`,
 		`insert into town.watch_state (name, version, failures, delay_s, last_error) values ('w', 1, 3, 60, 'boom')`,
-		`insert into town.usage (who, ref, model, cost_usd) values ('worker', 't1', 'sonnet', 1.5)`,
+		`insert into town.record (kind, name, run, labels, measures) values ('cost', 'worker', 't1', '{"model": "sonnet"}', '{"cost_usd": 1.5}')`,
 		`insert into town.tasks (id, kind, queue, token_hash, state, fail_reason, ended_at, expires_at)
 		   values ('wk-1', 'step', 'agents', 'x', 'failed', 'claude-auth', now(), now())`,
-		`insert into town.health (section, name, ok, severity, detail, fix)
-		   values ('connection', 'kube', false, 'broken', 'error: You must be logged in to the server (Unauthorized)', '! pw connection login kube')`,
+		`insert into town.record (kind, name, labels, body) values ('check', 'kube', '{"section": "connection", "ok": "no", "severity": "broken"}',
+		   '{"detail": "error: You must be logged in to the server (Unauthorized)", "fix": "! pw connection login kube"}')`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, queue_name)
 		   values ('wf-unserved', 'ENQUEUED', '` + flow.WfAgent + `', 'agents:deep')`,
 		`insert into dbos.workflow_status (workflow_uuid, status, name, queue_name, created_at)

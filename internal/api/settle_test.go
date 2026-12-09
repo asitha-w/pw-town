@@ -38,9 +38,9 @@ func TestSettleThreads(t *testing.T) {
 	exec(`insert into town.plans (investigation, version, body, written_by) values ('ikdone', 1, '{}', 'mayor')`)
 	exec(`insert into town.tasks (id, kind, investigation, queue, token_hash, state, expires_at) values ('ikdone.A.1', 'step', 'ikdone', 'q', 'h', 'done', now()),
 		('w-run', 'watch', null, 'q', 'h2', 'done', now())`)
-	exec(`insert into town.tool_calls (id, asked_by, asked_kind, decision, started_at) values ('call-1', 'ikdone.A.1', 'step', 'allowed', now()),
-		('call-2', 'w-run', 'watch', 'allowed', now())`)
-	exec(`insert into town.usage (who, ref, investigation, thread_id, model, cost_usd) values ('worker', 'ikdone.A.1', 'ikdone', 'th-done', 'm', 1.25)`)
+	exec(`insert into town.record (kind, name, run, labels) values ('call', 'step', 'ikdone.A.1', '{"call": "call-1"}'),
+		('call', 'watch', 'w-run', '{"call": "call-2"}')`)
+	exec(`insert into town.record (kind, name, work, run, labels, measures) values ('cost', 'worker', 'th-done', 'ikdone.A.1', '{"investigation": "ikdone"}', '{"cost_usd": 1.25}')`)
 	exec(`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, author, state) values
 		('item-done', 'k1', 'th-done', 'direction', 'session', 'inv:ikdone', 't', 'core', 'replied'), ('item-open', 'k2', 'th-open', 'direction', 'session', 'town', 't', 'core', 'open')`)
 
@@ -54,9 +54,10 @@ func TestSettleThreads(t *testing.T) {
 		t.Fatalf("left %s", left)
 	}
 	db.QueryRow(ctx, `select concat_ws(' ', (select count(*) from town.investigations), (select count(*) from town.plans), (select string_agg(id, ',' order by id) from town.tasks),
-		(select string_agg(id, ',') from town.tool_calls), (select string_agg(ref, ',' order by ref) from town.short_ids where ref in ('ikdone', 'ikdone.A.1', 'w-run', 'iklater')),
-		(select string_agg(id, ',') from town.inbox where id ~ '^item-(done|open)$'), (select sum(cost_usd) from town.usage))`).Scan(&rest)
-	if rest != "2 0 w-run call-2 iklater,w-run item-open 1.2500" {
+		(select string_agg(labels->>'call', ',' order by id) from town.record where kind = 'call'),
+		(select string_agg(ref, ',' order by ref) from town.enums where set = 'id' and ref in ('ikdone', 'ikdone.A.1', 'w-run', 'iklater')),
+		(select string_agg(id, ',') from town.inbox where id ~ '^item-(done|open)$'), (select sum((measures->>'cost_usd')::float8) from town.record where kind = 'cost'))`).Scan(&rest)
+	if rest != "2 0 w-run call-1,call-2 iklater,w-run item-open 1.25" { // the records stay: they are what happened
 		t.Fatalf("what hangs off the Threads: %s", rest)
 	}
 	var line string

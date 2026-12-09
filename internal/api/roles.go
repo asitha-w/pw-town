@@ -36,8 +36,8 @@ func LoadRoles(ctx context.Context, pool *pgxpool.Pool, cfg *town.Config) error 
 			}
 		}
 	}
-	rows, err := pool.Query(ctx, `select d.name, d.version, d.body, d.header, coalesce(s.short, '') from town.defs d
-		left join town.short_ids s on s.kind = 'role' and s.ref = d.name where d.kind = 'role' and d.state = 'active'`)
+	rows, err := pool.Query(ctx, `select d.name, d.version, d.body, d.header, coalesce(town.id_of('role', d.name), '') from town.defs d
+		where d.kind = 'role' and d.state = 'active'`)
 	if err != nil {
 		return err
 	}

@@ -18,7 +18,7 @@ func newConnectionList() *cobra.Command {
 	var all, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "list [--all]",
-		Short: "Each connection by id (C3): what it reaches, its health, its agreement and the commands run under it",
+		Short: "Each connection by id (connection-3): what it reaches, its health, its agreement and the commands run under it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var conns []client.Connection

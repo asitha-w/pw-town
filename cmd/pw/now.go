@@ -56,7 +56,7 @@ func clean(s string, n int) string {
 
 func ago(t time.Time) string { return time.Since(t).Round(time.Second).String() }
 
-// tag is what goes before a row's long id: the short id and the name, "A12 · ingress-find-302s · ",
+// tag is what goes before a row's long id: its id and the name, "run-12 · ingress-find-302s · ",
 // each only when the row has it.
 func tag(short string, name ...string) string {
 	s := ""

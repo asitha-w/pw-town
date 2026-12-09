@@ -181,9 +181,8 @@ func TestMayorCitesCommandCalls(t *testing.T) {
 		`insert into town.investigations (id, thread_id, started_by, goal, outcome) values ('ikc0001', 'th-cite', 'overseer', 'g', 'stopped')`,
 		`insert into town.tasks (id, kind, investigation, step, attempt, queue, profile, token_hash, scope, expires_at)
 			values ('ikc0001.mayor.1', 'step', 'ikc0001', 'mayor', 1, 'agents:staff', 'mayor', '', '{}', now() + interval '1 hour')`,
-		`insert into town.tool_calls (id, asked_by, asked_kind, connection, tool, decision, started_at)
-			values ('call-ikc0001.A.1', 'ikc0001.A.1', 'step', 'kube', 'kubectl', 'allowed', now()),
-			       ('call-ikc00012.A.1', 'ikc00012.A.1', 'step', 'kube', 'kubectl', 'allowed', now())`,
+		`insert into town.record (kind, name, run, labels)
+			values ('call', 'step', 'ikc0001.A.1', '{"call": "call-ikc0001.A.1"}'), ('call', 'step', 'ikc00012.A.1', '{"call": "call-ikc00012.A.1"}')`,
 	} {
 		if _, err := l.srv.Pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)

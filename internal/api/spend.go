@@ -96,8 +96,8 @@ type (
 // clear is POST /v1/clear (your session): the town's work state goes, what you set up stays. Gone:
 // inbox items, Threads (the town's own health and watch Threads stay, emptied), investigations with
 // their plans and tasks, what each watch last saw (so a finding that still holds opens a Thread
-// again) and the short ids of all of these. Kept: Town knowledge, roles, agreements, watches and
-// their versions, settings, the record of commands and spend. Only while the town is stopped, so
+// again) and the ids of runs and investigations. Kept: Town knowledge, roles, agreements, watches and
+// their versions, settings, town.record. Only while the town is stopped, so
 // nothing is running; {"yes": false} only counts.
 func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -116,7 +116,7 @@ func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
 			{"plans", `delete from town.plans`}, {"investigations", `delete from town.investigations`},
 			{"threads", `delete from town.threads where not (` + keep + `)`}, {"watch states", `delete from town.watch_state`},
 			{"watch runs", `delete from town.watch_runs`},
-			{"short ids", `delete from town.short_ids where kind in ('agent', 'run', 'investigation')`}} {
+			{"ids", `delete from town.enums where set = 'id' and (value like 'run-%' or value like 'investigation-%')`}} {
 			tag, err := tx.Exec(ctx, q[1])
 			if err != nil {
 				return fmt.Errorf("%s: %w", q[0], err)

@@ -235,12 +235,14 @@ func checkConnections(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	return problemRows(ctx, s, `select name, detail, fix from town.health where section = 'connection' and not ok order by name`,
-		func(r pgx.CollectableRow) (town.Problem, error) {
-			var name, detail, fix string
-			err := r.Scan(&name, &detail, &fix)
-			return town.NewProblem("connection-failing", "connection:"+name, "Connection "+name+" does not reach its system", detail, fix), err
-		})
+	hs, err := s.healthRows(ctx, "connection")
+	var out []town.Problem
+	for _, h := range hs {
+		if !h.OK {
+			out = append(out, town.NewProblem("connection-failing", "connection:"+h.Name, "Connection "+h.Name+" does not reach its system", h.Detail, h.Fix))
+		}
+	}
+	return out, err
 }
 
 func firstLine(s string) string {
@@ -278,7 +280,7 @@ func checkSpend(ctx context.Context, s *Server) ([]town.Problem, error) {
 		return nil, nil
 	}
 	var spent float64
-	if err := s.Pool.QueryRow(ctx, `select coalesce(sum(cost_usd),0)::float8 from town.usage where at >= date_trunc('day', now(), 'UTC')`).Scan(&spent); err != nil {
+	if err := s.Pool.QueryRow(ctx, `select `+flow.Spent(flow.Today)).Scan(&spent); err != nil {
 		return nil, err
 	}
 	lim := s.Town.Limits.TownDayUSD

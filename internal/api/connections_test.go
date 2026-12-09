@@ -103,31 +103,31 @@ func TestConnectionAgreements(t *testing.T) {
 		return cs
 	}
 	cs := sync()
-	if len(cs) != 1 || cs[0].ID != "C1" || cs[0].Name != "kube" || cs[0].Target != "kind-x" || !strings.HasPrefix(cs[0].Agreement, "Read only") ||
+	if len(cs) != 1 || cs[0].ID != "connection-1" || cs[0].Name != "kube" || cs[0].Target != "kind-x" || !strings.HasPrefix(cs[0].Agreement, "Read only") ||
 		cs[0].State != "active" || !slices.Contains(cs[0].Never, "kubectl delete") {
 		t.Fatalf("first sync: %+v", cs)
 	}
-	sqlExec(t, s, `insert into town.tool_calls (id, asked_by, asked_kind, connection, tool, decision, started_at) values
-		('call-1', 'session', 'session', 'kube', 'kubectl', 'allowed', now()),
-		('call-2', 'session', 'session', 'kube', 'kubectl', 'refused', now())`)
+	sqlExec(t, s, `insert into town.record (kind, name, run, labels) values
+		('call', 'session', 'session', '{"call": "call-1", "agreement": "connection-1", "refused": "no"}'),
+		('call', 'session', 'session', '{"call": "call-2", "agreement": "connection-1", "refused": "yes"}')`)
 	cn := s.Town.Connections["kube"]
 	cn.Label = "Production cluster"
 	s.Town.Connections["kube"] = cn
-	if cs = sync(); len(cs) != 1 || cs[0].ID != "C1" || cs[0].Label != "Production cluster" || cs[0].Calls7d != 2 || cs[0].Refused7d != 1 || cs[0].LastCall == nil {
+	if cs = sync(); len(cs) != 1 || cs[0].ID != "connection-1" || cs[0].Label != "Production cluster" || cs[0].Calls7d != 2 || cs[0].Refused7d != 1 || cs[0].LastCall == nil {
 		t.Fatalf("after a label and two calls: %+v", cs)
 	}
 	cn.Context = "kind-y"
 	s.Town.Connections["kube"] = cn
-	if cs = sync(); len(cs) != 2 || cs[0].ID != "C2" || cs[0].Target != "kind-y" || cs[1].ID != "C1" || cs[1].State != "revoked" || cs[1].RevokedAt == nil {
+	if cs = sync(); len(cs) != 2 || cs[0].ID != "connection-2" || cs[0].Target != "kind-y" || cs[1].ID != "connection-1" || cs[1].State != "revoked" || cs[1].RevokedAt == nil {
 		t.Fatalf("after a new target: %+v", cs)
 	}
-	var x client.ShortID
-	if _, err := c.Do(ctx, http.MethodGet, "/v1/short/c2", nil, &x); err != nil || x.Kind != "connection" || x.Ref != "kube" {
-		t.Errorf("short id C2: %+v, err %v", x, err)
+	var x client.IDRef
+	if _, err := c.Do(ctx, http.MethodGet, "/v1/id/connection-2", nil, &x); err != nil || x.Kind != "connection" || x.Ref != "kube" {
+		t.Errorf("id connection-2: %+v, err %v", x, err)
 	}
 	cn.Agreement, cn.Never = "Read, and restart a deployment when asked.", []string{"kubectl delete"}
 	s.Town.Connections["kube"] = cn
-	if cs = sync(); len(cs) != 3 || cs[0].ID != "C3" || cs[0].Agreement != cn.Agreement || len(cs[0].Never) != 1 {
+	if cs = sync(); len(cs) != 3 || cs[0].ID != "connection-3" || cs[0].Agreement != cn.Agreement || len(cs[0].Never) != 1 {
 		t.Fatalf("after a new agreement: %+v", cs)
 	}
 	task := client.New(c.URL, addTask(t, s.Pool, "ik1.A.1", "step", time.Hour))
@@ -139,15 +139,14 @@ func TestConnectionAgreements(t *testing.T) {
 		}
 	}
 	var got string
-	s.Pool.QueryRow(ctx, `select string_agg(id || ':' || coalesce(connection_id, '-') || ':' || decision || ':' || tool, ' ' order by id)
-		from town.tool_calls where asked_by = 'ik1.A.1'`).Scan(&got)
-	if got != "call-w1:C3:allowed:kubectl call-w2:C3:refused:kubectl call-w3:-:allowed:ls" {
-		t.Fatalf("recorded: %s", got)
-	}
-	// each call leaves one telemetry record of names only; a call sent again leaves none
+	// each call leaves one record, its agreement in force among its labels and what it said in its
+	// body; a call sent again leaves none
 	task.Do(ctx, http.MethodPost, "/v1/calls/record", client.RanCommand{ID: "call-w1", Command: "kubectl get pods"}, nil)
-	s.Pool.QueryRow(ctx, `select string_agg(name || ':' || labels::text, ' ' order by id) from town.telemetry where kind = 'call' and run = 'ik1.A.1'`).Scan(&got)
-	if got != `step:{"tool": "kubectl", "refused": "no", "connection": "kube"} step:{"tool": "kubectl", "refused": "yes", "connection": "kube"} step:{"tool": "other", "refused": "no"}` {
+	s.Pool.QueryRow(ctx, `select string_agg(name || ':' || labels::text || ':' || (body->>'tool') || ':' || coalesce(body->>'rule', '-') || ':' || (body->>'stdout'), ' ' order by id)
+		from town.record where kind = 'call' and run = 'ik1.A.1'`).Scan(&got)
+	if got != `step:{"call": "call-w1", "tool": "kubectl", "refused": "no", "agreement": "connection-3", "connection": "kube"}:kubectl::web 1/1 `+
+		`step:{"call": "call-w2", "tool": "kubectl", "refused": "yes", "agreement": "connection-3", "connection": "kube"}:kubectl:never: kubectl delete: `+
+		`step:{"call": "call-w3", "tool": "other", "refused": "no"}:ls::` {
 		t.Fatalf("call records: %s", got)
 	}
 	s.Town.Connections = map[string]town.Connection{}

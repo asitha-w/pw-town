@@ -140,7 +140,7 @@ func TestControls(t *testing.T) {
 		t.Fatalf("the resumed work: %+v", o)
 	}
 	var twice int
-	l.srv.Pool.QueryRow(ctx, `select count(*) - count(distinct measures->>'steps_from') from town.telemetry where run = $1`, inv).Scan(&twice)
+	l.srv.Pool.QueryRow(ctx, `select count(*) - count(distinct measures->>'steps_from') from town.record where run = $1`, inv).Scan(&twice)
 	if ran := fs.twice(); len(ran) > 0 || twice != 0 {
 		t.Fatalf("the resumed work ran %v again; %d unit records twice", ran, twice)
 	}
@@ -225,7 +225,7 @@ func TestControls(t *testing.T) {
 			_, err = h.GetResult(dbos.WithHandleTimeout(90 * time.Second))
 		}
 		var fires int
-		l.srv.Pool.QueryRow(ctx, `select count(*) from town.telemetry where run = $1 and name = $2`, fired["run"], flow.UnitFire).Scan(&fires)
+		l.srv.Pool.QueryRow(ctx, `select count(*) from town.record where run = $1 and name = $2`, fired["run"], flow.UnitFire).Scan(&fires)
 		if err != nil || fires != 1 {
 			t.Fatalf("fired %s (%s): %v, %d fire records", name, fired["run"], err, fires)
 		}
@@ -269,14 +269,14 @@ func TestControls(t *testing.T) {
 	// a control's run is what it addressed when that is a definition's name, a fixed word when not
 	steer(t, l, client.Control{Path: "/v1/defs/watch/Zoo%3B%20x/fire"}, nil)
 	var runs string
-	l.srv.Pool.QueryRow(ctx, `select string_agg(distinct run, ' ' order by run) from town.telemetry where kind = $1 and name in ('fire', 'pause')`,
-		flow.TelemetryControl).Scan(&runs)
+	l.srv.Pool.QueryRow(ctx, `select string_agg(distinct run, ' ' order by run) from town.record where kind = $1 and name in ('fire', 'pause')`,
+		flow.RecordControl).Scan(&runs)
 	if runs != "invalid job:budget watch:zoo" {
 		t.Fatalf("the controls' runs: %s", runs)
 	}
 
 	// the records: one per control call, words only
-	rows, err := l.srv.Pool.Query(ctx, `select name, labels from town.telemetry where kind = $1 order by id`, flow.TelemetryControl)
+	rows, err := l.srv.Pool.Query(ctx, `select name, labels from town.record where kind = $1 order by id`, flow.RecordControl)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/asitha-w/pw-town/assets"
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
 )
 
 // Reference is what the Documentation tab reads from the live town, so the manual shows this town
@@ -67,14 +68,15 @@ func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) 
 			r.Standing = append(r.Standing, client.Standing{Kind: k, Model: a.Model, MaxTurns: a.MaxTurns, MaxUSD: a.MaxUSD, Skill: string(sk)})
 		}
 	}
-	if r.Usage, err = collect[client.RefUsage](ctx, s, `select model, who, count(*)::int, sum(tokens_in)::bigint, sum(tokens_out)::bigint, sum(cost_usd)::float8
-		from town.usage where at >= date_trunc('day', now(), 'UTC') group by model, who order by 6 desc`); err != nil {
+	if r.Usage, err = collect[client.RefUsage](ctx, s, `select coalesce(labels->>'model', ''), name, count(*)::int,
+		coalesce(sum((measures->>'tokens_in')::bigint), 0)::bigint, coalesce(sum((measures->>'tokens_out')::bigint), 0)::bigint, sum((measures->>'cost_usd')::float8)
+		from town.record where kind = $1 and `+flow.Today+` group by 1, 2 order by 6 desc`, flow.RecordCost); err != nil {
 		return r, err
 	}
 	r.Watches, err = collect[client.RefWatch](ctx, s, `select distinct on (d.name) d.name, d.state, d.version,
 		coalesce((d.header->>'every')::float8, 0) / 6e10, coalesce(d.header->>'output', ''), coalesce(d.header->>'respond', ''),
 		coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(d.header->'connections') x), ''),
-		coalesce((select short from town.short_ids s where s.kind = 'watch' and s.ref = d.name), '')
+		coalesce(town.id_of('watch', d.name), '')
 		from town.defs d where d.kind = 'watch' and d.state in ('active', 'paused', 'proposed') order by d.name, d.version desc`)
 	return r, err
 }

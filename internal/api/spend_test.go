@@ -26,7 +26,7 @@ func TestSpendCaps(t *testing.T) {
 	}
 	// the watch's cap first: $2.00 by watch w1 today, the town at $2.00 of $20
 	l.srv.Pool.Exec(ctx, `insert into town.threads (id, key, title, source, watch) values ('th-w1', 'w1/x', 'x', 'watch', 'w1')`)
-	l.srv.Pool.Exec(ctx, `insert into town.usage (who, ref, watch, model, cost_usd) values ('worker', 'old', 'w1', 'sonnet', 2.0)`)
+	l.srv.Pool.Exec(ctx, `insert into town.record (kind, name, run, labels, measures) values ('cost', 'worker', 'old', '{"watch": "w1"}', '{"cost_usd": 2.0}')`)
 	var out map[string]string
 	if err := post(ctx, l.session, "/v1/threads/th-w1/reinvestigate", map[string]string{}, &out); err != nil {
 		t.Fatal(err)
@@ -39,7 +39,7 @@ func TestSpendCaps(t *testing.T) {
 	if o, _ := end(id); o == "stopped" {
 		t.Fatalf("a question under the town cap stopped")
 	}
-	l.srv.Pool.Exec(ctx, `insert into town.usage (who, ref, model, cost_usd) values ('worker', 'old2', 'sonnet', 18.0)`)
+	l.srv.Pool.Exec(ctx, `insert into town.record (kind, name, run, measures) values ('cost', 'worker', 'old2', '{"cost_usd": 18.0}')`)
 	fs.mu.Lock()
 	before := len(fs.runs)
 	fs.mu.Unlock()

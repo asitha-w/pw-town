@@ -3,7 +3,7 @@ package api
 // The controls: the commands that steer the runtime (pw work stop, pw thread reinvestigate, pw watch
 // and pw job fire, pause and resume), each with the session's token. The page shows the command
 // that applies to a row in its state (traceControls, scheduleControls) and never runs one: it only
-// reads. Each control leaves a town.telemetry record of kind control.
+// reads. Each control leaves a town.record record of kind control.
 
 import (
 	"context"
@@ -40,8 +40,8 @@ func (s *Server) steered(w http.ResponseWriter, r *http.Request, name, run strin
 		labels["note"] = note[0]
 	}
 	lj, _ := json.Marshal(labels)
-	if _, err := s.Pool.Exec(context.WithoutCancel(r.Context()), `insert into town.telemetry (kind, name, run, labels) values ($1, $2, $3, $4)`,
-		flow.TelemetryControl, name, run, lj); err != nil && s.Log != nil {
+	if _, err := s.Pool.Exec(context.WithoutCancel(r.Context()), `insert into town.record (kind, name, run, labels) values ($1, $2, $3, $4)`,
+		flow.RecordControl, name, run, lj); err != nil && s.Log != nil {
 		s.Log.Warn("control record", "control", name, "err", err)
 	}
 }

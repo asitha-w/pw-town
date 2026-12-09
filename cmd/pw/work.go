@@ -86,7 +86,7 @@ func newWork() *cobra.Command {
 	given := &cobra.Command{
 		Use:   "given <task> [--json]",
 		Short: "What one agent run was given: kind, model, profile, role, playbook, connections and the exact prompt, from DBOS's record",
-		Long: "A task is an agent's run (A12, or its id from pw work log). The prompt is read from the run's recorded\n" +
+		Long: "A task is an agent's run (run-12, or its task id from pw work log). The prompt is read from the run's recorded\n" +
 			"input, as sent; DBOS keeps it for limits.history_days. The skill text each kind is given is on the page's Roles tab.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

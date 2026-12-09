@@ -4,22 +4,19 @@ import (
 	"time"
 )
 
-// Call is a town.tool_calls row: one command run with a connection, or stopped by its never list.
+// Call is one command run with a connection, or stopped by its never list, as pw x and the Doctor
+// run it on this machine; the core keeps it as a call record.
 type Call struct {
-	ID         string    `json:"id"`
-	AskedBy    string    `json:"asked_by"`
-	AskedKind  string    `json:"asked_kind"`
-	Connection string    `json:"connection,omitempty"`
-	Tool       string    `json:"tool,omitempty"`
-	Argv       []string  `json:"argv,omitempty"`
-	Reason     string    `json:"reason,omitempty"`
-	Decision   string    `json:"decision"` // allowed | refused
-	Rule       string    `json:"rule,omitempty"`
-	ExitCode   *int      `json:"exit_code,omitempty"`
-	Stdout     string    `json:"stdout"`
-	Stderr     string    `json:"stderr"`
-	StartedAt  time.Time `json:"started_at"`
-	EndedAt    time.Time `json:"ended_at"`
+	ID         string   `json:"id"`
+	Connection string   `json:"connection,omitempty"`
+	Tool       string   `json:"tool,omitempty"`
+	Argv       []string `json:"argv,omitempty"`
+	Reason     string   `json:"reason,omitempty"`
+	Decision   string   `json:"decision"` // allowed | refused
+	Rule       string   `json:"rule,omitempty"`
+	ExitCode   *int     `json:"exit_code,omitempty"`
+	Stdout     string   `json:"stdout"`
+	Stderr     string   `json:"stderr"`
 }
 
 // Heartbeat is the body of POST /v1/runners/heartbeat.
@@ -47,7 +44,7 @@ type RanCommand struct {
 }
 
 // Connection is one row of GET /v1/connections: a connection of town.yaml with the id of its
-// agreement (C3), the commands recorded under it, and what the Doctor last saw of it.
+// agreement (connection-3), the commands recorded under it, and what the Doctor last saw of it.
 type Connection struct {
 	ID        string     `json:"id"`
 	Name      string     `json:"name"`
@@ -65,7 +62,7 @@ type Connection struct {
 	Health    *Health    `json:"health,omitempty"` // nil until the Doctor has checked it
 }
 
-// Health is one check of the Doctor as it last went (a town.health row).
+// Health is one check of the Doctor as it last went (its newest check record).
 type Health struct {
 	Section   string     `json:"section"` // town | connection
 	Name      string     `json:"name"`
@@ -80,7 +77,7 @@ type Health struct {
 
 // HealthReport is one run of the Doctor.
 type HealthReport struct {
-	ID       string    `json:"id,omitempty"` // H12
+	ID       string    `json:"id,omitempty"` // its record, record-812
 	At       time.Time `json:"at"`
 	Cause    string    `json:"cause"` // hourly | asked | start | watch:<name>
 	State    string    `json:"state"` // healthy | degraded | broken
