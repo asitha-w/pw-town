@@ -16,6 +16,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/store"
 	"github.com/asitha-w/pw-town/internal/store/storetest"
+	"github.com/asitha-w/pw-town/internal/view"
 )
 
 var callerTokens = map[string]string{Session: NewToken("pwm_"), Runner: NewToken("pwr_")}
@@ -121,6 +122,41 @@ func TestLoadTokens(t *testing.T) {
 			t.Errorf("LoadTokens accepted %s", bad)
 		} else if strings.Contains(err.Error(), "plaintext-token") {
 			t.Errorf("LoadTokens error repeats the token: %v", err)
+		}
+	}
+}
+
+// TestPageReadsTokenless: with the page on, a GET from this machine reads the page's routes with no
+// token; another host name, another origin, a writeare refused,
+// and with no page nothing is read tokenless.
+func TestPageReadsTokenless(t *testing.T) {
+	s, _ := hallServer(t)
+	h := s.mux(routes)
+	try := func(method, host, path, origin string) int {
+		r := httptest.NewRequest(method, "http://"+host+path, strings.NewReader("{}"))
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := try("GET", "127.0.0.1:7700", "/v1/defs", ""); c != http.StatusUnauthorized {
+		t.Fatalf("no page, tokenless: %d", c)
+	}
+	s.View = view.New(s, "t")
+	for _, c := range []struct {
+		method, host, path, origin string
+		ok                         bool
+	}{
+		{"GET", "127.0.0.1:7700", "/v1/defs", "", true},
+		{"GET", "localhost:7700", "/v1/defs", "http://localhost:7700", true},
+		{"GET", "evil.example:7700", "/v1/defs", "", false},
+		{"GET", "127.0.0.1:7700", "/v1/defs", "http://evil.example", false},
+		{"POST", "127.0.0.1:7700", "/v1/defs", "", false},
+	} {
+		if got := try(c.method, c.host, c.path, c.origin); (got == http.StatusOK) != c.ok {
+			t.Errorf("%+v: %d", c, got)
 		}
 	}
 }

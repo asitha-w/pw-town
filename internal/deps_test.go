@@ -26,6 +26,7 @@ var rules = []rule{
 	{"internal/town", mod + "/internal/store", false, "only api, flow and know import store"},
 	{"internal/watch", mod + "/internal/store", false, "only api, flow and know import store"},
 	{"internal/plan", mod + "/internal/store", false, "only api, flow and know import store"},
+	{"internal/view", mod + "/internal/store", false, "only api, flow and know import store"},
 	{"internal/doctor", "github.com/dbos-inc/", false, "the doctor never imports DBOS (the repairer is independent of what it repairs)"},
 	// The client is what the CLI, runners and doctor hold: it reaches neither the database nor
 	// DBOS nor the server side of the API.

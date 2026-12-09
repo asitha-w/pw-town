@@ -20,6 +20,7 @@ budget() {
 	internal/runner) echo 950 ;;
 	internal/store) echo 120 ;;
 	internal/town) echo 2000 ;;
+	internal/view) echo 480 ;;
 	internal/watch) echo 420 ;;
 	*) echo - ;;
 	esac

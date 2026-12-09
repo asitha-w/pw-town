@@ -43,7 +43,7 @@ const (
 )
 
 var trends = []trend{
-	{"cost-answer", "Cost per answered Thread", "The cost of every agent run in the period (Mayor turns, and runs that parked on a question: a continuation is a run of its own) over the investigations answered in it.",
+	{"cost-answer", "Cost per answered Work", "The cost of every agent run in the period (Mayor turns and worker runs) over the Works answered in it.",
 		"USD", "''", "coalesce(" + sumOf("cost_usd") + " filter (where f.name = 'agent'), 0) / nullif(" + sumOf("n") + " filter (where " + answered + "), 0)",
 		unitIs + "f.name in ('agent', 'answer')", "usd", ""},
 	{"cost-profile", "Cost by role", "The cost of every agent run, parked ones too, by the profile (role) it ran under.", "", "coalesce(" + lbl("profile") + ", '-')", sumOf("cost_usd"),
@@ -58,9 +58,9 @@ var trends = []trend{
 	{"parked", "Time parked on a person", "The asks' waited_ms, added up.", "parked", "''", sumOf("waited_ms"), unitIs + "f.name = 'ask'", "ms", ""},
 	{"found-watch", "Findings by watch", "Findings the watch runs printed (ticks and trials), by watch. A finding that stays is printed again at every run.", "", "coalesce(" + lbl("watch") + ", 'no watch')",
 		"coalesce(" + sumOf("findings") + ", 0)", unitIs + "f.name = 'findings'", "int", ""},
-	{"opened-watch", "Threads opened by watch", "New Threads from the watch runs' findings, by watch.", "", "coalesce(" + lbl("watch") + ", 'no watch')", "coalesce(" + sumOf("new") + ", 0)",
+	{"opened-watch", "Works started by watch", "New Works from the watch runs' findings, by watch.", "", "coalesce(" + lbl("watch") + ", 'no watch')", "coalesce(" + sumOf("new") + ", 0)",
 		unitIs + "f.name = 'findings'", "int", ""},
-	{"convert-watch", "Findings that opened a Thread", "Of the findings a watch's runs printed, the share that opened a new Thread; the rest fed a Thread already open.", "", "coalesce(" + lbl("watch") + ", 'no watch')",
+	{"convert-watch", "Findings that started a Work", "Of the findings a watch's runs printed, the share that started a new Work; the rest were news to a Work already live.", "", "coalesce(" + lbl("watch") + ", 'no watch')",
 		"100 * coalesce(" + sumOf("new") + ", 0) / nullif(" + sumOf("findings") + ", 0)", unitIs + "f.name = 'findings'", "pct", ""},
 	{"calls-connection", "Calls by connection", "Commands run with the town's connections or stopped by a never list (workers' Bash commands, watch scripts' and your pw x calls), by the connection the call was recorded under.",
 		"", "coalesce(" + lbl("connection") + ", 'no connection')", sumOf("n"), callIs, "int", ""},
@@ -73,12 +73,12 @@ var trends = []trend{
 
 // trendsLeft are the figures asked for that the records cannot give honestly.
 var trendsLeft = []client.TrendLeft{
-	{Figure: "Threads that became a GitHub issue or pull request", Needs: "A Thread holds no issue or pull request: a worker's watermark puts the Thread's id on what it writes on GitHub, and nothing brings the address back. Needs the address on the step's result, kept on the Thread and as a record when it is written."},
-	{Figure: "Time from signal to answer", Needs: "No record holds it: a day's totals keep no Thread, so pairing intake's record with the answer's would change at a roll-up. Needs a measure on the answer record: the time since the signal that started the work."},
+	{Figure: "Works that became a GitHub issue or pull request", Needs: "A Work holds no issue or pull request: nothing brings the address of what a worker wrote on GitHub back. Needs the address on the step's result, kept in the Work's state and as a record when it is written."},
+	{Figure: "Time from signal to answer", Needs: "No record holds it: a day's totals keep no Work, so pairing the start's record with the answer's would change at a roll-up. Needs a measure on the answer record: the time since the signal that started the work."},
 	{Figure: "Refused plans", Needs: "A plan the checks refuse leaves the judge record's outcome at plan. Needs an outcome (refused) on the judge record, or a unit for the plan check."},
 	{Figure: "Failures, deadlines and retries by connection", Needs: "No record names the connection a step used (the later record counts them only). Needs a connection label on the agent record."},
 	{Figure: "Missed schedule fires", Needs: "A fire leaves a record only when it fires. Needs the schedule's cron and when it was active (approved, paused, resumed, the town stopped) as records."},
-	{Figure: "Threads opened by an alert, the overseer, the Mayor or the Doctor", Needs: "An alert's intake record does not say whether it opened the Thread or fed it; the others open Threads outside a unit. Needs a label on intake's record and a record when a Thread opens."},
+	{Figure: "Works started by a watch, an ask or a job", Needs: "A Work's start leaves no unit record; only its end (the record of kind work) names its source. Needs a unit when a Work starts, with its source."},
 }
 
 // trendAspects name the side of the town each figure shows (the name, then its figures' keys), in
@@ -86,7 +86,7 @@ var trendsLeft = []client.TrendLeft{
 var trendAspects = [][]string{
 	{"Cost", "cost-answer", "cost-profile", "cost-model", "cost-watch"},
 	{"Time", "queue-wait", "run-profile", "parked"},
-	{"Watch to Thread", "found-watch", "opened-watch", "convert-watch"},
+	{"Watch to Work", "found-watch", "opened-watch", "convert-watch"},
 	{"Connections", "calls-connection", "calls-tool", "refused-connection", "tools-tool"},
 }
 

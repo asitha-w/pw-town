@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -215,6 +216,11 @@ func TestWorkLife(t *testing.T) {
 	if got := awaitWait(t, l, id, "grow the disk"); got.Item != ask.Item || got.Since.IsZero() {
 		t.Fatalf("rebuilt %+v, was %+v", got, ask)
 	}
+	h, err := l.srv.Hall(ctx)
+	if err != nil || len(h.Inbox) != 1 || h.Inbox[0].WorkID != short || !slices.Contains(h.Inbox[0].Replies, "pw reply "+ask.Item+` "<your answer>"`) ||
+		len(h.Works) != 1 || h.Works[0].ID != short || len(h.Works[0].Waits) != 1 || len(h.Schedules) != 2 || h.Schedules[0].Every != "1m" || h.Schedules[0].Last == nil || h.Town.NeedYou != 1 {
+		t.Fatalf("the Town Hall while it asks: %+v %v", h, err)
+	}
 	if err := reply(l, ask.Item, "yes"); err != nil {
 		t.Fatal(err)
 	}
@@ -232,6 +238,7 @@ func TestWorkLife(t *testing.T) {
 		t.Fatalf("waits left: %+v", waits(t, l))
 	}
 	finished(t, l, id, short, "you said yes", "system/disk", 4) // plan, A, two judge turns
+	workPage(t, l, short, id)
 
 	// An overseer's ask starts a Work of its own.
 	var w client.Work
@@ -262,6 +269,9 @@ func TestWorkLife(t *testing.T) {
 	if prop.Item == "" {
 		t.Fatalf("no approval wait: %+v", waits(t, l))
 	}
+	if ds, err := l.srv.Definitions(ctx); err != nil || len(ds) != 2 || ds[0].Kind != "watch" || ds[1].Proposal == nil || ds[1].Proposal.Item != prop.Item {
+		t.Fatalf("Definitions with a proposal waiting: %+v %v", ds, err)
+	}
 	if err := reply(l, prop.Item, "approve"); err != nil {
 		t.Fatal(err)
 	}
@@ -274,5 +284,51 @@ func TestWorkLife(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("job state %q after the approval", state)
 		}
+	}
+}
+
+// workPage checks a finished Work as the page and pw work log read it: found by its id, with its
+// record, its knowledge node, its runs from DBOS with what each was given and its steps, and its
+// story with the overseer's reply; the page renders it.
+func workPage(t *testing.T, l *liveTown, short, ref string) {
+	t.Helper()
+	ctx := context.Background()
+	h, err := l.srv.Hall(ctx)
+	if err != nil || len(h.Finished) == 0 || h.Finished[0].Ref != ref || h.Finished[0].Node != "work/"+short {
+		t.Fatalf("finished: %+v %v", h.Finished, err)
+	}
+	for _, id := range []string{short, ref, h.Finished[0].Record} {
+		p, err := l.srv.WorkPage(ctx, id)
+		if err != nil || p.Live || p.Record == nil || p.Node != "work/"+short || len(p.Runs) != 4 {
+			t.Fatalf("%s: %+v %v", id, p, err)
+		}
+		var given, steps, calls int
+		for _, r := range p.Runs {
+			if r.Given != nil && r.Given.Prompt != "" {
+				given++
+			}
+			if len(r.Steps) > 0 {
+				steps++
+			}
+			calls += len(r.Calls)
+		}
+		var said []string
+		for _, s := range p.Story {
+			said = append(said, s.What+":"+s.Text)
+		}
+		story := strings.Join(said, "\n")
+		if given != 4 || calls != 1 || !strings.Contains(story, "asked:May I grow the disk") || !strings.Contains(story, "replied:yes") || !strings.HasPrefix(story, "start:") ||
+			!strings.Contains(story, "finished:answered gone") {
+			t.Fatalf("%s: given %d, steps %d, calls %d, story\n%s", id, given, steps, calls, story)
+		}
+	}
+	if _, err := l.srv.WorkPage(ctx, "work-999"); err == nil {
+		t.Fatal("an unknown Work was found")
+	}
+	req := httptest.NewRequest("GET", "http://127.0.0.1/work/"+short, nil)
+	rec := httptest.NewRecorder()
+	l.srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "What it was given") || !strings.Contains(rec.Body.String(), "How it ended") {
+		t.Fatalf("the Work page: %d", rec.Code)
 	}
 }

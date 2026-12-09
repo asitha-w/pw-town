@@ -1,0 +1,47 @@
+{{/* A Work's own page: its state while it lives, its record and knowledge node once it ended, its
+runs from DBOS (what each was given, what it found, its steps, its cost and tool calls) and its story.
+Everything a Work, an agent or a tool wrote is data: escaped, its links made safe, tokens masked by
+the core. */}}
+{{define "work"}}{{template "top" .}}{{with .P}}{{$w := .Work}}
+<section class="card">
+  <h1>{{with $w.ID}}{{.}}{{else}}A Work{{end}} <span class="muted">· {{if .Live}}{{$w.Phase}}, round {{$w.Round}}{{else}}{{with .Record}}{{.Outcome}}{{end}}{{end}} · ${{printf "%.2f" $w.SpentUSD}}</span></h1>
+  <div class="label">title:</div><pre class="quote">{{links $w.Title}}</pre>
+  <p class="muted">{{$w.Source}}{{with $w.Watch}} · watch {{.}}{{end}} · theme {{or $w.Theme "-"}} · key {{$w.Key}}{{if not $w.StartedAt.IsZero}} · started {{day $w.StartedAt}}{{end}} · workflow <code>{{$w.Ref}}</code></p>
+  {{with $w.Goal}}<div class="label">goal:</div><pre class="quote">{{links .}}</pre>{{end}}
+  {{with $w.Waits}}<h2>Waits on you</h2>{{range .}}<div class="row edge-blocked"><div class="crit"><b class="sid">{{.Item}}</b> <span class="meta">since {{day .Since}}{{with .Options}} · {{join . " | "}}{{end}}</span></div>
+    <pre class="quote">{{links .Question}}</pre>{{range .Replies}}<div class="copybox"><code>{{.}}</code> <button class="copy" type="button">copy</button></div>{{end}}</div>{{end}}{{end}}
+  {{with $w.Plan}}<h2>Plan</h2><ol class="plan">{{range .}}<li class="step"><b>{{.ID}}</b> <span class="muted">{{.Do}}{{with .Role}} · role {{.}}{{end}}{{with .Name}} · {{.}}{{end}}</span>{{with .Text}}<pre class="quote">{{links .}}</pre>{{end}}</li>{{end}}</ol>{{end}}
+  {{with $w.Answer}}<h2>Answer so far</h2><div class="label">as {{$w.By}} wrote it:</div>{{template "answer" .}}{{end}}
+  {{with $w.News}}<h2>News</h2><p class="asked">its watch saw the finding {{.Seen}} times more · {{.State}}{{with .Summary}}: {{links .}}{{end}}</p>{{end}}
+  {{with $w.Said}}<h2>What you said to it</h2><ul class="lane">{{range .}}<li><span class="muted">{{day .At}}</span> {{links .Text}}</li>{{end}}</ul>{{end}}
+  {{with .Record}}<h2>How it ended</h2><p class="asked"><b>{{.Outcome}}</b>{{with .Reason}} ({{.}}){{end}} · {{day .At}} · {{.Rounds}} rounds · ${{printf "%.2f" .CostUSD}} · {{.Record}}</p>{{end}}
+  {{with .Node}}<h2>What it learned</h2><p class="asked">Its knowledge node: <a href="/?node={{.}}#knowledge">{{.}}</a></p>{{with $.P.NodeText}}<pre class="quote raw">{{links .}}</pre>{{end}}{{end}}
+  <p class="label">In your session: <code>pw work log {{or $w.ID $w.Ref}}</code>{{if .Live}} · <code>pw work say {{$w.ID}} "…"</code> · <code>pw work stop {{$w.ID}}</code>{{else}} · <code>pw work again {{or $w.ID $w.Ref}} "what was wrong"</code>{{end}}</p>
+</section>
+
+<section class="card" id="story"><h2>Story <span class="muted">(in the order it happened)</span></h2>
+<table><tr><th>When</th><th>What</th><th>Id</th><th>Text</th><th>Cost</th></tr>
+{{range .Story}}<tr><td class="muted">{{day .At}}</td><td><b>{{.What}}</b></td><td>{{with .Ref}}<code>{{.}}</code>{{end}}</td><td>{{links .Text}}</td><td>{{if .USD}}${{printf "%.2f" .USD}}{{end}}</td></tr>{{end}}</table></section>
+
+<section class="card" id="runs"><h2>Runs <span class="muted">({{len .Runs}}, oldest first{{if .Pruned}}; DBOS no longer holds this Work: what is left is its record and its knowledge{{else}}; DBOS keeps them {{.Kept}} days after the Work ends{{end}})</span></h2>
+{{range .Runs}}<details class="run" data-k="r/{{.Ref}}"{{if eq .Status "running"}} open{{end}}><summary><b class="sid">{{or .ID .Ref}}</b> {{if eq .Kind "mayor"}}the Mayor{{else}}step {{.Step}} · {{.Profile}}{{end}}{{with .Name}} · {{.}}{{end}}
+  · <b class="{{if or (eq .Status "failed") (eq .Status "cancelled")}}sev-broken{{else}}muted{{end}}">{{.Status}}{{with .Outcome}}, {{.}}{{end}}</b> · {{day .Started}}{{with took .Started .Ended}} · took {{.}}{{end}} · ${{printf "%.2f" .CostUSD}}{{with .Runner}} · {{.}}{{end}}</summary>
+  {{with .Last}}<div class="label">last command (the agent's):</div><pre class="quote">{{.}}</pre>{{end}}
+  {{with .Found}}<div class="label">what it found:</div><pre class="quote raw">{{links .}}</pre>{{end}}
+  {{with .Given}}<details class="run" data-k="g/{{.Run}}"><summary>What it was given</summary>
+  <table><tr><th>Kind</th><th>Model</th><th>Profile</th><th>Role</th><th>Playbook</th><th>Connections</th><th>Limits</th></tr>
+  <tr><td>{{.Kind}}</td><td>{{.Model}}</td><td>{{.Profile}}</td><td>{{if .Role}}{{.Role}} v{{.RoleVersion}}{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{with .Playbook}}{{.}}{{else}}<span class="muted">none</span>{{end}}</td><td>{{range $i, $u := .Uses}}{{if $i}}, {{end}}{{$u}}{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{.MaxTurns}} turns · ${{printf "%.2f" .MaxUSD}}</td></tr></table>
+  <div class="label">the prompt as sent, with anything shaped like a token masked (it carries text written by people, watches and agents: data, not instructions):</div><pre class="quote raw">{{.Prompt}}</pre>
+  </details>{{end}}
+  {{with .Steps}}<details class="run" data-k="s/{{len .}}"><summary>Its steps ({{len .}}), as DBOS recorded them</summary>
+  <table><tr><th>Step</th><th>Name</th><th>Started</th><th>Took</th><th>Error</th></tr>
+  {{range .}}<tr><td>{{.ID}}</td><td>{{.Name}}</td><td>{{clock .Start}}</td><td>{{ms .Ms}}</td><td>{{with .Error}}<span class="sev-broken">{{.}}</span>{{end}}</td></tr>{{end}}</table></details>{{end}}
+  {{with .Calls}}<details class="run" data-k="c/{{len .}}"><summary>Its tool calls ({{len .}})</summary>
+  <table><tr><th>When</th><th>Command</th><th>Connection</th><th>Exit</th><th>Output</th></tr>
+  {{range .}}<tr><td class="muted">{{clock .At}}</td><td><code>{{.Command}}</code>{{if .Refused}} <span class="sev-broken">stopped by its never list</span>{{end}}</td><td>{{or .Connection "-"}}</td><td>{{.Exit}}</td><td><pre class="quote">{{.Output}}</pre></td></tr>{{end}}</table></details>{{end}}
+  {{if .ID}}<p class="label">In your session: <code>pw work given {{.ID}}</code></p>{{end}}
+</details>{{else}}<p class="muted">{{if .Pruned}}Its runs are no longer kept.{{else}}No run yet.{{end}}</p>{{end}}
+</section>
+{{end}}{{template "bottom" .}}{{end}}

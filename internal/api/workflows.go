@@ -75,7 +75,7 @@ func (s *Server) Workflows(ctx context.Context) (client.Workflows, error) {
 		dbos.WithFilterSortDesc(), dbos.WithFilterLimit(10), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 	for _, w := range ws {
 		f := client.FailureRow{ID: w.ID, Name: w.Name, At: w.UpdatedAt}
-		f.Thread, _ = w.Attributes["work"].(string)
+		f.Work, _ = w.Attributes["work"].(string)
 		if w.Error != nil {
 			f.Error = runes.Cut(w.Error.Error(), 200, "…")
 		}

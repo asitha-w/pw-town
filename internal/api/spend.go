@@ -12,7 +12,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
@@ -59,12 +58,6 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return "town"
 	})
 }
-
-// Spend and SpendDay are the wire types (package client).
-type (
-	Spend    = client.Spend
-	SpendDay = client.SpendDay
-)
 
 // clear is POST /v1/clear (your session): the town's work state goes, what you set up stays. Gone:
 // the Works (each stopped as pw work stop does: its record stays), each watch's backoff, and the ids

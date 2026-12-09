@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
@@ -20,6 +21,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/store"
 	"github.com/asitha-w/pw-town/internal/town"
+	"github.com/asitha-w/pw-town/internal/view"
 )
 
 // Server is the core's HTTP API: the one door to the town's state.
@@ -35,6 +37,8 @@ type Server struct {
 	Dir     string       // the town folder
 	Started time.Time    // when the core started serving
 	hall    hall         // the change stream (stream.go)
+	snap    snap         // the Town Hall's cache (hall.go)
+	View    *view.View   // the read-only page; nil serves the API only
 }
 
 // route is one row of the route table: the callers that may call it and its handler.
@@ -57,6 +61,8 @@ var routes = []route{
 	{"GET /v1/problems", []string{Session, Page, Runner}, (*Server).problems},
 	{"POST /v1/work", []string{Session}, (*Server).workStart},
 	{"GET /v1/work", []string{Session, Page}, (*Server).workList},
+	{"GET /v1/work/{id}", []string{Session, Page}, (*Server).workGet},
+	{"GET /v1/townhall", []string{Session, Page}, (*Server).townhall},
 	{"POST /v1/work/{id}/stop", []string{Session}, (*Server).workStop},
 	{"POST /v1/work/{id}/say", []string{Session}, (*Server).workSay},
 	{"POST /v1/work/{id}/again", []string{Session}, (*Server).workAgain},
@@ -65,6 +71,7 @@ var routes = []route{
 	{"POST /v1/defs", []string{Session}, (*Server).defPropose},
 	{"GET /v1/defs", []string{Session, Page}, (*Server).defList},
 	{"GET /v1/defs/{kind}/{name}", []string{Session, Page}, (*Server).defGet},
+	{"GET /v1/defs/watch/{name}/runs", []string{Session, Page}, (*Server).watchRuns},
 	{"POST /v1/defs/{kind}/{name}/activate", []string{Session}, (*Server).defActivate},
 	{"POST /v1/defs/{kind}/{name}/pause", []string{Session}, (*Server).defPause},
 	{"POST /v1/defs/{kind}/{name}/resume", []string{Session}, (*Server).defResume},
@@ -117,8 +124,21 @@ func checkRoutes(rs []route) error {
 	return nil
 }
 
-// Handler is the API under /v1 and /health.
-func (s *Server) Handler() http.Handler { return s.mux(routes) }
+// Handler is the API under /v1 and /health, and the page everywhere else.
+func (s *Server) Handler() http.Handler {
+	api := s.mux(routes)
+	if s.View == nil {
+		return api
+	}
+	pages := s.View.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" || strings.HasPrefix(r.URL.Path, "/v1/") {
+			api.ServeHTTP(w, r)
+			return
+		}
+		pages.ServeHTTP(w, r)
+	})
+}
 
 func (s *Server) mux(rs []route) http.Handler {
 	if err := checkRoutes(rs); err != nil {
@@ -274,6 +294,7 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 	}
 	s := &Server{Pool: pool, Tokens: tokens, Log: c.Log, Version: c.Version, Core: core, Town: cfg, Dir: c.Dir, Started: time.Now(),
 		DBOS: func() string { return "launched" }}
+	s.View = view.New(s, cfg.Name)
 	core.Decide = s.decide
 	core.Waits.Changed = func() { pool.Exec(context.Background(), `select pg_notify('town_changed', 'waits')`) }
 	if err := core.RebuildWaits(ctx); err != nil {

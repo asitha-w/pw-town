@@ -6,36 +6,33 @@ import (
 	"time"
 )
 
-// TownHall is GET /v1/townhall: what needs the overseer and what runs now. Title,
-// Command and Kind fields are written by the core's code; Body, Last, ArgvHead, Summary, Title of a
-// Thread and Recent.Text are data from agents, tools or clusters, labelled by Author where known.
-type TownHall struct {
-	At        time.Time   `json:"at"`
-	Town      TownLine    `json:"town"`
-	Attention []Attention `json:"attention"`
-	Agents    Agents      `json:"agents"`
-	Watches   WatchLane   `json:"watches"`
-	Threads   []ThreadRow `json:"threads"`
-	Recent    []Recent    `json:"recent"`
-	// Investigations is the Investigations tab: waiting on you, running, the last 10 ended.
-	Investigations []InvRow `json:"investigations"`
-	// Residents are the Doctor, the theme filer, upkeep and the Mayor: the town's own standing work.
+// Hall is GET /v1/townhall: what needs the overseer and what runs now, as the page and pw now read
+// it. Names, ids, states and commands come from the core's code; a question, a title, a goal, an
+// answer and a run's last command are data from agents, watches and people.
+type Hall struct {
+	At        time.Time  `json:"at"`
+	Town      TownLine   `json:"town"`
+	Inbox     []Item     `json:"inbox"`
+	Problems  []Problem  `json:"problems"`
 	Residents []Resident `json:"residents"`
+	Works     []WorkRow  `json:"works"`
+	Schedules []Schedule `json:"schedules"`
+	Finished  []Finished `json:"finished"`  // the last Works that ended, newest first
+	Kept      int        `json:"kept_days"` // limits.history_days: how long DBOS keeps a finished Work's runs
 }
 
-// TownLine is the header and `pw status --line`.
+// TownLine is the header, pw status and the top of pw now.
 type TownLine struct {
 	Name     string   `json:"name"`
 	Health   string   `json:"health"` // running | degraded | broken | stopped
-	Stopped  bool     `json:"stopped"`
 	Seen     int      `json:"runners_seen"`
 	Runners  int      `json:"runners_configured"`
-	TodayUSD float64  `json:"today_usd"`      // the cost the runs of today (UTC) reported: an estimate at API prices
-	LimitUSD float64  `json:"limit_usd"`      // limits.town_day_usd
-	Runs     int      `json:"runs_today"`     // agent runs that reported their use today
-	Tokens   int64    `json:"tokens_today"`   // their tokens, in and out
-	NeedYou  int      `json:"need_you"`       // attention rows that are blocked or broken
-	Threads  int      `json:"threads_live"`   // the live Threads that are not standing
+	TodayUSD float64  `json:"today_usd"`    // the cost the runs of today (UTC) reported: an estimate at API prices
+	LimitUSD float64  `json:"limit_usd"`    // limits.town_day_usd
+	Runs     int      `json:"runs_today"`   // agent runs that reported their use today
+	Tokens   int64    `json:"tokens_today"` // their tokens, in and out
+	NeedYou  int      `json:"need_you"`     // open items and broken problems
+	Works    int      `json:"works_live"`
 	Stop     *Stopped `json:"stop,omitempty"` // the kill switch, while it is on
 }
 
@@ -62,149 +59,237 @@ func (t TownLine) Spend() string {
 	return fmt.Sprintf("%s today (%d agent runs)", usd, t.Runs)
 }
 
-// Attention is one row of Needs you, Problems or Notes.
-type Attention struct {
-	ID         string     `json:"id"`     // the inbox id, or "<problem>:<subject>"
-	Source     string     `json:"source"` // inbox | problem
-	Key        string     `json:"key"`    // the row's kind: inbox:approval:def/watch, problem:runner-missing, expired
-	Severity   string     `json:"severity"`
-	Title      string     `json:"title"`
-	Body       string     `json:"body"`
-	Author     string     `json:"author"`
-	Command    string     `json:"command"`
-	ByOverseer bool       `json:"by_overseer"`
-	Thread     string     `json:"thread,omitempty"`
-	Since      time.Time  `json:"since"`
-	Expires    *time.Time `json:"expires,omitempty"`
-	OnTimeout  string     `json:"on_timeout,omitempty"`
-	// Kind is the inbox row's kind, or problem or expired; Subject is the inbox row's subject
-	// (call:<id>, def:watch/<name>@<v>, inv:<id>, task:<id>, config:<n>, town).
-	Kind          string `json:"kind"`
-	Subject       string `json:"subject,omitempty"`
-	Investigation string `json:"investigation,omitempty"`
-	// Effect is what approving or acting does: more reach, reply, to read, repair. Asker is who asked, in the code's words.
-	Effect string `json:"effect"`
-	Asker  string `json:"asker,omitempty"`
-	What   *What  `json:"what,omitempty"`
-	// About is the title of the row's Thread (a finding's summary or the overseer's question), when
-	// the Thread is not a standing one: what the row is about, as people read it.
-	About string `json:"about,omitempty"`
-	// Short is an inbox row's id (item-4); Ask and Link what it asks in one line and the pull
-	// request a merge is about (inbox.Shows): text from its author, data.
-	Short string `json:"short,omitempty"`
-	Ask   string `json:"ask,omitempty"`
-	Link  string `json:"link,omitempty"`
+// SpendState is "over" at or past the day limit, "warn" from 80% of it, else "".
+func (t TownLine) SpendState() string {
+	switch {
+	case t.LimitUSD > 0 && t.TodayUSD >= t.LimitUSD:
+		return "over"
+	case t.LimitUSD > 0 && t.TodayUSD >= 0.8*t.LimitUSD:
+		return "warn"
+	}
+	return ""
 }
 
-// What is the thing a Needs-you row asks about, in full: a watch to approve or a plan to confirm.
-// Name, Version, Every and Connections come from code and town.yaml; Reason, Reads, Trial and Steps
-// are data written by the asker (an agent or a script), shown quoted.
-type What struct {
-	Reason      string    `json:"reason,omitempty"` // a plan: why another round
-	Name        string    `json:"name,omitempty"`   // a watch
-	Version     int       `json:"version,omitempty"`
-	Every       string    `json:"every,omitempty"`
-	Output      string    `json:"output,omitempty"`
-	Connections []string  `json:"connections,omitempty"` // empty: every connection of the town
-	Reads       []string  `json:"reads,omitempty"`       // a watch: the lines of its script that run a tool
-	Trial       string    `json:"trial,omitempty"`
-	Steps       []InvStep `json:"steps,omitempty"` // a plan: the proposed round
+// Item is an open wait as the inbox shows it: the wait, what waits (work-7, or the proposal of a
+// definition) with its title, and the exact commands that answer it: one per option, or one with
+// the overseer's words.
+type Item struct {
+	Wait
+	WorkID  string   `json:"work_id"`
+	Title   string   `json:"title"`
+	Replies []string `json:"replies"`
 }
 
-// Agents is the agents lane: running and parked step tasks, investigations between
-// steps, the Doctor.
-type Agents struct {
-	Running int        `json:"running"`
-	Waiting int        `json:"waiting"`
-	Queued  int        `json:"queued"` // agent workflows enqueued in DBOS
-	Rows    []AgentRow `json:"rows"`
+// Problem is one of the core's problems as the page shows it.
+type Problem struct {
+	ID       string    `json:"id"`
+	Subject  string    `json:"subject"`
+	Severity string    `json:"severity"` // broken | degraded | note
+	Title    string    `json:"title"`
+	Evidence string    `json:"evidence"`
+	Fix      string    `json:"fix"`
+	Since    time.Time `json:"since,omitzero"`
 }
 
-// AgentRow is a task (State running or parked) or an investigation with no live task (State is
-// the town's work on its Thread: idle, investigating or waiting; Task empty).
-type AgentRow struct {
-	Short         string    `json:"short,omitempty"` // its id: run-<n> of the task, investigation-<n> of an investigation with none
-	Task          string    `json:"task,omitempty"`
-	Name          string    `json:"name,omitempty"` // <domain>-<goal>, the task's name as people read it
-	Kind          string    `json:"kind"`           // step | mayor | investigation
-	State         string    `json:"state"`
-	Investigation string    `json:"investigation,omitempty"`
-	Thread        string    `json:"thread,omitempty"`
-	Step          string    `json:"step,omitempty"`
-	Profile       string    `json:"profile,omitempty"`
-	Runner        string    `json:"runner,omitempty"`
-	Started       time.Time `json:"started"`
-	Turns         int       `json:"turns"`
-	CostUSD       float64   `json:"cost_usd"`
-	Last          string    `json:"last,omitempty"`
-	Quiet         bool      `json:"quiet"`
-	WaitingOn     string    `json:"waiting_on,omitempty"` // the open inbox row a parked task waits on
-	Title         string    `json:"title,omitempty"`      // the Thread's title: what the agent works on
+// WorkRow is a Work as the Activity tab, its page and pw now show it, read from its row: its state
+// (phase, round, goal, plan, answer so far, news, what was said to it), its spend from its cost
+// records, its open waits and the runs it has going.
+type WorkRow struct {
+	ID        string     `json:"id"`  // work-7
+	Ref       string     `json:"ref"` // its workflow id
+	Key       string     `json:"key"`
+	Title     string     `json:"title"`
+	Theme     string     `json:"theme"`
+	Source    string     `json:"source"`
+	Watch     string     `json:"watch,omitempty"`
+	Phase     string     `json:"phase"`
+	Round     int        `json:"round"`
+	SpentUSD  float64    `json:"spent_usd"`
+	Goal      string     `json:"goal"`
+	Answer    string     `json:"answer,omitempty"`
+	By        string     `json:"by,omitempty"`
+	Later     string     `json:"later,omitempty"`
+	News      *WorkNews  `json:"news,omitempty"`
+	Said      []Said     `json:"said,omitempty"`
+	Plan      []PlanStep `json:"plan,omitempty"`
+	Waits     []Item     `json:"waits,omitempty"`
+	Runs      []RunRow   `json:"runs,omitempty"`
+	StartedAt time.Time  `json:"started_at"`
 }
 
-// WatchLane is the lane of watches: the runs in flight, each watch's next tick, the queues and the
-// runners.
-type WatchLane struct {
-	Running int            `json:"running"`
-	Rows    []RunningWatch `json:"rows"`
-	Next    []NextRun      `json:"next"`
-	Queues  []QueueRow     `json:"queues"`
-	Runners []RunnerRow    `json:"runners"`
+// WorkNews is what the Work's watch last said of its finding.
+type WorkNews struct {
+	Seen    int    `json:"seen"`
+	State   string `json:"state"`
+	Summary string `json:"summary,omitempty"`
+	Run     string `json:"run,omitempty"`
 }
 
-// RunnerRow is one runner of town.yaml as the core last heard from it: attached while its
-// heartbeat is under a minute old.
-type RunnerRow struct {
-	Name     string     `json:"name"`
-	Where    string     `json:"where"` // local (your machine) | docker
-	Serves   []string   `json:"serves"`
-	Attached bool       `json:"attached"`
-	LastSeen *time.Time `json:"last_seen,omitempty"`
-	Started  *time.Time `json:"started,omitempty"`
-	Version  string     `json:"version,omitempty"`
+// Said is what the overseer said to a Work (pw work say).
+type Said struct {
+	Text string    `json:"text"`
+	At   time.Time `json:"at"`
 }
 
-// RunningWatch is a run of a watch that is in flight.
-type RunningWatch struct {
-	Short   string    `json:"short,omitempty"` // run-<n>, once its task row exists
-	ID      string    `json:"id"`
-	Name    string    `json:"name"`  // the watch
-	Run     string    `json:"run"`   // trial | tick
-	State   string    `json:"state"` // running | waiting for a runner
+// PlanStep is one step of a Work's plan: Text is its prompt or question, as the Mayor wrote it.
+type PlanStep struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	Do   string `json:"do"`
+	Role string `json:"role,omitempty"`
+	Text string `json:"text,omitempty"`
+}
+
+// RunRow is one run of a Work: while it runs, its progress from the Work's row; on the Work's page,
+// its DBOS workflow too (what it was given, what it found, its steps) and its cost and tool calls
+// from town.record.
+type RunRow struct {
+	ID      string    `json:"id"`  // run-12
+	Ref     string    `json:"ref"` // its workflow id
+	Step    string    `json:"step,omitempty"`
+	Name    string    `json:"name,omitempty"`
+	Profile string    `json:"profile,omitempty"`
+	Kind    string    `json:"kind,omitempty"` // worker | mayor
+	Status  string    `json:"status"`         // queued | running | done | failed | cancelled
+	Runner  string    `json:"runner,omitempty"`
 	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended,omitzero"`
+	Turns   int       `json:"turns,omitempty"`
+	CostUSD float64   `json:"cost_usd,omitempty"`
+	Last    string    `json:"last,omitempty"` // its last command, while it runs
+	Quiet   bool      `json:"quiet,omitempty"`
+	Outcome string    `json:"outcome,omitempty"` // result | failed | parked
+	Found   string    `json:"found,omitempty"`   // its finding, or why it failed, masked
+	Given   *Given    `json:"given,omitempty"`
+	Steps   []RunStep `json:"steps,omitempty"`
+	Calls   []CallRow `json:"calls,omitempty"`
 }
 
-// NextRun is one thing on a schedule: a watch that is active or paused, a job, or the daily
-// upkeep. Its state, its last run and its next; how late its last fire started (its newest fire
-// record) and the commands that steer it now.
-type NextRun struct {
+// RunStep is one step DBOS recorded of a workflow.
+type RunStep struct {
+	ID    int       `json:"id"`
+	Name  string    `json:"name"`
+	Start time.Time `json:"start"`
+	Ms    int64     `json:"ms"`
+	Error string    `json:"error,omitempty"`
+}
+
+// CallRow is one tool call a run made, from its call record; Command and Output are masked.
+type CallRow struct {
+	ID         string    `json:"id"` // record-812
+	At         time.Time `json:"at"`
+	Tool       string    `json:"tool"`
+	Command    string    `json:"command"`
+	Connection string    `json:"connection,omitempty"`
+	Refused    bool      `json:"refused,omitempty"`
+	Exit       int       `json:"exit_code"`
+	Output     string    `json:"output,omitempty"`
+}
+
+// Finished is a Work that ended, from its record of kind work.
+type Finished struct {
+	ID      string    `json:"id,omitempty"` // work-7, while the town keeps the id
+	Ref     string    `json:"ref"`
+	Record  string    `json:"record"` // record-812
+	Key     string    `json:"key"`
+	Title   string    `json:"title,omitempty"`
+	At      time.Time `json:"at"`
+	Outcome string    `json:"outcome"` // answered | unanswered | stopped
+	Reason  string    `json:"reason,omitempty"`
+	Source  string    `json:"source"`
+	Watch   string    `json:"watch,omitempty"`
+	Rounds  int       `json:"rounds"`
+	CostUSD float64   `json:"cost_usd"`
+	Node    string    `json:"node,omitempty"` // work/work-7, when it exists
+}
+
+// WorkPage is GET /v1/work/{id}: one Work, live or finished. A live Work has its row; a finished
+// one its record and its knowledge node; either has its runs while DBOS keeps them, and its story.
+type WorkPage struct {
+	Work     WorkRow     `json:"work"`
+	Live     bool        `json:"live"`
+	Record   *Finished   `json:"record,omitempty"`
+	Node     string      `json:"node,omitempty"`      // its knowledge node, when it exists
+	NodeText string      `json:"node_text,omitempty"` // the node as pw know describe shows it
+	Runs     []RunRow    `json:"runs"`
+	Story    []StoryLine `json:"story"`
+	Kept     int         `json:"kept_days"`
+	Pruned   bool        `json:"pruned,omitempty"` // DBOS no longer holds the Work's workflow
+}
+
+// StoryLine is one thing that happened to a Work, in the order it happened: What is a word from
+// code (start, unit names, asked, replied, said, finished); Text is data, masked.
+type StoryLine struct {
+	At   time.Time `json:"at"`
+	What string    `json:"what"`
+	Ref  string    `json:"ref,omitempty"` // run-12, item-4
+	Text string    `json:"text"`
+	USD  float64   `json:"usd,omitempty"`
+}
+
+// Schedule is a watch's or a job's schedule (or upkeep's) as the Activity tab lists it.
+type Schedule struct {
+	ID        string     `json:"id,omitempty"` // watch-3, job-1
 	Name      string     `json:"name"`
-	Kind      string     `json:"kind"`                 // watch | job | upkeep
-	At        time.Time  `json:"at"`                   // zero while it has no next run (paused)
-	State     string     `json:"state"`                // active | paused | backoff | waiting
-	EveryMin  int        `json:"every_min"`            // a watch's interval
-	Cron      string     `json:"cron,omitempty"`       // a job's or upkeep's schedule
-	Last      *time.Time `json:"last,omitempty"`       // the last run; nil before the first
-	Short     string     `json:"short"`                // watch-<n>, the watch's id
-	WaitingOn string     `json:"waiting_on,omitempty"` // state waiting: the connection it could not reach
-	Failures  int        `json:"failures,omitempty"`   // state backoff: the runs that failed in a row
-	Paused    *Paused    `json:"paused,omitempty"`     // state paused: who paused it, when, why, as recorded
-	LateMs    *int64     `json:"late_ms,omitempty"`
+	Kind      string     `json:"kind"` // watch | job | upkeep
+	Every     string     `json:"every"`
+	State     string     `json:"state"` // active | paused | backoff | waiting
+	Paused    *Paused    `json:"paused,omitempty"`
+	Last      *time.Time `json:"last,omitempty"`
+	LastError string     `json:"last_error,omitempty"`
+	Next      time.Time  `json:"next,omitzero"`
+	Failures  int        `json:"failures,omitempty"`
+	DelayS    int        `json:"delay_s,omitempty"`
+	WaitingOn string     `json:"waiting_on,omitempty"` // the connection its last run could not reach
+	LiveWorks int        `json:"live_works"`
 	Controls  []Control  `json:"controls,omitempty"`
 }
 
-// Paused is the record of a pause (pw watch|job pause, which only your session may send): when,
-// and the reason given, if any.
+// Paused is the record of a pause (pw watch|job pause): when, and the reason given, if any.
 type Paused struct {
 	At   time.Time `json:"at"`
 	Note string    `json:"note,omitempty"`
 }
 
-// IDRef is GET /v1/id/{id}: what an id the town issued (run-12, watch-3, item-4) names. Ref is the
-// task id, the definition's or the connection's name, the investigation id or the inbox item's id.
+// DefRow is a version of a watch or a job on the Definitions tab: its state, its trial (a watch)
+// and the item its proposal waits on.
+type DefRow struct {
+	ID       string    `json:"id,omitempty"`
+	Kind     string    `json:"kind"`
+	Name     string    `json:"name"`
+	Version  int       `json:"version"`
+	State    string    `json:"state"`
+	By       string    `json:"by"`
+	At       time.Time `json:"at"`
+	Body     string    `json:"body"`
+	Trial    string    `json:"trial,omitempty"` // a watch's trial, in a line
+	Proposal *Item     `json:"proposal,omitempty"`
+}
+
+// Resident is one of the town's standing residents: the Mayor, the Doctor, upkeep and each runner.
+// Alive says whether it is up now (a runner heard from in the last minute; the others while the
+// core runs), Schedule what starts it, Last and Result what the town recorded of its last run.
+type Resident struct {
+	Name     string     `json:"name"`
+	What     string     `json:"what"` // a model, or "no AI"
+	Alive    bool       `json:"alive"`
+	Schedule string     `json:"schedule"`
+	Last     *time.Time `json:"last,omitempty"`
+	Result   string     `json:"result,omitempty"`
+	Next     *time.Time `json:"next,omitempty"`
+}
+
+// RunnerRow is one runner of town.yaml as Health's queues show it.
+type RunnerRow struct {
+	Name   string   `json:"name"`
+	Where  string   `json:"where"` // local (your machine) | docker
+	Serves []string `json:"serves"`
+}
+
+// IDRef is GET /v1/id/{id}: what an id the town issued (run-12, watch-3, item-4) names.
 type IDRef struct {
 	ID   string `json:"id"`
-	Kind string `json:"kind"` // run | watch | role | job | connection | item | investigation
+	Kind string `json:"kind"` // run | watch | role | job | connection | item | work
 	Ref  string `json:"ref"`
 }
 
@@ -216,88 +301,12 @@ type QueueRow struct {
 	OldestS int    `json:"oldest_s"`
 }
 
-// ThreadRow is a Thread as the page lists it: State is live or gone (where its finding is), Seen the
-// overseer's mark, Work what the town is doing on it.
-type ThreadRow struct {
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	State         string    `json:"state"` // live | gone
-	Seen          bool      `json:"seen"`
-	Work          string    `json:"work"` // idle | investigating | waiting
-	Watch         string    `json:"watch,omitempty"`
-	Key           string    `json:"key"`
-	Summary       string    `json:"summary,omitempty"`
-	Findings      int       `json:"findings"`
-	Grouped       *int      `json:"grouped,omitempty"`
-	Opened        time.Time `json:"opened"`
-	Investigation string    `json:"investigation,omitempty"`
-	Standing      bool      `json:"standing"`
-	Theme         string    `json:"theme,omitempty"` // empty: not filed yet
-	NeedsYou      bool      `json:"needs_you"`       // an open inbox item under it waits on the overseer
-}
-
-// ThemeGroup is the open threads of one theme, as pw now and the page list them.
-type ThemeGroup struct {
-	Theme    string      `json:"theme"` // empty: the threads not filed yet
-	NeedsYou int         `json:"needs_you"`
-	Threads  []ThreadRow `json:"threads"`
-}
-
-// Recent is one line of Just happened.
-type Recent struct {
-	At     time.Time `json:"at"`
-	Kind   string    `json:"kind"` // finding | gone | answered | unanswered | stopped | seen | approved
-	Text   string    `json:"text"`
-	Author string    `json:"author,omitempty"`
-	Thread string    `json:"thread,omitempty"`
-}
-
-// ThreadPage is what the Thread page shows: the Thread, its latest investigations' work logs
-// (findings, plans, steps, calls, answers) and its inbox rows.
-type ThreadPage struct {
-	Thread         ThreadRow   `json:"thread"`
-	Answer         string      `json:"answer,omitempty"`
-	AnsweredBy     string      `json:"answered_by,omitempty"`
-	Investigations []WorkLog   `json:"investigations"`
-	Inbox          []InboxLine `json:"inbox"`
-	Runs           []WatchRun  `json:"runs,omitempty"` // a watch's own Thread: the runs its history keeps
-	Trace          Trace       `json:"trace"`
-}
-
-// Trace is the run trace of a Thread: the workflows DBOS ran for it and those that led there,
-// as a tree in Rows (each with its depth), oldest first. Old is set when the Thread has
-// investigations but DBOS's history no longer holds their workflows: the page then shows only the
-// town's record.
-type Trace struct {
-	Rows  []TraceRow `json:"rows"`
-	Old   bool       `json:"old,omitempty"`
-	Older int        `json:"older,omitempty"` // the Thread's workflows older than the newest shown, not read
-	Kept  int        `json:"kept_days"`       // limits.history_days: how long DBOS keeps a finished run, its input with it
-}
-
-// TraceRow is one workflow of a trace. Waiting says what a workflow that has not ended waits on;
-// FiresAt is when a delayed one (a later look) starts.
-type TraceRow struct {
-	Depth    int         `json:"depth"`
-	ID       string      `json:"id"`
-	Name     string      `json:"name"`
-	Status   string      `json:"status"`
-	Queue    string      `json:"queue,omitempty"`
-	Runner   string      `json:"runner,omitempty"`
-	Start    time.Time   `json:"start"`
-	Ms       int64       `json:"ms"` // its run, or so far while it runs
-	Waiting  string      `json:"waiting,omitempty"`
-	FiresAt  *time.Time  `json:"fires_at,omitempty"`
-	Controls []Control   `json:"controls,omitempty"` // the commands that steer it now
-	Units    []TraceUnit `json:"units,omitempty"`
-	Given    *Given      `json:"given,omitempty"` // an agent run: what it started with
-}
-
 // Given is what one agent run started with, read from its agent workflow's recorded input (never
-// rebuilt). Role, its version and the playbook are the ones its prompt names; the prompt is as sent.
+// rebuilt). Role, its version and the playbook are the ones its prompt names; the prompt is as
+// sent, masked.
 type Given struct {
 	Run         string   `json:"run"`
-	Kind        string   `json:"kind"` // mayor | worker | theme
+	Kind        string   `json:"kind"` // mayor | worker
 	Profile     string   `json:"profile"`
 	Model       string   `json:"model"`
 	MaxTurns    int      `json:"max_turns"`
@@ -309,109 +318,16 @@ type Given struct {
 	Prompt      string   `json:"prompt"`
 }
 
-// TraceUnit is one unit run of a workflow (its town.record record) and the recorded steps it
-// spans; Name "" holds the steps outside any unit, and the steps of a unit still under way.
-type TraceUnit struct {
-	Name    string      `json:"name"`
-	Outcome string      `json:"outcome,omitempty"`
-	Kind    string      `json:"role,omitempty"` // an agent unit's kind: worker or mayor
-	Profile string      `json:"profile,omitempty"`
-	USD     float64     `json:"usd,omitempty"`
-	Ms      int64       `json:"ms"`
-	Steps   []TraceStep `json:"steps"`
-}
-
-// TraceStep is one step DBOS recorded.
-type TraceStep struct {
-	ID    int       `json:"id"`
-	Name  string    `json:"name"`
-	Start time.Time `json:"start"`
-	Ms    int64     `json:"ms"`
-	Error bool      `json:"error,omitempty"`
-}
-
-// WatchRun is one run of a watch: Output and Error are what the script printed, as data.
-type WatchRun struct {
-	ID       string    `json:"id"`
-	Kind     string    `json:"kind"` // tick | trial
-	At       time.Time `json:"at"`
-	OK       bool      `json:"ok"`
-	Findings int       `json:"findings"`
-	Opened   int       `json:"opened"`
-	Resolved int       `json:"resolved"`
-	Error    string    `json:"error,omitempty"`
-	Output   string    `json:"output,omitempty"`
-}
-
-// InboxLine is one inbox row of a Thread, open or closed.
-type InboxLine struct {
-	ID, Kind, State, Title, Body, Author, Command string
-	Short, Ask                                    string // its item-<n> and what it asks (inbox.Shows)
-	At                                            time.Time
-	Reply, RepliedBy                              string
-}
-
-// InvStep is one step of an investigation's plan as the Investigations tab shows it. ID, Do and
-// State come from code; Text (a prompt, a command, a question, or a running step's last command)
-// is data from an agent.
-type InvStep struct {
-	ID      string    `json:"id"`
-	Name    string    `json:"name,omitempty"` // an agent step's <domain>-<goal>
-	Do      string    `json:"do"`             // agent | command | ask | mayor
-	State   string    `json:"state"`          // pending | queued | running | parked | done | failed | skipped | proposed
-	Since   time.Time `json:"since,omitzero"`
-	Text    string    `json:"text,omitempty"`
-	Note    string    `json:"note,omitempty"`   // a failure's reason, a refused call's rule
-	Task    string    `json:"task,omitempty"`   // what the step was asked: the prompt, the command, the question
-	Result  string    `json:"result,omitempty"` // what came back, raw: a finding with its evidence, a command's output
-	Current bool      `json:"current"`
-	// Role is the step's role (a Mayor turn: mayor); Ended, Finding (the result's one line) and
-	// CostUSD are the step's latest run.
-	Role    string    `json:"role,omitempty"`
-	Ended   time.Time `json:"ended,omitzero"`
-	Finding string    `json:"finding,omitempty"`
-	CostUSD float64   `json:"cost_usd,omitempty"`
-	Model   string    `json:"model,omitempty"` // the model the run reported, once it ended
-}
-
-// InvRow is one investigation on the Investigations tab: waiting on you, running, or among the
-// last ten ended. Goal and ThreadTitle are data; Steps are the latest plan's, in plan order, plus
-// the Mayor's latest turn; Proposed is a round the Mayor proposed that you have not confirmed.
-type InvRow struct {
-	Short       string     `json:"short,omitempty"` // investigation-<n>
-	ID          string     `json:"id"`
-	Thread      string     `json:"thread"`
-	ThreadTitle string     `json:"thread_title"`
-	Goal        string     `json:"goal"`
-	StartedBy   string     `json:"started_by"`
-	Route       string     `json:"route"` // responder | mayor, or empty before a plan
-	Group       string     `json:"group"` // waiting | running | ended
-	Outcome     string     `json:"outcome,omitempty"`
-	Answer      string     `json:"answer,omitempty"`
-	Waiting     []string   `json:"waiting"` // the open inbox rows for you: "<id> <kind>"
-	Round       int        `json:"round"`
-	MaxRounds   int        `json:"max_rounds"`
-	CostUSD     float64    `json:"cost_usd"`
-	LimitUSD    float64    `json:"limit_usd"`
-	Created     time.Time  `json:"created"`
-	Closed      *time.Time `json:"closed,omitempty"`
-	Steps       []InvStep  `json:"steps"`
-	Proposed    []InvStep  `json:"proposed,omitempty"`
-	ProposedWhy string     `json:"proposed_why,omitempty"`
-}
-
-// Workflows is the Health tab's folded Workflows and queues section and its Last failures: the eight workflows, the
-// queues and the runners of town.yaml that serve them, and the workflows that failed last.
+// Workflows is the Health tab's Workflows and queues and its Last failures.
 type Workflows struct {
 	Workflows []WorkflowRow `json:"workflows"`
 	Queues    []QueueRow    `json:"queues"`
-	Runners   []RunnerRow   `json:"runners"` // name, where and serves only
+	Runners   []RunnerRow   `json:"runners"`
 	Failures  []FailureRow  `json:"failures"`
 }
 
 // WorkflowRow is one workflow name: queued (or delayed), running, of those running the ones waiting
-// on a person, and of the last day those that ended done, cancelled (pw stop cancels the work it
-// ends) and failed (in an error).
+// on a person, and of the last day those that ended done, cancelled and failed.
 type WorkflowRow struct {
 	Name                                             string
 	Queued, Running, Person, Done, Cancelled, Failed int
@@ -424,25 +340,16 @@ type Stopped struct {
 	All   bool      `json:"all"`
 }
 
-// Resident is one of the town's standing residents as the Activity tab lists them: what it is
-// (a model, or "no AI"), what starts it, its last run and result as the town recorded them (nil and
-// "" where nothing is), and its next run: a time, or When, the words for one it does not schedule.
-type Resident struct {
-	Name, What, Starts string
-	Last, Next         *time.Time
-	Result, When       string
-}
-
-// FailureRow is a workflow that ended in an error, with the Thread whose trace shows it.
+// FailureRow is a workflow that ended in an error, with the Work it was part of.
 type FailureRow struct {
-	ID, Name, Thread, Error string
-	At                      time.Time
+	ID, Name, Work, Error string
+	At                    time.Time
 }
 
-// Control is a command that steers a run or a schedule in its current state, as the page shows it:
-// the pw command (the session's token; the page itself only reads) and the API call it makes.
+// Control is a command that steers a schedule in its current state, as the page shows it: the pw
+// command (the session's token; the page itself only reads) and the API call it makes.
 type Control struct {
-	Name string `json:"name"` // stop | reinvestigate | fire | pause | resume
+	Name string `json:"name"` // fire | pause | resume
 	Cmd  string `json:"cmd"`
 	Path string `json:"path"` // POST
 }
@@ -488,4 +395,20 @@ type TrendRow struct {
 type TrendLeft struct {
 	Figure string `json:"figure"`
 	Needs  string `json:"needs"`
+}
+
+// WatchRun is one run of a watch, from its record of kind watch (pw watch runs): Output and Error
+// are what the script printed, masked, as data.
+type WatchRun struct {
+	ID       string    `json:"id"`  // record-812
+	Run      string    `json:"run"` // its workflow id
+	Kind     string    `json:"kind"`
+	At       time.Time `json:"at"`
+	Version  int       `json:"version"`
+	Outcome  string    `json:"outcome"` // ok | failed | waiting
+	Findings int       `json:"findings"`
+	Opened   int       `json:"opened"`
+	Resolved int       `json:"resolved"`
+	Error    string    `json:"error,omitempty"`
+	Output   string    `json:"output,omitempty"`
 }

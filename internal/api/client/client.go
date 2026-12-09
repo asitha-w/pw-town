@@ -134,27 +134,6 @@ func (c *Client) Raw(ctx context.Context, path string) ([]byte, error) {
 	return b, err
 }
 
-// WorkEntry and WorkLog are v1's investigation work log, read only by the dead Thread page (3b).
-type WorkEntry struct {
-	At   time.Time `json:"at"`
-	Kind string    `json:"kind"`
-	Ref  string    `json:"ref"`
-	By   string    `json:"by"`
-	Text string    `json:"text"`
-	USD  float64   `json:"cost_usd,omitempty"`
-}
-
-type WorkLog struct {
-	ID      string      `json:"id"`
-	Thread  string      `json:"thread"`
-	Goal    string      `json:"goal"`
-	Outcome *string     `json:"outcome"`
-	Answer  *string     `json:"answer,omitempty"`
-	Rounds  int         `json:"rounds"`
-	CostUSD float64     `json:"cost_usd"`
-	Entries []WorkEntry `json:"entries"`
-}
-
 // Work is one Work as GET /v1/work lists it and POST /v1/work starts it.
 type Work struct {
 	ID        string          `json:"id"`  // work-<n>
@@ -181,23 +160,6 @@ type Wait struct {
 	Message  string    `json:"message"`
 	Since    time.Time `json:"since"`
 	Until    time.Time `json:"until"`
-}
-
-// Spend is the answer of GET /v1/spend: today (UTC) against the limits, by who and by watch, and the last 30 days.
-type Spend struct {
-	TodayUSD float64            `json:"today_usd"`
-	LimitUSD float64            `json:"limit_usd"` // limits.town_day_usd
-	Stopped  bool               `json:"stopped"`
-	Limits   map[string]float64 `json:"limits"`
-	ByWho    map[string]float64 `json:"by_who"`
-	ByWatch  map[string]float64 `json:"by_watch"`
-	Days     []SpendDay         `json:"days"`
-}
-
-// SpendDay is one day's total.
-type SpendDay struct {
-	Day string  `json:"day"`
-	USD float64 `json:"usd"`
 }
 
 // Put sends a raw body (a transcript).

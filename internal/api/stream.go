@@ -195,6 +195,7 @@ func (s *Server) broadcast(pending map[string]bool) {
 		parts = append(parts, p)
 	}
 	slices.Sort(parts)
+	s.snap.stale.Store(true) // the next read rebuilds
 	h := &s.hall
 	h.mu.Lock()
 	defer h.mu.Unlock()

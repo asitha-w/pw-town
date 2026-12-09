@@ -59,7 +59,7 @@ func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) 
 		}
 	}
 	if c := s.Town; c != nil {
-		for _, k := range []string{"mayor", "worker", "theme"} {
+		for _, k := range []string{"mayor", "worker"} {
 			a := c.AgentSettings(k)
 			if l := c.Limits.RunUSD; l > 0 && (a.MaxUSD <= 0 || a.MaxUSD > l) { // as flow.Core.capped
 				a.MaxUSD = l

@@ -44,7 +44,6 @@ type watchInfo struct {
 		DelayS     int        `json:"delay_s"`
 		LiveWorks  int        `json:"live_works"`
 	} `json:"state"`
-	Runs []client.WatchRun `json:"runs"`
 }
 
 func newWatch() *cobra.Command {

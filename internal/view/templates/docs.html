@@ -1,0 +1,171 @@
+{{/* The Documentation tab: the town's manual. A tree on the left, one page on the right. The words
+are fixed; the tables under some pages are read from this town as it is (its settings, its tables, its
+knowledge types, its watches and its connections), as data. */}}
+{{define "part-docs"}}<div class="kcols">
+<nav class="ktypes doctree"><h2>Documentation</h2>
+{{$d := .Doc}}{{range $g := (list "The town|overview parts settings" "Storage|tables ids record" "Work|work waits runs roles" "Watches and access|watches connections health" "Knowledge|knowledge" "Reference|cli glossary")}}{{$p := splitg $g}}
+<details open><summary>{{index $p 0}}</summary><ul class="lane">
+{{range $q := (slice $p 1)}}<li><a href="?doc={{$q}}#docs"{{if eq $q $d}} class="on"{{end}}>{{doctitle $q}}</a></li>{{end}}</ul></details>{{end}}
+</nav>
+<div class="kmain doc"><h2>{{doctitle .Doc}}</h2>{{doc .Doc .}}</div></div>{{end}}
+
+{{define "doc-overview"}}
+<p>The town is a small set of agents that does platform legwork for one engineer, the overseer. It runs on this machine, on Postgres and DBOS, and reaches your systems only through the connections you agree to.</p>
+<p>Everything the town does is a <b>Work</b>: one durable workflow from what started it to what it learned. A watch's finding starts a Work, so does your question (<code>pw ask</code>) and a job on its schedule. A Work reads what the town knows, the Mayor plans it, workers run its steps, and when it needs you it opens a <b>wait</b>: an item in your inbox. When it ends, what it learned goes into knowledge and its row goes; the record of what happened stays.</p>
+<ul><li><b>Inbox</b>: each open wait, its question and the exact <code>pw reply</code> that answers it.</li>
+<li><b>Activity</b>: the residents, the live Works and the runs they have going, and every schedule.</li>
+<li><b>Finished</b>: the Works that ended, each with a link to what it learned.</li>
+<li><b>Health</b>: what the Doctor and the core see, and what DBOS holds.</li></ul>
+<p>The page only reads. Every change is a <code>pw</code> command in your session or terminal; the page shows the command to copy.</p>
+{{end}}
+
+{{define "doc-parts"}}
+<table><tr><th>Part</th><th>What it is</th></tr>
+<tr><td>the core</td><td><code>pw core</code>: the API, the page, the Work workflow, the schedules and the cache of open waits. One process, in Docker.</td></tr>
+<tr><td>Postgres</td><td>The town's tables (schema <code>town</code>), its knowledge (schema <code>knowledge</code>) and DBOS's own tables.</td></tr>
+<tr><td>DBOS</td><td>The durable workflow engine: every Work, run, watch run and proposal is a DBOS workflow that survives a restart.</td></tr>
+<tr><td>runners</td><td>Processes that take runs off their queues: an agent run (one Claude run) or a watch's script. A local runner also does the Doctor's rounds.</td></tr>
+<tr><td>the Mayor</td><td>The agent that plans a Work and judges each round.</td></tr>
+<tr><td>workers</td><td>The agents that run a plan's steps, each shaped by a role, a playbook or both.</td></tr>
+<tr><td>the Doctor</td><td>The health check, no AI: this machine, the town, each connection.</td></tr>
+<tr><td>your session</td><td>Claude Code with the <code>/pw</code> skill, or your terminal: the only place a change is made.</td></tr></table>
+{{end}}
+
+{{define "doc-settings"}}
+<p>The settings that steer work, from <code>town.yaml</code> as the core loaded them. Change one with <code>pw config set &lt;path&gt; &lt;value&gt;</code>, then <code>pw config apply</code>.</p>
+<pre class="quote tall">{{.Ref.Settings}}</pre>
+<table><tr><th>Key</th><th>What it limits</th></tr>
+<tr><td><code>limits.run_usd</code></td><td>One agent run's spend.</td></tr>
+<tr><td><code>limits.work_usd</code></td><td>One Work's spend: past it the Work asks you <code>more | stop</code>.</td></tr>
+<tr><td><code>limits.max_rounds</code></td><td>The rounds of one Work before it asks you <code>more | stop</code>.</td></tr>
+<tr><td><code>limits.town_day_usd</code>, <code>limits.watch_day_usd</code></td><td>A day's spend (UTC), the town's and one watch's Works'.</td></tr>
+<tr><td><code>limits.history_days</code></td><td>How long DBOS keeps a finished Work's workflow, its runs and their inputs and outputs.</td></tr>
+<tr><td><code>limits.record_days</code></td><td>How long <code>town.record</code> keeps each record before upkeep keeps only its day's totals.</td></tr>
+<tr><td><code>findings.flood</code></td><td>The new findings one watch run may print before they start one flood Work instead of one Work each.</td></tr>
+<tr><td><code>hitl.question_timeout</code>, <code>hitl.on_question_timeout</code></td><td>How long a wait waits for you, and what a Work does when nobody replies.</td></tr></table>
+{{end}}
+
+{{define "doc-tables"}}
+<p>The town keeps five tables. Nothing in them copies what DBOS holds: there is no table of runs, waits or schedules.</p>
+<table><tr><th>Table</th><th>Holds</th></tr>
+<tr><td><code>town.enums</code></td><td>Every allowed value of a kind, state or source column, and every id the town issued (<code>work-7</code>) with what it names. One trigger holds the other tables to it.</td></tr>
+<tr><td><code>town.defs</code></td><td>What you define: watches, roles, jobs, settings and runners, each by kind, name and version, with its state.</td></tr>
+<tr><td><code>town.connections</code></td><td>Each login, its agreement and its never list. An agreement changes only on your word, under a new id.</td></tr>
+<tr><td><code>town.work</code></td><td>One row per live Work: its key, title, theme, source, its state (phase, goal, plan, answer so far, news, what you said) and the progress of the runs it has going. The row goes when the Work ends.</td></tr>
+<tr><td><code>town.record</code></td><td>Everything that happened: units of work, costs, tool calls, controls, health checks and reports, watch runs, and one record per finished Work.</td></tr></table>
+<p>As Postgres has them now:</p>
+{{range .Ref.Tables}}{{if hasprefix .Name "town."}}{{template "reftable" .}}{{end}}{{end}}
+{{end}}
+
+{{define "reftable"}}<details data-k="tb/{{.Name}}"><summary><b>{{.Name}}</b> <span class="muted">· {{.Rows}} rows · {{len .Columns}} columns</span></summary>
+<table class="kfields">{{range .Columns}}<tr><th>{{index . 0}}</th><td>{{index . 1}}</td></tr>{{end}}</table></details>{{end}}
+
+{{define "doc-ids"}}
+<p>Ids are the kind's word and a number, issued once by <code>town.enums</code> and never reused. Every command that names one of these takes its id.</p>
+<table><tr><th>Id</th><th>Names</th></tr>
+<tr><td><code>work-7</code></td><td>a Work</td></tr>
+<tr><td><code>run-12</code></td><td>a run: one agent run of a Work, or one watch script</td></tr>
+<tr><td><code>item-4</code></td><td>a wait in your inbox: <code>pw reply item-4 …</code></td></tr>
+<tr><td><code>watch-3</code>, <code>job-1</code>, <code>role-2</code></td><td>a watch, a job, a role</td></tr>
+<tr><td><code>connection-3</code></td><td>a connection's agreement: a new agreement is a new id</td></tr>
+<tr><td><code>record-812</code></td><td>a record, by its own number</td></tr></table>
+<p><code>pw id &lt;id&gt;</code> says what an id names. Upkeep lets go of the ids of Works, runs and items whose workflow DBOS no longer keeps.</p>
+{{end}}
+
+{{define "doc-record"}}
+<p><code>town.record</code> is what happened. Fixed columns find a record (<code>kind</code>, <code>name</code>, <code>work</code>, <code>run</code>, <code>at</code>); <code>labels</code> are words to filter by; <code>measures</code> are numbers to add up; <code>body</code> is the payload. What the page and the CLI show of a body is masked like a prompt.</p>
+<table><tr><th>Kind</th><th>One record per</th></tr>
+<tr><td>unit</td><td>unit of a workflow: a Mayor turn, a round, an agent run awaited, a wait, the answer</td></tr>
+<tr><td>cost</td><td>agent run: model, tokens, cost, tool counts</td></tr>
+<tr><td>call</td><td>tool call, with the agreement in force</td></tr>
+<tr><td>control</td><td>command of yours that steers the town: stop, start, pause, resume, approve, reject, say, again</td></tr>
+<tr><td>check, health</td><td>check of the Doctor, and each round's report</td></tr>
+<tr><td>watch</td><td>watch run: its outcome, findings, error and output</td></tr>
+<tr><td>work</td><td>finished Work: its outcome, rounds and cost</td></tr>
+<tr><td>day</td><td>day of older records, folded into totals by upkeep</td></tr></table>
+<p>The Trends tab reads only this table; each figure shows its one statement.</p>
+{{end}}
+
+{{define "doc-work"}}
+<ol><li><b>Start.</b> A watch's finding, your question (<code>pw ask</code>) or a job's schedule starts the Work workflow. Its id comes from the finding's key, so the same finding cannot start two; it writes its row in <code>town.work</code>.</li>
+<li><b>Knowledge.</b> It reads the nodes it concerns and the playbook that matches its goal.</li>
+<li><b>Plan.</b> A watch's <code>respond:</code> or a job's goal is a one-step plan; otherwise the Mayor plans it.</li>
+<li><b>Rounds.</b> The plan's ready steps run together as runs, child workflows of the Work. The Mayor judges each round: an answer, another round, a question for you, or later (the Work sleeps and judges again).</li>
+<li><b>Waits.</b> When it needs you it opens a wait: an item in your inbox (next page).</li>
+<li><b>Finish.</b> What it learned goes into its knowledge node <code>work/work-7</code>, linked to the systems it concerned. Its row is deleted; its record of kind work stays, and DBOS keeps its runs for <code>limits.history_days</code>.</li></ol>
+<p>You steer a live Work with <code>pw work say work-7 "…"</code> (it reads your words before its next round) and end it with <code>pw work stop work-7</code>. A mistake in its work is never fixed by hand: tell it with <code>pw work again work-7 "what was wrong"</code>, and a new Work on the same key reads the old one's knowledge and your words first.</p>
+<p><code>pw stop</code> holds every Work where it is and kills the runs going; <code>pw start</code> lets them go on.</p>
+{{end}}
+
+{{define "doc-waits"}}
+<p>A wait is kept in DBOS and nowhere else. The Work sets its question as an event (the item id, the question, its options), marks itself waiting, and waits on a message name of its own, so a late or repeated reply cannot answer the next question.</p>
+<p>The core keeps the open waits in memory: the inbox, its counts and <code>pw inbox</code> read that cache, never DBOS. The core takes an item out the moment a reply is accepted, so a second reply to it is refused. At start, and every minute as a check, the core reads the waiting workflows from DBOS; a difference is the problem <code>waits-differ</code>.</p>
+<p>Reply with <code>pw reply item-4 &lt;option&gt;</code>, or with your words when the question has no options. A wait that times out goes on as <code>hitl.on_question_timeout</code> says.</p>
+{{end}}
+
+{{define "doc-runs"}}
+<p>A run is one child workflow of a Work, on a runner: a worker step or a Mayor turn, each one Claude run. Its input is what it was given (the prompt as sent, its model, profile, role, playbook and connections) and its output is what it found; DBOS keeps both, and the Work's page shows them with the run's steps, cost and tool calls.</p>
+<p>A run claims its token from the core; the token is good while DBOS has the run going. While it runs, its progress (turns, cost, last command) is on the Work's row. A worker that needs to ask parks with <code>pw question</code>: its question goes to the Mayor, who answers it or sends it on to you.</p>
+{{end}}
+
+{{define "doc-roles"}}
+<p>A role is a kind of worker you describe: what it does, the connections it uses, its model. The Mayor picks a role for a step when it plans; a playbook says how the town did a job before. Your own instructions for the Mayor are the role named <code>mayor</code>.</p>
+{{range .Ref.Roles}}<details data-k="role/{{.Name}}"><summary><b class="sid">{{.Short}}</b> <b>{{.Name}}</b> v{{.Version}} · {{.About}}</summary><pre class="quote">{{.Body}}</pre></details>
+{{else}}<p class="muted">The town has no role.</p>{{end}}
+<p><code>pw role show &lt;name&gt;</code>, <code>pw role set &lt;file&gt;</code>, <code>pw role retire &lt;name&gt;</code>.</p>
+{{end}}
+
+{{define "doc-watches"}}
+<p>A watch is a small script, no AI, that runs on its schedule on a runner and prints findings. Each new finding starts a Work; a finding printed again is news to its Work; a finding no longer printed ends its Work as gone. More new findings in one run than <code>findings.flood</code> start one flood Work.</p>
+<p>A watch is proposed (<code>pw watch propose &lt;file&gt;</code>), tried once, and runs only after you approve it (<code>pw watch approve &lt;name&gt;</code>). A job is a goal and a role on a schedule, approved the same way. After three failed runs in a row a watch backs off.</p>
+<table><tr><th>Id</th><th>Watch</th><th>State</th><th>Every</th><th>Output</th><th>Connections</th></tr>
+{{range .Ref.Watches}}<tr><td><b class="sid">{{.Short}}</b></td><td>{{.Name}} v{{.Version}}</td><td>{{.State}}</td><td>{{printf "%.0f" .EveryMin}}m</td><td>{{.Output}}</td><td>{{or .Connections "every read-only login"}}</td></tr>
+{{else}}<tr><td colspan="6" class="muted">No watch yet.</td></tr>{{end}}</table>
+{{end}}
+
+{{define "doc-connections"}}
+<p>A connection is how the town reaches one system: a tool, the town's own login for it, where it points, and what you agreed a worker may do with it. Logins stay on this machine and never enter a container. The never list is stopped by the worker's hook before a command runs. Every call is recorded under the agreement in force.</p>
+<table><tr><th>Id</th><th>Connection</th><th>Name</th><th>Tool</th><th>Agreement</th><th>State</th><th>Calls, 7 days</th></tr>
+{{range .Connections}}<tr><td><b class="sid">{{.ID}}</b></td><td>{{or .Label .Target .Name}}</td><td>{{.Name}}</td><td>{{.Tool}}</td><td>{{.Agreement}}</td><td>{{.State}}</td><td>{{.Calls7d}} ({{.Refused7d}} stopped)</td></tr>
+{{else}}<tr><td colspan="7" class="muted">The town has no connection.</td></tr>{{end}}</table>
+{{end}}
+
+{{define "doc-health"}}
+<p>The Doctor checks this machine, the town and each connection when the town starts, every hour, when you run <code>pw doctor</code>, and before a watch ticks. A failing connection with a repair command is repaired once and checked again. Each round is a health report on the Health tab.</p>
+<p>The core finds problems of its own: a runner missing, a queue nobody serves, a Work whose workflow is gone (<code>work-dead</code>), the cache of waits differing from DBOS (<code>waits-differ</code>), spend near or over a limit, the town stopped.</p>
+{{end}}
+
+{{define "doc-knowledge"}}
+<p>Knowledge is the town's memory: nodes by type (<code>system/…</code>, <code>work/…</code>, <code>playbook/…</code>, <code>runbook/…</code>), each with a title, a state, fields, entries (decisions, context, a log) and edges to other nodes. A finished Work's node <code>work/work-7</code> holds what it learned, linked to the systems it concerned.</p>
+<p><code>pw know find</code>, <code>describe</code> and <code>logs</code> read it; <code>pw know dump</code> and <code>pw know load</code> move it to another town.</p>
+{{range .Ref.Types}}<details data-k="t/{{.Name}}"><summary><b>{{.Name}}</b></summary><pre class="quote tall">{{.Schema}}</pre></details>{{else}}<p class="muted">No type yet.</p>{{end}}
+{{range .Ref.Tables}}{{if hasprefix .Name "knowledge."}}{{template "reftable" .}}{{end}}{{end}}
+{{end}}
+
+{{define "doc-cli"}}
+<table><tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>pw now</code></td><td>What needs you, trouble, what is running and the live Works.</td></tr>
+<tr><td><code>pw status</code>, <code>pw view</code></td><td>The town in one line; the page's link.</td></tr>
+<tr><td><code>pw inbox</code>, <code>pw reply &lt;item&gt; …</code></td><td>The open waits; answer one.</td></tr>
+<tr><td><code>pw ask "…"</code></td><td>Start a Work on your question.</td></tr>
+<tr><td><code>pw work list|log|show|given|say|again|stop</code></td><td>The live Works; a Work's story and state; what a run was given; steer one.</td></tr>
+<tr><td><code>pw watch …</code>, <code>pw job …</code></td><td>Propose, try, approve, fire, pause, resume; <code>pw watch runs &lt;watch&gt;</code>.</td></tr>
+<tr><td><code>pw know …</code></td><td>Find, describe, write, dump and load knowledge.</td></tr>
+<tr><td><code>pw role …</code>, <code>pw connection …</code>, <code>pw config …</code></td><td>Roles, connections, town.yaml.</td></tr>
+<tr><td><code>pw stop</code>, <code>pw start</code>, <code>pw doctor</code></td><td>The kill switch; the health check.</td></tr></table>
+{{end}}
+
+{{define "doc-glossary"}}
+<table><tr><th>Word</th><th>Meaning</th></tr>
+<tr><td>Work</td><td>One durable workflow from a finding, a question or a job to what it learned.</td></tr>
+<tr><td>run</td><td>One child workflow of a Work on a runner: a worker step or a Mayor turn; or one watch script.</td></tr>
+<tr><td>wait, item</td><td>A Work waiting on you; its item is how you reply to it.</td></tr>
+<tr><td>record</td><td>One row of <code>town.record</code>: something that happened.</td></tr>
+<tr><td>finding</td><td>What a watch printed: a key, a summary, the nodes it concerns.</td></tr>
+<tr><td>watch, job</td><td>A script, or a goal and a role, on a schedule, approved by you.</td></tr>
+<tr><td>role, playbook</td><td>A kind of worker; how a job was done before.</td></tr>
+<tr><td>connection, agreement</td><td>A login the town holds; what you agreed a worker may do with it.</td></tr>
+<tr><td>theme</td><td>What a Work came from: its watch, its job, or ask.</td></tr>
+<tr><td>the Mayor, workers, the Doctor</td><td>The planner and judge, the agents that run steps, the health check.</td></tr>
+<tr><td>the overseer</td><td>You.</td></tr></table>
+{{end}}

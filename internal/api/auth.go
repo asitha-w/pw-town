@@ -19,6 +19,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/town"
+	"github.com/asitha-w/pw-town/internal/view"
 )
 
 // Callers of the API. Session and Runner hold tokens whose hashes sit in tokens.json; a Run token
@@ -76,9 +77,7 @@ func (s *Server) authenticate(r *http.Request) (client.Principal, bool) {
 	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || tok == "" {
 		// the page: no token, a GET from this machine and the page's own origin
-		// the page: no token, a GET from this machine and the page's own origin; there is no page
-		// until stage 3b, so none is let in
-		return client.Principal{Caller: Page}, false
+		return client.Principal{Caller: Page}, s.View != nil && view.Local(r)
 	}
 	h := HashToken(tok)
 	for _, caller := range []string{Session, Runner} {
