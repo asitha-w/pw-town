@@ -155,10 +155,13 @@ func (c *Core) RebuildWaits(ctx context.Context) error {
 	return err
 }
 
-// dbosWaits is every open wait as DBOS holds it: the pending workflows with the attribute waiting,
-// and each one's event.
+// dbosWaits is every open wait as DBOS holds it: the unfinished workflows with the attribute
+// waiting, and each one's event. Enqueued counts: a core that starts again puts the workflows it
+// recovers back on their queue, and a Work waiting when the core went down is enqueued until it is
+// taken again, still waiting.
 func (c *Core) dbosWaits() (map[string]client.Wait, error) {
-	ws, err := dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterStatus(dbos.WorkflowStatusPending), dbos.WithFilterAttributes(map[string]any{"waiting": true}),
+	ws, err := dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterStatus(dbos.WorkflowStatusPending, dbos.WorkflowStatusEnqueued),
+		dbos.WithFilterAttributes(map[string]any{"waiting": true}),
 		dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 	if err != nil {
 		return nil, err
