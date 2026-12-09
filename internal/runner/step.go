@@ -32,7 +32,7 @@ type Steps struct {
 	Env     *Env
 	Claude  []string          // the claude command (argv prefix); tests use fakeclaude
 	Pw      string            // the pw binary the agent runs
-	Scratch string            // task folders; default /var/lib/pw/tasks in a container, else a temp dir
+	Scratch string            // run folders; default /var/lib/pw/runs in a container, else a temp dir
 	Skills  map[string]string // a step's kind (worker, mayor) → skill text, appended to the system prompt
 	// Settings is the --settings file's content: the pw guard-bash PreToolUse hook.
 	Settings []byte
@@ -131,33 +131,33 @@ func ShellEnv(dir string, c *town.Config) []string {
 // claude claims the run's token, runs claude in a run folder with the flags given, posts
 // progress and usage, uploads the transcript and removes the folder. It returns the failure
 // reason to use when no result came, and the run's last result line.
-func (s *Steps) claude(ctx context.Context, task, prompt, model string, maxUSD float64, env []string, flags func(dir string) []string) (string, runResult) {
+func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD float64, env []string, flags func(dir string) []string) (string, runResult) {
 	core := s.Env.Core
 	var claim struct {
 		Token string `json:"token"`
 	}
-	if _, err := core.Do(ctx, "POST", "/v1/runs/"+task+"/claim", nil, &claim); err != nil {
+	if _, err := core.Do(ctx, "POST", "/v1/runs/"+wf+"/claim", nil, &claim); err != nil {
 		return "claim: " + err.Error(), runResult{}
 	}
 	root := s.Scratch
 	if root == "" {
-		root = filepath.Join(os.TempDir(), "pw-tasks")
+		root = filepath.Join(os.TempDir(), "pw-runs")
 		if InContainer() {
-			root = "/var/lib/pw/tasks"
+			root = "/var/lib/pw/runs"
 		}
 	}
-	dir := filepath.Join(root, task)
+	dir := filepath.Join(root, wf)
 	defer os.RemoveAll(dir)
 	home := filepath.Join(dir, "home")
 	if err := os.MkdirAll(home, 0o755); err != nil {
-		return "task folder: " + err.Error(), runResult{}
+		return "run folder: " + err.Error(), runResult{}
 	}
 	os.Chmod(dir, 0o755)
 	os.Chmod(home, 0o777) // claude (uid agent) writes its state here; nothing else is writable to it
 	args := append(slices.Clone(s.Claude), "-p", "--output-format", "stream-json", "--verbose")
 	fl := flags(dir)
 	if fl == nil {
-		return "task folder: its settings could not be written", runResult{}
+		return "run folder: its settings could not be written", runResult{}
 	}
 	args = append(append(args, fl...), "--model", model, "--max-budget-usd", fmt.Sprintf("%.2f", maxUSD), "--", prompt)
 
@@ -174,14 +174,14 @@ func (s *Steps) claude(ctx context.Context, task, prompt, model string, maxUSD f
 	cmd.Env = []string{"PATH=" + filepath.Dir(s.Pw) + ":/usr/local/bin:/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "TERM=dumb",
 		"DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "PW_CORE_URL=" + core.URL, "PW_TOKEN=" + claim.Token,
 		"CLAUDE_CODE_OAUTH_TOKEN=" + strings.TrimSpace(tok)}
-	if env != nil { // the overseer's HOME; claude's own state stays in the task folder
+	if env != nil { // the overseer's HOME; claude's own state stays in the run folder
 		env = append(env, "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude"))
 	}
 	cmd.Env = append(append(cmd.Env, env...), s.ExtraEnv...)
 	streamF, err1 := os.Create(filepath.Join(dir, "stream.jsonl"))
 	stderrF, err2 := os.Create(filepath.Join(dir, "stderr"))
 	if err := errors.Join(err1, err2); err != nil {
-		return "task folder: " + err.Error(), runResult{}
+		return "run folder: " + err.Error(), runResult{}
 	}
 	prog := &progress{}
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(streamF, prog), stderrF
@@ -189,9 +189,9 @@ func (s *Steps) claude(ctx context.Context, task, prompt, model string, maxUSD f
 		AsAgent(cmd)
 	}
 	done, why := make(chan struct{}), make(chan string, 1)
-	// why: the runner stopped the run, because the core ended the task or its cost passed the cap
+	// why: the runner stopped the run, because the core ended the run or its cost passed the cap
 	stop := func() { os.WriteFile(stopFile, nil, 0o644) }
-	go func() { why <- s.postProgress(ctx, task, prog, maxUSD, done, stop) }()
+	go func() { why <- s.postProgress(ctx, wf, prog, maxUSD, done, stop) }()
 	started := time.Now()
 	runErr := cmd.Run()
 	close(done)
@@ -206,11 +206,11 @@ func (s *Steps) claude(ctx context.Context, task, prompt, model string, maxUSD f
 	if res.Model == "" {
 		res.Model = model
 	}
-	if _, err := core.Do(ctx, "POST", "/v1/runs/"+task+"/usage", map[string]any{"model": res.Model, "cost_usd": res.Cost,
+	if _, err := core.Do(ctx, "POST", "/v1/runs/"+wf+"/usage", map[string]any{"model": res.Model, "cost_usd": res.Cost,
 		"tokens_in": res.In, "tokens_out": res.Out, "tools": prog.toolCounts()}, nil); err != nil {
-		s.Env.Log.Warn("usage", "task", task, "err", err)
+		s.Env.Log.Warn("usage", "run", wf, "err", err)
 	}
-	s.upload(ctx, task, dir)
+	s.upload(ctx, wf, dir)
 	if killed != "" {
 		return killed, res
 	}
@@ -231,7 +231,7 @@ wait $pid; rc=$?
 kill $w 2>/dev/null
 exit $rc`
 
-// failReason is the tasks.fail_reason of a run that ended without a result.
+// failReason is the reason a run failed that ended without a result.
 func failReason(r runResult, runErr, timeout error) string {
 	switch {
 	case timeout != nil:
@@ -250,13 +250,13 @@ func failReason(r runResult, runErr, timeout error) string {
 	return "no-result"
 }
 
-// ProgressEvery is how often a run posts its progress and learns whether its task still runs.
+// ProgressEvery is how often a run posts its progress and learns whether the core still has it going.
 var ProgressEvery = 5 * time.Second
 
 // postProgress posts {turns, cost_usd, last, at} every 5 s while the run lives ({} when nothing
-// changed: no write). It stops the run (kill) when the core says the task has ended (pw stop
+// changed: no write). It stops the run (kill) when the core says the run has ended (pw stop
 // cancelled it) or when a result line's cost passed the run's cap, and says why.
-func (s *Steps) postProgress(ctx context.Context, task string, p *progress, maxUSD float64, done <-chan struct{}, kill func()) string {
+func (s *Steps) postProgress(ctx context.Context, wf string, p *progress, maxUSD float64, done <-chan struct{}, kill func()) string {
 	t := time.NewTicker(ProgressEvery)
 	defer t.Stop()
 	var sent string
@@ -278,7 +278,7 @@ func (s *Steps) postProgress(ctx context.Context, task string, p *progress, maxU
 				State  string `json:"state"`
 				Reason string `json:"fail_reason"`
 			}
-			if _, err := s.Env.Core.Do(ctx, "POST", "/v1/runs/"+task+"/progress", body, &st); err == nil {
+			if _, err := s.Env.Core.Do(ctx, "POST", "/v1/runs/"+wf+"/progress", body, &st); err == nil {
 				sent = string(b)
 				if st.State == "failed" {
 					kill()
@@ -294,7 +294,7 @@ const maxTranscript = 20 << 20
 
 // upload sends the stream and stderr, gzipped, three tries each; the step's result never waits
 // for it to succeed.
-func (s *Steps) upload(ctx context.Context, task, dir string) {
+func (s *Steps) upload(ctx context.Context, wf, dir string) {
 	for _, f := range []string{"stream", "stderr"} {
 		name := map[string]string{"stream": "stream.jsonl", "stderr": "stderr"}[f]
 		var raw []byte
@@ -310,11 +310,11 @@ func (s *Steps) upload(ctx context.Context, task, dir string) {
 		zw.Write(raw)
 		zw.Close()
 		for try := range 3 {
-			err := s.Env.Core.Put(ctx, "/v1/runs/"+task+"/transcript?file="+f, "application/gzip", gz.Bytes())
+			err := s.Env.Core.Put(ctx, "/v1/runs/"+wf+"/transcript?file="+f, "application/gzip", gz.Bytes())
 			if err == nil {
 				break
 			}
-			s.Env.Log.Warn("transcript upload", "task", task, "file", f, "try", try+1, "err", err)
+			s.Env.Log.Warn("transcript upload", "run", wf, "file", f, "try", try+1, "err", err)
 			if try < 2 {
 				time.Sleep(time.Duration(try+1) * time.Second)
 			}

@@ -80,8 +80,8 @@ func TestRoles(t *testing.T) {
 	}
 }
 
-// pw clear removes the work (inbox, Threads, investigations, tasks, what watches saw) and keeps what
-// was set up (knowledge, roles, watches, the town's own Threads); it only counts without yes, and
+// pw clear removes the work (the Works, their waits, runs and items, what watches saw) and keeps what
+// was set up (knowledge, roles, watches); it only counts without yes, and
 // does it only while the town is stopped.
 func TestClear(t *testing.T) {
 	s, c := hallServer(t)

@@ -58,13 +58,13 @@ func TestReplayedEntryIsNoop(t *testing.T) {
 	t.Parallel()
 	pool, ctx := db(t), context.Background()
 	mk(t, pool, Human, "work", "platform-408", map[string]any{"stage": "active"})
-	in := client.KnowEntryIn{Section: "log", Text: "step 2 done", Key: "ik1a2b3.v1.2.1"}
-	first, err := AddEntry(ctx, pool, "producer:investigation", "408", in)
+	in := client.KnowEntryIn{Section: "log", Text: "step 2 done", Key: "work_a1.v1.2.1"}
+	first, err := AddEntry(ctx, pool, "producer:work", "408", in)
 	if err != nil || first.Replayed || first.Node != "work/platform-408" {
 		t.Fatalf("first: %+v %v", first, err)
 	}
 	in.Text = "a different text under the same key"
-	again, err := AddEntry(ctx, pool, "producer:investigation", "work/platform-408", in)
+	again, err := AddEntry(ctx, pool, "producer:work", "work/platform-408", in)
 	if err != nil || !again.Replayed || again.ID != first.ID || again.Text != "step 2 done" {
 		t.Fatalf("replay: %+v %v; want the stored entry, replayed", again, err)
 	}

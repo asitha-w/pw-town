@@ -214,7 +214,7 @@ func TestMayorRole(t *testing.T) {
 	}
 }
 
-// A town with a watermark tells its workers the line, with the Thread's id; a town without says nothing.
+// A town with a watermark tells its workers the line, with the Work's id; a town without says nothing.
 func TestWorkerPromptWatermark(t *testing.T) {
 	step := plan.Step{ID: "A", Prompt: "do"}
 	if p := plan.WorkerPrompt("g", step, nil, "", "th-abc123", &town.Config{Watermark: "me:Platform Watch"}); !strings.Contains(p, "`me:Platform Watch:th-abc123`") {

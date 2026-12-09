@@ -9,7 +9,7 @@ DBOS. `README.md` says what it is and how the town reaches a user's systems; rea
 |---|---|
 | `cmd/pw` | The one binary: the CLI, and `pw core` and `pw runner`, the town's own processes. |
 | `internal/api` | The core's HTTP API and the Town Hall snapshot. `internal/api/client` is what everything else holds. |
-| `internal/flow` | The DBOS workflows: investigations, watch runs, schedules, waiting for a person. |
+| `internal/flow` | The DBOS workflows: Works, watch runs, schedules, waiting for a person. |
 | `internal/runner` | A runner: agent steps, watch scripts, and the Doctor's rounds on a local one. |
 | `internal/doctor` | The health check: this machine, the town, each connection. |
 | `internal/town` | The town folder: `town.yaml`, init, apply, the problem catalogue. |

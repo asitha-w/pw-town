@@ -37,13 +37,13 @@ func TestEnumsRefuseUnknownValue(t *testing.T) {
 		t.Fatalf("ids of defs: %v %v", ids, err)
 	}
 	for _, q := range []string{
-		`insert into town.defs (kind, name, version, by) values ('thread', 'x', 1, 'test')`,
+		`insert into town.defs (kind, name, version, by) values ('gadget', 'x', 1, 'test')`,
 		`insert into town.defs (kind, name, version, state, by) values ('watch', 'x', 1, 'live', 'test')`,
 		`update town.defs set state = 'gone' where kind = 'setting'`,
 		`insert into town.record (kind, name) values ('telemetry', 'x')`,
 		`update town.record set kind = 'nonsense'`,
-		`insert into town.enums (set, value, ref) values ('id', 'thread-1', 'th-x')`,
-		`select town.issue('thread', 'th-x')`,
+		`insert into town.enums (set, value, ref) values ('id', 'gadget-1', 'g-x')`,
+		`select town.issue('gadget', 'g-x')`,
 	} {
 		var pe *pgconn.PgError
 		if _, err := pool.Exec(ctx, q); !errors.As(err, &pe) || pe.Code != "23514" {
@@ -62,14 +62,14 @@ func TestEnumsIssueAndResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 	var a, b, c string
-	if err := pool.QueryRow(ctx, `select town.issue('run', 'ik1.A.1'), town.issue('run', 'ik1.B.1'), town.issue('watch', 'pods')`).Scan(&a, &b, &c); err != nil {
+	if err := pool.QueryRow(ctx, `select town.issue('run', 'work_a1.A.1'), town.issue('run', 'work_a1.B.1'), town.issue('watch', 'pods')`).Scan(&a, &b, &c); err != nil {
 		t.Fatal(err)
 	}
 	if a != "run-1" || b != "run-2" || c != "watch-1" {
 		t.Fatalf("issued %s %s %s", a, b, c)
 	}
 	var ref, id string
-	if err := pool.QueryRow(ctx, `select ref, town.id_of('run', 'ik1.B.1') from town.enums where set = 'id' and value = 'run-1'`).Scan(&ref, &id); err != nil || ref != "ik1.A.1" || id != "run-2" {
+	if err := pool.QueryRow(ctx, `select ref, town.id_of('run', 'work_a1.B.1') from town.enums where set = 'id' and value = 'run-1'`).Scan(&ref, &id); err != nil || ref != "work_a1.A.1" || id != "run-2" {
 		t.Fatalf("resolve: %q %q %v", ref, id, err)
 	}
 	const n = 40
@@ -100,7 +100,7 @@ func TestEnumsIssueAndResolve(t *testing.T) {
 	if err := store.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `select town.issue('run', 'ik1.C.1')`).Scan(&a); err != nil || a != "run-3" {
+	if err := pool.QueryRow(ctx, `select town.issue('run', 'work_a1.C.1')`).Scan(&a); err != nil || a != "run-3" {
 		t.Fatalf("after a restart: %s %v", a, err)
 	}
 	for v := 1; v <= 2; v++ {

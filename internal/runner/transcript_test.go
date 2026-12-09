@@ -35,7 +35,7 @@ func TestUploadDoesNotSleepAfterLastTry(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "stream.jsonl"), []byte("{}\n"), 0o644)
 	s := &Steps{Env: &Env{Core: client.New(srv.URL, "t"), Log: slog.New(slog.DiscardHandler)}}
 	start := time.Now()
-	s.upload(context.Background(), "ik1.A.1", dir)
+	s.upload(context.Background(), "work_a1.A.1", dir)
 	if d := time.Since(start); d > 9*time.Second { // 1 s + 2 s between tries, for each of two files (12 s with a sleep after the last)
 		t.Fatalf("upload took %s", d)
 	}

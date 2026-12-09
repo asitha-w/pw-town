@@ -7,7 +7,7 @@ create table town.enums (
   set   text not null,                -- 'record': the kinds of town.record; 'def', 'def-state': the kinds and states
                                       -- of town.defs; 'id': the kinds of id, and each id issued
   value text not null,                -- a record kind ('call'), an id kind ('run') or an id issued ('run-12')
-  ref   text,                         -- an id issued: what it names (a task's id, a watch's name, ...)
+  ref   text,                         -- an id issued: what it names (a run's workflow id, a watch's name, ...)
   doc   jsonb not null default '{}',  -- a record kind: {"body_days": 14}; an id kind: {"n": 12}, the last number issued
   primary key (set, value));
 create index enums_ref on town.enums (ref) where set = 'id';

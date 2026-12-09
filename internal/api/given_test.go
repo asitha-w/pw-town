@@ -7,7 +7,7 @@ import (
 
 // TestMasked: what has the shape of a token is replaced in a shown prompt, and nothing else is.
 func TestMasked(t *testing.T) {
-	plain := "Investigation goal: why does shop/api restart? See https://github.com/vanaheim/shop/pull/12 and commit 4be2e8c1d0aa."
+	plain := "Work goal: why does shop/api restart? See https://github.com/vanaheim/shop/pull/12 and commit 4be2e8c1d0aa."
 	if got := masked(plain); got != plain {
 		t.Fatalf("plain text changed: %q", got)
 	}

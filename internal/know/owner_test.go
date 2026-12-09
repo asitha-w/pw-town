@@ -36,10 +36,10 @@ func TestHumanSettingGhStateIsRefused(t *testing.T) {
 func TestValidWritesPass(t *testing.T) {
 	work := builtin(t, "work")
 	for writer, fields := range map[string][]string{
-		"human":                  {"title", "state", "stage", "priority", "tags", "decision", "context", "log"},
-		"producer:github-sweep":  {"gh_state", "gh_updated", "last_actor", "priority", "resource", "log", "title"},
-		"producer:trail":         {"log"},
-		"producer:investigation": {"log"},
+		"human":                 {"title", "state", "stage", "priority", "tags", "decision", "context", "log"},
+		"producer:github-sweep": {"gh_state", "gh_updated", "last_actor", "priority", "resource", "log", "title"},
+		"producer:trail":        {"log"},
+		"producer:work":         {"log"},
 	} {
 		if err := Check(work, writer, fields); err != nil {
 			t.Errorf("%s writing %v: %v", writer, fields, err)

@@ -73,7 +73,7 @@ func waiter(ctx dbos.Context, _ string) (string, error) {
 
 // TestStopKeepsWaitingWorkflows: stopping a process the way pw core and pw runner stop (their
 // signal context ends, then Shutdown) leaves a workflow that waits PENDING, so the next start
-// recovers it. Found in the first run with real Claude: pw down cancelled a waiting investigation.
+// recovers it. Found in the first run with real Claude: pw down cancelled a waiting Work.
 func TestStopKeepsWaitingWorkflows(t *testing.T) {
 	pool, url := storetest.New(t)
 	look, err := pgxpool.New(context.Background(), url) // Shutdown closes the core's pool

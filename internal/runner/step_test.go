@@ -25,7 +25,7 @@ echo '{"type":"result","subtype":"success","total_cost_usd":'"$COST"',"usage":{"
 sleep 30
 `
 
-// fakeCore answers what a step's run asks: claim, progress (with the task's state), usage and the
+// fakeCore answers what a step's run asks: claim, progress (with the run's state), usage and the
 // transcript.
 func fakeCore(t *testing.T, state *atomic.Value) *client.Client {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +44,7 @@ func fakeCore(t *testing.T, state *atomic.Value) *client.Client {
 }
 
 // TestStepKilled: a run whose stream reports a cost over its cap is stopped, and so is a run
-// whose task the core has ended (pw stop); each within seconds, through the wrapper that would
+// whose run the core has ended (pw stop); each within seconds, through the wrapper that would
 // run as uid agent in the image, with its child processes.
 func TestStepKilled(t *testing.T) {
 	old := ProgressEvery
@@ -63,10 +63,10 @@ func TestStepKilled(t *testing.T) {
 			var st atomic.Value
 			st.Store(c.state)
 			env := &Env{Dir: dir, Town: &town.Config{}, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
-			s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "tasks"),
+			s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "runs"),
 				ExtraEnv: []string{"COST=" + c.cost}}
 			start := time.Now()
-			got := s.run(context.Background(), flow.StepIn{Run: "ik1.A.1", Kind: "worker", Prompt: "p",
+			got := s.run(context.Background(), flow.StepIn{Run: "work_a1.A.1", Kind: "worker", Prompt: "p",
 				Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
 			if got != c.want || time.Since(start) > 10*time.Second {
 				t.Fatalf("reason %q after %s, want %q within 10s", got, time.Since(start), c.want)
@@ -81,12 +81,12 @@ func TestStepSettingsUnwritable(t *testing.T) {
 	dir := t.TempDir()
 	claude, ran := filepath.Join(dir, "claude"), filepath.Join(dir, "ran")
 	os.WriteFile(claude, []byte("#!/bin/sh\ntouch "+ran+"\n"), 0o755)
-	os.MkdirAll(filepath.Join(dir, "tasks", "ik1.A.2", "settings.json"), 0o755) // a folder where the file goes
+	os.MkdirAll(filepath.Join(dir, "runs", "work_a1.A.2", "settings.json"), 0o755) // a folder where the file goes
 	var st atomic.Value
 	st.Store("running")
 	env := &Env{Dir: dir, Town: &town.Config{}, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
-	s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "tasks")}
-	got := s.run(context.Background(), flow.StepIn{Run: "ik1.A.2", Kind: "worker", Prompt: "p",
+	s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "runs")}
+	got := s.run(context.Background(), flow.StepIn{Run: "work_a1.A.2", Kind: "worker", Prompt: "p",
 		Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
 	if !strings.Contains(got, "settings") {
 		t.Errorf("reason %q, want the settings failure", got)
@@ -108,8 +108,8 @@ func TestStepShell(t *testing.T) {
 	c := &town.Config{Connections: map[string]town.Connection{"kube-dev": {Tool: "kubectl", Context: "dev"}, "gh": {Tool: "gh"}}}
 	env := &Env{Dir: dir, Town: c, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
 	for _, kind := range []string{"worker", "mayor"} {
-		s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "tasks"), ExtraEnv: []string{"PW_KIND_T=" + kind}}
-		s.run(context.Background(), flow.StepIn{Run: "ik1." + kind, Kind: kind, Prompt: "p", Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
+		s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "runs"), ExtraEnv: []string{"PW_KIND_T=" + kind}}
+		s.run(context.Background(), flow.StepIn{Run: "work_a1." + kind, Kind: kind, Prompt: "p", Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
 	}
 	w, _ := os.ReadFile(argsF + ".worker")
 	for _, want := range []string{"--allowedTools Bash,Read,Edit,Write,Glob,Grep", "KUBECONFIG=" + filepath.Join(dir, town.ConnectionDir("kube-dev"), "kubeconfig"),

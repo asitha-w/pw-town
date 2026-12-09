@@ -1,6 +1,6 @@
 package plan
 
-// A step's result (one finding with evidence that cites this task's commands or knowledge nodes)
+// A step's result (one finding with evidence that cites this step's commands or knowledge nodes)
 // and the Mayor's turns.
 
 import (
@@ -20,14 +20,14 @@ type Result struct {
 	Confidence float64    `json:"confidence"`
 }
 
-// Evidence cites one tool call of this task or one knowledge node.
+// Evidence cites one tool call of this step or one knowledge node.
 type Evidence struct {
 	Call string `json:"call,omitempty"`
 	Node string `json:"node,omitempty"`
 	Note string `json:"note"`
 }
 
-// Cited says which citations exist: the task's tool call ids, and a lookup for node ids (nil
+// Cited says which citations exist: the step's tool call ids, and a lookup for node ids (nil
 // accepts any node id).
 type Cited struct {
 	Calls map[string]bool
@@ -60,7 +60,7 @@ func CheckResult(raw []byte, c Cited) (*Result, error) {
 
 func (c Cited) check(ev []Evidence) error {
 	if len(ev) == 0 {
-		return errors.New("no evidence: cite a call of this task (its id from pw x) or a node")
+		return errors.New("no evidence: cite a call of this step (its id from pw x) or a node")
 	}
 	if len(ev) > maxEvidence {
 		return fmt.Errorf("at most %d evidence items", maxEvidence)
@@ -70,7 +70,7 @@ func (c Cited) check(ev []Evidence) error {
 		case (e.Call == "") == (e.Node == ""):
 			return fmt.Errorf("evidence %d: give exactly one of call or node", i+1)
 		case e.Call != "" && !c.Calls[e.Call]:
-			return fmt.Errorf("evidence %d: %s is not a call of this task", i+1, e.Call)
+			return fmt.Errorf("evidence %d: %s is not a call of this step", i+1, e.Call)
 		case e.Node != "" && c.Node != nil && !c.Node(e.Node):
 			return fmt.Errorf("evidence %d: no node %s", i+1, e.Node)
 		case strings.TrimSpace(e.Note) == "" || len(e.Note) > maxNote:

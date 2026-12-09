@@ -16,7 +16,7 @@ func TestCheckResult(t *testing.T) {
 	}
 	bad := []struct{ name, raw, want string }{
 		{"no evidence", `{"finding": "f", "evidence": [], "confidence": 0.5}`, "no evidence"},
-		{"call of another task", `{"finding": "f", "evidence": [{"call": "call-9", "note": "n"}], "confidence": 0.5}`, "not a call of this task"},
+		{"call of another step", `{"finding": "f", "evidence": [{"call": "call-9", "note": "n"}], "confidence": 0.5}`, "not a call of this step"},
 		{"unknown node", `{"finding": "f", "evidence": [{"node": "system/x", "note": "n"}], "confidence": 0.5}`, "no node"},
 		{"both", `{"finding": "f", "evidence": [{"call": "call-1", "node": "system/shop", "note": "n"}], "confidence": 0.5}`, "exactly one"},
 		{"no note", `{"finding": "f", "evidence": [{"call": "call-1"}], "confidence": 0.5}`, "note must be"},

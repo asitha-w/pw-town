@@ -21,7 +21,7 @@ for f in /run/pw/town/.pw/secrets/claude/token /run/pw/town/town.yaml /pw-src/to
   fi
 done
 # watch scripts run as uid watch, agent steps as uid agent; neither reads the other'"'"'s
-# environment (a step holds the Claude token and its task token).
+# environment (a step holds the Claude token and its run token).
 as() { u=$1; shift; setpriv --reuid=$u --regid=$u --clear-groups --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all env -i "$@"; }
 id -u watch >/dev/null 2>&1 || { echo "FAIL: the image has no uid watch"; exit 1; }
 as agent CLAUDE_CODE_OAUTH_TOKEN=sk-test-not-a-token sleep 30 & sleep 1
@@ -45,5 +45,5 @@ fi
 for f in /run/pw/town/.pw/secrets/claude/token /run/pw/town/town.yaml; do
   if as watch cat "$f" >/dev/null 2>&1; then echo "FAIL: watch read $f"; fail=1; else echo "ok: watch cannot read $f"; fi
 done
-test -d /var/lib/pw/tasks && echo "ok: /var/lib/pw/tasks exists" || { echo "FAIL: no /var/lib/pw/tasks"; fail=1; }
+test -d /var/lib/pw/runs && echo "ok: /var/lib/pw/runs exists" || { echo "FAIL: no /var/lib/pw/runs"; fail=1; }
 exit $fail'

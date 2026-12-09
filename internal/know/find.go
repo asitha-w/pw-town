@@ -16,7 +16,7 @@ import (
 
 // FindThreshold is the fused score of a node ranked third in one list (1/63): below it a hit is
 // noise. Every first hit of the test pairs (find_test.go) is above it and an unrelated query has
-// none; an investigation takes the top 3 above it when an investigation names no node.
+// none; a Work takes the top 3 above it when it names no node.
 const FindThreshold = 1.0 / 63
 
 //go:embed find.sql

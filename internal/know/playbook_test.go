@@ -8,9 +8,9 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 )
 
-// The Mayor writes a playbook from an investigation, the next one reports that it did not hold and
+// The Mayor writes a playbook from a Work, the next one reports that it did not hold and
 // corrects it: one node, unreviewed after each of the Mayor's writes, one log line per
-// investigation, a replay adding nothing.
+// Work, a replay adding nothing.
 func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 	t.Parallel()
 	pool, ctx := db(t), context.Background()
@@ -52,7 +52,7 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 	if err := CheckLearned(ctx, pool, again); err == nil || !strings.Contains(err.Error(), "playbook/shop-crash-loop") {
 		t.Fatalf("a second playbook for the same job: %v", err)
 	}
-	// the overseer reads it; the next investigation finds it did not hold and corrects its limits
+	// the overseer reads it; the next Work finds it did not hold and corrects its limits
 	if _, err := Update(ctx, pool, Human, first.Playbook, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); err != nil {
 		t.Fatal(err)
 	}
