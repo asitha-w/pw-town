@@ -1,4 +1,4 @@
-Investigation goal: why is checkout slow
+Work goal: why is checkout slow
 
 Your step (A): find the latency source
 
@@ -10,12 +10,8 @@ No data gathered yet.
 
 Which namespace runs checkout: shop-eu or shop-us?
 
-## Reply (from session, 2026-11-25T10:14Z)
+## Reply (from overseer, 2026-11-25T10:14Z)
 
 shop-eu
-
---- message from the overseer ---
-Look at the last hour only.
---- end of message ---
 
 Go on from where you were with the reply; do not repeat what your notes say is done. End with pw result.

@@ -44,6 +44,7 @@ const (
 	PhaseJudging  = "judging"
 	PhaseWaiting  = "waiting"
 	PhaseLater    = "later"
+	PhaseHeld     = "held" // the town is stopped (pw stop): it goes on after pw start
 )
 
 // WorkIn is what starts a Work.
@@ -61,6 +62,15 @@ type WorkIn struct {
 	Notify  string `json:"notify,omitempty"`
 	// Quiet: the finding needs no worker (respond: false); the overseer is told, nobody plans.
 	Quiet bool `json:"quiet,omitempty"`
+	// Again: the overseer sent a finished Work of this key back (pw work again).
+	Again *Again `json:"again,omitempty"`
+}
+
+// Again is what sends a finished Work's key round again: the finished Work's readable id, whose
+// knowledge node the new Work reads first, and what the overseer said was wrong.
+type Again struct {
+	Of    string `json:"of"`
+	Words string `json:"words"`
 }
 
 // WorkOut is how a Work ended.
@@ -165,8 +175,13 @@ type works struct {
 	status  map[string]string
 	fails   map[string]string
 	attempt map[string]int
-	cont    map[string]string // a parked step's next prompt: the question and the reply
-	prompts map[string]string // each agent step's first prompt
+	cont    map[string]string    // a parked step's next prompt: the question and the reply
+	prompts map[string]string    // each agent step's first prompt
+	parks   map[string]plan.Park // parked steps: their worker's question waits for the Mayor
+	ks      map[string]int       // continuations run of each step
+	killed  map[string]int       // runs of each step the kill switch cancelled: not an attempt
+	said    []string             // what the overseer said to the Work (pw work again's words, then pw work say)
+	heard   int                  // said messages read
 	turns   int
 	qa      []plan.Exchange
 	note    string
@@ -180,7 +195,9 @@ func (c *Core) work(ctx dbos.Context, in WorkIn) (WorkOut, error) {
 		return WorkOut{}, err
 	}
 	w := &works{run: run{c: c, ctx: ctx, wf: WfWork, work: id, watch: in.Watch}, in: in, results: map[string]any{}, status: map[string]string{},
-		fails: map[string]string{}, attempt: map[string]int{}, cont: map[string]string{}, prompts: map[string]string{}}
+		fails: map[string]string{}, attempt: map[string]int{}, cont: map[string]string{}, prompts: map[string]string{},
+		parks: map[string]plan.Park{}, ks: map[string]int{}, killed: map[string]int{}}
+	w.run.hold = w.hold
 	var st workStart
 	if err := w.unit(Unit{Name: UnitKnow}, func(rec *Rec) error {
 		var err error
@@ -192,6 +209,10 @@ func (c *Core) work(ctx dbos.Context, in WorkIn) (WorkOut, error) {
 		return WorkOut{}, err
 	}
 	w.short, w.brief, w.set, w.doc = st.Short, st.Brief, st.Settings, st.Plan
+	if in.Again != nil {
+		w.said = []string{in.Again.Words}
+		w.brief.Said = w.said
+	}
 	return w.live()
 }
 
@@ -211,11 +232,15 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	if err != nil {
 		return st, err
 	}
-	k, err := c.knownNodes(ctx, in.Goal, in.Nodes)
+	nodes := in.Nodes
+	if in.Again != nil { // the Work sent back is read first
+		nodes = append([]string{"work/" + in.Again.Of}, nodes...)
+	}
+	k, err := c.knownNodes(ctx, in.Goal, nodes)
 	if err != nil {
 		return st, err
 	}
-	st.Brief = plan.Brief{Thread: id, Key: in.Key, Title: in.Title, Goal: in.Goal, Nodes: k.Nodes, Known: k.Text, Playbook: pb,
+	st.Brief = plan.Brief{Work: st.Short, Key: in.Key, Title: in.Title, Goal: in.Goal, Nodes: k.Nodes, Known: k.Text, Playbook: pb,
 		Finding: in.Finding, Town: plan.TownOffer(c.Town)}
 	s := plan.Subject{Source: map[string]string{SourceWatch: "event"}[in.Source], Watch: in.Watch, Nodes: k.Nodes, Goal: in.Goal, Finding: in.Finding}
 	var body string
@@ -229,7 +254,7 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 			s.Respond, s.Role, s.Uses = spec.Respond, spec.Role, c.watchConnections(*spec)
 		}
 	}
-	if pb == "" && !in.Quiet { // the town knows how this job is done: the Mayor plans it, not the one responder step
+	if pb == "" && !in.Quiet && in.Again == nil { // a known job, or one sent back: the Mayor plans it, not the one responder step
 		st.Plan, _ = plan.Route(s, c.Town)
 	}
 	_, err = c.Pool.Exec(ctx, `update town.work set nodes = $2 where id = $1`, id, k.Nodes)
@@ -238,7 +263,7 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 
 // live is the Work from its plan to its end.
 func (w *works) live() (WorkOut, error) {
-	if w.doc == nil && w.in.Source == SourceWatch {
+	if w.doc == nil && w.in.Source == SourceWatch && w.in.Again == nil {
 		// a finding no responder works on is the overseer's: they pick it up or let it go
 		q := cmp.Or(w.in.Notify, w.in.Title) + "\n\nReply investigate for the Mayor to look into it, or done."
 		r, timedOut, err := w.ask(q, []string{"investigate", "done"}, 30*24*time.Hour)
@@ -264,7 +289,10 @@ func (w *works) live() (WorkOut, error) {
 			return w.end("stopped", stopped, "", err)
 		}
 		if w.doc.Finished(w.results, w.status) {
-			return w.answer(w.ruleAnswer(), "none", "rule", nil)
+			out, again, err := w.answer(w.ruleAnswer(), "none", "rule", nil)
+			if !again {
+				return out, err
+			}
 		}
 		if why := w.outOfRounds(round, limit); why != "" {
 			r, timedOut, err := w.ask(map[string]string{"out-of-rounds": "This Work used its judge rounds without an answer.",
@@ -275,19 +303,35 @@ func (w *works) live() (WorkOut, error) {
 			}
 			limit = round + w.set.MaxRounds
 		}
+		if gone, err := w.readNews(); err != nil || gone { // what came while the steps ran, before the judge reads it
+			return w.end("unanswered", "gone", "", err)
+		}
 		round++
 		w.round = round
 		w.setState(PhaseJudging, map[string]any{"round": round})
-		t, err := w.mayorTurn(plan.JudgePrompt(w.brief, w.doc, w.results, w.status, w.fails, w.qa, w.note, nil), round)
+		t, err := w.mayorTurn(plan.JudgePrompt(w.brief, w.doc, w.results, w.status, w.fails, w.qa, w.note, w.parks), round)
 		if err != nil || w.halt != "" {
 			return w.end("stopped", w.halt, "", err)
 		}
 		w.note = ""
+		askedFor := false
+		if t != nil && t.Verdict != "answer" {
+			var gone bool
+			if askedFor, gone, err = w.answerParked(t); err != nil || gone {
+				return w.end("unanswered", "gone", "", err)
+			}
+		}
 		switch {
 		case t == nil:
 			w.note = "the last judge turn failed; judge again"
 		case t.Verdict == "answer":
-			return w.answer(t.Answer, t.Action, "judge", t.Learn)
+			out, again, err := w.answer(t.Answer, t.Action, "judge", t.Learn)
+			if !again {
+				return out, err
+			}
+			limit = round + w.set.MaxRounds
+		case t.Verdict == "more" && len(t.Steps) == 0: // only replies to parked workers
+		case t.Verdict == "ask" && askedFor: // the parked worker's question went to the overseer
 		case t.Verdict == "later":
 			after, _ := plan.LaterAfter(t.After) // checked with the turn (plan.CheckTurn)
 			w.setState(PhaseLater, map[string]any{"later": time.Duration(after).String()})
@@ -396,12 +440,24 @@ func (w *works) ruleAnswer() string {
 }
 
 // answer ends the Work with its answer. One that asks the overseer to act (approval, merge or
-// direction) waits for them to say it is done, or for its finding to go, first.
-func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, error) {
+// direction) waits for them to say it is done, or for its finding to go, first; or for them to send
+// it back (again, pw work again): then it returns true and the Work works another round, with what
+// they said and without its done rule.
+func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, bool, error) {
 	w.setState("", map[string]any{"answer": runes.Cut(text, 4000, ""), "by": by})
 	if action != "" && action != "none" {
-		if _, _, err := w.ask(text, []string{"done"}, 30*24*time.Hour); err != nil {
-			return WorkOut{}, err
+		r, _, err := w.ask(text+"\n\nReply done when it is done, or again with what is wrong (pw work again).", []string{"done", "again"}, 30*24*time.Hour)
+		if err != nil {
+			return WorkOut{}, false, err
+		}
+		if r.From == FromOverseer && r.Text == "again" {
+			if _, err := w.readNews(); err != nil { // the words came before the reply
+				return WorkOut{}, false, err
+			}
+			w.doc.Done = ""
+			w.note = "the overseer sent your answer back (" + runes.Cut(text, 300, "…") + "): what they said is above; work another round"
+			w.setState(PhaseRunning, map[string]any{"answer": nil, "by": nil})
+			return WorkOut{}, true, nil
 		}
 	}
 	reason := map[bool]string{true: "gone"}[w.news.State == NewsGone]
@@ -412,10 +468,11 @@ func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, err
 			}, dbos.WithStepName("playbook"))
 			return err
 		}); err != nil {
-			return WorkOut{}, err
+			return WorkOut{}, false, err
 		}
 	}
-	return w.end("answered", reason, text, nil)
+	out, err := w.end("answered", reason, text, nil)
+	return out, false, err
 }
 
 // end finishes the Work: what it learned into its knowledge node, a record of how it ended, its
@@ -469,13 +526,30 @@ func (w *works) ask(question string, options []string, timeout time.Duration) (R
 	return r, timedOut, err
 }
 
-// readNews takes the news its watch sent about the finding (none for an ask or a job) and keeps
-// it on the Work's state; true when the finding is gone.
+// readNews takes the news sent to the Work: what its watch saw of its finding, kept on its state
+// (true when the finding is gone), and what the overseer said, which the Mayor reads from its next
+// turn on (the state's heard counts what the Work has read of said).
 func (w *works) readNews() (bool, error) {
-	if w.in.Source != SourceWatch {
+	ns, err := readNews(w.ctx)
+	if err != nil || len(ns) == 0 {
+		return false, err
+	}
+	var finding []News
+	for _, n := range ns {
+		if n.State == NewsSaid {
+			w.said = append(w.said, n.Summary)
+		} else {
+			finding = append(finding, n)
+		}
+	}
+	if len(finding) < len(ns) {
+		w.heard += len(ns) - len(finding)
+		w.brief.Said = w.said
+		w.setState("", map[string]any{"heard": w.heard})
+	}
+	if ns = finding; len(ns) == 0 {
 		return false, nil
 	}
-	ns, err := readNews(w.ctx)
 	if err != nil || len(ns) == 0 {
 		return false, err
 	}
@@ -555,4 +629,92 @@ func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []
 		return err
 	})
 	return err
+}
+
+// hold is what a Work does when the gate halts it. While the town is stopped (pw stop) it waits for
+// pw start and checks again. At a day's spend limit it asks the overseer more | stop: more lets it
+// go on for the rest of the day (UTC), stop keeps the halt and the Work ends.
+func (w *works) hold(why string) (bool, error) {
+	if why == HaltKill {
+		w.setState(PhaseHeld, nil)
+		err := awaitStart(w.ctx)
+		w.setState(PhaseRunning, nil)
+		return true, err
+	}
+	r, timedOut, err := w.ask("Today's spend reached its day limit (limits.town_day_usd, or limits.watch_day_usd for this watch). "+
+		"Reply more to let this Work go on today, or stop.", []string{"more", "stop"}, w.set.QuestionTimeout)
+	if err != nil || timedOut || r.Text != "more" {
+		return false, err
+	}
+	w.over, err = dbos.RunAsStep(w.ctx, func(context.Context) (string, error) { return time.Now().UTC().Format(time.DateOnly), nil },
+		dbos.WithStepName(fmt.Sprintf("over:%d", w.waits)))
+	return true, err
+}
+
+// Errors of Say and Again.
+var (
+	ErrNotLive = errors.New("no live Work of that id")
+	ErrBusy    = errors.New("the Work is working: say it with pw work say")
+)
+
+// Say gives a live Work the overseer's words (pw work say): kept on its state (said) for a person
+// to read, and sent to it as news, which it reads before its next round and while it waits; the
+// Mayor reads them from its next turn on.
+func (c *Core) Say(ctx context.Context, id, words string) error {
+	tag, err := c.Pool.Exec(ctx, `update town.work set state = jsonb_set(state, '{said}', coalesce(state->'said', '[]') ||
+		jsonb_build_array(jsonb_build_object('text', $2::text, 'at', now()))) where id = $1`, id, runes.Cut(words, 2000, ""))
+	if err != nil || tag.RowsAffected() == 0 {
+		return cmp.Or(err, ErrNotLive)
+	}
+	return SendNews(c.F.Ctx, id, News{State: NewsSaid, Summary: runes.Cut(words, 2000, "")})
+}
+
+// Again sends a Work back with what was wrong (pw work again) and returns the Work that works on
+// it. A live Work waiting on done (its answer asked the overseer to act) gets the words and the
+// reply again, and works another round; another live Work is busy (ErrBusy). A finished one starts
+// a new Work on its key, one generation on, whose Mayor reads the finished Work's knowledge node
+// and the words first; ErrBusy when a Work of the key is live already.
+func (c *Core) Again(ctx context.Context, id, words string) (string, error) {
+	var live bool
+	if err := c.Pool.QueryRow(ctx, `select exists (select 1 from town.work where id = $1)`, id).Scan(&live); err != nil {
+		return "", err
+	}
+	if live {
+		for _, wt := range c.Waits.Of(id) {
+			if slices.Contains(wt.Options, "again") {
+				if err := c.Say(ctx, id, words); err != nil {
+					return "", err
+				}
+				_, err := c.Reply(wt.Item, "again")
+				return id, err
+			}
+		}
+		return id, ErrBusy
+	}
+	var in WorkIn
+	var short string
+	err := c.Pool.QueryRow(ctx, `select r.name, r.labels->>'source', coalesce(r.labels->>'watch', ''), coalesce(town.id_of('work', $1), '')
+		from town.record r where r.kind = $2 and r.work = $1`, id, RecordWork).Scan(&in.Key, &in.Source, &in.Watch, &short)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoWorkflow
+	} else if err != nil {
+		return "", err
+	}
+	if ws, err := dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterWorkflowIDs(id)); err == nil && len(ws) == 1 { // what it was started with, while DBOS keeps it
+		b, _ := json.Marshal(ws[0].Input)
+		if s, ok := ws[0].Input.(string); ok {
+			b = []byte(s)
+		}
+		json.Unmarshal(b, &in)
+	}
+	if in.Title == "" { // pruned: the knowledge node's title is what is left
+		c.Pool.QueryRow(ctx, `select title from knowledge.nodes where id = $1`, "work/"+short).Scan(&in.Title)
+	}
+	in.Title, in.Goal = cmp.Or(in.Title, in.Key), cmp.Or(in.Goal, in.Title, in.Key)
+	in.Quiet, in.Again = false, &Again{Of: short, Words: runes.Cut(words, 2000, "")}
+	again, started, err := c.StartWork(ctx, in)
+	if err == nil && !started {
+		return again, ErrBusy
+	}
+	return again, err
 }

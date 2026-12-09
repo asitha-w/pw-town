@@ -13,17 +13,17 @@ func newStop() *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{
 		Use:   "stop [--all]",
-		Short: "The kill switch: stop all agents now (running Works end, their runs are killed, watch ticks pause)",
-		Long: "Every running Work ends stopped, its runs cancelled and their claude killed within seconds; watch ticks\n" +
-			"are skipped; no new run starts. Your own pw x calls still work unless --all. pw start undoes it; a\n" +
-			"finding still there starts a new Work at its watch's next tick.",
+		Short: "The kill switch: stop all agents now (runs are killed, no new run starts, watch ticks pause)",
+		Long: "Every agent run is cancelled and its claude killed within seconds; no new run starts and watch ticks are\n" +
+			"skipped. The Works stay: each holds where it is and goes on after pw start, running again the steps whose\n" +
+			"runs were killed. To end one Work: pw work stop. Your own pw x calls still work unless --all.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var out map[string]any
 			if err := do(cmd, http.MethodPost, "/v1/stop", map[string]bool{"all": all}, &out); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "stopped: %v investigations ended, %v workflows cancelled. Undo: pw start\n", out["investigations"], out["cancelled"])
+			fmt.Fprintf(cmd.OutOrStdout(), "stopped: %v runs killed, %v Works held. Undo: pw start\n", out["runs"], out["works"])
 			return nil
 		},
 	}
@@ -33,7 +33,7 @@ func newStop() *cobra.Command {
 
 func newStart() *cobra.Command {
 	return &cobra.Command{
-		Use: "start", Short: "Turn the kill switch off: watch ticks run and new steps start again", Args: cobra.NoArgs,
+		Use: "start", Short: "Turn the kill switch off: the Works go on where they held, watch ticks run again", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := do(cmd, http.MethodPost, "/v1/start", nil, nil); err != nil {
 				return err
@@ -49,12 +49,11 @@ func newClear() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "clear [--yes]",
-		Short: "Clear the town's work: Threads, investigations and the inbox. Knowledge, roles, agreements, watches and settings stay",
-		Long: "Removes every inbox item, every Thread (the town's own health and watch Threads stay, emptied), every\n" +
-			"investigation with its plans and tasks, and what each watch last saw, so a finding that still holds opens a\n" +
-			"Thread again at the watch's next run. Town knowledge, roles, agreements, watches, settings and the record of\n" +
-			"commands and spend are not touched. Without --yes it only says what would go. With --yes the town must be\n" +
-			"stopped first (pw stop), and nothing brings the cleared work back.",
+		Short: "Clear the town's work: every Work is stopped and the inbox emptied. Knowledge, roles, agreements, watches and settings stay",
+		Long: "Stops every Work (as pw work stop: its record stays, it writes no knowledge), so its waits leave the inbox;\n" +
+			"clears each watch's backoff and the ids of Works, runs and items. A finding that still holds starts a Work\n" +
+			"again at its watch's next run. Town knowledge, roles, agreements, watches, settings and town.record are not\n" +
+			"touched. Without --yes it only says what would go. With --yes the town must be stopped first (pw stop).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := map[string]int64{}
@@ -65,7 +64,7 @@ func newClear() *cobra.Command {
 			if yes {
 				verb = "cleared"
 			}
-			for _, k := range []string{"inbox items", "threads", "investigations", "plans", "tasks", "watch states", "watch runs", "ids"} {
+			for _, k := range []string{"works", "watch backoffs", "ids"} {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s %d %s\n", verb, out[k], k)
 			}
 			if !yes {

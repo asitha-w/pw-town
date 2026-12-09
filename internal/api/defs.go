@@ -145,15 +145,15 @@ func (s *Server) defList(w http.ResponseWriter, r *http.Request) {
 
 // WatchState is a watch's last tick (its newest watch record), its backoff (live) and its live Threads.
 type WatchState struct {
-	Version     int        `json:"version"`
-	LastRun     *string    `json:"last_run"`
-	LastRunAt   *time.Time `json:"last_run_at"`
-	LastOK      *bool      `json:"last_ok"`
-	LastError   *string    `json:"last_error"`
-	LastOutput  *string    `json:"last_output"`
-	Failures    int        `json:"failures"`
-	DelayS      int        `json:"delay_s"`
-	LiveThreads int        `json:"live_threads"`
+	Version    int        `json:"version"`
+	LastRun    *string    `json:"last_run"`
+	LastRunAt  *time.Time `json:"last_run_at"`
+	LastOK     *bool      `json:"last_ok"`
+	LastError  *string    `json:"last_error"`
+	LastOutput *string    `json:"last_output"`
+	Failures   int        `json:"failures"`
+	DelayS     int        `json:"delay_s"`
+	LiveWorks  int        `json:"live_works"`
 }
 
 // defGet is one definition: every version (newest first), and for a watch its state and last runs.
@@ -180,7 +180,7 @@ func (s *Server) defGet(w http.ResponseWriter, r *http.Request) {
 		(select count(*) from town.work where watch = $2)
 		from town.record r left join town.defs d on d.kind = 'watch' and d.name = r.name and d.state in ('active', 'paused')
 		where r.kind = $1 and r.name = $2 and r.labels->>'run' = 'tick' order by r.at desc, r.id desc limit 1`, flow.RecordWatch, name).Scan(
-		&st.Version, &st.LastRun, &st.LastRunAt, &st.LastOK, &st.LastError, &st.LastOutput, &st.Failures, &st.DelayS, &st.LiveThreads) == nil {
+		&st.Version, &st.LastRun, &st.LastRunAt, &st.LastOK, &st.LastError, &st.LastOutput, &st.Failures, &st.DelayS, &st.LiveWorks) == nil {
 		out.State = &st
 	}
 	s.reply(w, r, http.StatusOK, out)
@@ -196,7 +196,10 @@ func (s *Server) defActivate(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, `body: {"version": n}`)
 		return
 	}
-	s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), in.Version, []string{"proposed"}, "active", true)
+	s.steered(w, r, "approve", controlRun(r.PathValue("kind"), r.PathValue("name")), func(w http.ResponseWriter) string {
+		s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), in.Version, []string{"proposed"}, "active", true)
+		return flow.WfProposal
+	})
 	if s.Core != nil {
 		s.Core.Answer(r.PathValue("kind"), r.PathValue("name"), in.Version, "approve") // its proposal finds it decided
 	}
@@ -222,7 +225,10 @@ func (s *Server) defResume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) defReject(w http.ResponseWriter, r *http.Request) {
-	s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), 0, []string{"proposed"}, "rejected", false)
+	s.steered(w, r, "reject", controlRun(r.PathValue("kind"), r.PathValue("name")), func(w http.ResponseWriter) string {
+		s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), 0, []string{"proposed"}, "rejected", false)
+		return flow.WfProposal
+	})
 }
 
 var errNoDef = errors.New("no such version in that state")

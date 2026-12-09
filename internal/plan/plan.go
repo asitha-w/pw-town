@@ -14,7 +14,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// Doc is a plan: data run by the one investigation workflow.
+// Doc is a plan: data run by the one Work workflow.
 type Doc struct {
 	Goal  string   `yaml:"goal" json:"goal"`
 	Nodes []string `yaml:"nodes,omitempty" json:"nodes,omitempty"`
@@ -22,7 +22,7 @@ type Doc struct {
 	Done  string   `yaml:"done,omitempty" json:"done,omitempty"`
 }
 
-// Step is one piece of work: an agent (a worker on a runner) or an ask (the Thread waits on you).
+// Step is one piece of work: an agent (a worker on a runner) or an ask (the Work waits on the overseer).
 type Step struct {
 	ID       string    `yaml:"id" json:"id"`
 	Name     string    `yaml:"name,omitempty" json:"name,omitempty"` // <domain>-<goal>, how people read an agent step
@@ -126,7 +126,7 @@ func checkSteps(old, steps []Step, cfg *town.Config) []string {
 		errs = append(errs, fmt.Sprintf("a round needs 1 to %d steps, this one has %d", MaxStepsPerRound, len(steps)))
 	}
 	if n := len(old) + len(steps); n > MaxSteps {
-		errs = append(errs, fmt.Sprintf("an investigation has at most %d steps, this would make %d", MaxSteps, n))
+		errs = append(errs, fmt.Sprintf("a Work has at most %d steps, this would make %d", MaxSteps, n))
 	}
 	seen := map[string]bool{}
 	for _, s := range old {
@@ -238,7 +238,7 @@ func (s Step) Skips(results map[string]any, status map[string]string) bool {
 	return holds(PlanRule, s.Skip, vars(results, status))
 }
 
-// Finished reports whether the plan's done rule holds, so the investigation answers without a
+// Finished reports whether the plan's done rule holds, so the Work answers without a
 // judge turn. An empty rule never holds: the judge decides.
 func (d *Doc) Finished(results map[string]any, status map[string]string) bool {
 	return holds(PlanRule, d.Done, vars(results, status))

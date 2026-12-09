@@ -1,7 +1,7 @@
 package api
 
-// The controls: the commands that steer the runtime (pw work stop, pw watch and pw job fire, pause
-// and resume), each with the session's token. Each control leaves a town.record record of kind
+// The controls: the commands that steer the runtime (pw work stop, say and again, pw watch and pw
+// job fire, pause and resume), each with the session's token. Each control leaves a town.record record of kind
 // control.
 
 import (
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 
@@ -94,6 +95,71 @@ func (s *Server) workStop(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusInternalServerError, err.Error())
 		default:
 			s.reply(w, r, http.StatusOK, map[string]string{"work": id, "state": "stopped"})
+		}
+		return flow.WfWork
+	})
+}
+
+// words reads {text} for say and again: 1 to 2000 characters.
+func words(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var in struct {
+		Text string `json:"text"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in) != nil || strings.TrimSpace(in.Text) == "" || len(in.Text) > 2000 {
+		fail(w, http.StatusBadRequest, `body: {"text": 1-2000 chars}`)
+		return "", false
+	}
+	return strings.TrimSpace(in.Text), true
+}
+
+// workSay is POST /v1/work/{id}/say {text} (pw work say): words for a live Work, kept on its state
+// and read by it before its next round and while it waits; its Mayor reads them.
+func (s *Server) workSay(w http.ResponseWriter, r *http.Request) {
+	s.steered(w, r, "say", "work", func(w http.ResponseWriter) string {
+		text, ok := words(w, r)
+		if !ok {
+			return flow.WfWork
+		}
+		id, ok := s.workRef(r.Context(), r.PathValue("id"))
+		if !ok {
+			fail(w, http.StatusNotFound, "no running Work "+r.PathValue("id")+" (a finished one is sent back with pw work again)")
+			return flow.WfWork
+		}
+		if err := s.Core.Say(r.Context(), id, text); err != nil {
+			fail(w, map[bool]int{true: http.StatusNotFound, false: http.StatusInternalServerError}[errors.Is(err, flow.ErrNotLive)], err.Error())
+			return flow.WfWork
+		}
+		s.reply(w, r, http.StatusOK, map[string]string{"work": id, "state": "said"})
+		return flow.WfWork
+	})
+}
+
+// workAgain is POST /v1/work/{id}/again {text} (pw work again): a finished Work starts again on its
+// key with the words; a live one waiting on done works another round with them. 409 for a Work
+// that is working, or a finished one whose key has a live Work: say it to that one.
+func (s *Server) workAgain(w http.ResponseWriter, r *http.Request) {
+	s.steered(w, r, "again", "work", func(w http.ResponseWriter) string {
+		text, ok := words(w, r)
+		if !ok {
+			return flow.WfWork
+		}
+		var id string
+		if s.Pool.QueryRow(r.Context(), `select coalesce((select ref from town.enums where set = 'id' and value = lower($1)), $1)`,
+			r.PathValue("id")).Scan(&id) != nil {
+			id = r.PathValue("id")
+		}
+		again, err := s.Core.Again(r.Context(), id, text)
+		var short string
+		s.Pool.QueryRow(r.Context(), `select coalesce(town.id_of('work', $1), $1)`, again).Scan(&short)
+		switch {
+		case errors.Is(err, flow.ErrNoWorkflow):
+			fail(w, http.StatusNotFound, "no Work "+r.PathValue("id"))
+		case errors.Is(err, flow.ErrBusy):
+			fail(w, http.StatusConflict, short+" is working: say it with pw work say "+short)
+		case err != nil:
+			fail(w, http.StatusInternalServerError, err.Error())
+		default:
+			s.reply(w, r, http.StatusOK, map[string]string{"work": short, "ref": again})
 		}
 		return flow.WfWork
 	})

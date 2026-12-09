@@ -14,11 +14,11 @@ import (
 )
 
 // WorkerPrompt is what a worker on one agent step is told: the goal, its step, and the results of
-// the steps named in its after, and what Town knowledge holds about the investigation's nodes.
-// threadID goes into the town's watermark.
-func WorkerPrompt(goal string, s Step, inputs map[string]any, known, threadID string, cfg *town.Config) string {
+// the steps named in its after, and what Town knowledge holds about the Work's nodes.
+// work (its readable id) goes into the town's watermark.
+func WorkerPrompt(goal string, s Step, inputs map[string]any, known, work string, cfg *town.Config) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Investigation goal: %s\n\nYour step (%s): %s\n", goal, s.ID, s.Prompt)
+	fmt.Fprintf(&b, "Work goal: %s\n\nYour step (%s): %s\n", goal, s.ID, s.Prompt)
 	if role, ok := cfg.Roles[s.Role]; ok {
 		fmt.Fprintf(&b, "\nYour role: %s (version %d). The overseer wrote how this kind of work is done; follow it:\n%s\n", role.Name, role.Version, role.Body)
 	}
@@ -41,7 +41,7 @@ func WorkerPrompt(goal string, s Step, inputs map[string]any, known, threadID st
 		fmt.Fprintf(&b, "\nThe town's environment, from the overseer (their machine, their way of working):\n%s\n", strings.TrimSpace(cfg.Environment))
 	}
 	if cfg.Watermark != "" {
-		fmt.Fprintf(&b, "\nThe town's watermark. Whatever you open or write where other people read it (a pull request, an issue, a comment) ends with this one line, and carries no other line about who or what made it:\n`%s`\n", strings.TrimSuffix(cfg.Watermark+":"+threadID, ":"))
+		fmt.Fprintf(&b, "\nThe town's watermark. Whatever you open or write where other people read it (a pull request, an issue, a comment) ends with this one line, and carries no other line about who or what made it:\n`%s`\n", strings.TrimSuffix(cfg.Watermark+":"+work, ":"))
 	}
 	if len(inputs) > 0 {
 		in, _ := json.MarshalIndent(inputs, "", "  ")
@@ -57,15 +57,15 @@ func WorkerPrompt(goal string, s Step, inputs map[string]any, known, threadID st
 // MayorRole is the role that holds the overseer's instructions for the Mayor. No step may name it.
 const MayorRole = "mayor"
 
-// Brief is what a Mayor turn reads about the Thread, and what the town offers a plan.
+// Brief is what a Mayor turn reads about the Work, and what the town offers a plan.
 type Brief struct {
-	Thread, Key, Title, Summary, Goal string
-	Nodes                             []string
-	Known                             string   // describe text of the nodes, as workers get it
-	Said                              []string // what you said on the Thread (pw thread say), oldest first
-	Town                              string   // TownOffer: the Mayor has no town.yaml to read
-	Playbook                          string   // the playbook that matches the goal best, in full
-	Finding                           string   // a watch's Thread: the finding it is about (key, summary, details)
+	Work, Key, Title, Summary, Goal string
+	Nodes                           []string
+	Known                           string   // describe text of the nodes, as workers get it
+	Said                            []string // what the overseer said to the Work (pw work again, pw work say), oldest first
+	Town                            string   // TownOffer: the Mayor has no town.yaml to read
+	Playbook                        string   // the playbook that matches the goal best, in full
+	Finding                         string   // a watch's Work: the finding it is about (key, summary, details)
 }
 
 // TownOffer lists what a plan step may name: connections a runner serves (with their tool), agent
@@ -118,7 +118,7 @@ func TownOffer(cfg *town.Config) string {
 	if r, ok := cfg.Roles[MayorRole]; ok {
 		env = fmt.Sprintf("The overseer's instructions for you, the Mayor (version %d). They come before your own habits:\n%s\n\n", r.Version, r.Body) + env
 	}
-	return env + fmt.Sprintf("Roles (role:), the kinds of worker the overseer has described; give every agent step the one that fits:%s\nPlaybooks (playbook:), how the town does a known job; pw know describe <id> prints one in full. Plan from the one that matches, and name it on the steps that follow it:%s\nConnections (uses:, connection:): %s\nAgent profiles (agent:): %s\nQueues (queue:): %s\nLimits: %d steps per round, %d per investigation; a step costs at most $%.2f\n",
+	return env + fmt.Sprintf("Roles (role:), the kinds of worker the overseer has described; give every agent step the one that fits:%s\nPlaybooks (playbook:), how the town does a known job; pw know describe <id> prints one in full. Plan from the one that matches, and name it on the steps that follow it:%s\nConnections (uses:, connection:): %s\nAgent profiles (agent:): %s\nQueues (queue:): %s\nLimits: %d steps per round, %d per Work; a step costs at most $%.2f\n",
 		strings.Join(roles, ""), strings.Join(books, ""), orNone(ids), strings.Join(profiles, ", "), orNone(queues), MaxStepsPerRound, MaxSteps, cfg.Limits.RunUSD)
 }
 
@@ -132,7 +132,7 @@ func orNone(xs []string) string {
 // PlanPrompt asks the Mayor for the first plan.
 func PlanPrompt(br Brief) string {
 	var b strings.Builder
-	b.WriteString("Write the plan for this investigation and submit it with pw result --plan.\n\n")
+	b.WriteString("Write the plan for this Work and submit it with pw result --plan.\n\n")
 	br.write(&b)
 	return b.String()
 }
@@ -149,7 +149,7 @@ type Park struct {
 // JudgePrompt asks the Mayor for a verdict on the rounds so far.
 func JudgePrompt(br Brief, d *Doc, results map[string]any, status map[string]string, fails map[string]string, qa []Exchange, note string, parks map[string]Park) string {
 	var b strings.Builder
-	b.WriteString("Judge this investigation and submit a verdict with pw result --verdict: answer, more (new steps), ask, or later (look at this Thread again after a wait).\n\n")
+	b.WriteString("Judge this Work and submit a verdict with pw result --verdict: answer, more (new steps, or replies to parked workers), ask, or later (look again after a wait).\n\n")
 	br.write(&b)
 	pl, _ := json.MarshalIndent(d, "", "  ")
 	fmt.Fprintf(&b, "\nThe plan so far:\n%s\n\nSteps:\n", pl)
@@ -177,7 +177,7 @@ func JudgePrompt(br Brief, d *Doc, results map[string]any, status map[string]str
 		}
 	}
 	if len(parks) > 0 {
-		b.WriteString("\nAnswer a parked worker with replies in a more verdict, or ask the overseer for it (ask with for: <step>).\n")
+		b.WriteString("\nAnswer a parked worker with a reply in a more verdict (--reply <step>=...), or, when only the overseer can answer it, send its question on (ask with --for <step>).\n")
 	}
 	for _, x := range qa {
 		fmt.Fprintf(&b, "\nYou asked: %s\nThe overseer replied: %s\n", x.Question, x.Reply)
@@ -194,7 +194,7 @@ func JudgePrompt(br Brief, d *Doc, results map[string]any, status map[string]str
 }
 
 func (br Brief) write(b *strings.Builder) {
-	fmt.Fprintf(b, "Thread %s (%s): %s\nGoal: %s\n", br.Thread, br.Key, br.Title, br.Goal)
+	fmt.Fprintf(b, "Work %s (%s): %s\nGoal: %s\n", br.Work, br.Key, br.Title, br.Goal)
 	if br.Summary != "" {
 		fmt.Fprintf(b, "Latest finding: %s\n", br.Summary)
 	}
@@ -218,17 +218,13 @@ func (br Brief) write(b *strings.Builder) {
 	}
 }
 
-// ContinuationPrompt is the prompt of a parked step's continuation:
-// the original prompt, where the worker was, its question, the reply and the messages the
-// overseer sent it meanwhile. Pinned by a golden file.
-func ContinuationPrompt(orig string, p Park, from string, at time.Time, reply string, tells []string) string {
+// ContinuationPrompt is the prompt of a parked step's continuation: the original prompt, where
+// the worker was, its question and the reply. Pinned by a golden file.
+func ContinuationPrompt(orig string, p Park, from string, at time.Time, reply string) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(orig, "\n"))
 	fmt.Fprintf(&b, "\n\n## Where you were\n\n%s\n\n## Your question\n\n%s\n", p.Notes, p.Question)
 	fmt.Fprintf(&b, "\n## Reply (from %s, %s)\n\n%s\n", from, at.UTC().Format("2006-01-02T15:04Z"), reply)
-	for _, t := range tells {
-		fmt.Fprintf(&b, "\n--- message from the overseer ---\n%s\n--- end of message ---\n", t)
-	}
 	b.WriteString("\nGo on from where you were with the reply; do not repeat what your notes say is done. End with pw result.\n")
 	return b.String()
 }

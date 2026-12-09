@@ -31,6 +31,10 @@ type run struct {
 	units int    // units run: names each record's step
 	gates int    // gates checked: names each gate's step
 	halt  string // why the last gate stopped new work (HaltKill, HaltSpend)
+	over  string // the day (UTC, 2006-01-02) the overseer let this work spend past the day limits
+	// hold, when set, is asked what to do when the gate halts: true checks the gate again, false
+	// keeps the halt (the unit is skipped). A Work holds; other workflows do not.
+	hold func(why string) (bool, error)
 }
 
 // Unit is one unit as the wrapper runs it.
@@ -55,12 +59,21 @@ func (w *run) unit(u Unit, body func(*Rec) error) error {
 		return err
 	}
 	rec := &Rec{Labels: map[string]any{}, Measures: map[string]float64{}}
-	if u.Gated {
+	for u.Gated {
 		why, err := w.gate()
-		if err != nil {
-			return err
+		if err != nil || why == "" {
+			if err != nil {
+				return err
+			}
+			break
 		}
-		if why != "" {
+		again := false
+		if w.hold != nil {
+			if again, err = w.hold(why); err != nil {
+				return err
+			}
+		}
+		if !again {
 			rec.Labels["outcome"], rec.Labels["reason"] = "halted", why
 			return w.write(u, rec, first)
 		}
@@ -78,7 +91,7 @@ func (w *run) unit(u Unit, body func(*Rec) error) error {
 func (w *run) gate() (string, error) {
 	w.gates++
 	why, err := dbos.RunAsTransaction(w.ctx, w.c.F.DS, func(ctx context.Context, tx dbos.Tx) (string, error) {
-		return w.c.Halt(ctx, tx, w.watch)
+		return w.c.Halt(ctx, tx, w.watch, w.over)
 	}, dbos.WithStepName(fmt.Sprintf("gate:%d", w.gates)))
 	w.halt = why
 	return why, err

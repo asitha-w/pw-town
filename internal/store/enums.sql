@@ -13,6 +13,7 @@ insert into town.enums (set, value, doc) values
   ('work-source', 'watch', '{}'), ('work-source', 'ask', '{}'), ('work-source', 'job', '{}'),
   ('work-phase', 'starting', '{}'), ('work-phase', 'planning', '{}'), ('work-phase', 'running', '{}'),
   ('work-phase', 'judging', '{}'), ('work-phase', 'waiting', '{}'), ('work-phase', 'later', '{}'),
+  ('work-phase', 'held', '{}'),
   ('def', 'watch', '{}'), ('def', 'role', '{}'), ('def', 'job', '{}'), ('def', 'setting', '{}'), ('def', 'runner', '{}'),
   ('def-state', 'proposed', '{}'), ('def-state', 'active', '{}'), ('def-state', 'paused', '{}'),
   ('def-state', 'retired', '{}'), ('def-state', 'rejected', '{}')

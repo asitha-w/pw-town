@@ -2,8 +2,8 @@ package plan
 
 import "github.com/asitha-w/pw-town/internal/town"
 
-// Subject is what an investigation is about: the Thread's source and watch, the goal, the
-// knowledge nodes, and for a watch's Thread the responder instruction and the connections it may use.
+// Subject is what a Work is about: its source and watch, the goal, the
+// knowledge nodes, and for a watch's finding the responder instruction and the connections it may use.
 type Subject struct {
 	Source  string   // event | question | alert
 	Watch   string   // the watch's name, or empty
@@ -21,7 +21,7 @@ const (
 	RouteMayor     = "mayor"
 )
 
-// Route picks the plan an investigation starts with: the responder for a watch's Thread with a
+// Route picks the plan a Work starts with: the responder for a watch's finding with a
 // respond: instruction or a job's run (its goal), else nil (the Mayor writes the plan in its
 // first turn).
 func Route(s Subject, cfg *town.Config) (*Doc, string) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -30,6 +31,24 @@ type liveTown struct {
 	dbURL      string
 	stop       func() // stops the core (the runners keep running)
 	url        string
+	cfg        CoreConfig
+	handler    *atomic.Pointer[http.Handler] // what the test server serves: the core of the moment
+}
+
+// restart stops the core and starts a new one on the same folder, database and URL, as a core that
+// fell over and came back; the runners keep running.
+func (l *liveTown) restart(t *testing.T) {
+	t.Helper()
+	l.stop()
+	s, stop, err := StartCore(context.Background(), l.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var once sync.Once
+	l.srv, l.stop = s, func() { once.Do(stop) }
+	t.Cleanup(l.stop)
+	h := s.Handler()
+	l.handler.Store(&h)
 }
 
 func startLiveTown(t *testing.T, edits ...func(*town.Config)) *liveTown {
@@ -71,14 +90,18 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, stop, err := StartCore(ctx, CoreConfig{Dir: dir, DatabaseURL: coreURL, Version: "test", Log: slog.New(slog.DiscardHandler), Register: registerTest})
+	cfg := CoreConfig{Dir: dir, DatabaseURL: coreURL, Version: "test", Log: slog.New(slog.DiscardHandler), Register: registerTest}
+	s, stop, err := StartCore(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var once sync.Once
 	stopOnce := func() { once.Do(stop) }
 	t.Cleanup(stopOnce)
-	ts := httptest.NewServer(s.Handler())
+	handler := &atomic.Pointer[http.Handler]{}
+	h := s.Handler()
+	handler.Store(&h)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*handler.Load()).ServeHTTP(w, r) }))
 	t.Cleanup(ts.Close)
 
 	// Local runners, and docker runners that serve only watches (a local runner never does),
@@ -123,7 +146,7 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 		t.Fatal(err)
 	}
 	stok, _ := town.ReadSecret(dir, town.TokenFile("session"))
-	return &liveTown{dir: dir, count: count, srv: s, session: client.New(ts.URL, stok), dbURL: dbURL, stop: stopOnce, url: ts.URL}
+	return &liveTown{dir: dir, count: count, srv: s, session: client.New(ts.URL, stok), dbURL: dbURL, stop: stopOnce, url: ts.URL, cfg: cfg, handler: handler}
 }
 
 var (

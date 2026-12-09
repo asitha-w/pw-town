@@ -6,11 +6,14 @@ package flow
 // other wait uses, so a late or repeated reply cannot answer the next question. The core's cache
 // (waits.go) holds the open waits for the page and the reply path.
 //
-// A watch's news about a finding goes to its Work under the message name news. DBOS's Recv listens
-// on one name at a time, so a Work waiting on wait-<n> would not hear it: the sender also sends a
-// nudge (a Reply from news) under the open wait's name, read from the event, and the Work reads
-// the news itself. The Work reads its news once more right after it opens a wait, so news sent
-// before the event was set is read too.
+// News for a Work goes to it under the message name news: what its watch saw of its finding, and
+// what the overseer said to it (pw work say). DBOS's Recv listens on one name at a time, so a Work
+// waiting on wait-<n> would not hear it: the sender also sends a nudge (a Reply from news) under the
+// open wait's name, read from the event, and the Work reads the news itself. The Work reads its
+// news once more right after it opens a wait, so news sent before the event was set is read too.
+//
+// A Work the kill switch holds (pw stop) waits on the message name town, which pw start sends to
+// every live Work: that wait is on the town's switch, not on a person's answer, and opens nothing.
 
 import (
 	"context"
@@ -47,23 +50,26 @@ type Reply struct {
 	Text string `json:"text,omitempty"`
 }
 
-// The states a watch's news says a finding is in.
+// What news says: the states a watch's run says a finding is in, and the overseer's words.
 const (
 	NewsStill = "still" // the watch printed it again
 	NewsGone  = "gone"  // the watch no longer prints it
+	NewsSaid  = "said"  // the overseer said something to the Work (pw work say): Summary is the words
 )
 
-// News is what a watch's run says about a Work's finding.
+// News is what a watch's run says about a Work's finding, or what the overseer said to the Work.
 type News struct {
 	State   string `json:"state"`
 	Summary string `json:"summary,omitempty"`
-	Run     string `json:"run"` // the watch run that saw it
+	Run     string `json:"run,omitempty"` // the watch run that saw it
 }
 
-// Messages: an agent run's outcome (its workflow reads it), a Work's news, and the event a wait is.
+// Messages: an agent run's outcome (its workflow reads it), a Work's news, the word pw start sends,
+// and the event a wait is.
 const (
 	MsgOutcome = "outcome"
 	MsgNews    = "news"
+	MsgTown    = "town"
 	EventWait  = "wait"
 )
 
@@ -149,8 +155,18 @@ func readNews(ctx dbos.Context) ([]News, error) {
 	}
 }
 
+// awaitStart holds a workflow while the town is stopped: it returns when pw start sends the word,
+// or after an hour, and the caller checks the switch again.
+func awaitStart(ctx dbos.Context) error {
+	_, err := dbos.Recv[bool](ctx, MsgTown, time.Hour)
+	if errors.Is(err, dbos.ErrTimeout) {
+		return nil
+	}
+	return err
+}
+
 // SendNews tells a Work what its watch's run saw of its finding (from inside the watch's
-// workflow): the news under its own name, and a nudge under the name of the wait the Work has
+// workflow), or what the overseer said to it (from the core): the news under its own name, and a nudge under the name of the wait the Work has
 // open, if it has one, so a waiting Work reads it.
 func SendNews(ctx dbos.Context, work string, n News) error {
 	if err := dbos.Send(ctx, work, n, MsgNews); err != nil {

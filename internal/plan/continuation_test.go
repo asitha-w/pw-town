@@ -11,9 +11,9 @@ var update = flag.Bool("update", false, "rewrite golden files")
 
 // TestContinuationPrompt pins the prompt of a parked step's continuation.
 func TestContinuationPrompt(t *testing.T) {
-	got := ContinuationPrompt("Investigation goal: why is checkout slow\n\nYour step (A): find the latency source\n",
+	got := ContinuationPrompt("Work goal: why is checkout slow\n\nYour step (A): find the latency source\n",
 		Park{Question: "Which namespace runs checkout: shop-eu or shop-us?", Notes: "No data gathered yet.", Options: []string{"shop-eu", "shop-us"}},
-		"session", time.Date(2026, 11, 25, 10, 14, 0, 0, time.UTC), "shop-eu", []string{"Look at the last hour only."})
+		"overseer", time.Date(2026, 11, 25, 10, 14, 0, 0, time.UTC), "shop-eu")
 	const golden = "testdata/continuation.golden"
 	if *update {
 		os.WriteFile(golden, []byte(got), 0o644)

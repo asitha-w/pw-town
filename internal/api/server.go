@@ -58,6 +58,8 @@ var routes = []route{
 	{"POST /v1/work", []string{Session}, (*Server).workStart},
 	{"GET /v1/work", []string{Session, Page}, (*Server).workList},
 	{"POST /v1/work/{id}/stop", []string{Session}, (*Server).workStop},
+	{"POST /v1/work/{id}/say", []string{Session}, (*Server).workSay},
+	{"POST /v1/work/{id}/again", []string{Session}, (*Server).workAgain},
 	{"GET /v1/inbox", []string{Session, Page}, (*Server).inboxList},
 	{"POST /v1/inbox/{id}/reply", []string{Session}, (*Server).inboxReply},
 	{"POST /v1/defs", []string{Session}, (*Server).defPropose},

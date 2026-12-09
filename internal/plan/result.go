@@ -96,17 +96,17 @@ type Turn struct {
 	Replies map[string]string `json:"replies,omitempty"`
 	// For is the parked step an ask is on behalf of: its question goes to the overseer.
 	For string `json:"for,omitempty"`
-	// After is how long a later verdict waits before the Thread is looked at again (a Go duration).
+	// After is how long a later verdict waits before the Work judges again (a Go duration).
 	After string `json:"after,omitempty"`
 	// Learn is what an answer says about a playbook: the one used and whether it held, or one the
-	// Mayor writes or changes from what the investigation found.
+	// Mayor writes or changes from what the Work found.
 	Learn *Learn `json:"playbook,omitempty"`
 }
 
 // Learn is a Mayor's report on one playbook. Fields are the playbook's own (when, goal, steps,
 // limits, cause, aliases), checked by Town knowledge against the playbook type.
 type Learn struct {
-	// None is why the investigation taught nothing reusable; then nothing else is set.
+	// None is why the Work taught nothing reusable; then nothing else is set.
 	None    string         `json:"none,omitempty"`
 	ID      string         `json:"id,omitempty"` // playbook/<slug>
 	Worked  *bool          `json:"worked,omitempty"`
@@ -118,7 +118,7 @@ type Learn struct {
 
 // CheckTurn decodes and checks a Mayor turn. A plan is validated whole; a verdict's new steps are
 // validated against the plan so far (Doc.Add does that when they are applied, so here only the
-// shape is checked). The answer's evidence cites calls of the investigation.
+// shape is checked). The answer's evidence cites calls of the Work.
 func CheckTurn(raw []byte, cfg *town.Config, c Cited) (*Turn, error) {
 	var t Turn
 	if err := strictJSON(raw, &t); err != nil {

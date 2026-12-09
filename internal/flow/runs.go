@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -58,8 +59,14 @@ func (w *works) awaitRun(wf, kind, profile, step string, h dbos.WorkflowHandle[S
 	err := w.unit(Unit{Name: UnitAgent}, func(rec *Rec) error {
 		var err error
 		out, err = h.GetResult()
-		if errors.Is(err, dbos.ErrAwaitedWorkflowCancelled) {
-			out, err = StepOut{Outcome: "failed", Reason: "deadline"}, nil
+		if errors.Is(err, dbos.ErrAwaitedWorkflowCancelled) { // its deadline, or pw stop
+			var stopped bool
+			if stopped, err = dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
+				var s bool
+				return s, w.c.Pool.QueryRow(ctx, `select `+Stopped).Scan(&s)
+			}, dbos.WithStepName("stopped:"+wf)); err == nil {
+				out = StepOut{Outcome: "failed", Reason: map[bool]string{true: HaltKill, false: "deadline"}[stopped]}
+			}
 		}
 		if err != nil {
 			return err
@@ -148,9 +155,10 @@ func (w *works) name(id, prompt string, uses []string) string {
 }
 
 // mayorTurn runs one Mayor turn (plan or judge) with one retry, each attempt the unit judge; nil
-// means both attempts failed or gave no turn, or a gate stopped it (w.halt).
+// means both attempts failed or gave no turn, or a gate stopped it (w.halt). A turn the kill
+// switch cancelled is not an attempt.
 func (w *works) mayorTurn(prompt string, round int) (*plan.Turn, error) {
-	for range 2 {
+	for tries := 0; tries < 2; tries++ {
 		var t *plan.Turn
 		err := w.unit(Unit{Name: UnitJudge, Gated: true}, func(rec *Rec) error {
 			w.turns++
@@ -163,6 +171,9 @@ func (w *works) mayorTurn(prompt string, round int) (*plan.Turn, error) {
 			out, err := w.awaitRun(wf, "mayor", "mayor", "", h, 1)
 			if err != nil {
 				return err
+			}
+			if out.Reason == HaltKill {
+				tries--
 			}
 			var turn plan.Turn
 			rec.Labels["turn"], rec.Labels["outcome"] = map[bool]string{true: "plan", false: "judge"}[round == 0], "no-turn"
@@ -243,7 +254,7 @@ func (w *works) batch(run []plan.Step) error {
 		}
 		wf := fmt.Sprintf("%s.%s.%d", w.work, s.ID, w.attempt[s.ID])
 		if resume {
-			wf += fmt.Sprintf(".c%d", len(w.qa))
+			wf += fmt.Sprintf(".c%d", w.ks[s.ID])
 		}
 		inputs := map[string]any{}
 		for _, a := range s.After {
@@ -263,7 +274,7 @@ func (w *works) batch(run []plan.Step) error {
 			}
 		}
 		if !resume {
-			prompt = plan.WorkerPrompt(w.doc.Goal, s, inputs, w.brief.Known, w.work, w.c.Town)
+			prompt = plan.WorkerPrompt(w.doc.Goal, s, inputs, w.brief.Known, w.short, w.c.Town)
 			w.prompts[s.ID] = prompt
 		}
 		delete(w.cont, s.ID)
@@ -292,16 +303,17 @@ func (w *works) batch(run []plan.Step) error {
 		if err != nil {
 			return err
 		}
-		if out.Outcome == "parked" {
-			if err := w.parked(h.s.ID, out); err != nil {
-				return err
-			}
+		if out.Outcome == "parked" { // its question waits for the Mayor's next turn
+			w.status[h.s.ID], w.parks[h.s.ID] = plan.Parked, plan.Park{Question: out.Question, Notes: out.Notes, Options: out.Options}
 			continue
+		}
+		if out.Reason == HaltKill {
+			w.killed[h.s.ID]++
 		}
 		var res map[string]any
 		if out.Outcome == "result" && json.Unmarshal(out.Result, &res) == nil {
 			w.status[h.s.ID], w.results[h.s.ID] = plan.Finished, res
-		} else if w.attempt[h.s.ID] < 2 {
+		} else if w.attempt[h.s.ID]-w.killed[h.s.ID] < 2 {
 			delete(w.status, h.s.ID) // ready again: the one retry
 		} else {
 			w.status[h.s.ID], w.fails[h.s.ID] = plan.Failed, out.Reason
@@ -310,27 +322,68 @@ func (w *works) batch(run []plan.Step) error {
 	return nil
 }
 
-// parked asks the overseer a worker's question; the step is then ready again, its prompt the
-// first one with the question and the reply (or, past the timeout, the town's assumption).
-func (w *works) parked(id string, out StepOut) error {
-	r, timedOut, err := w.ask("A worker asks: "+out.Question+"\n\nIts notes: "+out.Notes, out.Options, w.set.QuestionTimeout)
+// answerParked acts on a judge turn for the parked steps: a reply in a more verdict resumes its
+// step; an ask for a parked step sends the worker's question on to the overseer, and the step
+// resumes with their reply (past the question timeout, the town's assumption, or with
+// hitl.on_question_timeout fail the step fails). It reports whether the ask went to the overseer on
+// a worker's behalf, and whether the finding went while it waited.
+func (w *works) answerParked(t *plan.Turn) (bool, bool, error) {
+	ids := slices.Sorted(maps.Keys(w.parks))
+	askedFor := false
+	for _, id := range ids {
+		p := w.parks[id]
+		switch {
+		case t.Verdict == "more" && t.Replies[id] != "":
+			if err := w.resume(id, "mayor", t.Replies[id]); err != nil {
+				return false, false, err
+			}
+		case t.Verdict == "ask" && t.For == id:
+			askedFor = true
+			q := "A worker asks: " + p.Question + "\n\nIts notes: " + p.Notes + "\n\nThe Mayor cannot answer it: " + t.Why
+			if t.Question != "" {
+				q += "\n\nThe Mayor adds: " + t.Question
+			}
+			r, timedOut, err := w.ask(q, p.Options, w.set.QuestionTimeout)
+			switch from := "overseer"; {
+			case err != nil:
+				return false, false, err
+			case r.From == FromNews:
+				return askedFor, true, nil
+			case timedOut && w.set.OnTimeout == "fail":
+				delete(w.parks, id)
+				if w.attempt[id]-w.killed[id] < 2 {
+					delete(w.status, id) // a fresh attempt, without the question
+				} else {
+					w.status[id], w.fails[id] = plan.Failed, "no-reply"
+				}
+			default:
+				if timedOut {
+					from, r.Text = "timeout", fmt.Sprintf("No reply within %s. Proceed on your best assumption, state the assumption in your finding and lower your confidence.", w.set.QuestionTimeout)
+				}
+				if err := w.resume(id, from, r.Text); err != nil {
+					return false, false, err
+				}
+			}
+		}
+	}
+	if t.Verdict == "ask" && t.For != "" && !askedFor {
+		w.note = "no parked step " + t.For + ": ask for a parked step, or ask your own question"
+	}
+	return askedFor, false, nil
+}
+
+// resume makes a parked step ready again: its next run is a continuation whose prompt is the
+// first one with where the worker was, its question and the reply.
+func (w *works) resume(id, from, reply string) error {
+	p := w.parks[id]
+	at, err := dbos.RunAsStep(w.ctx, func(context.Context) (time.Time, error) { return time.Now().UTC(), nil },
+		dbos.WithStepName(fmt.Sprintf("resume:%s:%d", id, w.ks[id]+1)))
 	if err != nil {
 		return err
 	}
-	from := "session"
-	switch {
-	case r.From == FromNews || timedOut && w.set.OnTimeout == "fail":
-		w.status[id], w.fails[id] = plan.Failed, "no-reply"
-		return nil
-	case timedOut:
-		from, r.Text = "timeout", fmt.Sprintf("No reply within %s. Proceed on your best assumption, state the assumption in your finding and lower your confidence.", w.set.QuestionTimeout)
-	}
-	at, err := dbos.RunAsStep(w.ctx, func(context.Context) (time.Time, error) { return time.Now().UTC(), nil }, dbos.WithStepName(fmt.Sprintf("replied:%s:%d", id, w.waits)))
-	if err != nil {
-		return err
-	}
-	w.qa = append(w.qa, plan.Exchange{Question: out.Question, Reply: r.Text})
-	w.cont[id] = plan.ContinuationPrompt(w.prompts[id], plan.Park{Question: out.Question, Notes: out.Notes, Options: out.Options}, from, at, r.Text, nil)
+	w.ks[id]++
+	w.cont[id] = plan.ContinuationPrompt(w.prompts[id], p, from, at, reply)
+	delete(w.parks, id)
 	delete(w.status, id)
 	return nil
 }

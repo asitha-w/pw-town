@@ -35,14 +35,14 @@ type trialRow struct {
 type watchInfo struct {
 	Versions []defRow `json:"versions"`
 	State    *struct {
-		Version     int        `json:"version"`
-		LastRunAt   *time.Time `json:"last_run_at"`
-		LastOK      *bool      `json:"last_ok"`
-		LastError   *string    `json:"last_error"`
-		LastOutput  *string    `json:"last_output"`
-		Failures    int        `json:"failures"`
-		DelayS      int        `json:"delay_s"`
-		LiveThreads int        `json:"live_threads"`
+		Version    int        `json:"version"`
+		LastRunAt  *time.Time `json:"last_run_at"`
+		LastOK     *bool      `json:"last_ok"`
+		LastError  *string    `json:"last_error"`
+		LastOutput *string    `json:"last_output"`
+		Failures   int        `json:"failures"`
+		DelayS     int        `json:"delay_s"`
+		LiveWorks  int        `json:"live_works"`
 	} `json:"state"`
 	Runs []client.WatchRun `json:"runs"`
 }
@@ -107,7 +107,7 @@ func newWatch() *cobra.Command {
 				if st.LastOK != nil {
 					ok = map[bool]string{true: "ok", false: "failed"}[*st.LastOK]
 				}
-				fmt.Fprintf(out, "\nlast run: %s (v%d) %s; %d failed in a row; %d live Threads\n", when(st.LastRunAt), st.Version, ok, st.Failures, st.LiveThreads)
+				fmt.Fprintf(out, "\nlast run: %s (v%d) %s; %d failed in a row; %d live Works\n", when(st.LastRunAt), st.Version, ok, st.Failures, st.LiveWorks)
 				if st.DelayS > 0 {
 					fmt.Fprintf(out, "in backoff: the next tick waits %s\n", time.Duration(st.DelayS)*time.Second)
 				}

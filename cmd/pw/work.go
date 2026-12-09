@@ -36,7 +36,7 @@ func runnerWork(ctx dbos.Context, env *runner.Env) {
 }
 
 func newWork() *cobra.Command {
-	w := &cobra.Command{Use: "work", Short: "The running Works, what one agent run was given, and stopping a Work"}
+	w := &cobra.Command{Use: "work", Short: "The running Works, what one agent run was given; say to, send back or stop a Work"}
 	var asJSON bool
 	list := &cobra.Command{
 		Use: "list [--json]", Short: "The running Works, newest first: phase, runs going and open waits", Args: cobra.NoArgs,
@@ -103,10 +103,33 @@ func newWork() *cobra.Command {
 	given.Flags().BoolVar(&transcript, "transcript", false, "print the run's transcript")
 	w.AddCommand(list, given, &cobra.Command{
 		Use:   "stop <work>",
-		Short: "Stop a Work now: its runs are killed, its waits leave the inbox, and it ends stopped",
+		Short: "Stop a Work now: its runs are killed, its waits leave the inbox, and it ends stopped (no knowledge is written)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return post(cmd, "/v1/work/"+url.PathEscape(args[0])+"/stop", nil, "stopped: "+args[0])
+		},
+	}, &cobra.Command{
+		Use:   "say <work> <words>",
+		Short: "Say something to a live Work: it reads it before its next round and while it waits, and its Mayor is told",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return post(cmd, "/v1/work/"+url.PathEscape(args[0])+"/say", map[string]string{"text": args[1]}, "said to "+args[0])
+		},
+	}, &cobra.Command{
+		Use:   "again <work> <what was wrong>",
+		Short: "Send a Work back: a finished one starts again on its key, reading what it learned and your words first",
+		Long: "A finished Work's key gets a new Work whose Mayor reads the finished one's knowledge node and your words\n" +
+			"first. A live Work whose answer waits on you (reply done) works another round with your words instead. A\n" +
+			"Work that is still working is refused: tell it with pw work say. A mistake in the town's work is never fixed\n" +
+			"by hand: say what was wrong, and the town works again.",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var out map[string]string
+			if err := do(cmd, http.MethodPost, "/v1/work/"+url.PathEscape(args[0])+"/again", map[string]string{"text": args[1]}, &out); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "working again: "+out["work"])
+			return nil
 		},
 	})
 	return w
