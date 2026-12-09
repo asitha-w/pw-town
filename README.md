@@ -92,28 +92,18 @@ Read this before you connect anything that can write:
 
 You need Docker, git and [Claude Code](https://docs.claude.com/en/docs/claude-code). No sudo.
 
-```sh
-git clone https://github.com/asitha-w/pw-town ~/.cache/pw-town/src
-PW_FROM_SOURCE=1 PW_SRC=~/.cache/pw-town/src sh ~/.cache/pw-town/src/install.sh
+In a Claude Code session, say:
+
+```
+Install pw-town from https://github.com/asitha-w/pw-town and set up a town for me.
 ```
 
-This builds `~/.local/bin/pw` and the town's image. Then, in a Claude Code session:
+Claude reads [`INSTALL.md`](INSTALL.md), builds `pw` and the town's image, installs the `/pw` skill
+and walks you through the town: which folder, which of your logins it may have, each as a read-only
+connection you say yes to. You type one thing yourself, the Claude token. From then on `/pw` is the
+town's front desk in any session.
 
-```sh
-pw skill install     # the /pw skill: your session becomes the town's front desk
-```
-
-Type `/pw` and say which folder should be the town. The skill runs `pw doctor`, `pw init`, asks
-which of your logins the town may have, and starts it. To do it by hand:
-
-```sh
-mkdir ~/my-town && cd ~/my-town
-pw init --name my-town
-pw connection add kube --context <a kubectl context>
-pw secret claude          # paste the token from: claude setup-token
-pw up                     # prints the address of the town's page
-pw doctor
-```
+`INSTALL.md` also has the same steps by hand, and how to update.
 
 ## Using it
 
