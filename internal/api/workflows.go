@@ -12,6 +12,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/runes"
+	"github.com/asitha-w/pw-town/internal/town"
 )
 
 // Workflows is the Health tab's Workflows and queues section and Last failures, from DBOS's aggregates, queues and
@@ -148,6 +149,9 @@ func (s *Server) schedules(ctx context.Context) ([]client.NextRun, error) {
 			r.At = p.Next(time.Now())
 		}
 		r.Controls = scheduleControls(sc.ScheduleName, defs, stopped)
+		if r.Kind == town.JobKind && r.State == "paused" {
+			r.Paused = s.paused(ctx, r.Kind, r.Name)
+		}
 		if f := last[sc.ScheduleName]; f != nil {
 			r.Last, r.LateMs = &f.at, &f.ms
 		}

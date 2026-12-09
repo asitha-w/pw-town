@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/doctor"
 	"github.com/asitha-w/pw-town/internal/runner"
 	"github.com/asitha-w/pw-town/internal/town"
@@ -46,15 +47,11 @@ func newDoctor() *cobra.Command {
 	}
 }
 
-// fetchStatus is "<name> · <n> need you · <m> threads open · $x today" from the Town Hall snapshot,
+// fetchStatus is "<name> · <n> need you · <m> threads live · <today's use>" from the Town Hall snapshot,
 // or "<name> · town down".
 func fetchStatus(ctx context.Context, c *town.Config) string {
 	var th struct {
-		Town struct {
-			NeedYou int     `json:"need_you"`
-			Threads int     `json:"threads_live"`
-			Today   float64 `json:"today_usd"`
-		} `json:"town"`
+		Town client.TownLine `json:"town"`
 	}
 	cl, err := coreClient()
 	if err == nil {
@@ -63,7 +60,7 @@ func fetchStatus(ctx context.Context, c *town.Config) string {
 	if err != nil {
 		return c.Name + " · town down"
 	}
-	return fmt.Sprintf("%s · %d need you · %d threads live · $%.2f today", c.Name, th.Town.NeedYou, th.Town.Threads, th.Town.Today)
+	return fmt.Sprintf("%s · %d need you · %d threads live · %s", c.Name, th.Town.NeedYou, th.Town.Threads, th.Town.Spend())
 }
 
 func newStatus() *cobra.Command {

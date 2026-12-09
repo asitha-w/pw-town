@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/runes"
 )
 
@@ -50,10 +51,13 @@ func (s *Server) callRecord(w http.ResponseWriter, r *http.Request) {
 		decision, rule = "refused", "never: "+in.Never
 	}
 	argv, _ := json.Marshal(words[1:])
-	if _, err := s.Pool.Exec(ctx, `insert into town.tool_calls (id, asked_by, asked_kind, connection, tool, argv, reason, decision, rule, exit_code, stdout, stderr, started_at)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''), $10, $11, $12, now()) on conflict (id) do nothing`,
+	// the call, and its telemetry record (names only) when the call is new
+	if _, err := s.Pool.Exec(ctx, `with c as (insert into town.tool_calls (id, asked_by, asked_kind, connection, tool, argv, reason, decision, rule, exit_code, stdout, stderr, started_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''), $10, $11, $12, now()) on conflict (id) do nothing returning *)
+		insert into town.telemetry (kind, name, run, labels) select $13, asked_kind, asked_by, jsonb_strip_nulls(jsonb_build_object('connection', connection,
+			'tool', `+flow.CallTool+`, 'refused', case when decision = 'refused' then 'yes' else 'no' end)) from c`,
 		in.ID, by, kind, connection, path.Base(words[0]), argv, reason, decision, rule, in.ExitCode, runes.Cut(in.Stdout, 64<<10, "…"),
-		runes.Cut(in.Stderr, 16<<10, "…")); err != nil {
+		runes.Cut(in.Stderr, 16<<10, "…"), flow.TelemetryCall); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}

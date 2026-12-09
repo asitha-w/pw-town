@@ -57,8 +57,16 @@ func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) 
 			}
 		}
 	}
-	b, _ := assets.FS.ReadFile("skills/mayor/SKILL.md")
-	r.Mayor = string(b)
+	if c := s.Town; c != nil {
+		for _, k := range []string{"mayor", "worker", "theme"} {
+			a := c.AgentSettings(k)
+			if l := c.Limits.RunUSD; l > 0 && (a.MaxUSD <= 0 || a.MaxUSD > l) { // as flow.Core.capped
+				a.MaxUSD = l
+			}
+			sk, _ := assets.FS.ReadFile("skills/" + k + "/SKILL.md") // what the runner appends (cmd/pw runnerWork)
+			r.Standing = append(r.Standing, client.Standing{Kind: k, Model: a.Model, MaxTurns: a.MaxTurns, MaxUSD: a.MaxUSD, Skill: string(sk)})
+		}
+	}
 	if r.Usage, err = collect[client.RefUsage](ctx, s, `select model, who, count(*)::int, sum(tokens_in)::bigint, sum(tokens_out)::bigint, sum(cost_usd)::float8
 		from town.usage where at >= date_trunc('day', now(), 'UTC') group by model, who order by 6 desc`); err != nil {
 		return r, err

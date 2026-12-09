@@ -108,11 +108,23 @@ type Reference struct {
 	Watches   []RefWatch `json:"watches"`
 	Roles     []Role     `json:"roles"`
 	Playbooks []Playbook `json:"playbooks"`
-	// the Config tab: who runs on which model, what each model was used for today, and the
-	// Mayor's instructions (the built-in ones; the overseer's own are the role mayor)
+	// the Config tab: who runs on which model and what each model was used for today
 	Agents []RefAgent `json:"agents"`
 	Usage  []RefUsage `json:"usage"`
-	Mayor  string     `json:"mayor"`
+	// the Roles tab: what each kind of agent is told at every run (the overseer's own words for the
+	// Mayor are the role mayor)
+	Standing []Standing `json:"standing"`
+}
+
+// Standing is one kind of agent's standing instructions: its profile's model and limits as a run
+// gets them (max_usd at most limits.run_usd), and the skill text the runner appends to its system
+// prompt ("" when it gets none).
+type Standing struct {
+	Kind     string  `json:"kind"` // mayor | worker | theme
+	Model    string  `json:"model"`
+	MaxTurns int     `json:"max_turns"`
+	MaxUSD   float64 `json:"max_usd"`
+	Skill    string  `json:"skill"`
 }
 
 // RefAgent is who runs on which model, and where that is set.

@@ -136,7 +136,7 @@ func TestTrends(t *testing.T) {
 	}
 	for _, ago := range []string{"1 minute", "3 days", "20 days", "50 days", "100 days"} {
 		add("unit", "agent", ago, `{"workflow":"work","role":"worker","profile":"sre","outcome":"result","model":"m1","watch":"w1","runner":"r1","step":"s1"}`,
-			`{"cost_usd":0.5,"ran_ms":2000,"waited_ms":500,"attempt":1,"round":0,"steps_from":3,"steps_to":5}`)
+			`{"cost_usd":0.5,"ran_ms":2000,"waited_ms":500,"attempt":1,"round":0,"steps_from":3,"steps_to":5,"tool:Bash":3,"tool:Read":2}`)
 		add("unit", "agent", ago, `{"workflow":"work","role":"worker","profile":"sre","outcome":"parked","model":"m1","runner":"r1"}`,
 			`{"cost_usd":0.25,"ran_ms":1000,"waited_ms":100,"attempt":1}`)
 		add("unit", "agent", ago, `{"workflow":"work","role":"mayor","profile":"mayor","outcome":"failed","reason":"deadline","model":"m2","runner":"r2"}`,
@@ -151,6 +151,8 @@ func TestTrends(t *testing.T) {
 		add("unit", "fire", ago, `{"workflow":"schedule","target":"probe","outcome":"started","watch":"w1"}`, `{"late_ms":120000}`)
 		add("unit", "fire", ago, `{"workflow":"schedule","target":"job","job":"j1","outcome":"skipped"}`, `{"late_ms":10}`)
 		add("control", "stop", ago, `{"target":"work","outcome":"done"}`, `{}`)
+		add("call", "step", ago, `{"connection":"prod","tool":"kubectl","refused":"no"}`, `{}`)
+		add("call", "session", ago, `{"connection":"prod","tool":"other","refused":"yes"}`, `{}`)
 	}
 	before := sameAsStatements(t, s, pool)
 	if tr, err := s.Trends(ctx); err != nil || !slices.ContainsFunc(tr.Left, func(l client.TrendLeft) bool { return strings.Contains(l.Figure, "GitHub") }) {
@@ -164,6 +166,7 @@ func TestTrends(t *testing.T) {
 		"cost-answer": {"USD": "$0.50"}, "cost-model": {"m1": "$0.75", "m2": "$0.25"},
 		"cost-profile": {"sre": "$0.75", "mayor": "$0.25"}, "cost-watch": {"w1": "$0.50", "no watch": "$0.50"}, "queue-wait": {"agent": "200ms", "script": "100ms"},
 		"parked": {"parked": "1m0s"}, "found-watch": {"w1": "3"}, "opened-watch": {"w1": "1"}, "convert-watch": {"w1": "33%"},
+		"calls-connection": {"prod": "2"}, "calls-tool": {"kubectl": "1", "other": "1"}, "refused-connection": {"prod": "1"}, "tools-tool": {"Bash": "3", "Read": "2"},
 	} {
 		for col, v := range want {
 			if got := before[fig][today+col]; got != v {
@@ -178,7 +181,7 @@ func TestTrends(t *testing.T) {
 	}
 	var raw, days int
 	pool.QueryRow(ctx, `select count(*) filter (where kind <> 'day'), count(*) filter (where kind = 'day') from town.telemetry`).Scan(&raw, &days)
-	if gone != 4*13 || raw != 13 || put != days || days == 0 {
+	if gone != 4*15 || raw != 15 || put != days || days == 0 {
 		t.Fatalf("roll-up: %d records gone, %d day records written; %d records and %d day records left", gone, put, raw, days)
 	}
 	after := sameAsStatements(t, s, pool)

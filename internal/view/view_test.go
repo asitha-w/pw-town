@@ -277,7 +277,7 @@ func TestThreadPage(t *testing.T) {
 		t.Fatalf("thread: %d\n%s", res.StatusCode, body)
 	}
 	checkPage(t, "thread", body)
-	for _, want := range []string{"Investigation", "Inbox items", "pw work log", `class="copy"`} {
+	for _, want := range []string{"Investigation", "Inbox items", "pw work log", `class="copy"`, "What it was given", "pw work given"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("thread page lacks %q", want)
 		}

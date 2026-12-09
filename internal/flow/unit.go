@@ -9,11 +9,13 @@ package flow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/runes"
 )
@@ -104,6 +106,13 @@ func (w *run) write(u Unit, rec *Rec, first int) error {
 				return false, err
 			}
 			measures["cost_usd"], measures["tokens_in"], measures["tokens_out"] = usd, float64(in), float64(out)
+			var tools map[string]float64 // the run's calls by tool, as its runner reported them (counts only)
+			if err := tx.QueryRow(ctx, `select coalesce(progress->'tools', '{}') from town.tasks where id = $1`, rec.Task).Scan(&tools); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return false, err
+			}
+			for k, n := range tools {
+				measures["tool:"+k] = n
+			}
 			if model != nil {
 				labels["model"] = *model
 			}

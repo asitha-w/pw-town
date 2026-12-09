@@ -144,6 +144,12 @@ func TestConnectionAgreements(t *testing.T) {
 	if got != "call-w1:C3:allowed:kubectl call-w2:C3:refused:kubectl call-w3:-:allowed:ls" {
 		t.Fatalf("recorded: %s", got)
 	}
+	// each call leaves one telemetry record of names only; a call sent again leaves none
+	task.Do(ctx, http.MethodPost, "/v1/calls/record", client.RanCommand{ID: "call-w1", Command: "kubectl get pods"}, nil)
+	s.Pool.QueryRow(ctx, `select string_agg(name || ':' || labels::text, ' ' order by id) from town.telemetry where kind = 'call' and run = 'ik1.A.1'`).Scan(&got)
+	if got != `step:{"tool": "kubectl", "refused": "no", "connection": "kube"} step:{"tool": "kubectl", "refused": "yes", "connection": "kube"} step:{"tool": "other", "refused": "no"}` {
+		t.Fatalf("call records: %s", got)
+	}
 	s.Town.Connections = map[string]town.Connection{}
 	if cs = sync(); len(cs) != 3 || cs[0].State != "revoked" || cs[1].State != "revoked" {
 		t.Fatalf("after the login is gone: %+v", cs)

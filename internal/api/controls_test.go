@@ -242,10 +242,21 @@ func TestControls(t *testing.T) {
 		if code := steer(t, l, fire, nil); code != 409 {
 			t.Fatalf("fire a paused %s: %d", name, code)
 		}
+		if p := l.srv.paused(ctx, kind, name); p == nil || p.At.IsZero() || p.Note != "" {
+			t.Fatalf("the pause of %s reads %+v", name, p)
+		}
 		if code := steer(t, l, resume, nil); code != 200 {
 			t.Fatalf("resume %s: %d", name, code)
 		}
 		wantControls(t, kind+" resumed", schedControls(t, l, kind+":"+name), fire, pause)
+		// a pause with a reason keeps it, in one line; resumed again for what follows
+		if _, err := l.session.Do(ctx, "POST", pause.Path, map[string]string{"reason": " noisy\n at night "}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if p := l.srv.paused(ctx, kind, name); p == nil || p.Note != "noisy at night" {
+			t.Fatalf("the pause of %s with a reason reads %+v", name, p)
+		}
+		steer(t, l, resume, nil)
 	}
 	if err := post(ctx, l.session, "/v1/stop", map[string]bool{}, nil); err != nil {
 		t.Fatal(err)
@@ -274,7 +285,7 @@ func TestControls(t *testing.T) {
 		var name string
 		var labels map[string]string
 		rows.Scan(&name, &labels)
-		if len(labels) != 2 {
+		if len(labels) != 2 && !(name == "pause" && len(labels) == 3 && labels["note"] != "") {
 			t.Fatalf("control %s labels %v", name, labels)
 		}
 		got = append(got, fmt.Sprintf("%s/%s/%s", name, labels["target"], labels["outcome"]))
@@ -283,7 +294,7 @@ func TestControls(t *testing.T) {
 	want := []string{"reinvestigate/work/done", "reinvestigate/work/done", "reinvestigate/work/done", "stop/work/done", "stop/work/refused",
 		"reinvestigate/work/done", "stop/intake/done"}
 	for range 2 {
-		want = append(want, "fire/schedule/done", "pause/schedule/done", "fire/schedule/refused", "resume/schedule/done")
+		want = append(want, "fire/schedule/done", "pause/schedule/done", "fire/schedule/refused", "resume/schedule/done", "pause/schedule/done", "resume/schedule/done")
 	}
 	want = append(want, "fire/schedule/refused", "fire/schedule/refused")
 	if b, _ := json.Marshal(got); !slices.Equal(got, want) {

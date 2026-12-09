@@ -207,19 +207,28 @@ func newJob() *cobra.Command {
 // defVerbs are a definition's state changes: approve the proposed version, pause, resume, reject.
 func defVerbs(kind string) []*cobra.Command {
 	state := func(verb string) *cobra.Command {
-		return &cobra.Command{
-			Use: verb + " <name>", Short: map[string]string{"pause": "Pause a " + kind + ": its schedule fires no ticks",
+		var reason string
+		c := &cobra.Command{
+			Use: verb + " <name>", Short: map[string]string{"pause": "Pause a " + kind + ": its schedule fires no ticks (--reason: shown on the page)",
 				"resume": "Resume a paused " + kind, "reject": "Reject the proposed version (its approval is withdrawn)"}[verb],
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				var d defRow
-				if err := do(cmd, http.MethodPost, "/v1/defs/"+kind+"/"+args[0]+"/"+verb, nil, &d); err != nil {
+				var body any
+				if reason != "" {
+					body = map[string]string{"reason": reason}
+				}
+				if err := do(cmd, http.MethodPost, "/v1/defs/"+kind+"/"+args[0]+"/"+verb, body, &d); err != nil {
 					return err
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "%s v%d: %s\n", d.Name, d.Version, d.State)
 				return nil
 			},
 		}
+		if verb == "pause" {
+			c.Flags().StringVar(&reason, "reason", "", "why, in a few words; the Activity tab shows it beside the pause")
+		}
+		return c
 	}
 	approve := &cobra.Command{
 		Use: "approve <name>", Short: "Approve the proposed version: it then runs on its schedule",

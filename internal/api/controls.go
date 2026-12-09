@@ -26,7 +26,7 @@ import (
 
 // steered runs a control and records it: its name, the kind of workflow it steers (h returns it)
 // and done, refused or failed. The labels hold no id; run is what the control addressed.
-func (s *Server) steered(w http.ResponseWriter, r *http.Request, name, run string, h func(http.ResponseWriter) string) {
+func (s *Server) steered(w http.ResponseWriter, r *http.Request, name, run string, h func(http.ResponseWriter) string, note ...string) {
 	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 	target := h(sw)
 	outcome := "done"
@@ -35,7 +35,11 @@ func (s *Server) steered(w http.ResponseWriter, r *http.Request, name, run strin
 	} else if sw.code >= 300 {
 		outcome = "refused"
 	}
-	lj, _ := json.Marshal(map[string]string{"target": target, "outcome": outcome})
+	labels := map[string]string{"target": target, "outcome": outcome}
+	if len(note) > 0 && note[0] != "" { // the overseer's words for why (pw watch pause --reason): the roll-up keeps no note
+		labels["note"] = note[0]
+	}
+	lj, _ := json.Marshal(labels)
 	if _, err := s.Pool.Exec(context.WithoutCancel(r.Context()), `insert into town.telemetry (kind, name, run, labels) values ($1, $2, $3, $4)`,
 		flow.TelemetryControl, name, run, lj); err != nil && s.Log != nil {
 		s.Log.Warn("control record", "control", name, "err", err)

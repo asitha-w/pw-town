@@ -24,7 +24,7 @@ town, so a page shows this town as it is. A watch's respond line and a connectio
 <h3>The page</h3>
 <p>The sidebar holds the town's status (health, runners seen, what needs you, open Threads) and three groups of pages.</p>
 <table><tr><th>Group</th><th>Pages</th><th>For</th></tr>
-<tr><td>Runtime</td><td>Inbox, Activity, Threads, Trends</td><td>What needs you; what runs now, the town's residents and everything on a schedule; every open Thread with its investigations; the town's figures over time. When the town is stopped, a banner over every tab says so.</td></tr>
+<tr><td>Runtime</td><td>Inbox, Activity, Threads, Trends</td><td>What needs you; what runs now, the town's residents and everything on a schedule; every open Thread with its investigations; the town's figures over time (cost, time, watch to Thread, and connections: calls by connection and by tool, refusals by connection, agent tool calls by tool). When the town is stopped, a banner over every tab says so.</td></tr>
 <tr><td>Context</td><td>Knowledge, Playbooks, Roles</td><td>What the town knows and how it works: the graph, the procedures it follows, the kinds of worker.</td></tr>
 <tr><td>Configuration</td><td>Connections, Health, Config, Documentation</td><td>The town's logins and agreements, its own checks, its settings and models, and this manual.</td></tr>
 </table>
@@ -130,7 +130,7 @@ loop:
 <tr><td><code>limits.investigation_usd</code></td><td>The most one investigation may spend over all its rounds.</td></tr>
 <tr><td><code>limits.max_rounds</code></td><td>How many rounds an investigation gets before it must answer or ask you.</td></tr>
 <tr><td><code>limits.watch_day_usd</code></td><td>The most the investigations started by one watch may spend in a day.</td></tr>
-<tr><td><code>limits.town_day_usd</code></td><td>The most the whole town may spend in a day. Over it, no new agent starts.</td></tr>
+<tr><td><code>limits.town_day_usd</code></td><td>The most the whole town may spend in a day, as the runs report their cost (an estimate at API prices; on a subscription seat nothing is billed per run). Over it, no new agent starts. The spend line in <code>pw now</code>, <code>pw status</code> and the Config tab prints it only when it is under $1000; it prints what the runs reported today, and their runs and tokens when they reported no cost.</td></tr>
 <tr><td><code>limits.history_days</code></td><td>How long DBOS keeps its record of finished work (14 by default). A daily run at 03:30 UTC deletes what is older; what people need is in the town's own tables already.</td></tr>
 <tr><td><code>limits.telemetry_days</code></td><td>How long town.telemetry keeps each record (90 by default). The same daily run leaves older records as one record per day, name and grouping labels with their count and sums, so the Trends tab shows the same figures.</td></tr>
 <tr><td><code>hitl</code></td><td>How long a worker's question waits for you, what happens then, and how many a step may ask.</td></tr>
@@ -167,6 +167,9 @@ pw thread say &lt;thread&gt; "&lt;words&gt;"    tell the Mayor something
 pw thread seen &lt;thread&gt;             mark it seen
 pw thread reinvestigate &lt;thread&gt;    ask again: a failed investigation runs again from the step that failed, a stopped one is replaced</pre>
 <p>Seeing a Thread accepts its answer and settles its notices; a question or plan an investigation waits on stays in the inbox, and a running investigation goes on.</p>
+<h3>The Thread page</h3>
+<p>A Thread's page shows its finding, its answer, its investigations and their work logs, its inbox items and its run trace: every workflow DBOS ran for the Thread, with its units and steps. Under each agent run, <b>What it was given</b> folds out what that run started with, read from DBOS's record of the run, not built again: its kind (mayor, worker or theme), its model, its profile, its role and version, its playbook, the connections its step uses, its limits, and the prompt exactly as it was sent. The prompt holds the agreements of the step's connections, the town's environment, what Town knowledge holds and the results of earlier steps, so it says everything the run was told besides the standing instructions of its kind (the Roles tab). It is kept as long as DBOS keeps the run: upkeep deletes finished work after <code>limits.history_days</code>. The page reads it only when it is opened.</p>
+<div class="label">in your session</div><pre class="quote">pw work given A12        what agent task A12 was given, its prompt in full</pre>
 {{end}}
 
 {{define "doc-investigations"}}
@@ -185,6 +188,7 @@ pw thread reinvestigate &lt;thread&gt;    ask again: a failed investigation runs
 <tr><td><code>ask</code></td><td>A question to you. The Thread waits.</td></tr>
 </table>
 <div class="label">in your session</div><pre class="quote">pw work log &lt;inv&gt;      everything the investigation did
+pw work given &lt;task&gt;   what one agent run was given: its kind, model, role, playbook, connections and prompt
 pw plan ok &lt;inv&gt;       confirm the round the Mayor proposes
 pw work stop &lt;inv&gt;     stop it now, whatever it is doing (also while it waits for a plan or your ok); on an ended one, cancel the later look it waits on
 pw plan submit &lt;inv&gt; &lt;file&gt;   run your own plan</pre>
@@ -199,6 +203,7 @@ pw plan submit &lt;inv&gt; &lt;file&gt;   run your own plan</pre>
 </table>
 <h3>What a worker is told</h3>
 <p>Its brief is put together by the town, in this order: the goal and its step, the agreement of each connection the step uses, the town's environment, the results of earlier steps, and what Town knowledge holds. The environment is your own words about where the town works, the same for the Mayor and every worker: where your repositories are checked out, what to read first, how you like work done (Settings: <code>environment</code>). For a change in a repository a worker makes a git worktree of your checkout in its own task folder, so it never touches your checkout or another worker's branch.</p>
+<p>Every run also gets the standing instructions of its kind: the skill the runner appends to its system prompt (the Mayor's and the worker's are built in; the theme filer has none) and, for the Mayor, your role <code>mayor</code>. The Roles tab shows them with each kind's model and limits; a Thread's page shows each run's own prompt (What it was given).</p>
 <div class="label">in your session</div><pre class="quote">pw config set environment "Repositories are checked out under /src, one folder per repository."
 pw config apply</pre>
 <h3>How to tell agents apart</h3>
@@ -223,6 +228,8 @@ pw config apply</pre>
 </table>
 <p>A role with <code># quiet: true</code> in its header is for a watch's worker that does many small passes: its answers stay on the Thread and put nothing in the Inbox; the watch's <code>notify</code> tells you when there is something for you.</p>
 <p>A role may name the connections its steps use and a model. Editing a role makes a new version and retires the one before; the history stays. Each agent task records the role it ran as. A role does not widen what a worker may do: the agreements on its connections still hold.</p>
+<h3>Standing instructions</h3>
+<p>The Roles tab opens with what each kind of agent (mayor, worker, theme) is told at every run: its profile's model, turns and money, and the skill the runner appends to its system prompt. The Mayor's part also holds your own instructions for it, the role <code>mayor</code>, which no step may name.</p>
 <h3>Roles in this town</h3>
 {{range .Ref.Roles}}<details data-k="role/{{.Name}}"><summary><b class="sid">{{.Short}}</b> <b>{{.Name}}</b> v{{.Version}} · {{.About}}{{with .Connections}} · connections {{join . ", "}}{{end}}{{with .Model}} · {{.}}{{end}}</summary><pre class="quote">{{.Body}}</pre></details>
 {{else}}<p class="muted">The town has no role.</p>{{end}}
@@ -274,7 +281,7 @@ pw role retire &lt;name&gt;</pre>
 </table>
 <p>A script that counts from a point in time reads <code>PW_WATCH_SINCE</code> from its environment: when the watch was first approved, as RFC 3339 (in a trial: now). What was there before the watch existed is then not its finding, and no date is written into the script.</p>
 <h3>Its life</h3>
-<p><b>proposed</b> (a trial run is recorded) → you approve → <b>active</b> (on its schedule) ↔ <b>paused</b>. Its schedule keeps a fixed grid in UTC, so every process of the town agrees on each tick and DBOS starts it once: <code>every:</code> is a divisor of an hour in minutes (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30) or of a day in hours (1, 2, 3, 4, 6, 8, 12, 24), and another value takes the nearest of those. A watch that keeps failing backs off: its next run moves later. The Activity page shows each watch as on schedule, paused or backing off, with its last and next run.</p>
+<p><b>proposed</b> (a trial run is recorded) → you approve → <b>active</b> (on its schedule) ↔ <b>paused</b>. Its schedule keeps a fixed grid in UTC, so every process of the town agrees on each tick and DBOS starts it once: <code>every:</code> is a divisor of an hour in minutes (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30) or of a day in hours (1, 2, 3, 4, 6, 8, 12, 24), and another value takes the nearest of those. A watch that keeps failing backs off: its next run moves later. The Activity page shows each watch as on schedule, paused, backing off (how many runs failed in a row, and the next try) or waiting for a connection the Doctor cannot reach, with its last and next run. A paused watch or job shows who paused it and when, and the reason given with <code>--reason</code>; past <code>limits.telemetry_days</code> that record is gone and the page says so.</p>
 <p>A watch script runs on your machine and calls the real tools through the town's connections. It is approved by you as text before it ever runs on a schedule, and it has no model in it. The worker its respond line starts runs with your shell, a role if the watch names one, and the connections' agreements. A watch run may read Town knowledge and nothing else of the town.</p>
 <h3>Watches in this town</h3>
 <table><tr><th>Id</th><th>Watch</th><th>State</th><th>Every</th><th>Output</th><th>Reads through</th></tr>
@@ -284,7 +291,7 @@ pw role retire &lt;name&gt;</pre>
 <div class="label">in your session</div><pre class="quote">pw watch list
 pw watch propose &lt;file&gt;      trial it and ask for approval
 pw watch approve &lt;name&gt;      on your word
-pw watch pause &lt;name&gt;        pw watch resume &lt;name&gt;
+pw watch pause &lt;name&gt; [--reason "&lt;words&gt;"]    pw watch resume &lt;name&gt;
 pw watch fire &lt;name&gt;         run it now, as at a tick (pw job fire for a job)
 pw watch runs &lt;name&gt;         what each run found and printed</pre>
 {{end}}
@@ -504,7 +511,7 @@ pw watch pause W3</pre>
 <tr><td><code>town.health</code>, <code>town.health_reports</code></td><td>Each check as the Doctor last saw it, and its runs.</td></tr>
 <tr><td><code>town.short_ids</code></td><td>Short id to long id.</td></tr>
 <tr><td><code>town.usage</code></td><td>What each agent run cost.</td></tr>
-<tr><td><code>town.telemetry</code></td><td>The town measuring itself: one record per piece of a workflow it ran, with its time and cost. Names and numbers only.</td></tr>
+<tr><td><code>town.telemetry</code></td><td>The town measuring itself: one record per piece of a workflow it ran, with its time and cost (an agent run's also counts its calls by tool), one per control you sent, and one per recorded call (kind <code>call</code>: its connection, its tool and whether the never list refused it, never the command). Names and numbers, and the reason you give a pause.</td></tr>
 <tr><td><code>town.runners</code>, <code>town.settings</code></td><td>Runners seen, and switches such as stopped.</td></tr>
 </table>
 {{end}}
@@ -513,7 +520,7 @@ pw watch pause W3</pre>
 <p>You talk to the town through your Claude Code session (the <code>/pw</code> skill), which runs these for you. Each takes <code>--help</code>.</p>
 <table><tr><th>To</th><th>Commands</th></tr>
 <tr><td>set up and run</td><td><code>init</code>, <code>skill install</code>, <code>secret claude</code>, <code>connection add|login|list|check</code>, <code>config get|set|validate|diff|apply|add-runner</code>, <code>up</code>, <code>down</code>, <code>runner restart</code>, <code>doctor</code>, <code>stop</code>, <code>start</code>, <code>clear</code></td></tr>
-<tr><td>see</td><td><code>status</code>, <code>now</code>, <code>view</code>, <code>inbox</code>, <code>threads</code>, <code>thread</code>, <code>themes</code>, <code>work</code>, <code>know</code>, <code>id</code>, <code>version</code></td></tr>
+<tr><td>see</td><td><code>status</code>, <code>now</code>, <code>view</code>, <code>inbox</code>, <code>threads</code>, <code>thread</code>, <code>themes</code>, <code>work log|given|stop</code>, <code>know</code>, <code>id</code>, <code>version</code></td></tr>
 <tr><td>work</td><td><code>ask</code>, <code>reply</code>, <code>plan</code>, <code>answer</code>, <code>x</code>, <code>role</code>, <code>watch</code>, <code>job</code></td></tr>
 <tr><td>run by agents and the town itself</td><td><code>result</code>, <code>question</code>, <code>core</code>, <code>runner</code></td></tr>
 </table>

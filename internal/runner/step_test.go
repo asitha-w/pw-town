@@ -123,3 +123,16 @@ func TestStepShell(t *testing.T) {
 		t.Errorf("mayor:\n%s", m)
 	}
 }
+
+// TestProgressTools: a run's tool calls are counted by tool from its stream, as recorded.
+func TestProgressTools(t *testing.T) {
+	b, err := os.ReadFile("../../test/fakeclaude/fixtures/finding.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &progress{}
+	p.Write(b)
+	if got := p.toolCounts(); len(got) != 1 || got["Bash"] != 11 || p.turns != 11 {
+		t.Fatalf("tools %v, turns %d", got, p.turns)
+	}
+}

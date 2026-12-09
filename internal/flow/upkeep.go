@@ -143,7 +143,8 @@ func (c *Core) SettleThreads(ctx context.Context, grace time.Duration) (int, err
 func factsOf(from string) string {
 	return `select date_trunc('day', at, 'UTC') as day, name, jsonb_strip_nulls(jsonb_build_object('kind', kind, 'outcome', labels->'outcome',
 	'profile', labels->'profile', 'model', labels->'model', 'watch', labels->'watch', 'by', labels->'by', 'playbook', labels->'playbook',
-	'reason', labels->'reason', 'runner', labels->'runner', 'run', labels->'run', 'target', labels->'target')) as labels,
+	'reason', labels->'reason', 'runner', labels->'runner', 'run', labels->'run', 'target', labels->'target',
+	'connection', labels->'connection', 'tool', labels->'tool', 'refused', labels->'refused')) as labels,
 	jsonb_strip_nulls((measures - 'steps_from' - 'steps_to') || jsonb_build_object('n', 1,
 	'retried', case when (measures->>'attempt')::float8 > 1 then 1 end, 'late', case when (measures->>'late_ms')::float8 > 60000 then 1 end,
 	'first_round', case when name = 'answer' and (measures->>'round')::float8 <= 1 then 1 end)) as measures from ` + from
@@ -154,13 +155,13 @@ func factsOf(from string) string {
 // before and after upkeep rolls a day up.
 func TelemetryFacts(since string) string {
 	return `select at as day, name, labels, measures from town.telemetry where kind = '` + TelemetryDay + `' and at >= ` + since + `
-	union all ` + factsOf(`town.telemetry where kind in ('unit', 'control') and at >= `+since)
+	union all ` + factsOf(`town.telemetry where kind in ('unit', 'control', 'call') and at >= `+since)
 }
 
 // RollUpSQL deletes the records older than $1 days (from the start of that day, UTC) and leaves a
 // day record per day, name and kept labels with the sums of factsOf's measures; run is $2. It
 // returns the records deleted and the day records written.
-var RollUpSQL = `with gone as (delete from town.telemetry where kind in ('unit', 'control')
+var RollUpSQL = `with gone as (delete from town.telemetry where kind in ('unit', 'control', 'call')
 	and at < date_trunc('day', now() - make_interval(days => $1), 'UTC') returning *),
 put as (insert into town.telemetry (kind, at, name, run, labels, measures)
 	select '` + TelemetryDay + `', day, name, $2, labels, jsonb_object_agg(k, v) from (select f.day, f.name, f.labels, m.key as k, sum(m.value::float8) as v

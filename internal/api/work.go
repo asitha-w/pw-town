@@ -177,12 +177,17 @@ type Usage struct {
 	CostUSD   float64 `json:"cost_usd"`
 	TokensIn  int64   `json:"tokens_in"`
 	TokensOut int64   `json:"tokens_out"`
+	// Tools is how many times the run called each tool (Bash, Read, an MCP tool, ...): kept on its
+	// task (progress.tools) until its agent record takes it as measures.
+	Tools map[string]int `json:"tools,omitempty"`
 }
+
+var toolName = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 
 // taskUsage is POST /v1/tasks/{id}/usage (runner): one usage row per run, idempotent per task.
 func (s *Server) taskUsage(w http.ResponseWriter, r *http.Request) {
 	var u Usage
-	if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&u) != nil || u.CostUSD < 0 {
+	if json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&u) != nil || u.CostUSD < 0 || len(u.Tools) > 64 {
 		fail(w, http.StatusBadRequest, "body: {\"model\", \"cost_usd\", \"tokens_in\", \"tokens_out\"}")
 		return
 	}
@@ -190,6 +195,15 @@ func (s *Server) taskUsage(w http.ResponseWriter, r *http.Request) {
 		select case when t.profile = 'mayor' then 'mayor' else 'worker' end, t.id, t.investigation, i.thread_id, tp.watch, $2, $3, $4, $5
 		from town.tasks t left join town.investigations i on i.id = t.investigation left join town.threads tp on tp.id = i.thread_id
 		where t.id = $1 and not exists (select 1 from town.usage where ref = $1)`, r.PathValue("id"), u.Model, u.CostUSD, u.TokensIn, u.TokensOut)
+	for k, n := range u.Tools { // names and counts only
+		if !toolName.MatchString(k) || n < 0 {
+			delete(u.Tools, k)
+		}
+	}
+	if err == nil && len(u.Tools) > 0 {
+		tj, _ := json.Marshal(u.Tools)
+		_, err = s.Pool.Exec(r.Context(), `update town.tasks set progress = coalesce(progress, '{}') || jsonb_build_object('tools', $2::jsonb) where id = $1`, r.PathValue("id"), tj)
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return

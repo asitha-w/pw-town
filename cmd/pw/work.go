@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -24,10 +26,13 @@ func runnerWork(ctx dbos.Context, env *runner.Env) {
 	}
 	pw, _ := os.Executable()
 	settings, _ := assets.FS.ReadFile("agent-settings.json")
-	worker, _ := assets.FS.ReadFile("skills/worker/SKILL.md")
-	mayor, _ := assets.FS.ReadFile("skills/mayor/SKILL.md")
-	(&runner.Steps{Env: env, Claude: []string{"claude"}, Pw: pw, Settings: settings,
-		Skills: map[string]string{"worker": string(worker), "mayor": string(mayor)}}).Register(ctx)
+	skills := map[string]string{} // a kind's skill is skills/<kind>/SKILL.md; the theme filer has none (the Roles tab reads the same)
+	for _, k := range []string{"worker", "mayor", "theme"} {
+		if b, err := assets.FS.ReadFile("skills/" + k + "/SKILL.md"); err == nil {
+			skills[k] = string(b)
+		}
+	}
+	(&runner.Steps{Env: env, Claude: []string{"claude"}, Pw: pw, Settings: settings, Skills: skills}).Register(ctx)
 }
 
 func newWork() *cobra.Command {
@@ -78,7 +83,32 @@ func newWork() *cobra.Command {
 	}
 	logCmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	logCmd.Flags().StringVar(&transcript, "transcript", "", "print this step's transcript")
-	w.AddCommand(logCmd, &cobra.Command{
+	given := &cobra.Command{
+		Use:   "given <task> [--json]",
+		Short: "What one agent run was given: kind, model, profile, role, playbook, connections and the exact prompt, from DBOS's record",
+		Long: "A task is an agent's run (A12, or its id from pw work log). The prompt is read from the run's recorded\n" +
+			"input, as sent; DBOS keeps it for limits.history_days. The skill text each kind is given is on the page's Roles tab.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var g client.Given
+			if err := do(cmd, http.MethodGet, "/v1/tasks/"+url.PathEscape(args[0])+"/given", nil, &g); err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if asJSON {
+				return json.NewEncoder(out).Encode(g)
+			}
+			role := "none"
+			if g.Role != "" {
+				role = fmt.Sprintf("%s v%d", g.Role, g.RoleVersion)
+			}
+			fmt.Fprintf(out, "%s · %s on %s · profile %s · role %s · playbook %s · connections %s · %d turns, $%.2f\n\n%s\n",
+				g.Task, g.Kind, g.Model, g.Profile, role, cmp.Or(g.Playbook, "none"), cmp.Or(strings.Join(g.Uses, ", "), "none"), g.MaxTurns, g.MaxUSD, g.Prompt)
+			return nil
+		},
+	}
+	given.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	w.AddCommand(logCmd, given, &cobra.Command{
 		Use:   "stop <inv>",
 		Short: "Stop an investigation now, also one waiting for a plan or your ok: it ends stopped, its steps are killed, its Thread is free; or cancel the later look an ended one waits on",
 		Args:  cobra.ExactArgs(1),

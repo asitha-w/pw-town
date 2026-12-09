@@ -5,17 +5,21 @@
 #     trigger that numbers each new item, and an N<n> for each item it already holds, oldest first;
 #   - jobs get their own short ids J<n>: the kind job, the sequence town.short_j, the trigger branch,
 #     and each job that held a role's P<n> filed again as a job, oldest first;
-#   - a runner's place is local or docker, as town.yaml allows.
+#   - a runner's place is local or docker, as town.yaml allows;
+#   - each call town.tool_calls holds gets the telemetry record (kind call) a new core writes as it
+#     records one, so Trends' Connections figures have the history the table keeps. Only calls
+#     older than the oldest call record are added, so a core that started first loses nothing and
+#     nothing is counted twice; upkeep rolls those older than limits.telemetry_days into day records.
 #
-#   sh scripts/move-short-ids.sh <town folder>            say what would change, change nothing
-#   sh scripts/move-short-ids.sh <town folder> --apply    change it
+#   sh scripts/move-town-data.sh <town folder>            say what would change, change nothing
+#   sh scripts/move-town-data.sh <town folder> --apply    change it
 #
 # It needs the town's Postgres container up (pw up). It runs as the role that owns the town's
 # tables, so the core can use what it makes. Run --apply before you start the core of the new pw:
 # a core started first shows no short id on an inbox item, and gives a new job none, until then.
 # Running it again changes nothing. Delete this script once no town of the old shape is left.
 set -eu
-dir=${1:?usage: move-short-ids.sh <town folder> [--apply]}
+dir=${1:?usage: move-town-data.sh <town folder> [--apply]}
 apply=${2:-}
 [ -f "$dir/town.yaml" ] || { echo "no town.yaml in $dir" >&2; exit 1; }
 id=$(sed -n 's/^id: *"\{0,1\}twn-\([a-z0-9]*\)"\{0,1\} *$/\1/p' "$dir/town.yaml")
@@ -81,6 +85,15 @@ insert into town.short_ids (short, kind, ref)
 select 'job ' || s.ref || ' is ' || s.short from town.short_ids s where s.kind = 'job' order by s.short;
 alter table town.runners drop constraint if exists runners_place_check;
 alter table town.runners add constraint runners_place_check check (place in ('local','docker'));
+-- the call records: the same labels as api.callRecord writes (flow.CallTool for the tool)
+select 'calls without a telemetry record ' || count(*) || coalesce(', from ' || min(ended_at)::date, '') from town.tool_calls
+  where ended_at < coalesce((select min(at) from town.telemetry where kind = 'call' or (kind = 'day' and labels->>'kind' = 'call')), 'infinity');
+insert into town.telemetry (at, kind, name, run, labels)
+  select ended_at, 'call', asked_kind, asked_by, jsonb_strip_nulls(jsonb_build_object('connection', connection,
+    'tool', case when tool in ('kubectl', 'az', 'gh', 'git', 'gcx') then tool else 'other' end,
+    'refused', case when decision = 'refused' then 'yes' else 'no' end))
+  from town.tool_calls where ended_at < coalesce((select min(at) from town.telemetry where kind = 'call'
+    or (kind = 'day' and labels->>'kind' = 'call')), 'infinity') order by ended_at;
 select 'open item ' || s.short || ' is ' || b.id from town.inbox b join town.short_ids s on s.kind = 'inbox' and s.ref = b.id
   where b.state = 'open' order by b.created_at, b.id;
 SQL

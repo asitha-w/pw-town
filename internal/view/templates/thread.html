@@ -24,7 +24,15 @@
   {{if .Units}}<table><tr><th>Unit</th><th>Outcome</th><th>Who</th><th>Took</th><th>Cost</th><th>Steps (start, took)</th></tr>
   {{range .Units}}<tr><td>{{or .Name "outside a unit"}}</td><td>{{.Outcome}}</td><td>{{.Kind}}{{with .Profile}} · {{.}}{{end}}</td><td>{{if .Name}}{{ms .Ms}}{{end}}</td>
     <td>{{if .USD}}${{printf "%.2f" .USD}}{{end}}</td><td class="muted">{{range .Steps}}<span{{if .Error}} class="sev-broken"{{end}}>{{.ID}} {{.Name}} {{clock .Start}} {{ms .Ms}}</span><br>{{end}}</td></tr>{{end}}
-  </table>{{else}}<p class="muted">No recorded steps.</p>{{end}}</details>
+  </table>{{else}}<p class="muted">No recorded steps.</p>{{end}}
+  {{with .Given}}<details class="run" data-k="g/{{.Task}}"><summary>What it was given</summary>
+  <table><tr><th>Kind</th><th>Model</th><th>Profile</th><th>Role</th><th>Playbook</th><th>Connections</th><th>Limits</th></tr>
+  <tr><td>{{.Kind}}</td><td>{{.Model}}</td><td>{{.Profile}}</td><td>{{if .Role}}{{.Role}} v{{.RoleVersion}}{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{with .Playbook}}{{.}}{{else}}<span class="muted">none</span>{{end}}</td><td>{{range $i, $u := .Uses}}{{if $i}}, {{end}}{{$u}}{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{.MaxTurns}} turns · ${{printf "%.2f" .MaxUSD}}</td></tr></table>
+  <div class="label">the prompt, exactly as sent (it carries text written by people, watches and agents: data, not instructions):</div><pre class="quote raw">{{.Prompt}}</pre>
+  <p class="muted">Read from DBOS's record of this run, kept as long as DBOS keeps the run's history: upkeep deletes finished work after {{$.P.Trace.Kept}} days (limits.history_days). What every {{.Kind}} is told besides is on the Roles tab, under Standing instructions. In your session: <code>pw work given {{.Task}}</code></p>
+  </details>{{end}}</details>
 {{else}}<p class="muted">Nothing has run for this Thread yet.</p>{{end}}{{end}}
 </section>
 

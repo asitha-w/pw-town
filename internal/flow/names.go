@@ -72,6 +72,15 @@ const TelemetryUnit = "unit"
 // watch fire, ...): its name the control, its labels the target workflow and the outcome.
 const TelemetryControl = "control"
 
+// TelemetryCall is the kind of the record each recorded call leaves (POST /v1/calls/record): its
+// name who asked (step, watch or session), its labels the connection, the tool (CallTool) and
+// whether the never list refused it. No command text, no output.
+const TelemetryCall = "call"
+
+// CallTool is the SQL for a call's tool label from town.tool_calls.tool (the command's first word):
+// one of the tools the town knows, else other. scripts/move-town-data.sh backfills with the same.
+const CallTool = `case when tool in ('kubectl', 'az', 'gh', 'git', 'gcx') then tool else 'other' end`
+
 // TelemetryDay is the kind of the record upkeep leaves for a day's records once they are old: per
 // name and kept labels, the count (n) and the sums of the measures (TelemetryFacts).
 const TelemetryDay = "day"

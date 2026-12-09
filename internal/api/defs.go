@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/inbox"
+	"github.com/asitha-w/pw-town/internal/runes"
 	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/asitha-w/pw-town/internal/watch"
 )
@@ -202,10 +204,26 @@ func (s *Server) defActivate(w http.ResponseWriter, r *http.Request) {
 
 // defPause, defResume, defReject: state changes that give the town no more reach.
 func (s *Server) defPause(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in)
 	s.steered(w, r, "pause", controlRun(r.PathValue("kind"), r.PathValue("name")), func(w http.ResponseWriter) string {
 		s.setDefState(w, r, r.PathValue("kind"), r.PathValue("name"), 0, []string{"active"}, "paused", false)
 		return flow.WfSchedule
-	})
+	}, runes.Cut(strings.Join(strings.Fields(in.Reason), " "), 200, "…"))
+}
+
+// paused is when a watch or a job was paused, with the words given, from the newest pause
+// control record (only your session may pause); nil when none is kept (older than
+// limits.telemetry_days).
+func (s *Server) paused(ctx context.Context, kind, name string) *client.Paused {
+	var p client.Paused
+	if s.Pool.QueryRow(ctx, `select at, coalesce(labels->>'note', '') from town.telemetry where kind = $1 and name = 'pause'
+		and run = $2 and labels->>'outcome' = 'done' order by id desc limit 1`, flow.TelemetryControl, kind+":"+name).Scan(&p.At, &p.Note) != nil {
+		return nil
+	}
+	return &p
 }
 
 func (s *Server) defResume(w http.ResponseWriter, r *http.Request) {

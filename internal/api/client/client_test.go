@@ -89,3 +89,20 @@ func TestSharedClientIsSafeAndBounded(t *testing.T) {
 		t.Fatalf("%d messages kept, want %d", n, maxMessages)
 	}
 }
+
+// TestSpend: the spend line says only what the runs reported, and no limit that stops nothing.
+func TestSpend(t *testing.T) {
+	for _, c := range []struct {
+		t    TownLine
+		want string
+	}{
+		{TownLine{LimitUSD: 20}, "no agent run today"},
+		{TownLine{Runs: 4, Tokens: 1200, LimitUSD: 20}, "4 agent runs, 1200 tokens today, no cost reported"},
+		{TownLine{Runs: 3, TodayUSD: 0.0042, LimitUSD: 20}, "$0.0042 of $20.00 today (3 agent runs)"},
+		{TownLine{Runs: 3, TodayUSD: 2.5, LimitUSD: 10000}, "$2.50 today (3 agent runs)"},
+	} {
+		if got := c.t.Spend(); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.t, got, c.want)
+		}
+	}
+}

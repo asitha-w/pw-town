@@ -92,6 +92,7 @@ var routes = []route{
 	{"POST /v1/tasks/{id}/usage", []string{Runner}, (*Server).taskUsage},
 	{"PUT /v1/tasks/{id}/transcript", []string{Runner}, (*Server).taskTranscript},
 	{"GET /v1/tasks/{id}/transcript", []string{Session, Page}, (*Server).taskTranscriptGet},
+	{"GET /v1/tasks/{id}/given", []string{Session, Page}, (*Server).taskGiven},
 	{"POST /v1/tasks/self/result", []string{Task}, (*Server).result},
 	{"POST /v1/calls/record", []string{Session, Task}, (*Server).callRecord},
 	{"GET /v1/roles", []string{Session, Page, Task}, (*Server).roleList},

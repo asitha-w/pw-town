@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/asitha-w/pw-town/internal/view"
 )
 
@@ -71,10 +73,14 @@ func traceMatches(t *testing.T, l *liveTown, tr client.Trace, ids []string) {
 func TestTraceFinished(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
+	rtok, _ := town.ReadSecret(l.dir, town.TokenFile("runner"))
 	startFakeSteps(t, l, func(in flow.StepIn, n int) flow.StepOut {
 		if in.Kind == "mayor" {
 			return result(map[string]any{"verdict": "answer", "answer": "rescheduled", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}})
 		}
+		// the runner's usage, with the run's calls by tool: names that are not a tool's are dropped
+		client.New(l.url, rtok).Do(ctx, "POST", "/v1/tasks/"+in.Task+"/usage", map[string]any{"model": "m", "cost_usd": 0.01,
+			"tools": map[string]int{"Bash": 2, "Read": 1, "no such\ntool": 5}}, nil)
 		return finding("rescheduled at noon", 0.9)
 	})
 	out := filepath.Join(t.TempDir(), "out")
@@ -107,6 +113,23 @@ func TestTraceFinished(t *testing.T) {
 	}
 	ids := []string{h.GetWorkflowID(), h.GetWorkflowID() + ".probe", script + ".apply", inv, agents[0].ID, agents[1].ID}
 	traceMatches(t, l, p.Trace, ids)
+	kinds := ""
+	for _, r := range p.Trace.Rows { // what each agent run was given: its recorded input
+		if g := r.Given; r.Name == flow.WfAgent && (g == nil || g.Task != r.ID || g.Prompt == "" || g.Model == "" || g.Profile == "") {
+			t.Fatalf("agent %s was given %+v", r.ID, g)
+		} else if g != nil {
+			kinds += g.Kind + " "
+		}
+	}
+	if !strings.Contains(kinds, "mayor") || !strings.Contains(kinds, "worker") || p.Trace.Kept != 14 {
+		t.Fatalf("given: %q, kept %d days", kinds, p.Trace.Kept)
+	}
+	var tools string
+	l.srv.Pool.QueryRow(ctx, `select string_agg(key || '=' || value, ' ' order by key) from town.telemetry, jsonb_each_text(measures)
+		where kind = 'unit' and name = 'agent' and labels->>'role' = 'worker' and run = $1 and key like 'tool:%'`, inv).Scan(&tools)
+	if tools != "tool:Bash=2 tool:Read=1" {
+		t.Fatalf("the worker's record counts tools %q", tools)
+	}
 	if r := p.Trace.Rows; r[0].Name != flow.WfSchedule || r[1].Name != flow.WfProbe || r[2].Name != flow.WfIntake || r[3].Name != flow.WfWork {
 		t.Fatalf("the chain reads %v", r[:4])
 	}
@@ -342,5 +365,29 @@ func TestTraceOld(t *testing.T) {
 		if x, ok := listed[q]; !ok || x != (client.QueueRow{Name: q}) || !row.MatchString(w.Body.String()) {
 			t.Fatalf("queue %s (%+v, served by %s) on an idle town: %s", q, x, served, w.Body.String())
 		}
+	}
+}
+
+// TestGivenOf: what a run was given is its recorded input; the role and the playbook are the ones
+// its prompt names, a worker's role only when it is the run's profile.
+func TestGivenOf(t *testing.T) {
+	in := flow.StepIn{Task: "ik1.s1.1", Kind: "worker", Profile: "sre", Settings: town.Agent{Model: "sonnet", MaxTurns: 30, MaxUSD: 1}, Uses: []string{"kube"},
+		Prompt: "Investigation goal: g\nYour role: other (version 9). The overseer wrote x\n\nYour role: sre (version 3). The overseer wrote how\n" +
+			"\nYour step is part of the town's playbook playbook/restarts (Restarts). The Mayor\n"}
+	b, _ := json.Marshal(in)
+	g := givenOf(dbos.WorkflowStatus{Input: string(b)})
+	if g == nil || g.Role != "" || g.Playbook != "playbook/restarts" || g.Model != "sonnet" || g.Prompt != in.Prompt || g.Uses[0] != "kube" {
+		t.Fatalf("given %+v", g)
+	}
+	in.Prompt = "x\nYour role: sre (version 3). The overseer wrote how\n"
+	b, _ = json.Marshal(in)
+	if g = givenOf(dbos.WorkflowStatus{Input: string(b)}); g.Role != "sre" || g.RoleVersion != 3 {
+		t.Fatalf("given %+v", g)
+	}
+	in = flow.StepIn{Task: "ik1.mayor.1", Kind: "mayor", Profile: "mayor", Prompt: "--- playbook ---\nplaybook/restarts: Restarts\n--- end of playbook ---\n" +
+		"The overseer's instructions for you, the Mayor (version 2). They come before"}
+	b, _ = json.Marshal(in)
+	if g = givenOf(dbos.WorkflowStatus{Input: string(b)}); g.Role != "mayor" || g.RoleVersion != 2 || g.Playbook != "playbook/restarts" {
+		t.Fatalf("given %+v", g)
 	}
 }

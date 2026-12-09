@@ -167,7 +167,8 @@ func (s *Server) townLine(ctx context.Context, th client.TownHall) (client.TownL
 		}
 	}
 	err := s.Pool.QueryRow(ctx, `select (select count(*) from town.runners where last_seen_at > now() - interval '60 seconds'),
-		(select coalesce(sum(cost_usd), 0)::float8 from town.usage where at >= date_trunc('day', now(), 'UTC'))`).Scan(&t.Seen, &t.TodayUSD)
+		coalesce(sum(cost_usd), 0)::float8, count(*)::int, coalesce(sum(tokens_in + tokens_out), 0)::bigint
+		from town.usage where at >= date_trunc('day', now(), 'UTC')`).Scan(&t.Seen, &t.TodayUSD, &t.Runs, &t.Tokens)
 	var st client.Stopped
 	if s.Pool.QueryRow(ctx, `select updated_by, updated_at, coalesce((value->>'all')::boolean, false) from town.settings
 		where key = 'stopped'`).Scan(&st.By, &st.Since, &st.All) == nil {
@@ -456,7 +457,7 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 	rows, err := s.Pool.Query(ctx, `select d.name, coalesce((d.header->>'every')::bigint, 0), case when d.state <> 'active' then d.state
 			when w.waiting_on is not null then 'waiting' when coalesce(w.delay_s, 0) > 0 then 'backoff' else 'active' end,
 		w.last_run_at, coalesce(w.delay_s, 0), coalesce((select short from town.short_ids s where s.kind = 'watch' and s.ref = d.name), ''),
-		coalesce(w.waiting_on, '')
+		coalesce(w.waiting_on, ''), coalesce(w.failures, 0)
 		from town.defs d left join town.watch_state w on w.name = d.name where d.kind = 'watch' and d.state in ('active', 'paused')
 		order by d.state, d.name limit 50`)
 	d.Next = []client.NextRun{}
@@ -466,7 +467,7 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 			x := client.NextRun{Kind: "watch"}
 			var every time.Duration
 			var delay int
-			if err = rows.Scan(&x.Name, &every, &x.State, &x.Last, &delay, &x.Short, &x.WaitingOn); err != nil {
+			if err = rows.Scan(&x.Name, &every, &x.State, &x.Last, &delay, &x.Short, &x.WaitingOn, &x.Failures); err != nil {
 				break
 			}
 			x.EveryMin, x.At = int(every/time.Minute), flow.NextTick(every, now)
@@ -480,6 +481,11 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 		rows.Close()
 		if err == nil {
 			err = rows.Err()
+		}
+		for i := range d.Next {
+			if d.Next[i].State == "paused" {
+				d.Next[i].Paused = s.paused(ctx, "watch", d.Next[i].Name)
+			}
 		}
 		sort.SliceStable(d.Next, func(i, j int) bool { // active first, each by its next tick
 			if (d.Next[i].State == "paused") != (d.Next[j].State == "paused") {

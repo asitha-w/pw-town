@@ -2,6 +2,7 @@ package client
 
 import (
 	"cmp"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -32,11 +33,36 @@ type TownLine struct {
 	Stopped  bool     `json:"stopped"`
 	Seen     int      `json:"runners_seen"`
 	Runners  int      `json:"runners_configured"`
-	TodayUSD float64  `json:"today_usd"`
-	LimitUSD float64  `json:"limit_usd"`
+	TodayUSD float64  `json:"today_usd"`      // the cost the runs of today (UTC) reported: an estimate at API prices
+	LimitUSD float64  `json:"limit_usd"`      // limits.town_day_usd
+	Runs     int      `json:"runs_today"`     // agent runs that reported their use today
+	Tokens   int64    `json:"tokens_today"`   // their tokens, in and out
 	NeedYou  int      `json:"need_you"`       // attention rows that are blocked or broken
 	Threads  int      `json:"threads_live"`   // the live Threads that are not standing
 	Stop     *Stopped `json:"stop,omitempty"` // the kill switch, while it is on
+}
+
+// NoDayLimitUSD: a day limit at or over it stops nothing one engineer's town would spend, so the
+// spend line does not print it (town.yaml cannot leave limits.town_day_usd unset).
+const NoDayLimitUSD = 1000
+
+// Spend is today's use as the header, pw now and pw status say it, only what the runs reported:
+// the cost against the limit when they reported a cost, runs and tokens when they reported none.
+func (t TownLine) Spend() string {
+	switch {
+	case t.Runs == 0:
+		return "no agent run today"
+	case t.TodayUSD <= 0:
+		return fmt.Sprintf("%d agent runs, %d tokens today, no cost reported", t.Runs, t.Tokens)
+	}
+	usd := fmt.Sprintf("$%.2f", t.TodayUSD)
+	if t.TodayUSD < 0.01 { // a few small-model runs: a cent would print as $0.00
+		usd = fmt.Sprintf("$%.4f", t.TodayUSD)
+	}
+	if t.LimitUSD > 0 && t.LimitUSD < NoDayLimitUSD {
+		usd += fmt.Sprintf(" of $%.2f", t.LimitUSD)
+	}
+	return fmt.Sprintf("%s today (%d agent runs)", usd, t.Runs)
 }
 
 // Attention is one row of Needs you, Problems or Notes.
@@ -164,8 +190,17 @@ type NextRun struct {
 	Last      *time.Time `json:"last,omitempty"`       // the last run; nil before the first
 	Short     string     `json:"short"`                // W<n>, the watch's short id
 	WaitingOn string     `json:"waiting_on,omitempty"` // state waiting: the connection it could not reach
+	Failures  int        `json:"failures,omitempty"`   // state backoff: the runs that failed in a row
+	Paused    *Paused    `json:"paused,omitempty"`     // state paused: who paused it, when, why, as recorded
 	LateMs    *int64     `json:"late_ms,omitempty"`
 	Controls  []Control  `json:"controls,omitempty"`
+}
+
+// Paused is the record of a pause (pw watch|job pause, which only your session may send): when,
+// and the reason given, if any.
+type Paused struct {
+	At   time.Time `json:"at"`
+	Note string    `json:"note,omitempty"`
 }
 
 // ShortID is GET /v1/short/{id}: what a short id (A12, R7, W3, I4) stands for. Ref is the task id,
@@ -264,6 +299,7 @@ type Trace struct {
 	Rows  []TraceRow `json:"rows"`
 	Old   bool       `json:"old,omitempty"`
 	Older int        `json:"older,omitempty"` // the Thread's workflows older than the newest shown, not read
+	Kept  int        `json:"kept_days"`       // limits.history_days: how long DBOS keeps a finished run, its input with it
 }
 
 // TraceRow is one workflow of a trace. Waiting says what a workflow that has not ended waits on;
@@ -281,6 +317,23 @@ type TraceRow struct {
 	FiresAt  *time.Time  `json:"fires_at,omitempty"`
 	Controls []Control   `json:"controls,omitempty"` // the commands that steer it now
 	Units    []TraceUnit `json:"units,omitempty"`
+	Given    *Given      `json:"given,omitempty"` // an agent run: what it started with
+}
+
+// Given is what one agent run started with, read from its agent workflow's recorded input (never
+// rebuilt). Role, its version and the playbook are the ones its prompt names; the prompt is as sent.
+type Given struct {
+	Task        string   `json:"task"`
+	Kind        string   `json:"kind"` // mayor | worker | theme
+	Profile     string   `json:"profile"`
+	Model       string   `json:"model"`
+	MaxTurns    int      `json:"max_turns"`
+	MaxUSD      float64  `json:"max_usd"`
+	Role        string   `json:"role,omitempty"`
+	RoleVersion int      `json:"role_version,omitempty"`
+	Playbook    string   `json:"playbook,omitempty"`
+	Uses        []string `json:"uses,omitempty"`
+	Prompt      string   `json:"prompt"`
 }
 
 // TraceUnit is one unit run of a workflow (its town.telemetry record) and the recorded steps it

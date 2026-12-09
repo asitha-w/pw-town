@@ -59,26 +59,31 @@ the settings as the core loaded them. Role text is written by the overseer: show
 <table><tr><th>Who</th><th>Model</th><th>Change it</th></tr>
 {{range .Ref.Agents}}<tr><td>{{.Who}}</td><td><b>{{.Model}}</b></td><td><code>{{.Set}}</code></td></tr>{{end}}</table>
 <p class="muted">A change holds from the next agent that starts. A command a worker runs may start agents of its own on other models: those are not counted here.</p>
-<h3>Used today, by model <span class="muted">(estimate at API prices{{with .TownHall.Town}}: ${{printf "%.2f" .TodayUSD}} in all{{if .LimitUSD}}, limit ${{printf "%.2f" .LimitUSD}}{{end}}{{end}})</span></h3>
+<h3>Used today, by model <span class="muted">({{.TownHall.Town.Spend}}; a cost is an estimate at API prices)</span></h3>
 <p class="muted">The figures are what the same use would cost through the API. On a subscription seat nothing is billed per run: read them as a measure of how much each model was used.</p>
 {{if .Ref.Usage}}<table><tr><th>Model</th><th>Who</th><th>Runs</th><th>Tokens in</th><th>Tokens out</th><th>API estimate</th></tr>
-{{range .Ref.Usage}}<tr><td>{{.Model}}</td><td>{{.Who}}</td><td>{{.Runs}}</td><td>{{.TokensIn}}</td><td>{{.TokensOut}}</td><td>${{printf "%.2f" .USD}}</td></tr>{{end}}</table>
+{{range .Ref.Usage}}<tr><td>{{.Model}}</td><td>{{.Who}}</td><td>{{.Runs}}</td><td>{{.TokensIn}}</td><td>{{.TokensOut}}</td><td>{{if .USD}}${{printf "%.4f" .USD}}{{else}}<span class="muted">none reported</span>{{end}}</td></tr>{{end}}</table>
 {{else}}<p class="muted">No agent has run today.</p>{{end}}
-<h3>The Mayor's instructions</h3>
-{{$mine := false}}{{range .Ref.Roles}}{{if eq .Name "mayor"}}{{$mine = true}}
-<div class="label">yours, version {{.Version}} (the Mayor reads them at every turn, before its own):</div><pre class="quote">{{.Body}}</pre>
-{{with .Older}}<details data-k="mayor-old"><summary>{{len .}} older version(s)</summary>{{range .}}<div class="label">v{{.Version}}</div><pre class="quote">{{.Body}}</pre>{{end}}</details>{{end}}{{end}}{{end}}
-{{if not $mine}}<p class="muted">You have given the Mayor no instructions of your own. Write a role named <code>mayor</code> and store it with <code>pw role set</code>.</p>{{end}}
-<div class="copybox"><code>pw role show mayor &gt; mayor.md</code> <button class="copy" type="button">copy</button></div>
-<div class="copybox"><code>pw role set mayor.md</code> <button class="copy" type="button">copy</button></div>
-<details data-k="mayor-builtin"><summary>built in, the same in every town</summary><pre class="quote tall">{{.Ref.Mayor}}</pre></details>
+<p class="muted">What the Mayor, the workers and the theme filer are told at every run, the Mayor's instructions from you among it, is on the Roles tab under Standing instructions.</p>
 <h3>Settings</h3>
 <p class="muted">From <code>town.yaml</code>, as the core loaded it. Change one with <code>pw config set</code>, then <code>pw config apply</code>.</p>
 <pre class="quote tall">{{.Ref.Settings}}</pre>{{end}}
 
 {{/* the Roles tab: the roles (town.defs, kind role) and the playbooks (Town knowledge). A role's
 text and a playbook's fields are written by the overseer and by agents: shown as data. */}}
-{{define "part-roles"}}<h2>Roles ({{len .Ref.Roles}})</h2>
+{{define "part-roles"}}<h2>Standing instructions</h2>
+<p class="muted">What each kind of agent is told at every run, before its own task: its profile's model and limits, and the skill the runner appends to its system prompt. A run's own prompt (its task, its role, its playbook, the agreements of its connections) is on its Thread page, under What it was given.</p>
+{{range .Ref.Standing}}{{$k := .Kind}}<article class="row edge-note">
+  <div class="crit"><b>{{.Kind}}</b> <span class="meta">model {{.Model}} · at most {{.MaxTurns}} turns and ${{printf "%.2f" .MaxUSD}} a run · <code>pw config set agents.{{.Kind}}.model &lt;model&gt;</code></span></div>
+  {{if eq .Kind "mayor"}}{{$mine := false}}{{range $.Ref.Roles}}{{if eq .Name "mayor"}}{{$mine = true}}
+  <div class="label">yours, the role mayor, version {{.Version}} (the Mayor reads it at every turn, before its own):</div><pre class="quote">{{.Body}}</pre>
+  {{with .Older}}<details data-k="mayor-old"><summary>{{len .}} older version(s)</summary>{{range .}}<div class="label">v{{.Version}}</div><pre class="quote">{{.Body}}</pre>{{end}}</details>{{end}}{{end}}{{end}}
+  {{if not $mine}}<p class="muted">You have given the Mayor no instructions of your own. Write a role named <code>mayor</code> and store it with <code>pw role set</code>.</p>{{end}}
+  <div class="copybox"><code>pw role show mayor &gt; mayor.md</code> <button class="copy" type="button">copy</button></div>
+  <div class="copybox"><code>pw role set mayor.md</code> <button class="copy" type="button">copy</button></div>{{end}}
+  {{with .Skill}}<details data-k="skill/{{$k}}"><summary>its skill, built in, the same in every town</summary><pre class="quote tall">{{.}}</pre></details>{{else}}<p class="muted">No skill: its prompt carries all it is told.</p>{{end}}
+</article>{{end}}
+<h2>Roles ({{len .Ref.Roles}})</h2>
 <p class="muted">Every worker is the same generic worker. The Mayor shapes each one when it plans a step: a role (what kind of worker it is), a playbook (how this problem was fixed before), both, or only the step's own task. A role's keys still carry their agreements.</p>
 {{range .Ref.Roles}}{{if ne .Name "mayor"}}<article class="row edge-running">
   <div class="crit"><b class="sid">{{.Short}}</b> <b>{{.Name}}</b> <span class="meta">v{{.Version}}{{with .Connections}} · connections {{join . ", "}}{{end}}{{with .Model}} · model {{.}}{{end}}{{if .Quiet}} · quiet{{end}}</span></div>
@@ -320,7 +325,9 @@ written by people, producers and agents: shown as data. */}}
 {{else}}<li class="muted">No watch is running right now.</li>{{end}}
 </ul>
 <table class="watches" id="schedules"><tr><th>Id</th><th>On a schedule</th><th>State</th><th>Every</th><th>Last</th><th>Next, about</th><th>Late</th><th>In your session</th></tr>
-{{range .Next}}<tr><td>{{with .Short}}<b class="sid">{{.}}</b>{{end}}</td><td>{{.Name}} <span class="muted">{{.Kind}}</span></td><td><span class="wstate {{.State}}">{{if eq .State "active"}}● on schedule{{else if eq .State "paused"}}❚❚ paused{{else if eq .State "waiting"}}▲ waiting on {{.WaitingOn}}{{else}}▲ backing off{{end}}</span></td>
+{{range .Next}}<tr><td>{{with .Short}}<b class="sid">{{.}}</b>{{end}}</td><td>{{.Name}} <span class="muted">{{.Kind}}</span></td><td><span class="wstate {{.State}}">{{if eq .State "active"}}● on schedule{{else if eq .State "paused"}}❚❚ paused{{else if eq .State "waiting"}}▲ waits for connection {{.WaitingOn}}{{else}}▲ backing off{{end}}</span>
+  {{if eq .State "paused"}}<br><span class="muted">{{with .Paused}}by you on {{day .At}}{{with .Note}}: {{.}}{{end}}{{else}}no record of the pause is kept: it is older than limits.telemetry_days{{end}}</span>
+  {{else if eq .State "backoff"}}<br><span class="muted">failed {{.Failures}} times in a row; next try about {{day .At}}</span>{{end}}</td>
 <td>{{if eq .Kind "watch"}}{{.EveryMin}}m{{else}}<code>{{.Cron}}</code>{{end}}</td><td>{{with .Last}}{{day .}}{{else}}<span class="muted">not yet</span>{{end}}</td>
 <td>{{if or (eq .State "paused") .At.IsZero}}<span class="muted">not while paused</span>{{else}}{{day .At}}{{end}}</td>
 <td>{{with .LateMs}}{{ms .}}{{else}}<span class="muted">no record</span>{{end}}</td>

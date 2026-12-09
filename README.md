@@ -114,7 +114,7 @@ takes `--help`.
 | To | Commands |
 |---|---|
 | set up and run | `init`, `skill install`, `secret claude`, `connection add\|login\|list\|check`, `config get\|set\|validate\|diff\|apply\|add-runner`, `up`, `down`, `runner restart`, `doctor`, `stop`, `start`, `clear` |
-| see | `status`, `now`, `view`, `inbox`, `threads`, `thread`, `themes`, `work`, `know`, `id`, `version` |
+| see | `status`, `now`, `view`, `inbox`, `threads`, `thread`, `themes`, `work log\|given\|stop`, `know`, `id`, `version` |
 | work | `ask`, `reply`, `plan`, `answer`, `x`, `role`, `watch`, `job` |
 | run by agents and the town itself | `result`, `question`, `core`, `runner` |
 

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -206,7 +207,7 @@ func (s *Steps) claude(ctx context.Context, task, prompt, model string, maxUSD f
 		res.Model = model
 	}
 	if _, err := core.Do(ctx, "POST", "/v1/tasks/"+task+"/usage", map[string]any{"model": res.Model, "cost_usd": res.Cost,
-		"tokens_in": res.In, "tokens_out": res.Out}, nil); err != nil {
+		"tokens_in": res.In, "tokens_out": res.Out, "tools": prog.toolCounts()}, nil); err != nil {
 		s.Env.Log.Warn("usage", "task", task, "err", err)
 	}
 	s.upload(ctx, task, dir)
@@ -328,12 +329,13 @@ type runResult struct {
 	In, Out              int64
 }
 
-// progress reads claude's stream-json as it is written: tool calls, the last Bash command, and
-// the last result line (the last one is the run's total).
+// progress reads claude's stream-json as it is written: tool calls (and how many of each tool), the
+// last Bash command, and the last result line (the last one is the run's total).
 type progress struct {
 	mu    sync.Mutex
 	buf   []byte
 	turns int
+	tools map[string]int
 	cmd   string
 	res   runResult
 }
@@ -388,6 +390,10 @@ func (p *progress) line(l []byte) {
 		for _, c := range x.Message.Content {
 			if c.Type == "tool_use" {
 				p.turns++
+				if p.tools == nil {
+					p.tools = map[string]int{}
+				}
+				p.tools[c.Name]++
 				if c.Name == "Bash" {
 					p.cmd = runes.Cut(strings.TrimSpace(c.Input.Command), 80, "")
 				}
@@ -405,6 +411,13 @@ func (p *progress) snapshot() map[string]any {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return map[string]any{"turns": p.turns, "cost_usd": p.res.Cost, "last": p.cmd, "at": time.Now().UTC()}
+}
+
+// toolCounts is how many times the run called each tool, by the tool's name.
+func (p *progress) toolCounts() map[string]int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return maps.Clone(p.tools)
 }
 
 func (p *progress) last() runResult {

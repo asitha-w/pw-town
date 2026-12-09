@@ -24,10 +24,11 @@ var maxTrace = 40
 // (on a finding's Thread: the watch's intake, probe and fire), and under each its recorded steps,
 // grouped by the unit whose record spans them. Per load: one ListWorkflows by attribute (the
 // newest maxTrace; one count of the Thread's workflows when there are that many), one per
-// level of ancestors (at most three), one GetWorkflowSteps per workflow, and two queries on the
+// level of ancestors (at most three), one GetWorkflowSteps per workflow, one ListWorkflows with the
+// inputs of its agent runs (what each was given), and two queries on the
 // town's tables (the unit records, the open inbox rows that wait on a person).
 func (s *Server) trace(ctx context.Context, threadID string) (client.Trace, error) {
-	tr := client.Trace{Rows: []client.TraceRow{}}
+	tr := client.Trace{Rows: []client.TraceRow{}, Kept: s.keptDays()}
 	if s.Core == nil || s.Core.F == nil {
 		return tr, nil
 	}
@@ -77,11 +78,18 @@ func (s *Server) trace(ctx context.Context, threadID string) (client.Trace, erro
 		err = s.Pool.QueryRow(ctx, `select exists (select 1 from town.investigations where thread_id = $1)`, threadID).Scan(&tr.Old)
 		return tr, err
 	}
-	ids := make([]string, 0, len(by))
-	for id := range by {
+	ids, agents := make([]string, 0, len(by)), []string{}
+	for id, w := range by {
 		ids = append(ids, id)
+		if w.Name == flow.WfAgent {
+			agents = append(agents, id)
+		}
 	}
 	recs, err := s.unitRecords(ctx, ids)
+	if err != nil {
+		return tr, err
+	}
+	given, err := s.givens(agents) // the agent runs' inputs: their prompts, read only here
 	if err != nil {
 		return tr, err
 	}
@@ -116,7 +124,7 @@ func (s *Server) trace(ctx context.Context, threadID string) (client.Trace, erro
 			if err != nil {
 				return err
 			}
-			row.Depth = depth
+			row.Depth, row.Given = depth, given[w.ID]
 			tr.Rows = append(tr.Rows, row)
 			if err := walk(w.ID, depth+1); err != nil {
 				return err
