@@ -41,7 +41,7 @@ p { margin: 0 0 12px; }
 .moss { color: var(--moss); } .falu { color: var(--falu); } .mustard { color: var(--mustard); }
 .kicker { font: 600 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 18px; }
 
-/* control: the layers that hold an investigation */
+/* control: the layers that hold a Work */
 .ctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
 .ctl article { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--mustard); border-radius: 12px; padding: 22px 24px; }
 .ctl .k { font: 600 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mustard); display: block; margin-bottom: 12px; }
@@ -338,7 +338,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <p class="lead">Five steps. You show up when it asks, and at the end.</p>
     <ol class="story">
       <li style="--c:var(--moss)"><b>Something looks off</b><em class="cost">$0</em><span>A watch notices, or you ask.</span></li>
-      <li style="--c:var(--moss)"><b>A Thread opens</b><em class="cost">$0</em><span>One thing to look at.</span></li>
+      <li style="--c:var(--moss)"><b>A Work starts</b><em class="cost">$0</em><span>One thing to look at.</span></li>
       <li style="--c:var(--falu)"><b>The Mayor makes a plan</b><em class="cost">paid · capped</em><span>Or reuses a playbook.</span></li>
       <li style="--c:var(--falu)"><b>Workers check things</b><em class="cost">paid · capped</em><span>Read-only, by default.</span></li>
       <li style="--c:var(--mustard)"><b>You get the answer and decide</b><em class="cost">your call</em><span>In your inbox.</span></li>
@@ -348,16 +348,16 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
          <span class="f">schedule → probe → script</span>  <span class="m">│ watch.py │</span>                          <span class="y">│  pw ask  │</span>
                                     <span class="m">└─────┬────┘</span>                          <span class="y">└─────┬────┘</span>
                                           └── finding, $0 ───┬── your question ─┘
-                                                             ▼ <span class="f">intake</span> <span class="r">◀── the later look ─────────────────────────┐</span>
+                                                             ▼ <span class="f">work</span>   <span class="r">◀── the later look ─────────────────────────┐</span>
                                                        <span class="m">┌──────────┐</span>                                               <span class="r">│</span>
-                                                       <span class="m">│   Thread   │</span>  <span class="m">2 a Thread opens</span>            a durable wait of  <span class="r">│</span>
+                                                       <span class="m">│   Work   │</span>  <span class="m">2 a Work starts</span>           a durable wait of  <span class="r">│</span>
                                                        <span class="m">└─────┬────┘</span>                          a minute to a week,  <span class="r">│</span>
                                                              ▼ goal                           $0 while it waits;  <span class="r">│</span>
                                                        <span class="r">┌──────────┐</span>                      restart? still waiting.  <span class="r">│</span>
-                                               <span class="f">work</span>    <span class="r">│  Mayor   │</span>  <span class="r">3 the Mayor plans</span>        Then a new look on  <span class="r">│</span>
-                                                       <span class="r">└─────┬────┘</span>                          the same Thread, with  <span class="r">│</span>
-                                                             │ plan, or a playbook          only the connections  <span class="r">│</span>
-                                              ┌──────────────┼──────────────┐                the first one used,  <span class="r">│</span>
+                                               <span class="f">work</span>    <span class="r">│  Mayor   │</span>  <span class="r">3 the Mayor plans</span>            Then the Mayor  <span class="r">│</span>
+                                                       <span class="r">└─────┬────┘</span>                          judges the same Work <span class="r">│</span>
+                                                             │ plan, or a playbook           again, with what it  <span class="r">│</span>
+                                              ┌──────────────┼──────────────┐                    learned so far,  <span class="r">│</span>
                                               ▼              ▼              ▼                  inside its limits  <span class="r">│</span>
                                          <span class="r">┌────────┐     ┌────────┐     ┌────────┐</span>  <span class="f">agent</span>                          <span class="r">│</span>
                       <span class="y">┌─ your reply ───▶ </span><span class="r">│ worker │     │ worker │     │ worker │</span> ◀─┐  <span class="r">4 workers check</span>            <span class="r">│</span>
@@ -371,7 +371,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   <span class="y">│</span> restart? still waiting <span class="y">│</span>                                <span class="y">▼</span> goal achieved
   <span class="y">└────────────────────────┘</span>                      <span class="y">┌──────────────────┐</span>
                                                   <span class="y">│ answer, in inbox │</span> ──▶ <span class="y">[ you decide ]</span>  <span class="y">5</span>
-                                                  <span class="y">└──────────────────┘</span>     close the Thread, or
+                                                  <span class="y">└──────────────────┘</span>     end the Work, or    
                                                                            ask for another look</span></pre>
     <div class="duo">
       <div>
@@ -489,7 +489,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
       </article>
       <article class="feat has-art" style="--c:var(--moss)">
         <div><span class="n">6</span><h3>DBOS, the town clerk</h3><p>Every step goes in the ledger the moment it finishes. After a restart the town reads it and carries on.</p></div>
-<pre class="art">  investigation  <span class="f">workflow work, kept in Postgres</span>
+<pre class="art">  a Work         <span class="f">workflow work, kept in Postgres</span>
   ─────────────────────────────────────────
   <span class="m">✓</span> <span class="r">Mayor plans</span>            <span class="m">recorded</span>
   <span class="m">✓</span> <span class="r">worker step 1</span>          <span class="m">recorded</span>
@@ -517,7 +517,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <span class="k">Custom roles</span>
         <h3>A kind of worker, in your words</h3>
         <p>A role is a file: what the worker does, the connections it brings, the model it runs on. The Mayor picks one for each step. Every change is a new version.</p>
-        <pre class="art">  <span class="f">$ pw role set db-reader.md</span>
+        <pre class="art">  <span class="f">$ pw define db-reader.md</span>
   ┌────────────────────────────────────────┐
   │ <span class="r"># pw-role:</span> <span class="f">db-reader</span>                   │
   │ <span class="r"># about:</span> Reads the orders database.    │
@@ -561,14 +561,14 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <section id="control">
   <div class="wrap">
     <h2>You hold the controls</h2>
-    <p class="quote-big ctl-quote">An investigation reaches <span>only what you connected</span>, does <span>only what you agreed</span>, and stops <span>when you say</span>.</p>
+    <p class="quote-big ctl-quote">A Work reaches <span>only what you connected</span>, does <span>only what you agreed</span>, and stops <span>when you say</span>.</p>
     <div class="ctl">
       <article><span class="k">Reach</span><h3>Connections are the only way in</h3><p>One tool, one login, one target. Only you add them.</p></article>
       <article><span class="k">Rules</span><h3>An agreement in your words</h3><p>"Open pull requests, never merge." It goes into the worker's brief word for word.</p></article>
       <article><span class="k">Hard stops</span><h3>A never list, held by a hook</h3><p>A command it names is not run, and is recorded as refused.</p></article>
       <article><span class="k">Approval</span><h3>Nothing is scheduled unasked</h3><p>You approve each watch and job. The Mayor runs nothing against your systems.</p></article>
-      <article><span class="k">Limits</span><h3>Money, rounds and time are capped</h3><p>Per run, per investigation and per day. Out of rounds, it answers or asks you.</p></article>
-      <article><span class="k">Record and stop</span><h3>Every command kept, one switch</h3><p><code>pw work stop</code> ends one investigation; <code>pw stop</code> halts every agent.</p></article>
+      <article><span class="k">Limits</span><h3>Money, rounds and time are capped</h3><p>Per run, per Work and per day. Out of rounds, it answers or asks you.</p></article>
+      <article><span class="k">Record and stop</span><h3>Every command kept, one switch</h3><p><code>pw end</code> ends one Work; <code>pw stop</code> halts every agent.</p></article>
     </div>
     <p class="ctl-note"><b>Said plainly:</b> an agreement is a promise. The hard limit is the login, so give each connection the weakest one that does the job.</p>
   </div>
@@ -582,23 +582,22 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <p class="quote-big"><span>DBOS owns execution.</span> The town owns the record.</p>
         <p class="lead" style="margin-bottom:28px">Durable workflows on Postgres.</p>
         <ul class="costs">
-          <li><span>An investigation</span><b>resumes at the same move</b></li>
+          <li><span>A Work</span><b>resumes at the same move</b></li>
           <li><span>A finished step</span><b>never paid for twice</b></li>
           <li><span>A step cut off mid-run</span><b>reruns once, at most</b></li>
-          <li><span>A failed run, reinvestigated</span><b>goes on from the failed step</b></li>
+          <li><span>A Work sent back</span><b>starts from what it learned</b></li>
           <li><span>A later look</span><b>waits through a restart, fires once</b></li>
         </ul>
       </div>
-      <table aria-label="The eight workflows">
+      <table aria-label="The seven workflows">
         <tbody>
           <tr><td class="wf">schedule</td><td class="d">Time to run a watch or a job</td></tr>
-          <tr><td class="wf">probe</td><td class="d">One check: a watch's script, its findings to intake</td></tr>
+          <tr><td class="wf">probe</td><td class="d">One check: a watch's script, its findings into Works</td></tr>
           <tr><td class="wf">script</td><td class="d">Run the script on a runner, return its output</td></tr>
-          <tr><td class="wf">intake</td><td class="d">The one front door: open or clear Threads, start work</td></tr>
-          <tr class="hl"><td class="wf">work</td><td class="d">Carry out the Mayor's plan</td></tr>
+          <tr class="hl"><td class="wf">work</td><td class="d">A Work from start to finish: knowledge, the Mayor's plan, runs, waits, what it learned</td></tr>
           <tr><td class="wf">agent</td><td class="d">One Claude run</td></tr>
           <tr><td class="wf">upkeep</td><td class="d">Prune old history and total old records, daily</td></tr>
-          <tr><td class="wf">theme</td><td class="d">File new threads under themes, with a small model</td></tr>
+          <tr><td class="wf">proposal</td><td class="d">A proposed watch or job waits for your approval</td></tr>
         </tbody>
       </table>
     </div>
@@ -617,12 +616,12 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
           <div class="th-brand"><span class="mark"></span>pw-town <small>acme-town</small></div>
           <div class="th-status">
             <div class="s"><span class="dot"></span>running</div>
-            <div class="m">runners 2/2 · 3 need you · 12 open Threads</div>
+            <div class="m">runners 2/2 · 3 need you · 12 Works live</div>
           </div>
           <div class="th-nav">
-            <div class="ng"><div class="nl">Runtime</div><span class="on">Inbox <em>3</em></span><span>Activity</span><span>Threads</span><span>Trends</span></div>
+            <div class="ng"><div class="nl">Runtime</div><span class="on">Inbox <em>3</em></span><span>Activity</span><span>Finished</span><span>Trends</span></div>
             <div class="ng ng-gap"><div class="nl">Context</div><span>Knowledge</span><span>Playbooks</span><span>Roles</span></div>
-            <div class="ng ng-gap"><div class="nl">Configuration</div><span>Connections</span><span>Health</span><span>Config</span><span>Documentation</span></div>
+            <div class="ng ng-gap"><div class="nl">Configuration</div><span>Definitions</span><span>Connections</span><span>Health</span><span>Config</span><span>Documentation</span></div>
           </div>
         </div>
         <div class="th-main">
@@ -630,9 +629,9 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
             <div class="th-card">
               <h4>Inbox (3)</h4>
               <h5>Decide <span>(3) · newest first</span></h5>
-              <div class="rq"><div class="k">direction<span>12m</span></div><div class="t">Direction: worker ikkjqvc.A.1 asks a question</div><code>pw reply direction-shop-api-restarts "&lt;text&gt;"</code></div>
-              <div class="rq"><div class="k">approval<span>41m</span></div><div class="t">Approval: watch gh-old</div><code>pw watch approve gh-old</code></div>
-              <div class="rq"><div class="k">merge<span>1h05m</span></div><div class="t">Merge: watch my-prs has a pull request for you</div><code>pw inbox done merge-shop-12</code></div>
+              <div class="rq"><div class="k">item-7<span>12m</span></div><div class="t">work-31: which namespace runs the shop's API?</div><code>pw reply item-7 "&lt;your words&gt;"</code></div>
+              <div class="rq"><div class="k">item-6<span>41m</span></div><div class="t">Approve the watch gh-old?</div><code>pw reply item-6 approve</code></div>
+              <div class="rq"><div class="k">item-5<span>1h05m</span></div><div class="t">work-28: Merge: watch my-prs has a pull request for you</div><code>pw reply item-5 done</code></div>
             </div>
             <div class="th-card">
               <h4>Activity</h4>
@@ -643,7 +642,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
                 <tr><td>watch-6</td><td>shop-crashloops</td><td class="st run">running</td></tr>
                 <tr><td>watch-8</td><td>shop-pods-pending</td><td class="st next">next 14:20 UTC</td></tr>
                 <tr><td>watch-12</td><td>critical-alerts</td><td class="st next">next 16:00 UTC</td></tr>
-                <tr><td>watch-10</td><td>argocd-drift</td><td class="st next">every 360m</td></tr>
+                <tr><td>watch-10</td><td>argocd-drift</td><td class="st next">every 6h</td></tr>
               </table>
             </div>
           </div>
@@ -652,23 +651,22 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     </figure>
     <p class="caption"><b>The town's page.</b> What needs you, then what runs now.</p>
 
-    <figure class="shot term" aria-label="A Thread's run trace, recreated">
-      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · Thread th-shop-12</span></div>
-<pre><span class="b">Run trace</span> <span class="mu">(what DBOS ran for this Thread and what led to it, oldest first)</span>
+    <figure class="shot term" aria-label="A Work's runs, recreated">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · work-31</span></div>
+<pre><span class="b">Runs</span> <span class="mu">(what DBOS ran for this Work and what led to it, oldest first)</span>
 
 <span class="b">schedule</span> · <span class="mu">success</span> · 14:00:00 · 100ms
 <span class="b">probe</span>    · <span class="mu">success</span> · 14:00:00 · 8.2s
 <span class="b">script</span>   · <span class="mu">success</span> · 14:00:00 · 7.9s
-<span class="b">intake</span>   · <span class="mu">success</span> · 14:00:08 · 100ms
-<span class="b">work</span>     · <span class="mu">success</span> · 14:00:08 · 6m12.4s
+<span class="b">work</span>     · <span class="mu">pending</span> · 14:00:08 · 6m12.4s
 <span class="b">agent</span>    · <span class="mu">success</span> · 14:00:09 · 38.2s
 <span class="b">agent</span>    · <span class="mu">success</span> · 14:00:50 · 4m2.3s
 <span class="b">agent</span>    · <span class="mu">success</span> · 14:05:50 · 29.6s
-<span class="b">intake</span>   · <span class="dg">delayed</span> · 14:06:20 · 0s · waiting on its time · fires 2026-12-06 20:06
-         <span class="mu">To stop it, in your session:</span> <span class="p">pw work stop ik7q2m9</span></pre>
+<span class="b">work</span>     · <span class="dg">sleeps</span>  · 14:06:20 · the Mayor judges it again 2026-12-06 20:06
+         <span class="mu">To end it, in your session:</span> <span class="p">pw end work-31</span></pre>
     </figure>
-    <p class="caption"><b>The run trace</b> on every Thread: what ran, how long, and what it waits on. Here the Mayor looks again in six hours.</p>
-    <p class="caption"><b>Steering.</b> Each row carries its command: <code>pw work stop</code>, <code>pw thread reinvestigate</code>, <code>pw watch fire|pause|resume</code>.</p>
+    <p class="caption"><b>The runs</b> of every Work: what ran, how long, and what it waits on. Here the Mayor looks again in six hours.</p>
+    <p class="caption"><b>Steering.</b> Each row carries its command: <code>pw end work-31</code>, <code>pw again work-31 "…"</code>, <code>pw fire watch-6</code>, <code>pw pause watch-6</code>.</p>
 
     <figure class="shot" aria-label="Trends tab, recreated">
       <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · Trends</span></div>
@@ -681,7 +679,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <svg viewBox="0 0 1040 300" role="img" aria-label="Stacked bars: cost by role for each of the last 14 days; four days with no spend"><line x1="56" x2="1026" y1="270.0" y2="270.0" stroke="#474b4f"/><text x="48" y="274.0" text-anchor="end">$0.00</text><line x1="56" x2="1026" y1="205.5" y2="205.5" stroke="#262a2d"/><text x="48" y="209.5" text-anchor="end">$2.00</text><line x1="56" x2="1026" y1="141.0" y2="141.0" stroke="#262a2d"/><text x="48" y="145.0" text-anchor="end">$4.00</text><line x1="56" x2="1026" y1="76.5" y2="76.5" stroke="#262a2d"/><text x="48" y="80.5" text-anchor="end">$6.00</text><line x1="56" x2="1026" y1="12.0" y2="12.0" stroke="#262a2d"/><text x="48" y="16.0" text-anchor="end">$8.00</text><text x="90.6" y="291" text-anchor="middle">Nov 25</text><path fill="#338ced" d="M78.6 270.0v-41.8q0 0 0 0h24q0 0 0 0v41.8z"/><path fill="#e76624" d="M78.6 226.2v-53.5q0 0 0 0h24q0 0 0 0v53.5z"/><path fill="#00a888" d="M78.6 170.7v-33.8q0 0 0 0h24q0 0 0 0v33.8z"/><path fill="#d28e05" d="M78.6 134.9v-9.5q0 -4 4 -4h16q4 0 4 4v9.5z"/><text x="159.9" y="291" text-anchor="middle">Nov 26</text><path fill="#338ced" d="M147.9 270.0v-45.2q0 0 0 0h24q0 0 0 0v45.2z"/><path fill="#e76624" d="M147.9 222.8v-55.2q0 0 0 0h24q0 0 0 0v55.2z"/><path fill="#00a888" d="M147.9 165.5v-5.1q0 0 0 0h24q0 0 0 0v5.1z"/><path fill="#d28e05" d="M147.9 158.4v-10.9q0 -4 4 -4h16q4 0 4 4v10.9z"/><text x="229.2" y="291" text-anchor="middle">Nov 27</text><path fill="#338ced" d="M217.2 270.0v-52.7q0 0 0 0h24q0 0 0 0v52.7z"/><path fill="#e76624" d="M217.2 215.3v-68.5q0 0 0 0h24q0 0 0 0v68.5z"/><path fill="#d28e05" d="M217.2 144.8v-4.8q0 -4 4 -4h16q4 0 4 4v4.8z"/><text x="298.5" y="291" text-anchor="middle">Nov 28</text><text x="367.8" y="291" text-anchor="middle">Nov 29</text><text x="437.1" y="291" text-anchor="middle">Nov 30</text><path fill="#338ced" d="M425.1 270.0v-19.7q0 0 0 0h24q0 0 0 0v19.7z"/><path fill="#e76624" d="M425.1 248.3v-69.6q0 0 0 0h24q0 0 0 0v69.6z"/><path fill="#00a888" d="M425.1 176.7v-22.8q0 -4 4 -4h16q4 0 4 4v22.8z"/><text x="506.4" y="291" text-anchor="middle">Dec 1</text><path fill="#338ced" d="M494.4 270.0v-72.2q0 0 0 0h24q0 0 0 0v72.2z"/><path fill="#e76624" d="M494.4 195.8v-91.5q0 0 0 0h24q0 0 0 0v91.5z"/><path fill="#00a888" d="M494.4 102.3v-43.2q0 0 0 0h24q0 0 0 0v43.2z"/><path fill="#d28e05" d="M494.4 57.2v-25.0q0 -4 4 -4h16q4 0 4 4v25.0z"/><text x="575.6" y="291" text-anchor="middle">Dec 2</text><path fill="#338ced" d="M563.6 270.0v-23.8q0 0 0 0h24q0 0 0 0v23.8z"/><path fill="#e76624" d="M563.6 244.2v-18.3q0 0 0 0h24q0 0 0 0v18.3z"/><path fill="#00a888" d="M563.6 223.9v-16.4q0 -4 4 -4h16q4 0 4 4v16.4z"/><text x="644.9" y="291" text-anchor="middle">Dec 3</text><path fill="#338ced" d="M632.9 270.0v-25.8q0 0 0 0h24q0 0 0 0v25.8z"/><path fill="#e76624" d="M632.9 242.2v-33.0q0 0 0 0h24q0 0 0 0v33.0z"/><path fill="#d28e05" d="M632.9 207.3v-9.5q0 -4 4 -4h16q4 0 4 4v9.5z"/><text x="714.2" y="291" text-anchor="middle">Dec 4</text><text x="783.5" y="291" text-anchor="middle">Dec 5</text><text x="852.8" y="291" text-anchor="middle">Dec 6</text><path fill="#338ced" d="M840.8 270.0v-41.1q0 0 0 0h24q0 0 0 0v41.1z"/><path fill="#e76624" d="M840.8 226.9v-71.7q0 0 0 0h24q0 0 0 0v71.7z"/><path fill="#00a888" d="M840.8 153.2v-18.1q0 0 0 0h24q0 0 0 0v18.1z"/><path fill="#d28e05" d="M840.8 133.1v-14.6q0 -4 4 -4h16q4 0 4 4v14.6z"/><text x="922.1" y="291" text-anchor="middle">Dec 7</text><path fill="#338ced" d="M910.1 270.0v-44.7q0 0 0 0h24q0 0 0 0v44.7z"/><path fill="#e76624" d="M910.1 223.3v-60.1q0 0 0 0h24q0 0 0 0v60.1z"/><path fill="#00a888" d="M910.1 161.2v-15.7q0 0 0 0h24q0 0 0 0v15.7z"/><path fill="#d28e05" d="M910.1 143.5v-4.1q0 -4 4 -4h16q4 0 4 4v4.1z"/><text x="991.4" y="291" text-anchor="middle">Dec 8</text><path fill="#338ced" d="M979.4 270.0v-75.3q0 0 0 0h24q0 0 0 0v75.3z"/><path fill="#e76624" d="M979.4 192.7v-81.6q0 0 0 0h24q0 0 0 0v81.6z"/><path fill="#00a888" d="M979.4 109.2v-30.5q0 0 0 0h24q0 0 0 0v30.5z"/><path fill="#d28e05" d="M979.4 76.7v-16.5q0 -4 4 -4h16q4 0 4 4v16.5z"/></svg>
       </div>
     </figure>
-    <p class="caption"><b>Trends.</b> Ten figures, by day or by week: cost, time, and how watches turn into Threads. It reads names, timings and costs, never a prompt or an answer.</p>
+    <p class="caption"><b>Trends.</b> Ten figures, by day or by week: cost, time, and how watches turn into Works. It reads names, timings and costs, never a prompt or an answer.</p>
 
     <figure class="shot term" aria-label="pw doctor output, recreated">
       <div class="chrome"><i></i><i></i><i></i><span class="url">~/acme-town</span></div>
