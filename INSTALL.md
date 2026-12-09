@@ -63,3 +63,24 @@ PW_FROM_SOURCE=1 PW_SRC=~/.cache/pw-town/src sh ~/.cache/pw-town/src/install.sh
 ```
 
 A town keeps its token, its connections and its data through every update.
+
+## Moving knowledge to a new town
+
+A town's knowledge (its types, nodes, entries and edges) moves as one file. From a running town:
+
+```sh
+pw know dump knowledge.sql        # in the old town's folder
+pw know load knowledge.sql        # in the new town's folder
+```
+
+From an older town's database, whose core is down or has no `pw know dump`, the file is pg_dump's
+own: the knowledge schema has not changed, and `pw know load` reads pg_dump's COPY blocks.
+
+```sh
+pg_dump --data-only --schema=knowledge "$OLD_DATABASE_URL" > knowledge.sql
+```
+
+The load is one transaction. It adds the types the new town lacks, every node, the entries whose
+idempotency key the town has not stored, and the edges. A node the new town already has stops the
+load before anything is written; `pw know load --replace knowledge.sql` overwrites it. Embeddings
+are not carried: a loaded node has none, and `pw know find` finds it by its words.

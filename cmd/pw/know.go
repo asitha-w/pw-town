@@ -12,6 +12,6 @@ func newKnow() *cobra.Command {
 	for _, v := range knowVerbs {
 		know.AddCommand(v.command())
 	}
-	know.AddCommand(newKnowImport())
+	know.AddCommand(newKnowImport(), newKnowDump(), newKnowLoad())
 	return know
 }

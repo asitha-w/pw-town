@@ -101,6 +101,8 @@ var routes = []route{
 	{"POST /v1/know/nodes/{id}/entries", []string{Session}, (*Server).knowEntry},
 	{"PUT /v1/know/edges", []string{Session}, (*Server).knowEdge},
 	{"DELETE /v1/know/edges", []string{Session}, (*Server).knowEdge},
+	{"GET /v1/know/dump", []string{Session}, (*Server).knowDump},
+	{"POST /v1/know/load", []string{Session}, (*Server).knowLoad},
 	{"POST /v1/stop", []string{Session}, (*Server).stop},
 	{"POST /v1/start", []string{Session}, (*Server).start},
 	{"POST /v1/clear", []string{Session}, (*Server).clear},

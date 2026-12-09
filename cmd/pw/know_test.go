@@ -255,3 +255,70 @@ func TestKnowFold(t *testing.T) {
 		t.Errorf("the digest's links: %q %v", out, err)
 	}
 }
+
+// A dump loads into a town with only the built-in types: nodes, entries, edges, a runbook (a type
+// of the town's own) and a playbook survive with their counts; an entry's idempotency key still
+// replays; find finds a loaded node; a second load is refused unless --replace.
+func TestKnowDumpLoad(t *testing.T) {
+	ctx := context.Background()
+	src := knowCore(t)
+	for _, args := range [][]string{
+		{"know", "new", "system", "shop", "--title", "the shop namespace"},
+		{"know", "new", "work", "shop-12", "--title", "Checkout retry storm", "--field", "stage=active"},
+		{"know", "link", "work/shop-12", "concerns", "system/shop"},
+		{"know", "decide", "work/shop-12", "cap retries at 3", "--key", "d1"},
+		{"know", "log", "work/shop-12", "line one\ttab\\ and \"quotes\"\nline two"},
+	} {
+		if out, err := pw(t, args...); err != nil {
+			t.Fatalf("pw %v: %q %v", args, out, err)
+		}
+	}
+	for _, q := range []string{
+		`insert into knowledge.types (name, schema) values ('runbook', '{"type": "object"}')`,
+		`insert into knowledge.nodes (id, type, title, updated_by) values ('runbook/restart-shop', 'runbook', 'Restart the shop', 'human')`,
+		`insert into knowledge.nodes (id, type, title, state, updated_by) values ('playbook/slow-shop', 'playbook', 'A slow shop', 'reviewed', 'producer:work')`,
+		`insert into knowledge.edges (src, rel, dst, by) values ('runbook/restart-shop', 'concerns', 'system/shop', 'human')`,
+		`update knowledge.nodes set embedding = array_fill(0.1, array[384])::vector, embedded_at = now() where id = 'system/shop'`,
+	} {
+		if _, err := src.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "knowledge.sql")
+	if out, err := pw(t, "know", "dump", file); err != nil {
+		t.Fatalf("dump: %q %v", out, err)
+	}
+	counts := func(pool *pgxpool.Pool) (c [4]int) {
+		pool.QueryRow(ctx, `select (select count(*) from knowledge.types), (select count(*) from knowledge.nodes), (select count(*) from knowledge.entries),
+			(select count(*) from knowledge.edges)`).Scan(&c[0], &c[1], &c[2], &c[3])
+		return c
+	}
+	want := counts(src)
+
+	dst := knowCore(t)
+	out, err := pw(t, "know", "load", file)
+	if err != nil || counts(dst) != want || !strings.Contains(out, "load: 4 node(s) (0 replaced)") {
+		t.Fatalf("load: %q %v; counts %v, want %v", out, err, counts(dst), want)
+	}
+	var text string
+	var embedded bool
+	dst.QueryRow(ctx, `select text from knowledge.entries where node_id = 'work/shop-12' and section = 'log'`).Scan(&text)
+	dst.QueryRow(ctx, `select embedding is not null or embedded_at is not null from knowledge.nodes where id = 'system/shop'`).Scan(&embedded)
+	if text != "line one\ttab\\ and \"quotes\"\nline two" || embedded {
+		t.Fatalf("log entry %q, embedded %v", text, embedded)
+	}
+	if out, err := pw(t, "know", "decide", "work/shop-12", "cap retries at 3", "--key", "d1"); err != nil || counts(dst) != want {
+		t.Fatalf("a replayed key wrote: %q %v %v", out, err, counts(dst))
+	}
+	for _, q := range []string{"retry storm", "Restart the shop", "slow shop"} {
+		if out, err := pw(t, "know", "find", q); err != nil || !strings.Contains(out, "/") {
+			t.Fatalf("find %q: %q %v", q, out, err)
+		}
+	}
+	if out, err := pw(t, "know", "load", file); err == nil || !strings.Contains(err.Error(), "already has 4 of the file's nodes") {
+		t.Fatalf("a second load: %q %v", out, err)
+	}
+	if out, err := pw(t, "know", "load", "--replace", file); err != nil || counts(dst) != want || !strings.Contains(out, "(4 replaced)") {
+		t.Fatalf("load --replace: %q %v %v", out, err, counts(dst))
+	}
+}

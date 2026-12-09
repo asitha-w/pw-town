@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/know"
@@ -125,5 +127,31 @@ func (s *Server) knowList(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		n, _ := strconv.Atoi(q.Get("limit"))
 		return know.List(ctx, s.Pool, q.Get("type"), q.Get("stage"), n)
+	})
+}
+
+// knowDump is GET /v1/know/dump (pw know dump): the knowledge schema as pg_dump's COPY blocks.
+func (s *Server) knowDump(w http.ResponseWriter, r *http.Request) {
+	var b bytes.Buffer
+	if err := know.Dump(r.Context(), s.Pool, &b); err != nil {
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write(b.Bytes())
+}
+
+// knowLoad is POST /v1/know/load (pw know load): a dump's text, loaded in one transaction.
+func (s *Server) knowLoad(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		File    string `json:"file"`
+		Replace bool   `json:"replace"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<20)).Decode(&in); err != nil {
+		fail(w, http.StatusBadRequest, "body: "+err.Error())
+		return
+	}
+	s.knowDo(w, r, func(ctx context.Context) (any, error) {
+		return know.Load(ctx, s.Pool, strings.NewReader(in.File), in.Replace)
 	})
 }

@@ -262,3 +262,13 @@ type KnowTypeNodes struct {
 	Count int         `json:"count"`
 	Nodes []GraphNode `json:"nodes"`
 }
+
+// KnowLoad is the answer to POST /v1/know/load (pw know load): what the load wrote. Entries whose
+// idempotency key the town had are not counted; Replaced counts the nodes --replace overwrote.
+type KnowLoad struct {
+	Types    int `json:"types"`
+	Nodes    int `json:"nodes"`
+	Entries  int `json:"entries"`
+	Edges    int `json:"edges"`
+	Replaced int `json:"replaced"`
+}
