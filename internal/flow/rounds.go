@@ -245,8 +245,8 @@ func (r *inv) awaitRunners(steps []plan.Step) (bool, error) {
 				}
 			}
 			var missing []string
-			err := r.c.Pool.QueryRow(ctx, `select coalesce(array_agg(q), '{}') from unnest($1::text[]) q where not exists
-				(select 1 from town.runners where q = any(serves) and last_seen_at > now() - interval '60 seconds')`, need).Scan(&missing)
+			err := r.c.Pool.QueryRow(ctx, `select coalesce(array_agg(q), '{}') from unnest($1::text[]) q where not exists (select 1
+				from town.defs r where r.kind = 'runner' and r.doc->'serves' ? q and (r.live->>'seen')::timestamptz > now() - interval '60 seconds')`, need).Scan(&missing)
 			return missing, err
 		}, dbos.WithStepName("runners"))
 		if err != nil || len(missing) == 0 {

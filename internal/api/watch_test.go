@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 
+	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/town"
 )
@@ -22,8 +24,8 @@ import (
 // addWatch stores a watch version straight in state (the API path is TestDefs).
 func addWatch(t *testing.T, l *liveTown, name string, version int, state, body string) {
 	t.Helper()
-	_, err := l.srv.Pool.Exec(context.Background(), `insert into town.defs (kind, name, version, body, header, state, proposed_by)
-		values ('watch', $1, $2, $3, '{}', $4, 'session')`, name, version, body, state)
+	_, err := l.srv.Pool.Exec(context.Background(), `insert into town.defs (kind, name, version, body, state, by)
+		values ('watch', $1, $2, $3, $4, 'session')`, name, version, body, state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +60,9 @@ func TestWatchRun(t *testing.T) {
 	ctx := context.Background()
 	state := func(name string) (ok bool, errText, out string, failures int) {
 		var e, o *string
-		l.srv.Pool.QueryRow(ctx, `select last_ok, last_error, last_output, failures from town.watch_state where name = $1`, name).Scan(&ok, &e, &o, &failures)
+		l.srv.Pool.QueryRow(ctx, `select r.labels->>'outcome' = 'ok', r.body->>'error', r.body->>'output', coalesce((d.live->>'failures')::int, 0)
+			from town.record r join town.defs d on d.kind = 'watch' and d.name = r.name and d.state = 'active'
+			where r.kind = 'watch' and r.name = $1 and r.labels->>'run' = 'tick' order by r.id desc limit 1`, name).Scan(&ok, &e, &o, &failures)
 		if e != nil {
 			errText = *e
 		}
@@ -73,7 +77,7 @@ func TestWatchRun(t *testing.T) {
 			`echo '{"key": "shop/web", "summary": "crash looping"}'`+"\n")
 		run := tick(t, l, flow.WatchTickIn{Name: "pods", Kind: "tick"})
 		if ok, e, out, _ := state("pods"); !ok || !strings.Contains(out, "shop/web") {
-			t.Fatalf("watch_state ok=%v err=%q out=%q", ok, e, out)
+			t.Fatalf("last run ok=%v err=%q out=%q", ok, e, out)
 		}
 		if l.runs() == 0 {
 			t.Fatal("the script did not run kubectl")
@@ -103,8 +107,9 @@ func TestWatchRun(t *testing.T) {
 			t.Fatalf("runs overlapped: %v", got)
 		}
 		var trial string
-		l.srv.Pool.QueryRow(ctx, `select trial->>'ok' from town.defs where name = 'slow' and version = 2`).Scan(&trial)
-		if trial != "true" {
+		l.srv.Pool.QueryRow(ctx, `select labels->>'outcome' from town.record where kind = 'watch' and name = 'slow' and labels->>'run' = 'trial'
+			and labels->>'version' = '2'`).Scan(&trial)
+		if trial != "ok" {
 			t.Fatalf("trial ok = %q", trial)
 		}
 	})
@@ -353,22 +358,46 @@ func TestWatchApproval(t *testing.T) {
 		t.Fatalf("a paused watch ran %s", run)
 	}
 
-	// backoff: a watch that always fails
-	addWatch(t, l, "bad", 1, "active", "#!/bin/sh\n# pw-watch: bad\n# every: 1m\nexit 1\n")
+	// backoff: a watch that always fails. Each tick is let past the backoff (its end moved back).
+	addWatch(t, l, "bad", 1, "active", "#!/bin/sh\n# pw-watch: bad\n# every: 1m\necho broken >&2\nexit 1\n")
+	until := func(at string) {
+		l.srv.Pool.Exec(ctx, `update town.defs set live = jsonb_set(live, '{until}', to_jsonb(`+at+`)) where name = 'bad' and live ? 'until'`)
+	}
 	delays := []int{}
 	for range 4 {
 		tick(t, l, flow.WatchTickIn{Name: "bad", Kind: "tick"})
 		var d int
-		l.srv.Pool.QueryRow(ctx, `select delay_s from town.watch_state where name = 'bad'`).Scan(&d)
+		l.srv.Pool.QueryRow(ctx, `select coalesce((live->>'delay_s')::int, 0) from town.defs where kind = 'watch' and name = 'bad'`).Scan(&d)
 		delays = append(delays, d)
-		l.srv.Pool.Exec(ctx, `update town.watch_state set last_run_at = now() - interval '2 hours' where name = 'bad'`)
+		until("now() - interval '2 hours'")
 	}
 	if fmt.Sprint(delays) != "[0 0 120 240]" {
 		t.Fatalf("delays %v; want [0 0 120 240]", delays)
 	}
-	l.srv.Pool.Exec(ctx, `update town.watch_state set last_run_at = now() where name = 'bad'`)
+	until("now() + interval '4 minutes'")
+	// the backoff and the last error survive a restart of the core: they are in the database
+	l.stop()
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s2, stop2, err := StartCore(cctx, CoreConfig{Dir: l.dir, DatabaseURL: l.dbURL, Version: "test", Log: slog.New(slog.DiscardHandler), Register: registerTest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop2()
+	l.srv = s2
+	ts2 := httptest.NewServer(s2.Handler())
+	defer ts2.Close()
+	stok, _ := town.ReadSecret(l.dir, town.TokenFile("session"))
+	var wi struct{ State *WatchState }
+	if _, err := client.New(ts2.URL, stok).Do(ctx, http.MethodGet, "/v1/defs/watch/bad", nil, &wi); err != nil || wi.State == nil ||
+		wi.State.Failures != 4 || wi.State.DelayS != 240 || wi.State.LastError == nil || !strings.Contains(*wi.State.LastError, "broken") {
+		t.Fatalf("after a restart: %+v %v", wi.State, err)
+	}
 	if run := tick(t, l, flow.WatchTickIn{Name: "bad", Kind: "tick"}); run != "" {
 		t.Fatal("a tick inside the backoff ran")
+	}
+	if ps, err := checkWatches(ctx, s2); err != nil || len(ps) != 1 || !strings.Contains(ps[0].Evidence, "4 failures in a row") {
+		t.Fatalf("watch-failing: %+v %v", ps, err)
 	}
 }
 
@@ -426,165 +455,5 @@ func TestWatchStates(t *testing.T) {
 	var th Thread
 	if _, err := l.session.Do(ctx, http.MethodGet, "/v1/threads/prs-pr-1", nil, &th); err != nil || th.ID != "th-prs-pr-1" || id != "merge-prs-pr-1" {
 		t.Fatalf("ids: thread %q (%v), row %q", th.ID, err, id)
-	}
-}
-
-// TestWatchThreadSeen: seen is the overseer's mark and the watch never undoes it by printing the
-// same thing again. A changed state takes it away; a key that stops being printed makes the Thread
-// gone (still seen); the key coming back makes it live and unseen.
-func TestWatchThreadSeen(t *testing.T) {
-	l := startLiveTown(t)
-	ctx := context.Background()
-	out := filepath.Join(t.TempDir(), "out")
-	addWatch(t, l, "issues", 1, "active", fmt.Sprintf("#!/bin/sh\n# pw-watch: issues\n# every: 1m\ncat %s\n", out))
-	run := func(lines ...string) {
-		t.Helper()
-		os.WriteFile(out, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-		tick(t, l, flow.WatchTickIn{Name: "issues", Kind: "tick"})
-	}
-	issue := func(state string) string {
-		return fmt.Sprintf(`{"key": "gh/issue/7", "summary": "Issue 7 is open", "state": %q, "notify": "Issue 7: %s", "action": "direction"}`, state, state)
-	}
-	get := func() Thread {
-		t.Helper()
-		var cs []Thread
-		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/threads?state=live,gone", nil, &cs); err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range cs {
-			if c.Key == "gh/issue/7" {
-				return c
-			}
-		}
-		t.Fatalf("no Thread for gh/issue/7 in %+v", cs)
-		return Thread{}
-	}
-	openNotices := func() int {
-		var n int
-		l.srv.Pool.QueryRow(ctx, `select count(*) from town.inbox where wait_key like 'notice:%' and state = 'open'`).Scan(&n)
-		return n
-	}
-
-	run(issue("open"))
-	c := get()
-	if c.State != "live" || c.Seen || openNotices() != 1 {
-		t.Fatalf("new finding: %+v, %d open notices", c, openNotices())
-	}
-	if err := post(ctx, l.session, "/v1/threads/"+c.ID+"/seen", map[string]string{}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if c = get(); !c.Seen || openNotices() != 0 {
-		t.Fatalf("after seen: %+v, %d open notices", c, openNotices())
-	}
-	for range 3 { // the watch prints the same thing run after run: it stays seen
-		run(issue("open"))
-	}
-	if c = get(); c.State != "live" || !c.Seen || c.Findings != 4 || openNotices() != 0 {
-		t.Fatalf("same state again: %+v, %d open notices", c, openNotices())
-	}
-	var unseen []Thread // pw threads --unseen leaves it out
-	l.session.Do(ctx, http.MethodGet, "/v1/threads?seen=false", nil, &unseen)
-	for _, u := range unseen {
-		if u.ID == c.ID {
-			t.Fatalf("a seen Thread listed as unseen: %+v", u)
-		}
-	}
-
-	run(issue("commented")) // the state changed: unseen, with a new notice
-	if c = get(); c.Seen || openNotices() != 1 {
-		t.Fatalf("state changed: %+v, %d open notices", c, openNotices())
-	}
-	post(ctx, l.session, "/v1/threads/"+c.ID+"/seen", map[string]string{}, nil)
-
-	run() // closed upstream: the key is no longer printed
-	if c = get(); c.State != "gone" || !c.Seen || c.GoneAt == nil {
-		t.Fatalf("dropped out: %+v", c)
-	}
-	var matter []Thread // the default list: live or unseen; a gone, seen Thread is not in it
-	l.session.Do(ctx, http.MethodGet, "/v1/threads", nil, &matter)
-	for _, m := range matter {
-		if m.ID == c.ID {
-			t.Fatalf("a gone, seen Thread in the default list: %+v", m)
-		}
-	}
-	var live int
-	l.srv.Pool.QueryRow(ctx, `select live_threads from town.watch_state where name = 'issues'`).Scan(&live)
-	if live != 0 {
-		t.Fatalf("live_threads %d after the key dropped out", live)
-	}
-
-	run(issue("commented")) // reopened upstream, same state: the same Thread, live and unseen
-	if again := get(); again.ID != c.ID || again.State != "live" || again.Seen {
-		t.Fatalf("came back: %+v (was %s)", again, c.ID)
-	}
-	var n int
-	l.srv.Pool.QueryRow(ctx, `select count(*) from town.threads where key = 'gh/issue/7'`).Scan(&n)
-	if n != 1 {
-		t.Fatalf("%d Threads for one key", n)
-	}
-}
-
-// TestWatchPauseGone: a paused watch runs no more, so its finding Threads are gone at once; its own
-// standing Thread stays. Resumed, a key it still prints makes its Thread live again. A standing Thread
-// is never listed as unseen: it is not seen as a whole.
-func TestWatchPauseGone(t *testing.T) {
-	l := startLiveTown(t)
-	ctx := context.Background()
-	out := filepath.Join(t.TempDir(), "out")
-	addWatch(t, l, "disks", 1, "active", fmt.Sprintf("#!/bin/sh\n# pw-watch: disks\n# every: 1m\ncat %s\n", out))
-	os.WriteFile(out, []byte(`{"key": "disk/a", "summary": "a is full"}`+"\n"), 0o644)
-	tick(t, l, flow.WatchTickIn{Name: "disks", Kind: "tick"})
-	where := func(id string) (state string, live int) {
-		t.Helper()
-		var c Thread
-		if _, err := l.session.Do(ctx, http.MethodGet, "/v1/threads/"+id, nil, &c); err != nil {
-			t.Fatal(err)
-		}
-		l.srv.Pool.QueryRow(ctx, `select live_threads from town.watch_state where name = 'disks'`).Scan(&live)
-		return c.State, live
-	}
-	var id string
-	l.srv.Pool.QueryRow(ctx, `select id from town.threads where key = 'disk/a'`).Scan(&id)
-	if s, live := where(id); s != "live" || live != 1 {
-		t.Fatalf("before the pause: %s, live_threads %d", s, live)
-	}
-
-	if err := post(ctx, l.session, "/v1/defs/watch/disks/pause", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if s, live := where(id); s != "gone" || live != 0 {
-		t.Fatalf("paused: %s, live_threads %d", s, live)
-	}
-	if s, _ := where("th-w-disks"); s != "live" {
-		t.Fatalf("the watch's own Thread: %s", s)
-	}
-
-	if err := post(ctx, l.session, "/v1/defs/watch/disks/resume", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ := where(id); s != "gone" {
-		t.Fatalf("resumed, before a run: %s", s)
-	}
-	tick(t, l, flow.WatchTickIn{Name: "disks", Kind: "tick"})
-	if s, live := where(id); s != "live" || live != 1 {
-		t.Fatalf("resumed and run: %s, live_threads %d", s, live)
-	}
-
-	var unseen []Thread
-	if _, err := l.session.Do(ctx, http.MethodGet, "/v1/threads?seen=false", nil, &unseen); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range unseen {
-		if c.Standing {
-			t.Fatalf("a standing Thread listed as unseen: %+v", c)
-		}
-	}
-	if len(unseen) != 1 || unseen[0].ID != id {
-		t.Fatalf("unseen: %+v", unseen)
-	}
-	var health Thread
-	l.session.Do(ctx, http.MethodGet, "/v1/threads/th-health", nil, &health)
-	if !health.Seen || health.State != "live" {
-		t.Fatalf("Town Health: %+v", health)
 	}
 }

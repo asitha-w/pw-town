@@ -39,7 +39,8 @@ func TestKnowledgeWatches(t *testing.T) {
 		"*) cat "+fix+"/kube.json ;;\nesac\n"), 0o755)
 	state := func(name string) (ok bool, errText string) {
 		var e *string
-		pool.QueryRow(ctx, `select last_ok, last_error from town.watch_state where name = $1`, name).Scan(&ok, &e)
+		pool.QueryRow(ctx, `select labels->>'outcome' = 'ok', body->>'error' from town.record where kind = 'watch' and name = $1
+			and labels->>'run' = 'tick' order by id desc limit 1`, name).Scan(&ok, &e)
 		if e != nil {
 			errText = *e
 		}

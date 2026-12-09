@@ -129,8 +129,8 @@ func (c *Core) theme(ctx dbos.Context, in ThemeIn) (ThemeOut, error) {
 			task := fmt.Sprintf("%s.theme.%d", id, n)
 			// no runner takes agent turns now: file nothing rather than wait in the queue for one
 			seen, err := dbos.RunAsStep(ctx, func(sctx context.Context) (seen bool, err error) {
-				err = c.Pool.QueryRow(sctx, `select exists (select 1 from town.runners where $1 = any(serves)
-					and last_seen_at > now() - interval '60 seconds')`, QueueStaff).Scan(&seen)
+				err = c.Pool.QueryRow(sctx, `select exists (select 1 from town.defs where kind = 'runner' and doc->'serves' ? $1
+					and (live->>'seen')::timestamptz > now() - interval '60 seconds')`, QueueStaff).Scan(&seen)
 				return seen, err
 			}, dbos.WithStepName(fmt.Sprintf("runners:%d", n)))
 			if err != nil || !seen {

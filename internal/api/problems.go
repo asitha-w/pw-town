@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -93,7 +92,7 @@ type seenRunner struct {
 }
 
 func liveRunners(ctx context.Context, s *Server) ([]seenRunner, error) {
-	return collect[seenRunner](ctx, s, `select id, name, serves, last_seen_at from town.runners`)
+	return collect[seenRunner](ctx, s, `select name, doc->>'name', doc->'serves', (live->>'seen')::timestamptz from town.defs where kind = 'runner'`)
 }
 
 // problemRows runs a query and makes one problem of each row.
@@ -298,25 +297,24 @@ func checkStopped(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	var v json.RawMessage
-	var by string
-	err := s.Pool.QueryRow(ctx, `select value, updated_by from town.settings where key = 'stopped'`).Scan(&v, &by)
-	if err != nil {
-		return nil, nil
+	if st := s.stopSetting(ctx); st != nil {
+		return []town.Problem{town.NewProblem("town-stopped", "town", "The town is stopped", "stopped by "+st.By, "")}, nil
 	}
-	return []town.Problem{town.NewProblem("town-stopped", "town", "The town is stopped", "stopped by "+by, "")}, nil
+	return nil, nil
 }
 
 func checkWatches(ctx context.Context, s *Server) ([]town.Problem, error) {
 	if s.Pool == nil {
 		return nil, nil
 	}
-	return problemRows(ctx, s, `select name, failures, coalesce(last_error,'') from town.watch_state where delay_s > 0 order by name`,
+	return problemRows(ctx, s, `select d.name, (d.live->>'failures')::int, coalesce((select r.body->>'error' from town.record r
+		where r.kind = $1 and r.name = d.name and r.labels->>'run' = 'tick' order by r.at desc, r.id desc limit 1), '') from town.defs d
+		where d.kind = 'watch' and d.state in ('active', 'paused') and (d.live->>'delay_s')::int > 0 order by d.name`,
 		func(r pgx.CollectableRow) (town.Problem, error) {
 			var name, e string
 			var n int
 			err := r.Scan(&name, &n, &e)
 			return town.NewProblem("watch-failing", "watch:"+name, "Watch "+name+" is failing",
 				fmt.Sprintf("%d failures in a row: %s", n, firstLine(e)), "pw watch show "+name), err
-		})
+		}, flow.RecordWatch)
 }

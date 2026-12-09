@@ -28,19 +28,23 @@ type Def struct {
 	Name       string          `json:"name"`
 	Version    int             `json:"version"`
 	Body       string          `json:"body"`
-	Header     json.RawMessage `json:"header"`
+	Doc        json.RawMessage `json:"doc"`
 	State      string          `json:"state"`
 	Trial      json.RawMessage `json:"trial,omitempty"`
-	ProposedBy string          `json:"proposed_by"`
-	ProposedAt time.Time       `json:"proposed_at"`
+	By         string          `json:"by"`
+	At         time.Time       `json:"at"`
 	ApprovedAt *time.Time      `json:"approved_at,omitempty"`
 }
 
-const defCols = `kind, name, version, body, header, state, trial, proposed_by, proposed_at, approved_at`
+// defCols are a Def's columns from town.defs d; its trial is its version's newest trial record.
+const defCols = `kind, name, version, body, doc, state, (select jsonb_build_object('run', r.run, 'ok', r.labels->>'outcome' = 'ok',
+	'findings', r.measures->'findings', 'output', r.body->'output', 'error', r.body->'error', 'at', r.at) from town.record r where r.kind = 'watch'
+	and r.name = d.name and r.labels->>'run' = 'trial' and r.labels->>'version' = d.version::text order by r.id desc limit 1),
+	by, at, (live->>'approved_at')::timestamptz`
 
 func scanDef(row pgx.Row) (Def, error) {
 	var d Def
-	err := row.Scan(&d.Kind, &d.Name, &d.Version, &d.Body, &d.Header, &d.State, &d.Trial, &d.ProposedBy, &d.ProposedAt, &d.ApprovedAt)
+	err := row.Scan(&d.Kind, &d.Name, &d.Version, &d.Body, &d.Doc, &d.State, &d.Trial, &d.By, &d.At, &d.ApprovedAt)
 	return d, err
 }
 
@@ -75,7 +79,7 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	header, _ := json.Marshal(spec)
+	doc, _ := json.Marshal(spec)
 	ctx := r.Context()
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
@@ -102,14 +106,14 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if _, err := tx.Exec(ctx, `insert into town.defs (kind, name, version, body, header, state, proposed_by)
+		if _, err := tx.Exec(ctx, `insert into town.defs (kind, name, version, body, doc, state, by)
 			values ($1, $2, coalesce((select max(version) from town.defs where kind = $1 and name = $2), 0) + 1, $3, $4, 'proposed', $5)`,
-			in.Kind, name, in.Body, header, Who(r).Caller); err != nil {
+			in.Kind, name, in.Body, doc, Who(r).Caller); err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 	}
-	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs where kind = $1 and name = $2 order by version desc limit 1`, in.Kind, name))
+	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs d where kind = $1 and name = $2 order by version desc limit 1`, in.Kind, name))
 	if err == nil && ask != "" && !same {
 		subject := fmt.Sprintf("def:%s/%s@%d", d.Kind, d.Name, d.Version)
 		_, err = inbox.Open(ctx, inbox.Pgx(tx), inbox.Item{WaitKey: subject, Thread: "th-health", Kind: "approval", Addressee: "overseer",
@@ -127,10 +131,10 @@ func (s *Server) defPropose(w http.ResponseWriter, r *http.Request) {
 
 // defList is the live or newest version of each definition; ?all=1 for every version.
 func (s *Server) defList(w http.ResponseWriter, r *http.Request) {
-	q := `select distinct on (kind, name) ` + defCols + ` from town.defs
+	q := `select distinct on (kind, name) ` + defCols + ` from town.defs d where kind in ('watch', 'role', 'job')
 		order by kind, name, (state in ('active','paused')) desc, version desc`
 	if r.URL.Query().Get("all") != "" {
-		q = `select ` + defCols + ` from town.defs order by kind, name, version desc`
+		q = `select ` + defCols + ` from town.defs d where kind in ('watch', 'role', 'job') order by kind, name, version desc`
 	}
 	rows, err := s.Pool.Query(r.Context(), q)
 	if err != nil {
@@ -145,7 +149,7 @@ func (s *Server) defList(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, ds)
 }
 
-// WatchState is a watch's last run and backoff (town.watch_state).
+// WatchState is a watch's last tick (its newest watch record), its backoff (live) and its live Threads.
 type WatchState struct {
 	Version     int        `json:"version"`
 	LastRun     *string    `json:"last_run"`
@@ -162,7 +166,7 @@ type WatchState struct {
 func (s *Server) defGet(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	kind, name := r.PathValue("kind"), r.PathValue("name")
-	rows, err := s.Pool.Query(ctx, `select `+defCols+` from town.defs where kind = $1 and name = $2 order by version desc`, kind, name)
+	rows, err := s.Pool.Query(ctx, `select `+defCols+` from town.defs d where kind = $1 and name = $2 order by version desc`, kind, name)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
@@ -178,9 +182,12 @@ func (s *Server) defGet(w http.ResponseWriter, r *http.Request) {
 		Runs     []client.WatchRun `json:"runs"`
 	}{Versions: ds, Runs: []client.WatchRun{}}
 	var st WatchState
-	if s.Pool.QueryRow(ctx, `select version, last_run, last_run_at, last_ok, last_error, last_output, failures, delay_s, live_threads
-		from town.watch_state where name = $1`, name).Scan(&st.Version, &st.LastRun, &st.LastRunAt, &st.LastOK, &st.LastError,
-		&st.LastOutput, &st.Failures, &st.DelayS, &st.LiveThreads) == nil {
+	if kind == town.WatchKind && s.Pool.QueryRow(ctx, `select (r.labels->>'version')::int, r.run, r.at, r.labels->>'outcome' = 'ok', r.body->>'error', r.body->>'output',
+		coalesce((d.live->>'failures')::int, 0), coalesce((d.live->>'delay_s')::int, 0),
+		(select count(*) from town.threads where watch = $2 and not standing and gone_at is null)
+		from town.record r left join town.defs d on d.kind = 'watch' and d.name = r.name and d.state in ('active', 'paused')
+		where r.kind = $1 and r.name = $2 and r.labels->>'run' = 'tick' order by r.at desc, r.id desc limit 1`, flow.RecordWatch, name).Scan(
+		&st.Version, &st.LastRun, &st.LastRunAt, &st.LastOK, &st.LastError, &st.LastOutput, &st.Failures, &st.DelayS, &st.LiveThreads) == nil {
 		out.State = &st
 	}
 	if rs, err := s.watchRuns(ctx, name); err == nil && kind == town.WatchKind {
@@ -247,7 +254,7 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 		return
 	}
 	defer tx.Rollback(ctx)
-	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs where kind = $1 and name = $2
+	d, err := scanDef(tx.QueryRow(ctx, `select `+defCols+` from town.defs d where kind = $1 and name = $2
 		and ($3 = 0 or version = $3) and state = any($4) order by version desc limit 1 for update`, kind, name, version, from))
 	if err != nil {
 		fail(w, http.StatusConflict, fmt.Sprintf("no %s/%s in state %v to make %s", kind, name, from, state))
@@ -256,8 +263,8 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 	switch {
 	case approve: // and the approval row closes in the same transaction
 		if _, err = tx.Exec(ctx, `update town.defs set state = 'retired' where kind = $1 and name = $2 and state in ('active','paused')`, kind, name); err == nil {
-			_, err = tx.Exec(ctx, `update town.defs set state = 'active', approved_at = now() where kind = $1 and name = $2 and version = $3`,
-				kind, name, d.Version)
+			_, err = tx.Exec(ctx, `update town.defs set state = 'active', live = live || jsonb_build_object('approved_at', now())
+				where kind = $1 and name = $2 and version = $3`, kind, name, d.Version)
 		}
 		if err == nil {
 			_, err = tx.Exec(ctx, `update town.inbox set state = 'replied', reply = 'approved', replied_by = 'overseer', replied_at = now()
@@ -272,7 +279,7 @@ func (s *Server) setDefState(w http.ResponseWriter, r *http.Request, kind, name 
 	}
 	if err == nil && kind == town.WatchKind && state == "active" {
 		// approved or resumed: it starts with a clean record, so an old backoff does not hold it
-		_, err = tx.Exec(ctx, `update town.watch_state set failures = 0, delay_s = 0, waiting_on = null where name = $1`, name)
+		_, err = tx.Exec(ctx, `update town.defs set live = live - 'failures' - 'delay_s' - 'until' where kind = 'watch' and name = $1 and state = 'active'`, name)
 	}
 	if err == nil && kind == town.WatchKind {
 		err = goneWithoutRuns(ctx, tx, name)
@@ -308,10 +315,6 @@ func goneWithoutRuns(ctx context.Context, tx pgx.Tx, name string) error {
 	_, err := tx.Exec(ctx, `with stopped as (select not exists (select 1 from town.defs where kind = 'watch' and name = $1
 		and state = 'active') as yes)
 		update town.threads set gone_at = now() where watch = $1 and not standing and gone_at is null and (select yes from stopped)`, name)
-	if err == nil {
-		_, err = tx.Exec(ctx, `update town.watch_state set live_threads = (select count(*) from town.threads
-			where watch = $1 and not standing and gone_at is null) where name = $1`, name)
-	}
 	return err
 }
 
@@ -337,7 +340,7 @@ func (s *Server) defTrial(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if in.Tick == "" {
-		if stopped, _ := s.stopFlag(ctx); stopped { // its script's calls would be refused
+		if s.stopSetting(ctx) != nil { // its script's calls would be refused
 			fail(w, http.StatusConflict, "the town is stopped (pw start)")
 			return
 		}
@@ -359,7 +362,7 @@ func (s *Server) defTrial(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, err.Error())
 		return
 	}
-	d, err := scanDef(s.Pool.QueryRow(ctx, `select `+defCols+` from town.defs where kind = 'watch' and name = $1 order by version desc limit 1`, name))
+	d, err := scanDef(s.Pool.QueryRow(ctx, `select `+defCols+` from town.defs d where kind = 'watch' and name = $1 order by version desc limit 1`, name))
 	if err != nil {
 		fail(w, http.StatusNotFound, "no such watch")
 		return

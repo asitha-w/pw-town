@@ -72,13 +72,30 @@ const WatchThreadKey = "watch/"
 // script and intake workflows.
 func WatchThread(name string) string { return "th-w-" + name }
 
-// recordRun adds a run to the watch's history, drops what is older than the newest KeepRuns, and
-// says on the watch's own Thread how the run went. The Thread's words are built here from counts.
+// outcome is a run's outcome label: waiting (on a connection: the script did not run), ok or failed.
+func outcome(ok bool, waiting string) string {
+	if waiting != "" {
+		return "waiting"
+	}
+	return map[bool]string{true: "ok", false: "failed"}[ok]
+}
+
+// recordRun records a run (town.record, kind watch), adds it to the watch's history, drops what is
+// older than the newest KeepRuns, and says on the watch's own Thread how the run went. The Thread's
+// words are built here from counts.
 func recordRun(ctx context.Context, tx dbos.Tx, in ApplyIn, out ApplyOut) error {
 	if _, err := tx.Exec(ctx, `insert into town.watch_runs (id, name, version, kind, ok, findings, opened, resolved, error, output)
 		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (id) do nothing`,
 		in.Run, in.Name, in.Version, in.Kind, out.OK, out.Findings, out.New, out.Resolved, nilIfEmpty(out.Error),
 		runes.Cut(in.Out.Output, 4000, "\n… (cut)")); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `insert into town.record (kind, name, run, labels, measures, body)
+		select $1, $2, $3, jsonb_build_object('run', $4::text, 'version', $5::int, 'outcome', $6::text),
+			jsonb_build_object('findings', $7::int, 'opened', $8::int, 'resolved', $9::int),
+			jsonb_strip_nulls(jsonb_build_object('error', nullif($10, ''), 'output', $11::text))
+		where not exists (select 1 from town.record where kind = $1 and run = $3)`, RecordWatch, in.Name, in.Run, in.Kind, in.Version,
+		outcome(out.OK, in.Out.Waiting), out.Findings, out.New, out.Resolved, out.Error, runes.Cut(in.Out.Output, 4000, "\n… (cut)")); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `delete from town.watch_runs where name = $1 and id not in
@@ -168,14 +185,14 @@ func (c *Core) runWatch(w *run, in WatchTickIn) (string, error) {
 			return d, err
 		}
 		d.Spec = *s
-		if err := c.Pool.QueryRow(sctx, `select coalesce(min(approved_at), now()) from town.defs where kind = 'watch' and name = $1`,
-			in.Name).Scan(&d.Since); err != nil {
+		if err := c.Pool.QueryRow(sctx, `select coalesce(min((live->>'approved_at')::timestamptz), now()) from town.defs
+			where kind = 'watch' and name = $1`, in.Name).Scan(&d.Since); err != nil {
 			return d, err
 		}
 		if in.Kind == "tick" { // in backoff, or the town is stopped (pw stop): this tick is skipped
 			var waiting bool
-			err := c.Pool.QueryRow(sctx, `select exists (select 1 from town.settings where key = 'stopped') or coalesce((select
-				last_run_at + make_interval(secs => delay_s) > now() from town.watch_state where name = $1 and delay_s > 0), false)`, in.Name).Scan(&waiting)
+			err := c.Pool.QueryRow(sctx, `select `+Stopped+` or coalesce((select (live->>'until')::timestamptz > now()
+				from town.defs where kind = 'watch' and name = $1 and state = 'active'), false)`, in.Name).Scan(&waiting)
 			if err == nil && waiting {
 				return watchDef{}, nil
 			}
@@ -191,10 +208,7 @@ func (c *Core) runWatch(w *run, in WatchTickIn) (string, error) {
 		var err error
 		id, out, err = c.script(ctx, in, def)
 		rec.Child, rec.Labels["run"] = id, in.Kind
-		rec.Labels["outcome"] = map[bool]string{true: "ok", false: "failed"}[out.OK]
-		if out.Waiting != "" {
-			rec.Labels["outcome"] = "waiting"
-		}
+		rec.Labels["outcome"] = outcome(out.OK, out.Waiting)
 		return err
 	})
 	if err != nil {
@@ -273,17 +287,12 @@ func (c *Core) watchConnections(s watch.Spec) []string {
 	return out
 }
 
-// applyTx records a run in one transaction: a trial on its defs row; a tick in watch_state and the
-// watch's Threads, with the responder's investigations rows.
+// applyTx records a run in one transaction: its record; a trial asks for approval, a tick moves its
+// backoff and the watch's Threads, with the responder's investigations rows.
 func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []watch.Finding, res ApplyOut) (ApplyOut, error) {
 	return dbos.RunAsTransaction(ctx, c.F.DS, func(tctx context.Context, tx dbos.Tx) (ApplyOut, error) {
 		if in.Kind == "trial" {
 			if err := recordRun(tctx, tx, in, res); err != nil {
-				return res, err
-			}
-			trial, _ := json.Marshal(map[string]any{"run": in.Run, "ok": res.OK, "findings": res.Findings,
-				"output": runes.Cut(in.Out.Output, 4000, ""), "error": nilIfEmpty(res.Error), "at": time.Now().UTC()})
-			if _, err := tx.Exec(tctx, `update town.defs set trial = $3 where kind = 'watch' and name = $1 and version = $2`, in.Name, in.Version, trial); err != nil {
 				return res, err
 			}
 			var proposed bool
@@ -299,15 +308,7 @@ func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []w
 		}
 		if in.Out.Waiting != "" {
 			// the script did not run: the watch is not failing, so its backoff does not move
-			if err := recordRun(tctx, tx, in, res); err != nil {
-				return res, err
-			}
-			_, err := tx.Exec(tctx, `insert into town.watch_state (name, version, last_run, last_run_at, last_ok, last_error, waiting_on)
-				values ($1, $2, $3, now(), false, $4, $5)
-				on conflict (name) do update set version = excluded.version, last_run = excluded.last_run, last_run_at = now(),
-					last_ok = false, last_error = excluded.last_error, waiting_on = excluded.waiting_on`,
-				in.Name, in.Version, in.Run, res.Error, in.Out.Waiting)
-			return res, err
+			return res, recordRun(tctx, tx, in, res)
 		}
 		out := res
 		if res.OK && s.Output == "threads" {
@@ -318,27 +319,21 @@ func (c *Core) applyTx(ctx dbos.Context, in ApplyIn, s *watch.Spec, findings []w
 		if err := recordRun(tctx, tx, in, out); err != nil {
 			return out, err
 		}
-		_, err := tx.Exec(tctx, `insert into town.watch_state (name, version, last_run, last_run_at, last_ok, last_error, last_output, failures, live_threads)
-			values ($1, $2, $3, now(), $4, $5, $6, case when $4 then 0 else 1 end,
-				(select count(*) from town.threads where watch = $1 and not standing and gone_at is null))
-			on conflict (name) do update set version = excluded.version, last_run = excluded.last_run, last_run_at = now(),
-				last_ok = excluded.last_ok, last_error = excluded.last_error, last_output = excluded.last_output, waiting_on = null,
-				failures = case when excluded.last_ok then 0 else town.watch_state.failures + 1 end, live_threads = excluded.live_threads`,
-			in.Name, in.Version, in.Run, res.OK, nilIfEmpty(res.Error), runes.Cut(in.Out.Output, 4000, ""))
-		if err != nil {
-			return out, err
-		}
-		every := time.Minute
+		// the backoff lives on the version that ran: a newly approved one starts clean
+		every, failures := time.Minute, 0
 		if s != nil {
 			every = s.Every
 		}
-		var failures int
-		if err := tx.QueryRow(tctx, `select failures from town.watch_state where name = $1`, in.Name).Scan(&failures); err != nil {
+		if err := tx.QueryRow(tctx, `select coalesce((live->>'failures')::int, 0) from town.defs where kind = 'watch' and name = $1
+			and version = $2`, in.Name, in.Version).Scan(&failures); err != nil {
 			return out, err
 		}
-		if _, err := tx.Exec(tctx, `update town.watch_state set delay_s = $2 where name = $1`, in.Name, int(Backoff(every, failures)/time.Second)); err != nil {
-			return out, err
+		if failures++; res.OK {
+			failures = 0
 		}
+		_, err := tx.Exec(tctx, `update town.defs set live = (live - 'until') || jsonb_build_object('failures', $3::int, 'delay_s', $4::int)
+			|| case when $4 > 0 then jsonb_build_object('until', now() + make_interval(secs => $4)) else '{}' end
+			where kind = 'watch' and name = $1 and version = $2`, in.Name, in.Version, failures, int(Backoff(every, failures)/time.Second))
 		return out, err
 	}, dbos.WithStepName("apply"))
 }

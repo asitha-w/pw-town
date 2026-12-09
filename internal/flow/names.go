@@ -68,8 +68,11 @@ const (
 // The kinds of town.record, as 0001_town.sql says them (each a value of the set record in town.enums).
 const (
 	RecordUnit, RecordControl, RecordCall, RecordCost = "unit", "control", "call", "cost"
-	RecordCheck, RecordHealth, RecordDay              = "check", "health", "day"
+	RecordCheck, RecordHealth, RecordWatch, RecordDay = "check", "health", "watch", "day"
 )
+
+// Stopped is the SQL that says the kill switch is on (pw stop): the setting stopped exists.
+const Stopped = `exists (select 1 from town.defs where kind = 'setting' and name = 'stopped')`
 
 // Spent is the SQL for the dollars of the cost records that match where (an SQL condition).
 func Spent(where string) string {

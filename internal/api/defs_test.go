@@ -1,14 +1,20 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -96,5 +102,90 @@ func TestDefs(t *testing.T) {
 	var live []Def
 	if _, err := m.Do(ctx, http.MethodGet, "/v1/defs", nil, &live); err != nil || len(live) != 1 || live[0].Version != 3 {
 		t.Fatalf("list %+v %v", live, err)
+	}
+}
+
+// TestKillSwitch: pw stop sets the setting stopped (one row, set in place, no id); while it is set
+// a watch's tick runs nothing and no agent work may start; pw start deletes it and the tick runs.
+func TestKillSwitch(t *testing.T) {
+	l := startLiveTown(t)
+	ctx := context.Background()
+	addWatch(t, l, "ok", 1, "active", "#!/bin/sh\n# pw-watch: ok\n# every: 1m\necho\n")
+	setting := func() (n int, doc string) {
+		l.srv.Pool.QueryRow(ctx, `select count(*), coalesce(max(doc::text), '') from town.defs where kind = 'setting' and name = 'stopped'
+			and version = 1`).Scan(&n, &doc)
+		return
+	}
+	for _, all := range []bool{false, true} {
+		if err := post(ctx, l.session, "/v1/stop", map[string]bool{"all": all}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ids int
+	l.srv.Pool.QueryRow(ctx, `select count(*) from town.enums where set = 'id' and ref = 'stopped'`).Scan(&ids)
+	if n, doc := setting(); n != 1 || doc != `{"all": true}` || ids != 0 {
+		t.Fatalf("stopped: %d rows, %s, %d ids", n, doc, ids)
+	}
+	if run := tick(t, l, flow.WatchTickIn{Name: "ok", Kind: "tick"}); run != "" {
+		t.Fatalf("a tick ran while stopped: %s", run)
+	}
+	if why, err := l.srv.Core.Halt(ctx, inbox.Pgx(l.srv.Pool), ""); why != flow.HaltKill || err != nil {
+		t.Fatalf("halt while stopped: %q %v", why, err)
+	}
+	if err := post(ctx, l.session, "/v1/start", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := setting(); n != 0 {
+		t.Fatal("started, the setting stays")
+	}
+	if run := tick(t, l, flow.WatchTickIn{Name: "ok", Kind: "tick"}); run == "" {
+		t.Fatal("started, the tick ran nothing")
+	}
+}
+
+// TestRunnerHeartbeat: a runner is a def of kind runner named by its executor id. Its beat moves
+// live, never makes a version and sends no change notice; a change of what it declares does.
+func TestRunnerHeartbeat(t *testing.T) {
+	t.Parallel()
+	s, _ := hallServer(t)
+	ctx := context.Background()
+	conn, err := s.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener := conn.Hijack()
+	defer listener.Close(ctx)
+	if _, err := listener.Exec(ctx, "listen town_changed"); err != nil {
+		t.Fatal(err)
+	}
+	notice := func() bool {
+		wctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		defer cancel()
+		_, err := listener.WaitForNotification(wctx)
+		return err == nil
+	}
+	started := time.Now()
+	beat := func(serves ...string) (seen string, versions int) {
+		b, _ := json.Marshal(client.Heartbeat{ID: "runner-w1", Name: "workers", Where: "docker", Serves: serves, Version: "test", StartedAt: started})
+		w := httptest.NewRecorder()
+		s.heartbeat(w, httptest.NewRequest(http.MethodPost, "/v1/runners/heartbeat", bytes.NewReader(b)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("heartbeat: %d %s", w.Code, w.Body)
+		}
+		s.Pool.QueryRow(ctx, `select max(live->>'seen'), count(*) from town.defs where kind = 'runner' and name = 'runner-w1'`).Scan(&seen, &versions)
+		return
+	}
+	first, _ := beat("agents")
+	if !notice() {
+		t.Fatal("no notice for a new runner")
+	}
+	if seen, versions := beat("agents"); seen == first || versions != 1 || notice() {
+		t.Fatalf("a second beat: seen %s (was %s), %d versions, or a notice", seen, first, versions)
+	}
+	if rs, err := liveRunners(ctx, s); err != nil || len(rs) != 1 || rs[0].Name != "workers" || rs[0].Serves[0] != "agents" {
+		t.Fatalf("live runners: %+v %v", rs, err)
+	}
+	if _, versions := beat("agents", "watches"); versions != 1 || !notice() {
+		t.Fatalf("a new declaration: %d versions, or no notice", versions)
 	}
 }

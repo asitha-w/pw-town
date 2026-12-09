@@ -101,7 +101,7 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 		go func() { done <- runner.Run(ctx, o) }()
 		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
 			var n int
-			s.Pool.QueryRow(ctx, `SELECT count(*) FROM town.runners WHERE name = $1`, r.Name).Scan(&n)
+			s.Pool.QueryRow(ctx, `select count(*) from town.defs where kind = 'runner' and doc->>'name' = $1`, r.Name).Scan(&n)
 			if n == 1 {
 				inContainer.Store(false)
 				break
@@ -118,8 +118,8 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 	}
 	// the workers runner is not run: tests register fake steps. Its row says it is up, so a step
 	// does not wait for a runner.
-	if _, err := s.Pool.Exec(ctx, `insert into town.runners (id, name, place, serves, version, started_at, last_seen_at)
-		values ('runner-w1', 'workers', 'docker', '{agents,"agents:staff"}', 'test', now(), now() + interval '1 day')`); err != nil {
+	if _, err := s.Pool.Exec(ctx, `insert into town.defs (kind, name, version, doc, live, by) values ('runner', 'runner-w1', 1,
+		'{"name": "workers", "place": "docker", "serves": ["agents", "agents:staff"]}', jsonb_build_object('seen', now() + interval '1 day'), 'workers')`); err != nil {
 		t.Fatal(err)
 	}
 	stok, _ := town.ReadSecret(dir, town.TokenFile("session"))

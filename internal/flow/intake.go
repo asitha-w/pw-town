@@ -312,7 +312,7 @@ var (
 )
 
 // intakeRun is intake for a probe's run: it parses the output and records it. A trial only
-// reports to its defs row. A tick writes watch_state and the watch's Threads in one transaction,
+// reports to its defs row. A tick writes its record, its backoff and the watch's Threads in one transaction,
 // which also creates the responder's investigations rows; startWork starts them. A failed run
 // changes no Thread.
 func (c *Core) intakeRun(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
@@ -368,10 +368,7 @@ func (c *Core) intakeRun(ctx dbos.Context, in ApplyIn) (ApplyOut, error) {
 	err = w.unit(u, func(rec *Rec) error {
 		var err error
 		res, err = c.applyTx(ctx, in, s, findings, res)
-		rec.Labels["run"], rec.Labels["outcome"] = in.Kind, map[bool]string{true: "ok", false: "failed"}[res.OK]
-		if in.Out.Waiting != "" {
-			rec.Labels["outcome"] = "waiting"
-		}
+		rec.Labels["run"], rec.Labels["outcome"] = in.Kind, outcome(res.OK, in.Out.Waiting)
 		for k, v := range map[string]int{"findings": res.Findings, "new": res.New, "refreshed": res.Refreshed, "resolved": res.Resolved,
 			"investigations": len(res.Investigations)} {
 			rec.Measures[k] = float64(v)

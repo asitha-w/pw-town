@@ -36,16 +36,15 @@ func (s *Server) what(ctx context.Context, a *client.Attention) {
 			Output      string   `json:"output"`
 			Connections []string `json:"connections"`
 		}
-		var header, trial json.RawMessage
-		var body, by string
-		if s.Pool.QueryRow(ctx, `select header, coalesce(trial, '{}'), body, proposed_by from town.defs where kind = $1 and name = $2
-			and version = $3`, kind, name, w.Version).Scan(&header, &trial, &body, &by) != nil {
+		d, err := scanDef(s.Pool.QueryRow(ctx, `select `+defCols+` from town.defs d where kind = $1 and name = $2 and version = $3`,
+			kind, name, w.Version))
+		if err != nil {
 			break
 		}
-		json.Unmarshal(header, &h)
-		w.Name, w.Output, w.Connections, a.Asker = name, h.Output, h.Connections, asker(by)
+		json.Unmarshal(d.Doc, &h)
+		w.Name, w.Output, w.Connections, a.Asker = name, h.Output, h.Connections, asker(d.By)
 		w.Every = strings.Replace(strings.Replace(time.Duration(h.Every).String(), "m0s", "m", 1), "h0m", "h", 1) // 1h0m0s → 1h
-		for _, l := range strings.Split(body, "\n") {
+		for _, l := range strings.Split(d.Body, "\n") {
 			if toolLine.MatchString(l) && len(w.Reads) < 8 {
 				w.Reads = append(w.Reads, runes.Cut(strings.TrimSpace(l), 160, "…"))
 			}
@@ -55,7 +54,7 @@ func (s *Server) what(ctx context.Context, a *client.Attention) {
 			Findings int    `json:"findings"`
 			Error    string `json:"error"`
 		}
-		if json.Unmarshal(trial, &t) == nil && string(trial) != "{}" {
+		if json.Unmarshal(d.Trial, &t) == nil {
 			w.Trial = fmt.Sprintf("ok %v, %d findings %s", t.OK, t.Findings, runes.Cut(t.Error, 300, "…"))
 		}
 	case "inbox:direction:question":

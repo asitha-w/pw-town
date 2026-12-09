@@ -13,8 +13,9 @@ import (
 	"github.com/asitha-w/pw-town/internal/store/storetest"
 )
 
-// town.held refuses a record of a kind enums does not hold, and an id issued under a kind that is
-// not one; a known kind passes.
+// town.held refuses a record of a kind enums does not hold, a definition of an unknown kind or
+// state, and an id issued under a kind that is not one; a known kind passes. A def of each kind is
+// accepted, and only a watch, a role and a job get an id.
 func TestEnumsRefuseUnknownValue(t *testing.T) {
 	t.Parallel()
 	pool, _ := storetest.New(t)
@@ -25,7 +26,20 @@ func TestEnumsRefuseUnknownValue(t *testing.T) {
 	if _, err := pool.Exec(ctx, `insert into town.record (kind, name) values ('call', 'session')`); err != nil {
 		t.Fatalf("a known kind: %v", err)
 	}
+	for _, k := range []string{"watch", "role", "job", "setting", "runner"} {
+		if _, err := pool.Exec(ctx, `insert into town.defs (kind, name, version, by) values ($1, 'a-' || $1, 1, 'test')`, k); err != nil {
+			t.Fatalf("a def of kind %s: %v", k, err)
+		}
+	}
+	var ids []string
+	if err := pool.QueryRow(ctx, `select array_agg(value order by value) from town.enums where set = 'id' and ref like 'a-%'`).Scan(&ids); err != nil ||
+		fmt.Sprint(ids) != "[job-1 role-1 watch-1]" {
+		t.Fatalf("ids of defs: %v %v", ids, err)
+	}
 	for _, q := range []string{
+		`insert into town.defs (kind, name, version, by) values ('thread', 'x', 1, 'test')`,
+		`insert into town.defs (kind, name, version, state, by) values ('watch', 'x', 1, 'live', 'test')`,
+		`update town.defs set state = 'gone' where kind = 'setting'`,
 		`insert into town.record (kind, name) values ('telemetry', 'x')`,
 		`update town.record set kind = 'nonsense'`,
 		`insert into town.enums (set, value, ref) values ('id', 'thread-1', 'th-x')`,
@@ -90,7 +104,7 @@ func TestEnumsIssueAndResolve(t *testing.T) {
 		t.Fatalf("after a restart: %s %v", a, err)
 	}
 	for v := 1; v <= 2; v++ {
-		if _, err := pool.Exec(ctx, `insert into town.defs (kind, name, version, body, header, state, proposed_by) values ('role', 'db', $1, '', '{}', 'proposed', 'test')`, v); err != nil {
+		if _, err := pool.Exec(ctx, `insert into town.defs (kind, name, version, state, by) values ('role', 'db', $1, 'proposed', 'test')`, v); err != nil {
 			t.Fatal(err)
 		}
 	}

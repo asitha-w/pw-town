@@ -65,22 +65,29 @@ func (s *Server) callRecord(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, map[string]string{"id": in.ID})
 }
 
-// stopFlag reads the kill switch: on, and whether it stops your session's calls too.
-func (s *Server) stopFlag(ctx context.Context) (stopped, all bool) {
-	err := s.Pool.QueryRow(ctx, `SELECT coalesce((value->>'all')::boolean, false) FROM town.settings WHERE key = 'stopped'`).Scan(&all)
-	return err == nil, all
+// stopSetting is the kill switch (the setting stopped): who set it, since when, and whether it stops
+// your session's calls too; nil while the town runs.
+func (s *Server) stopSetting(ctx context.Context) *client.Stopped {
+	var st client.Stopped
+	if s.Pool.QueryRow(ctx, `select by, at, coalesce((doc->>'all')::boolean, false) from town.defs
+		where kind = 'setting' and name = 'stopped'`).Scan(&st.By, &st.Since, &st.All) != nil {
+		return nil
+	}
+	return &st
 }
 
-// heartbeat is POST /v1/runners/heartbeat: the core upserts town.runners.
+// heartbeat is POST /v1/runners/heartbeat: the runner's defs row, named by its executor id. A beat that
+// declares nothing new (doc) changes live only: no new version, no change notice.
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 	var hb client.Heartbeat
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&hb); err != nil || hb.ID == "" || hb.Name == "" {
 		fail(w, http.StatusBadRequest, "a heartbeat needs id and name")
 		return
 	}
-	_, err := s.Pool.Exec(r.Context(), `INSERT INTO town.runners (id, name, place, serves, version, started_at, last_seen_at)
-		VALUES ($1,$2,$3,$4,$5,$6,now()) ON CONFLICT (id) DO UPDATE SET name = $2, place = $3, serves = $4,
-		version = $5, started_at = $6, last_seen_at = now()`,
+	_, err := s.Pool.Exec(r.Context(), `insert into town.defs (kind, name, version, doc, live, by)
+		values ('runner', $1, 1, jsonb_build_object('name', $2::text, 'place', $3::text, 'serves', $4::text[]),
+			jsonb_build_object('version', $5::text, 'started_at', $6::timestamptz, 'seen', now()), $2)
+		on conflict (kind, name, version) do update set doc = excluded.doc, live = excluded.live`,
 		hb.ID, hb.Name, hb.Where, hb.Serves, hb.Version, hb.StartedAt)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err.Error())

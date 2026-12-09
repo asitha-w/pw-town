@@ -130,8 +130,8 @@ func (s *Server) buildHall(ctx context.Context) (th client.TownHall, err error) 
 			union all select closed_at, coalesce(outcome, 'closed'), left(coalesce(answer, stop_reason, ''), 300), coalesce(answered_by, ''),
 				thread_id from town.investigations where closed_at is not null
 			union all select seen_at, 'seen', title, coalesce(seen_by, ''), id from town.threads where seen_at is not null
-			union all select approved_at, 'approved', kind || ' ' || name || ' v' || version, 'overseer', '' from town.defs
-				where approved_at is not null) x order by 1 desc limit 20`)
+			union all select (live->>'approved_at')::timestamptz, 'approved', kind || ' ' || name || ' v' || version, 'overseer', ''
+				from town.defs where live ? 'approved_at') x order by 1 desc limit 20`)
 		return
 	})
 	q("investigations", func() (e error) { th.Investigations, e = s.investigations(ctx); return })
@@ -166,14 +166,12 @@ func (s *Server) townLine(ctx context.Context, th client.TownHall) (client.TownL
 			t.Runners += r.Instances()
 		}
 	}
-	err := s.Pool.QueryRow(ctx, `select (select count(*) from town.runners where last_seen_at > now() - interval '60 seconds'),
+	err := s.Pool.QueryRow(ctx, `select (select count(*) from town.defs where kind = 'runner' and (live->>'seen')::timestamptz > now() - interval '60 seconds'),
 		coalesce(sum((measures->>'cost_usd')::float8), 0), count(*)::int,
 		coalesce(sum((measures->>'tokens_in')::bigint + (measures->>'tokens_out')::bigint), 0)::bigint
 		from town.record where kind = $1 and `+flow.Today, flow.RecordCost).Scan(&t.Seen, &t.TodayUSD, &t.Runs, &t.Tokens)
-	var st client.Stopped
-	if s.Pool.QueryRow(ctx, `select updated_by, updated_at, coalesce((value->>'all')::boolean, false) from town.settings
-		where key = 'stopped'`).Scan(&st.By, &st.Since, &st.All) == nil {
-		t.Stopped, t.Stop = true, &st
+	if st := s.stopSetting(ctx); st != nil {
+		t.Stopped, t.Stop = true, st
 	}
 	for _, a := range th.Attention {
 		if a.Severity == "blocked" || a.Severity == "broken" {
@@ -418,26 +416,21 @@ func (s *Server) runnersOf(ctx context.Context, rows []client.AgentRow) error {
 	if err != nil {
 		return err
 	}
-	names := map[string]string{}
-	rs, err := s.Pool.Query(ctx, `select id, name from town.runners`)
+	rs, err := liveRunners(ctx, s)
 	if err != nil {
 		return err
 	}
-	for rs.Next() {
-		var id, name string
-		if rs.Scan(&id, &name) == nil {
-			names[id] = name
-		}
+	names, by := map[string]string{}, map[string]string{}
+	for _, r := range rs {
+		names[r.ID] = r.Name
 	}
-	rs.Close()
-	by := map[string]string{}
 	for _, w := range ws {
 		by[w.ID] = cmp.Or(names[w.ExecutorID], w.ExecutorID)
 	}
 	for i := range rows {
 		rows[i].Runner = by[rows[i].Task]
 	}
-	return rs.Err()
+	return nil
 }
 
 // watchLane is the watches lane: every runner, each watch's next tick, the runs in flight, the queues.
@@ -449,33 +442,35 @@ func (s *Server) watchLane(ctx context.Context) (d client.WatchLane, err error) 
 	}
 	for _, r := range runners { // every runner of town.yaml, heard from or not
 		x := client.RunnerRow{Name: r.Name, Where: r.Where, Serves: r.Serves}
-		s.Pool.QueryRow(ctx, `select last_seen_at > now() - interval '60 seconds', last_seen_at, started_at, version from town.runners
-			where name = $1 order by last_seen_at desc limit 1`, r.Name).Scan(&x.Attached, &x.LastSeen, &x.Started, &x.Version)
+		s.Pool.QueryRow(ctx, `select seen > now() - interval '60 seconds', seen, (live->>'started_at')::timestamptz, live->>'version'
+			from town.defs, lateral (select (live->>'seen')::timestamptz seen) x where kind = 'runner' and doc->>'name' = $1
+			order by seen desc limit 1`, r.Name).Scan(&x.Attached, &x.LastSeen, &x.Started, &x.Version)
 		d.Runners = append(d.Runners, x)
 	}
 	// Every watch that is active or paused. Its next tick is the next point of its schedule's grid
-	// (flow.Cron); in backoff, the first point after its last run plus the delay.
-	rows, err := s.Pool.Query(ctx, `select d.name, coalesce((d.header->>'every')::bigint, 0), case when d.state <> 'active' then d.state
-			when w.waiting_on is not null then 'waiting' when coalesce(w.delay_s, 0) > 0 then 'backoff' else 'active' end,
-		w.last_run_at, coalesce(w.delay_s, 0), coalesce(town.id_of('watch', d.name), ''),
-		coalesce(w.waiting_on, ''), coalesce(w.failures, 0)
-		from town.defs d left join town.watch_state w on w.name = d.name where d.kind = 'watch' and d.state in ('active', 'paused')
-		order by d.state, d.name limit 50`)
+	// (flow.Cron); in backoff, the first point after the backoff ends. It waits on the first of its
+	// connections whose newest check failed.
+	rows, err := s.Pool.Query(ctx, `select d.name, coalesce((d.doc->>'every')::bigint, 0), case when d.state <> 'active' then d.state
+			when c.x is not null then 'waiting' when d.live ? 'until' then 'backoff' else 'active' end,
+		(select max(at) from town.record where kind = $1 and name = d.name and labels->>'run' = 'tick'), (d.live->>'until')::timestamptz,
+		coalesce(town.id_of('watch', d.name), ''), coalesce(c.x, ''), coalesce((d.live->>'failures')::int, 0)
+		from town.defs d left join lateral (select x from jsonb_array_elements_text(d.doc->'connections') x where
+			(select labels->>'ok' from town.record where kind = $2 and name = x and labels->>'section' = 'connection'
+			order by at desc, id desc limit 1) = 'no' limit 1) c on true
+		where d.kind = 'watch' and d.state in ('active', 'paused') order by d.state, d.name limit 50`, flow.RecordWatch, flow.RecordCheck)
 	d.Next = []client.NextRun{}
 	if err == nil {
 		now := time.Now()
 		for rows.Next() {
 			x := client.NextRun{Kind: "watch"}
 			var every time.Duration
-			var delay int
-			if err = rows.Scan(&x.Name, &every, &x.State, &x.Last, &delay, &x.Short, &x.WaitingOn, &x.Failures); err != nil {
+			var until *time.Time
+			if err = rows.Scan(&x.Name, &every, &x.State, &x.Last, &until, &x.Short, &x.WaitingOn, &x.Failures); err != nil {
 				break
 			}
 			x.EveryMin, x.At = int(every/time.Minute), flow.NextTick(every, now)
-			if x.Last != nil && delay > 0 {
-				if after := x.Last.Add(time.Duration(delay) * time.Second); x.At.Before(after) {
-					x.At = flow.NextTick(every, after.Add(-time.Nanosecond))
-				}
+			if until != nil && x.At.Before(*until) {
+				x.At = flow.NextTick(every, until.Add(-time.Nanosecond))
 			}
 			d.Next = append(d.Next, x)
 		}
@@ -544,9 +539,9 @@ func runningWatch(w dbos.WorkflowStatus) client.RunningWatch {
 
 // The stream. hallParts maps a town_changed payload (a table) to the parts it changes.
 var hallParts = map[string][]string{
-	"inbox": {"header", "attention", "investigations"}, "settings": {"header", "attention", "agents"}, "runners": {"header", "attention"},
+	"inbox": {"header", "attention", "investigations"},
 	"tasks": {"agents", "recent", "investigations"}, "threads": {"header", "threads", "recent", "agents", "investigations"},
-	"defs": {"watches", "recent"}, "record": {"header", "tabs", "attention", "watches"},
+	"defs": {"header", "attention", "agents", "watches", "recent"}, "record": {"header", "tabs", "attention", "watches"},
 }
 
 const (

@@ -16,7 +16,7 @@ import (
 // knowledge types and the watches.
 func TestReference(t *testing.T) {
 	s, _ := hallServer(t)
-	sqlExec(t, s, `insert into town.defs (kind, name, version, body, header, state, proposed_by) values
+	sqlExec(t, s, `insert into town.defs (kind, name, version, body, doc, state, by) values
 		('watch', 'w', 1, '', '{"every": 600000000000, "output": "threads", "connections": ["kube"], "respond": "look"}', 'paused', 'session')`)
 	r, err := s.Reference(context.Background())
 	if err != nil {
@@ -90,12 +90,11 @@ func TestClear(t *testing.T) {
 		`insert into town.investigations (id, thread_id, started_by, goal) values ('ikx1', 'th-x', 'overseer', 'g')`,
 		`insert into town.tasks (id, kind, investigation, step, queue, token_hash, expires_at) values ('ikx1.A.1', 'step', 'ikx1', 'A', 'agents', 'x', now())`,
 		`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author) values ('item-x', 'k', 'th-x', 'direction', 'session', 'inv:ikx1', 't', '', 'judge')`,
-		`insert into town.defs (kind, name, version, body, header, state, proposed_by) values ('watch', 'w', 1, 'x', '{}', 'active', 'session')`,
-		`insert into town.watch_state (name, version) values ('w', 1)`)
+		`insert into town.defs (kind, name, version, body, state, live, by) values ('watch', 'w', 1, 'x', 'active', '{"failures": 3, "delay_s": 60}', 'session')`)
 	count := func() string {
 		var n string
 		s.Pool.QueryRow(ctx, `select concat_ws(' ', (select count(*) from town.threads where id in ('th-x', 'th-w')), (select count(*) from town.investigations),
-			(select count(*) from town.tasks), (select count(*) from town.inbox), (select count(*) from town.watch_state),
+			(select count(*) from town.tasks), (select count(*) from town.inbox), (select count(*) from town.defs where live ? 'failures'),
 			(select count(*) from town.defs where kind = 'watch'))`).Scan(&n)
 		return n
 	}
@@ -106,7 +105,7 @@ func TestClear(t *testing.T) {
 	if _, err := c.Do(ctx, http.MethodPost, "/v1/clear", map[string]bool{"yes": true}, nil); err == nil || !strings.Contains(err.Error(), "pw stop") {
 		t.Fatalf("clear while running: %v", err)
 	}
-	sqlExec(t, s, `insert into town.settings (key, value, updated_by) values ('stopped', '{}', 'session')`)
+	sqlExec(t, s, `insert into town.defs (kind, name, version, by) values ('setting', 'stopped', 1, 'session')`)
 	if _, err := c.Do(ctx, http.MethodPost, "/v1/clear", map[string]bool{"yes": true}, &out); err != nil || count() != "1 0 0 0 0 1" {
 		t.Fatalf("clear: %v %v, left %s", out, err, count())
 	}

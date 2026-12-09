@@ -23,7 +23,7 @@ func (c *Core) Halt(ctx context.Context, q inbox.Q, watch string) (string, error
 	var stopped bool
 	var town, wday float64
 	var day string
-	err := q.QueryRow(ctx, `select exists (select 1 from town.settings where key = 'stopped'),
+	err := q.QueryRow(ctx, `select `+Stopped+`,
 		`+Spent(Today)+`, `+Spent(`labels->>'watch' = $1 and `+Today)+`,
 		to_char(now() at time zone 'utc', 'YYYY-MM-DD')`, watch).Scan(&stopped, &town, &wday, &day)
 	if err != nil || stopped {

@@ -36,7 +36,7 @@ func LoadRoles(ctx context.Context, pool *pgxpool.Pool, cfg *town.Config) error 
 			}
 		}
 	}
-	rows, err := pool.Query(ctx, `select d.name, d.version, d.body, d.header, coalesce(town.id_of('role', d.name), '') from town.defs d
+	rows, err := pool.Query(ctx, `select d.name, d.version, d.body, d.doc, coalesce(town.id_of('role', d.name), '') from town.defs d
 		where d.kind = 'role' and d.state = 'active'`)
 	if err != nil {
 		return err
@@ -45,12 +45,12 @@ func LoadRoles(ctx context.Context, pool *pgxpool.Pool, cfg *town.Config) error 
 	roles := map[string]town.Role{}
 	for rows.Next() {
 		var r town.Role
-		var header []byte
-		if err := rows.Scan(&r.Name, &r.Version, &r.Body, &header, &r.Short); err != nil {
+		var doc []byte
+		if err := rows.Scan(&r.Name, &r.Version, &r.Body, &doc, &r.Short); err != nil {
 			return err
 		}
 		body := r.Body
-		json.Unmarshal(header, &r)
+		json.Unmarshal(doc, &r)
 		r.Body = body
 		roles[r.Name] = r
 	}
@@ -60,7 +60,7 @@ func LoadRoles(ctx context.Context, pool *pgxpool.Pool, cfg *town.Config) error 
 
 // saveRole stores r as the next version of its name, live at once, and retires the one before.
 func saveRole(ctx context.Context, pool *pgxpool.Pool, r town.Role, by string) error {
-	header, _ := json.Marshal(map[string]any{"about": r.About, "connections": r.Connections, "model": r.Model, "quiet": r.Quiet})
+	doc, _ := json.Marshal(map[string]any{"about": r.About, "connections": r.Connections, "model": r.Model, "quiet": r.Quiet})
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -69,9 +69,9 @@ func saveRole(ctx context.Context, pool *pgxpool.Pool, r town.Role, by string) e
 	if _, err := tx.Exec(ctx, `update town.defs set state = 'retired' where kind = 'role' and name = $1 and state = 'active'`, r.Name); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `insert into town.defs (kind, name, version, body, header, state, proposed_by, approved_at)
-		values ('role', $1, coalesce((select max(version) from town.defs where kind = 'role' and name = $1), 0) + 1, $2, $3, 'active', $4, now())`,
-		r.Name, r.Body, header, by); err != nil {
+	if _, err := tx.Exec(ctx, `insert into town.defs (kind, name, version, body, doc, state, by, live)
+		values ('role', $1, coalesce((select max(version) from town.defs where kind = 'role' and name = $1), 0) + 1, $2, $3, 'active', $4,
+		jsonb_build_object('approved_at', now()))`, r.Name, r.Body, doc, by); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

@@ -16,13 +16,13 @@ import (
 )
 
 type defRow struct {
-	Kind       string          `json:"kind"`
-	Name       string          `json:"name"`
-	Version    int             `json:"version"`
-	Body       string          `json:"body"`
-	State      string          `json:"state"`
-	Trial      json.RawMessage `json:"trial"`
-	ProposedAt time.Time       `json:"proposed_at"`
+	Kind    string          `json:"kind"`
+	Name    string          `json:"name"`
+	Version int             `json:"version"`
+	Body    string          `json:"body"`
+	State   string          `json:"state"`
+	Trial   json.RawMessage `json:"trial"`
+	At      time.Time       `json:"at"`
 }
 
 type trialRow struct {
@@ -101,7 +101,7 @@ func newWatch() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			for _, d := range wi.Versions {
-				fmt.Fprintf(out, "v%-3d %-9s proposed %s\n", d.Version, d.State, d.ProposedAt.Local().Format("2006-01-02 15:04"))
+				fmt.Fprintf(out, "v%-3d %-9s proposed %s\n", d.Version, d.State, d.At.Local().Format("2006-01-02 15:04"))
 			}
 			if st := wi.State; st != nil {
 				ok := "-"

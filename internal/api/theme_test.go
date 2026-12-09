@@ -27,8 +27,8 @@ func TestThemes(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	db := l.srv.Pool
-	if _, err := db.Exec(ctx, `insert into town.runners (id, name, place, serves, version, started_at, last_seen_at)
-		values ('runner-t', 'workers', 'docker', '{agents:staff}', 'dev', now(), now() + interval '1 hour')`); err != nil {
+	if _, err := db.Exec(ctx, `insert into town.defs (kind, name, version, doc, live, by) values ('runner', 'runner-t', 1,
+		'{"name": "workers", "place": "docker", "serves": ["agents:staff"]}', jsonb_build_object('seen', now() + interval '1 hour'), 'workers')`); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex

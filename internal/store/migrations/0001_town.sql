@@ -4,7 +4,8 @@ create schema town;
 -- enums: every value a kind column may hold, and every id the town has issued. The binary writes
 -- the allowed values at every start (store/enums.sql); town.held keeps a column to them.
 create table town.enums (
-  set   text not null,                -- 'record': the kinds of town.record; 'id': the kinds of id, and each id issued
+  set   text not null,                -- 'record': the kinds of town.record; 'def', 'def-state': the kinds and states
+                                      -- of town.defs; 'id': the kinds of id, and each id issued
   value text not null,                -- a record kind ('call'), an id kind ('run') or an id issued ('run-12')
   ref   text,                         -- an id issued: what it names (a task's id, a watch's name, ...)
   doc   jsonb not null default '{}',  -- a record kind: {"body_days": 14}; an id kind: {"n": 12}, the last number issued
@@ -56,13 +57,14 @@ $$ select e.value from town.enums e where e.set = 'id' and e.ref = r and e.value
 -- labels the Trends group by: the count (n) and the sums of the measures. A record is named by its
 -- own number, record-812. Kinds: unit (a piece of a workflow's work), control (a command that
 -- steered one), call (a command run with a connection, or refused), cost (what one agent run cost),
--- check (one check of the Doctor), health (one round of the Doctor), day.
+-- check (one check of the Doctor), health (one round of the Doctor), watch (one run of a watch: its
+-- outcome, findings, error and output), day.
 create table town.record (
   id       bigint generated always as identity primary key,
   at       timestamptz not null default now(),
   kind     text not null,
   name     text not null,             -- unit: which unit; control: which; call: who asked (session, step, watch);
-                                      -- cost: mayor or worker; check: the check; health: its cause
+                                      -- cost: mayor or worker; check: the check; health: its cause; watch: the watch
   work     text,                      -- the Thread it belongs to
   run      text,                      -- the DBOS workflow or task it happened in; a control's: what it addressed
   labels   jsonb not null default '{}',
@@ -74,23 +76,6 @@ create index record_run on town.record (run);
 create index record_work on town.record (work) where work is not null;
 create index record_investigation on town.record ((labels->>'investigation')) where kind = 'cost';
 create trigger record_held before insert or update on town.record for each row execute function town.held('kind', 'record');
-
--- settings: the few switches that are state, not configuration
-create table town.settings (
-  key        text primary key,          -- 'stopped': the kill switch
-  value      jsonb not null,            -- stopped: {"by": "session", "at": "...", "all": false}
-  updated_at timestamptz not null default now(),
-  updated_by text not null);
-
--- runners: what is actually running (town.yaml is what should be)
-create table town.runners (
-  id           text primary key,        -- the executor id, 'runner-x7f3k2'
-  name         text not null,           -- the runner's name in town.yaml
-  place        text not null check (place in ('local','docker')),   -- town.yaml 'where'
-  serves       text[] not null,
-  version      text not null,           -- pw version
-  started_at   timestamptz not null,
-  last_seen_at timestamptz not null);   -- heartbeat every 15 s; 'seen' means under 60 s old
 
 -- connections: the record of each connection in town.yaml: a tool, a login, where it reaches and
 -- the agreement a worker using it is given. When its tool, target, agreement or never list changes
@@ -108,35 +93,35 @@ create table town.connections (
   revoked_at timestamptz);
 create unique index connections_one_active on town.connections (name) where state = 'active';
 
--- defs: versioned watches and roles
+-- defs: what a person defines. kind watch, role, job: one row per version, by whoever proposed it
+-- (by, at); the newest proposal is approved by the overseer, which makes it active and retires the
+-- one it replaces; each has an id (watch-3, role-2, job-1). kind setting: a switch that is state, not
+-- configuration (stopped: the kill switch), version 1, set in place and deleted when off. kind
+-- runner: one runner instance by its executor id, version 1, written by its heartbeat. doc is what
+-- was defined; live is what happened to it since, written by the town and never by a person.
+--   watch: body the script; doc the parsed header; live {approved_at, failures (in a row; 3 start
+--          the backoff), delay_s, until (when the backoff ends)}
+--   role:  body the instructions; doc {about, connections, model, quiet}; live {approved_at}
+--   job:   body the job's file; doc the parsed file; live {approved_at}
+--   setting: doc the value, by and at who set it and when; stopped: {"all": false} (all: your
+--          session's own calls are refused too)
+--   runner: doc {name (in town.yaml), place (local, docker), serves}; live {version, started_at, seen}
+--           (seen: the last heartbeat, every 15 s; 'seen' means under 60 s old)
+-- A watch's runs (its trials too), with their error and output, are town.record, kind watch.
 create table town.defs (
-  kind        text not null check (kind in ('watch','role','job')),
-  name        text not null check (name ~ '^[a-z][a-z0-9-]{0,39}$'),
-  version     int  not null,
-  body        text not null,            -- the watch's script, the role's instructions, or the job's file
-  header      jsonb not null,           -- watch, job: the parsed header; role: {about, connections, model, quiet}
-  state       text not null check (state in ('proposed','active','paused','retired','rejected')),
-  trial       jsonb,                    -- watch: {"run": "<workflow id>", "ok": true, "findings": 0,
-                                        --         "output": "<capped>", "error": null, "at": "..."}
-  proposed_by text not null,
-  proposed_at timestamptz not null default now(),
-  approved_at timestamptz,
+  kind    text not null,
+  name    text not null check (kind not in ('watch','role','job') or name ~ '^[a-z][a-z0-9-]{0,39}$'),
+  version int  not null,
+  body    text not null default '',
+  doc     jsonb not null default '{}',
+  state   text not null default 'active',
+  live    jsonb not null default '{}',
+  by      text not null,
+  at      timestamptz not null default now(),
   primary key (kind, name, version));
 create unique index defs_one_live on town.defs (kind, name) where state in ('active','paused');
-
--- watch_state: one row per watch, its last tick, its last run and the backoff
-create table town.watch_state (
-  name         text primary key,
-  version      int  not null,
-  last_run     text,                    -- workflow id
-  last_run_at  timestamptz,
-  last_ok      boolean,
-  last_error   text,                    -- capped 2000 chars
-  last_output  text,                    -- capped 4000 chars
-  failures     int  not null default 0, -- in a row; 3 starts the backoff
-  delay_s      int  not null default 0, -- current backoff, 0 = none
-  waiting_on   text,                    -- the connection its last tick could not reach; null when it ran
-  live_threads int  not null default 0);
+create trigger defs_held before insert or update on town.defs for each row
+  execute function town.held('kind', 'def', 'state', 'def-state');
 
 -- watch_runs: the history of a watch, the newest few of each kept. A watch run is recorded twice,
 -- under the same id: its town.tasks row (kind watch) carries its token, its state and its id
@@ -289,7 +274,8 @@ begin
 end $$;
 create trigger tasks_id after insert on town.tasks for each row execute function town.issue_id();
 create trigger investigations_id after insert on town.investigations for each row execute function town.issue_id();
-create trigger defs_id after insert on town.defs for each row execute function town.issue_id();
+create trigger defs_id after insert on town.defs for each row
+  when (new.kind in ('watch', 'role', 'job')) execute function town.issue_id();
 create trigger inbox_id after insert on town.inbox for each row
   when (new.addressee in ('session', 'overseer')) execute function town.issue_id();
 
@@ -302,11 +288,12 @@ create trigger threads_changed after insert or update on town.threads
   for each statement execute function town.changed();
 create trigger tasks_changed after insert or update on town.tasks
   for each statement execute function town.changed();
-create trigger runners_changed after insert or update on town.runners
-  for each statement execute function town.changed();
-create trigger defs_changed after insert or update on town.defs
-  for each statement execute function town.changed();
-create trigger settings_changed after insert or update on town.settings
-  for each statement execute function town.changed();
+-- per row: an upsert's statement trigger would fire on every runner's heartbeat, which moves only
+-- live->'seen' and sends no notice
+create trigger defs_changed after insert or delete on town.defs
+  for each row execute function town.changed();
+create trigger defs_updated after update on town.defs for each row
+  when ((old.state, old.doc, old.body, old.live - 'seen') is distinct from (new.state, new.doc, new.body, new.live - 'seen'))
+  execute function town.changed();
 create trigger record_changed after insert on town.record for each row
   when (new.kind in ('check', 'health')) execute function town.changed();

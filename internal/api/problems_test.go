@@ -30,9 +30,9 @@ func TestProblems(t *testing.T) {
 	}
 	l.srv.Town.Limits.TownDayUSD = 1
 	for _, q := range []string{
-		`insert into town.settings (key, value, updated_by) values ('stopped', '{}', 'session')`,
-		`insert into town.settings (key, value, updated_by, updated_at) values ('doctor', '{}', 'doctor', now() - interval '3 hours')`,
-		`insert into town.watch_state (name, version, failures, delay_s, last_error) values ('w', 1, 3, 60, 'boom')`,
+		`insert into town.defs (kind, name, version, by) values ('setting', 'stopped', 1, 'session')`,
+		`insert into town.defs (kind, name, version, state, live, by) values ('watch', 'w', 1, 'active', '{"failures": 3, "delay_s": 60}', 'session')`,
+		`insert into town.record (kind, name, labels, body) values ('watch', 'w', '{"run": "tick", "outcome": "failed"}', '{"error": "boom"}')`,
 		`insert into town.record (kind, name, run, labels, measures) values ('cost', 'worker', 't1', '{"model": "sonnet"}', '{"cost_usd": 1.5}')`,
 		`insert into town.tasks (id, kind, queue, token_hash, state, fail_reason, ended_at, expires_at)
 		   values ('wk-1', 'step', 'agents', 'x', 'failed', 'claude-auth', now(), now())`,

@@ -185,7 +185,7 @@ func (c *Core) fireJob(ctx dbos.Context, w *run, id, name string, more map[strin
 	goal, err := dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
 		var body string
 		var stopped bool
-		err := c.Pool.QueryRow(sctx, `select body, exists (select 1 from town.settings where key = 'stopped') from town.defs
+		err := c.Pool.QueryRow(sctx, `select body, `+Stopped+` from town.defs
 			where kind = 'job' and name = $1 and state = 'active'`, name).Scan(&body, &stopped)
 		if err != nil || stopped {
 			return "", nil

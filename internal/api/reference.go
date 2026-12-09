@@ -74,8 +74,8 @@ func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) 
 		return r, err
 	}
 	r.Watches, err = collect[client.RefWatch](ctx, s, `select distinct on (d.name) d.name, d.state, d.version,
-		coalesce((d.header->>'every')::float8, 0) / 6e10, coalesce(d.header->>'output', ''), coalesce(d.header->>'respond', ''),
-		coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(d.header->'connections') x), ''),
+		coalesce((d.doc->>'every')::float8, 0) / 6e10, coalesce(d.doc->>'output', ''), coalesce(d.doc->>'respond', ''),
+		coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(d.doc->'connections') x), ''),
 		coalesce(town.id_of('watch', d.name), '')
 		from town.defs d where d.kind = 'watch' and d.state in ('active', 'paused', 'proposed') order by d.name, d.version desc`)
 	return r, err

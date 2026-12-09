@@ -7,7 +7,11 @@ insert into town.enums (set, value, doc) values
   ('record', 'cost', '{"body_days": 0}'),
   ('record', 'check', '{"body_days": 7}'),
   ('record', 'health', '{"body_days": 30}'),
-  ('record', 'day', '{"body_days": 0}')
+  ('record', 'watch', '{"body_days": 14}'),
+  ('record', 'day', '{"body_days": 0}'),
+  ('def', 'watch', '{}'), ('def', 'role', '{}'), ('def', 'job', '{}'), ('def', 'setting', '{}'), ('def', 'runner', '{}'),
+  ('def-state', 'proposed', '{}'), ('def-state', 'active', '{}'), ('def-state', 'paused', '{}'),
+  ('def-state', 'retired', '{}'), ('def-state', 'rejected', '{}')
 on conflict (set, value) do update set doc = excluded.doc where town.enums.doc <> excluded.doc;
 
 -- The kinds of id. Each keeps the last number it issued, so a start leaves a kind's row as it is.

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,12 +27,12 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(r.Body).Decode(&in)
 	ctx, p := r.Context(), Who(r)
-	val, _ := json.Marshal(map[string]any{"by": p.Caller, "at": time.Now().UTC(), "all": in.All})
+	val, _ := json.Marshal(map[string]any{"all": in.All})
 	var cancel []string
 	var invs int
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `insert into town.settings (key, value, updated_by) values ('stopped', $1, $2)
-			on conflict (key) do update set value = $1, updated_by = $2, updated_at = now()`, val, p.Caller); err != nil {
+		if _, err := tx.Exec(ctx, `insert into town.defs (kind, name, version, doc, by) values ('setting', 'stopped', 1, $1, $2)
+			on conflict (kind, name, version) do update set doc = $1, by = $2, at = now()`, val, p.Caller); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `update town.investigations set outcome = 'stopped', stop_reason = $1, closed_at = now()
@@ -80,7 +79,7 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 // start is POST /v1/start: the kill switch off. Investigations it stopped stay stopped
 // (pw thread reinvestigate starts a new one); watch ticks run again.
 func (s *Server) start(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.Pool.Exec(r.Context(), `delete from town.settings where key = 'stopped'`); err != nil {
+	if _, err := s.Pool.Exec(r.Context(), `delete from town.defs where kind = 'setting' and name = 'stopped'`); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -96,7 +95,7 @@ type (
 // clear is POST /v1/clear (your session): the town's work state goes, what you set up stays. Gone:
 // inbox items, Threads (the town's own health and watch Threads stay, emptied), investigations with
 // their plans and tasks, what each watch last saw (so a finding that still holds opens a Thread
-// again) and the ids of runs and investigations. Kept: Town knowledge, roles, agreements, watches and
+// again) and its backoff, and the ids of runs and investigations. Kept: Town knowledge, roles, agreements, watches and
 // their versions, settings, town.record. Only while the town is stopped, so
 // nothing is running; {"yes": false} only counts.
 func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +104,7 @@ func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewDecoder(r.Body).Decode(&in)
 	ctx := r.Context()
-	if stopped, _ := s.stopFlag(ctx); !stopped && in.Yes {
+	if s.stopSetting(ctx) == nil && in.Yes {
 		fail(w, http.StatusConflict, "stop the town first (pw stop), so nothing is running; then pw clear --yes, then pw start")
 		return
 	}
@@ -114,7 +113,8 @@ func (s *Server) clear(w http.ResponseWriter, r *http.Request) {
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		for _, q := range [][2]string{{"inbox items", `delete from town.inbox`}, {"tasks", `delete from town.tasks`},
 			{"plans", `delete from town.plans`}, {"investigations", `delete from town.investigations`},
-			{"threads", `delete from town.threads where not (` + keep + `)`}, {"watch states", `delete from town.watch_state`},
+			{"threads", `delete from town.threads where not (` + keep + `)`},
+			{"watch backoffs", `update town.defs set live = live - 'failures' - 'delay_s' - 'until' where kind = 'watch' and live ? 'failures'`},
 			{"watch runs", `delete from town.watch_runs`},
 			{"ids", `delete from town.enums where set = 'id' and (value like 'run-%' or value like 'investigation-%')`}} {
 			tag, err := tx.Exec(ctx, q[1])

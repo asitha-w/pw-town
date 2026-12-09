@@ -133,7 +133,7 @@ func (s *Server) schedules(ctx context.Context) ([]client.NextRun, error) {
 	}); err != nil {
 		return nil, err
 	}
-	stopped, _ := s.stopFlag(ctx)
+	stopped := s.stopSetting(ctx) != nil
 	parse := cron.NewParser(cron.Second | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 	out := []client.NextRun{}
 	for _, sc := range all {

@@ -97,8 +97,11 @@ func TestTownHallSnapshot(t *testing.T) {
 		   where id in ('item-ques', 'item-plan', 'item-runr', 'item-exp1', 'item-exp2')`,
 		`update town.inbox set state = 'expired', expires_at = created_at + interval '1 hour' where id like 'item-exp%'`,
 		`update town.inbox set command = 'pw watch approve w' where id = 'item-watch'`,
-		`insert into town.settings (key, value, updated_by) values ('stopped', '{}', 'session')`,
-		`insert into town.watch_state (name, version, failures, delay_s, last_error) values ('w', 1, 3, 60, '`+hostile1+`')`,
+		`insert into town.defs (kind, name, version, by) values ('setting', 'stopped', 1, 'session')`,
+		`insert into town.defs (kind, name, version, state, live, by) values ('watch', 'w', 1, 'active', '{"failures": 3, "delay_s": 60}', 'session')`,
+		`insert into town.record (kind, name, run, labels, body) values ('watch', 'w', 'r1', '{"run": "tick", "outcome": "failed"}',
+		   jsonb_build_object('error', '`+hostile1+`'::text)), ('watch', 'w', 'r2', '{"run": "trial", "version": 2, "outcome": "ok"}', '{}')`,
+		`update town.record set measures = '{"findings": 2}' where run = 'r2'`,
 		`insert into town.record (kind, name, run, labels, measures) values ('cost', 'worker', 't1', '{"model": "sonnet"}', '{"cost_usd": 1.5}')`,
 		`insert into town.tasks (id, kind, queue, token_hash, state, fail_reason, ended_at, expires_at)
 		   values ('wk-old', 'step', 'agents', 'x', 'failed', 'claude-auth', now() - interval '1 hour', now())`,
@@ -111,9 +114,9 @@ func TestTownHallSnapshot(t *testing.T) {
 		   ('ik1.mayor.0', 'step', 'ik1', 'mayor', 'mayor', 'agents:staff', 'x', 'done', '{"verdict": "more", "why": "`+strings.ReplaceAll(hostile2, `"`, `\"`)+`",
 		    "steps": [{"id": "c", "do": "agent", "prompt": "look at `+hostile1+`"}, {"id": "d", "do": "agent", "prompt": "list the pods"}]}',
 		    now(), now() - interval '1 hour')`,
-		`insert into town.defs (kind, name, version, body, header, state, trial, proposed_by) values ('watch', 'w', 2,
+		`insert into town.defs (kind, name, version, body, doc, state, by) values ('watch', 'w', 2,
 		   E'#!/bin/sh\n# pw-watch: w\npw x kubectl get pods -A\necho `+hostile1+`\n',
-		   '{"name": "w", "every": 3600000000000, "connections": ["kube"], "output": "threads"}', 'proposed', '{"ok": true, "findings": 2}', 'mayor')`,
+		   '{"name": "w", "every": 3600000000000, "connections": ["kube"], "output": "threads"}', 'proposed', 'mayor')`,
 	)
 	th := getHall(t, c)
 
@@ -494,11 +497,11 @@ func TestShortIDs(t *testing.T) {
 		`insert into town.tasks (id, kind, investigation, step, profile, queue, token_hash, state, expires_at) values
 		   ('ik1.v1.a.1', 'step', 'ik1', 'a', 'worker', 'agents', 'x', 'running', now() + interval '1 hour')`,
 		`insert into town.tasks (id, kind, queue, token_hash, expires_at) values ('watch-w-1', 'watch', 'watches', 'x', now())`,
-		`insert into town.defs (kind, name, version, body, header, state, proposed_by, approved_at) values
-		   ('watch', 'w', 1, '', '{"every": 600000000000}', 'retired', 'session', now()),
-		   ('watch', 'w', 2, '', '{"every": 600000000000}', 'active', 'session', now()),
-		   ('role', 'sre', 1, '', '{}', 'active', 'session', now()),
-		   ('job', 'budget', 1, '', '{}', 'proposed', 'session', null)`)
+		`insert into town.defs (kind, name, version, doc, state, by, live) values
+		   ('watch', 'w', 1, '{"every": 600000000000}', 'retired', 'session', jsonb_build_object('approved_at', now())),
+		   ('watch', 'w', 2, '{"every": 600000000000}', 'active', 'session', jsonb_build_object('approved_at', now())),
+		   ('role', 'sre', 1, '{}', 'active', 'session', jsonb_build_object('approved_at', now())),
+		   ('job', 'budget', 1, '{}', 'proposed', 'session', '{}')`)
 	th := getHall(t, c)
 	if len(th.Agents.Rows) != 1 || th.Agents.Rows[0].Short != "run-1" {
 		t.Fatalf("agents: %+v, want the task as run-1", th.Agents.Rows)

@@ -152,7 +152,7 @@ func (s *Server) defFire(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return flow.WfSchedule
 		}
-		if stopped, _ := s.stopFlag(ctx); !active || stopped {
+		if !active || s.stopSetting(ctx) != nil {
 			fail(w, http.StatusConflict, map[bool]string{true: "the town is stopped (pw start)", false: kind + " " + name + " is not active"}[active])
 			return flow.WfSchedule
 		}
