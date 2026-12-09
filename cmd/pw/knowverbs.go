@@ -146,9 +146,9 @@ func edgeLine(e client.KnowEdge, add bool) string {
 	return fmt.Sprintf("%s %s %s: %s", e.Src, e.Rel, e.Dst, what)
 }
 
-// block links <id> blocked_by each --on and sets stage blocked (ported from Cairn's block, which
-// refuses a cycle; the core does). unblock removes the --on links, or all of them when none is
-// given, and leaves the stage alone: the stage is the human's (Cairn).
+// block links <id> blocked_by each --on and sets stage blocked (the core refuses a cycle). unblock
+// removes the --on links, or all of them when none is given, and leaves the stage alone: the stage
+// is the human's.
 func block(add bool) func(context.Context, *client.Client, []string, *knowOpts) (any, string, error) {
 	return func(ctx context.Context, c *client.Client, a []string, o *knowOpts) (any, string, error) {
 		on := o.on

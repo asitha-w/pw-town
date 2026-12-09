@@ -13,8 +13,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// TestKnowledgeWatches: the shipped GitHub sweep against a fake gh serving a fixture ported
-// from Cairn's examples/github-fixture.json creates work nodes, refreshes them on a second run with
+// TestKnowledgeWatches: the shipped GitHub sweep against a fake gh serving a fixture creates work nodes, refreshes them on a second run with
 // an updated fixture and adds log lines, and keeps a priority you set; a run with a line whose
 // relation the type does not declare fails and writes nothing; the shipped inventory against a fake
 // kubectl creates cluster, namespace and workload nodes with their part_of links, and a run without

@@ -89,8 +89,9 @@ The plan language:
     carry what the step needs. `role`: one of the roles listed under "What the town offers a plan". A role
     is the overseer's own description of how a kind of work is done, and the worker follows it, so
     pick the one whose line fits the step; if none fits, leave `role` out. A step that changes
-    something (a pull request) needs a role made for that; never give such a step a read-only
-    role. A role may bring its connections: then `uses` can be left out. Also give it a `name`, `<domain>-<goal>` in lower case with dashes, at most 48 characters.
+    something needs a role made for that, never a read-only one: a new change goes to `pr-author`,
+    a pull request that needs work after a review or a check to `pr-babysitter`. A role may bring
+    its connections: then `uses` can be left out. Also give it a `name`, `<domain>-<goal>` in lower case with dashes, at most 48 characters.
     The domain is the system or area, spelled as its knowledge node is (`system/shop` gives
     `shop`); the goal is a few words. It is how you and the overseer tell agents apart. A
     worker runs `prompt` (one clear task, at most 4000 characters). `uses` lists the

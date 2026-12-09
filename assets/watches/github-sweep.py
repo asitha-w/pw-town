@@ -4,14 +4,13 @@
 # timeout: 60s
 # output: knowledge
 # max_output: 512kb
-"""The GitHub sweep, ported from Cairn crn/github.py (MIT): open issues assigned to you and
-open PRs that ask for your review become work nodes work/<repo>-<number>; each run refreshes
-gh_state and gh_updated, logs a line when GitHub shows a change, and logs PRs that wait for your
-review. A priority is proposed from a label such as P1 or priority:2 (priority_by: sweep); the core
+"""The GitHub sweep: open issues assigned to you and open PRs that ask for your review become work
+nodes work/<repo>-<number>; each run refreshes gh_state and gh_updated, logs a line when GitHub
+shows a change, and logs PRs that wait for your review. A priority is proposed from a label such as P1 or priority:2 (priority_by: sweep); the core
 drops it on a node whose priority you set. The name must stay github-sweep: the work type gives
 gh_state, gh_updated, last_actor and priority to producer:github-sweep.
-Left out from Cairn: the lookup of other issues and PRs a node points at (a watch does not read
-knowledge), your own PRs, reviewers, last_actor (gh search does not return it), the graph."""
+It does not look up other issues and PRs a node points at (a watch does not read knowledge), nor
+your own PRs, reviewers or last_actor (gh search does not return it)."""
 import json, re, subprocess
 
 FIELDS = "repository,number,title,state,updatedAt,url,labels"

@@ -14,12 +14,12 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 )
 
-// exampleBundle loads Cairn's example bundle (testdata/cairn-bundle) as pw know import does:
+// exampleBundle loads the example bundle (testdata/bundle) as pw know import does:
 // nodes with the fields a human may write, then edges and entries.
 func exampleBundle(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
-	files, _ := filepath.Glob("testdata/cairn-bundle/*/*.md")
+	files, _ := filepath.Glob("testdata/bundle/*/*.md")
 	var ps []*Parsed
 	for _, f := range files {
 		b, _ := os.ReadFile(f)

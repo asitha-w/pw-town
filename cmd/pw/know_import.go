@@ -30,14 +30,14 @@ func newKnowImport() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "import <bundle dir>",
-		Short: "Read a Cairn bundle (OKF Markdown) into the town's knowledge; importing again changes nothing",
-		Long: "Reads every <folder>/<slug>.md (index.md, log.md and dot folders are not nodes). The node is\n" +
-			"<type>/<slug> (Cairn's systems/shop becomes system/shop); systems:, people:, blocked_by: and\n" +
-			"links: become edges, a target that does not exist yet becomes a stub node titled by its slug;\n" +
-			"Decisions, Context and Log become entries keyed by their content, so a second import is a no-op.\n" +
-			"The import writes as you (human): a field the type gives to a producer (gh_* belongs to the\n" +
-			"GitHub sweep) or does not declare is skipped and listed. A file of a type the town does not\n" +
-			"have (work, system, person) is refused before anything is written.",
+		Short: "Read a Markdown bundle into the town's knowledge; importing again changes nothing",
+		Long: "A Markdown bundle is a folder of node files, <folder>/<slug>.md: front matter for fields, links\n" +
+			"between files, then the body (index.md, log.md and dot folders are not nodes). The node is\n" +
+			"<type>/<slug> from its type: line; systems:, people:, blocked_by: and links: become edges, a\n" +
+			"target that does not exist yet becomes a stub node titled by its slug; Decisions, Context and Log\n" +
+			"become entries keyed by their content, so a second import is a no-op. The import writes as you\n" +
+			"(human): a field the type gives to a producer (gh_* belongs to the GitHub sweep) or does not\n" +
+			"declare is skipped and listed. A file of a type the town does not have is refused before anything is written.",
 		Example: "  pw know import ~/work/my-bundle",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

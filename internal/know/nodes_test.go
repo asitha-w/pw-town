@@ -154,7 +154,7 @@ func TestLinkTwiceIsNoop(t *testing.T) {
 	if _, err := Link(ctx, pool, Human, client.KnowEdge{Src: "work/a", Rel: "blocked_by", Dst: "a"}, true); !errors.Is(err, ErrInvalid) {
 		t.Errorf("a node blocked on itself: %v", err)
 	}
-	// a cycle through others is refused too (Cairn's block)
+	// a cycle through others is refused too
 	mk(t, pool, Human, "work", "b", map[string]any{"stage": "active"})
 	mk(t, pool, Human, "work", "c", map[string]any{"stage": "active"})
 	for _, e := range [][2]string{{"work/a", "work/b"}, {"work/b", "work/c"}} {

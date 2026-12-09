@@ -14,8 +14,8 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 )
 
-// cairnEdges are the frontmatter arrays that are edges: the relation and the type it points at.
-var cairnEdges = []struct{ key, rel, to string }{
+// fmEdges are the frontmatter arrays that are edges: the relation and the type it points at.
+var fmEdges = []struct{ key, rel, to string }{
 	{"systems", "concerns", "system"}, {"people", "involves", "person"}, {"blocked_by", "blocked_by", "work"}}
 
 // BodyField is the field that keeps a node's Markdown body: what is not a section of entries.
@@ -77,7 +77,7 @@ func ParseNode(slug string, b []byte) (*Parsed, error) {
 		return nil, fmt.Errorf("%w: %s: type %q and file name must be like work and platform-431", ErrInvalid, slug, p.Type)
 	}
 	p.ID = p.Type + "/" + slug
-	for _, e := range cairnEdges { // the arrays that are edges come first, as Cairn writes them
+	for _, e := range fmEdges { // the arrays that are edges come first
 		ids, _ := p.Fields[e.key].([]any)
 		delete(p.Fields, e.key)
 		var es []client.KnowEdge
@@ -115,7 +115,7 @@ func ParseNode(slug string, b []byte) (*Parsed, error) {
 		if !strings.HasPrefix(l, "- ") {
 			continue // blank lines between items
 		}
-		// The lines of a multi-line entry, indented two spaces (Export's indent); a blank line inside
+		// The lines of a multi-line entry, indented two spaces; a blank line inside
 		// it may have lost its two spaces to an editor.
 		var more string
 		for ; i+1 < len(lines) && (strings.HasPrefix(lines[i+1], "  ") ||

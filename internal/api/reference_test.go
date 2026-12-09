@@ -2,10 +2,13 @@ package api
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
+	"path"
 	"strings"
 	"testing"
 
+	"github.com/asitha-w/pw-town/assets"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -34,7 +37,7 @@ func TestReference(t *testing.T) {
 	}
 }
 
-// A town starts with the built-in roles. A role file becomes the role's next version and retires
+// A town starts with every built-in role. A role file becomes the role's next version and retires
 // the one before; a plan step may name a live role and takes its connections; an unknown role is refused.
 func TestRoles(t *testing.T) {
 	s, c := hallServer(t)
@@ -42,8 +45,15 @@ func TestRoles(t *testing.T) {
 	if err := LoadRoles(ctx, s.Pool, s.Town); err != nil {
 		t.Fatal(err)
 	}
-	if r := s.Town.Roles["investigator"]; r.Version != 1 || r.Short == "" || r.About == "" || r.Body == "" {
-		t.Fatalf("built-in roles: %+v", s.Town.Roles)
+	files, _ := fs.Glob(assets.FS, "roles/*.md")
+	if len(files) != 3 {
+		t.Fatalf("built-in role files: %v; want investigator, pr-author, pr-babysitter", files)
+	}
+	for _, f := range files { // each built-in role parses and is installed (a role that fails to parse is skipped)
+		name := strings.TrimSuffix(path.Base(f), ".md")
+		if r := s.Town.Roles[name]; r.Version != 1 || r.Short == "" || r.About == "" || r.Body == "" {
+			t.Fatalf("built-in role %s: %+v", name, r)
+		}
 	}
 	file := "# pw-role: onboarder\n# about: Adds what is missing and opens a pull request.\n# connections: kube\n# model: opus\nDo it like the last one.\n"
 	var rs []town.Role

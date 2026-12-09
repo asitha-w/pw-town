@@ -113,7 +113,7 @@ func Link(ctx context.Context, pool DB, writer string, e client.KnowEdge, add bo
 		if err := CheckEdge(t, e.Rel, dstType, writer); err != nil {
 			return err
 		}
-		if add && e.Rel == "blocked_by" { // ported from Cairn's block: dst waiting on src would close a cycle
+		if add && e.Rel == "blocked_by" { // dst waiting on src would close a cycle
 			var cycle bool
 			if err := tx.QueryRow(ctx, `WITH RECURSIVE w(id) AS (SELECT $1::text UNION
 				SELECT e.dst FROM knowledge.edges e JOIN w ON e.src = w.id AND e.rel = 'blocked_by')

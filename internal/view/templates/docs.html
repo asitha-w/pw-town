@@ -227,6 +227,7 @@ pw config apply</pre>
 <tr><td>Kept in</td><td><code>town.defs</code>, kind <code>role</code>, one row per version.</td><td>Town knowledge, type <code>playbook</code>.</td></tr>
 </table>
 <p>A role with <code># quiet: true</code> in its header is for a watch's worker that does many small passes: its answers stay on the Thread and put nothing in the Inbox; the watch's <code>notify</code> tells you when there is something for you.</p>
+<p>Two built-in roles change a repository, and neither merges: <code>pr-author</code> makes one new change and opens a pull request; <code>pr-babysitter</code> takes one pull request that a review or a check turned red through one round: it fixes, answers or hands each finding to you, pushes, says on the pull request what became of each, and stops. They are written generically; rewrite them in your own words with <code>pw role show</code> and <code>pw role set</code>.</p>
 <p>A role may name the connections its steps use and a model. Editing a role makes a new version and retires the one before; the history stays. Each agent task records the role it ran as. A role does not widen what a worker may do: the agreements on its connections still hold.</p>
 <h3>Standing instructions</h3>
 <p>The Roles tab opens with what each kind of agent (mayor, worker, theme) is told at every run: its profile's model, turns and money, and the skill the runner appends to its system prompt. The Mayor's part also holds your own instructions for it, the role <code>mayor</code>, which no step may name.</p>
@@ -279,6 +280,13 @@ pw role retire &lt;name&gt;</pre>
 <tr><td><code>respond: false</code></td><td>This state needs no worker: it waits, or it is done.</td></tr>
 <tr><td><code>notify</code>, <code>action</code></td><td>Puts one item in the Inbox, once per state, of the kind <code>action</code> names: <code>approval</code>, <code>merge</code> or <code>direction</code>. A notify without an action asks nothing: it stays on the Thread. The item goes when the state changes or the finding is gone. Together with a quiet role this is the only thing you hear.</td></tr>
 </table>
+<p>A watch that prints those states for your pull requests in the shop repository can give each one that needs work to <code>pr-babysitter</code>: the worker runs on <code>needs-work</code> and on no state that says <code>respond: false</code>, and with the head commit in the state, a pull request that turns red again after a push is a new state and gets a new round, up to <code>passes</code>.</p>
+<pre class="quote"># pw-watch: shop-prs
+# every: 10m
+# connections: gh
+# role: pr-babysitter
+# passes: 3
+# respond: "Take this pull request through one round of fixes and answers."</pre>
 <p>A script that counts from a point in time reads <code>PW_WATCH_SINCE</code> from its environment: when the watch was first approved, as RFC 3339 (in a trial: now). What was there before the watch existed is then not its finding, and no date is written into the script.</p>
 <h3>Its life</h3>
 <p><b>proposed</b> (a trial run is recorded) → you approve → <b>active</b> (on its schedule) ↔ <b>paused</b>. Its schedule keeps a fixed grid in UTC, so every process of the town agrees on each tick and DBOS starts it once: <code>every:</code> is a divisor of an hour in minutes (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30) or of a day in hours (1, 2, 3, 4, 6, 8, 12, 24), and another value takes the nearest of those. A watch that keeps failing backs off: its next run moves later. The Activity page shows each watch as on schedule, paused, backing off (how many runs failed in a row, and the next try) or waiting for a connection the Doctor cannot reach, with its last and next run. A paused watch or job shows who paused it and when, and the reason given with <code>--reason</code>; past <code>limits.telemetry_days</code> that record is gone and the page says so.</p>
@@ -375,7 +383,7 @@ pw config set connections.grafana.check "gcx datasources list"   a check of your
 pw know logs &lt;id&gt;          its history
 pw know new &lt;type&gt; &lt;slug&gt; --title "..." --field k=v
 pw know state &lt;id&gt; "..."   pw know log &lt;id&gt; "..."   pw know link &lt;id&gt; &lt;rel&gt; &lt;id&gt;
-pw know import &lt;bundle dir&gt;     bring in a folder of markdown nodes</pre>
+pw know import &lt;bundle dir&gt;     bring in a Markdown bundle: a folder with one file per node, front matter for fields, links between files</pre>
 {{end}}
 
 {{define "reftable"}}<details data-k="tb/{{.Name}}"><summary><b>{{.Name}}</b> <span class="muted">· {{.Rows}} rows · {{len .Columns}} columns</span></summary>
@@ -461,7 +469,7 @@ pw know set &lt;id&gt; folded_into=null        bring one back</pre>
 <tr><td>round</td><td>The steps an investigation runs before the Mayor judges them; <code>limits.max_rounds</code> caps them.</td></tr>
 <tr><td>Mayor</td><td>The agent that plans and judges an investigation; it runs nothing against your systems.</td></tr>
 <tr><td>worker</td><td>The agent that carries out one step on your machine, with your shell and the connections the step uses.</td></tr>
-<tr><td>role</td><td>A kind of worker you define: what it does, its connections and its model (<code>pw role</code>; built in: investigator, pr-author).</td></tr>
+<tr><td>role</td><td>A kind of worker you define: what it does, its connections and its model (<code>pw role</code>; built in: investigator, pr-author, pr-babysitter).</td></tr>
 <tr><td>profile</td><td>An agent's model, turns and money: mayor, worker, theme and your own (in town.yaml: <code>agents</code>).</td></tr>
 <tr><td>playbook</td><td>How the town does one job: when, goal, steps and limits, a node in Town knowledge the Mayor reads before it plans.</td></tr>
 <tr><td>inbox item</td><td>Something that waits for you: an approval, a merge or a direction (<code>pw inbox</code>).</td></tr>

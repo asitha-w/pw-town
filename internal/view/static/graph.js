@@ -1,5 +1,5 @@
 // The Knowledge tab's graph, drawn on a canvas from GET /v1/know/graph: a small force
-// layout (after the overseer's Cairn viewer), nodes coloured by type with a text legend, each edge
+// layout, nodes coloured by type with a text legend, each edge
 // named by its relation, a click on a node picks it. Titles and ids are drawn as canvas text, never
 // as HTML. The same edges are listed as text under the canvas by the server.
 "use strict";

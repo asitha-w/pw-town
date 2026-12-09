@@ -132,11 +132,11 @@ func TestEveryKnowVerbHasJSON(t *testing.T) {
 	}
 }
 
-// Cairn's example bundle imports whole; the fields the import may not write as human (gh_state
+// The example bundle imports whole; the fields the import may not write as human (gh_state
 // belongs to the GitHub sweep) are skipped and listed; a second import changes nothing.
 func TestKnowImport(t *testing.T) {
 	pool := knowCore(t)
-	src, _ := filepath.Abs("../../internal/know/testdata/cairn-bundle")
+	src, _ := filepath.Abs("../../internal/know/testdata/bundle")
 	out, err := pw(t, "know", "import", src)
 	if err != nil || !strings.HasPrefix(out, "import: 16 node(s) created, 0 updated, 0 stub(s), 17 entr(ies), 20 edge(s) added\n") ||
 		!strings.Contains(out, "skipped gh_state on 6 node(s): not yours to write") {
