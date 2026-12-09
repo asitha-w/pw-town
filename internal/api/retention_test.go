@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,44 +11,52 @@ import (
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
-// Prune deletes a finished workflow older than the window with its children; a recent one and a
-// running one stay. Work is a child of intake and a later look a delayed child of an ended work,
-// so an old finished root with a pending child, or a delayed grandchild, is kept whole until its
-// descendants have finished.
+// Prune deletes a finished Work older than the window with its runs, its messages and events
+// (DBOS's own cascade) and the readable ids of all of them; a recent one, a proposal's history and a
+// running Work with an old finished run stay until they are due.
 func TestPrune(t *testing.T) {
 	l := startLiveTown(t)
 	ctx := context.Background()
 	db := l.srv.Pool
-	old := time.Now().Add(-20 * 24 * time.Hour).UnixMilli()
-	if _, err := db.Exec(ctx, `insert into dbos.workflow_status (workflow_uuid, status, name, application_version, completed_at, parent_workflow_id) values
-		('in-old', 'SUCCESS', '`+flow.WfIntake+`', 'town-8', $1, null), ('ikold', 'SUCCESS', '`+flow.WfWork+`', 'town-8', $1, 'in-old'),
-		('ikold.A.1', 'SUCCESS', '`+flow.WfAgent+`', 'town-8', $1, 'ikold'),
-		('in-run', 'SUCCESS', '`+flow.WfIntake+`', 'town-8', $1, null), ('ikrun', 'PENDING', '`+flow.WfWork+`', 'town-8', null, 'in-run'),
-		('in-end', 'SUCCESS', '`+flow.WfIntake+`', 'town-8', $1, null), ('ikend', 'SUCCESS', '`+flow.WfWork+`', 'town-8', $1, 'in-end'),
-		('ikend.later', 'DELAYED', '`+flow.WfIntake+`', 'town-8', null, 'ikend'),
-		('in-new', 'SUCCESS', '`+flow.WfIntake+`', 'town-8', $2, null), ('iknew', 'SUCCESS', '`+flow.WfWork+`', 'town-8', $2, 'in-new')`,
-		old, time.Now().UnixMilli()); err != nil {
-		t.Fatal(err)
+	old, now := time.Now().Add(-20*24*time.Hour).UnixMilli(), time.Now().UnixMilli()
+	for _, q := range []string{`insert into dbos.workflow_status (workflow_uuid, status, name, application_version, completed_at, parent_workflow_id) values
+		('work:old:1', 'SUCCESS', '` + flow.WfWork + `', 'town-8', $1, null), ('work:old:1.A.1', 'SUCCESS', '` + flow.WfAgent + `', 'town-8', $1, 'work:old:1'),
+		('work:run:1', 'PENDING', '` + flow.WfWork + `', 'town-8', null, null), ('work:run:1.A.1', 'SUCCESS', '` + flow.WfAgent + `', 'town-8', $1, 'work:run:1'),
+		('work:new:1', 'SUCCESS', '` + flow.WfWork + `', 'town-8', $2, null), ('proposal:job/x@1', 'SUCCESS', '` + flow.WfProposal + `', 'town-8', $1, null)`,
+		`insert into dbos.notifications (destination_uuid, topic, message) values ('work:old:1', 'news', '{}')`,
+		`insert into dbos.workflow_events (workflow_uuid, key, value) values ('work:old:1', 'wait', '{}')`,
+		`insert into town.enums (set, value, ref) values ('id', 'work-900', 'work:old:1'), ('id', 'run-900', 'work:old:1.A.1'),
+		('id', 'item-900', 'work:old:1'), ('id', 'work-901', 'work:run:1'), ('id', 'run-901', 'work:run:1.A.1'), ('id', 'work-902', 'work:new:1')`,
+	} {
+		if _, err := db.Exec(ctx, q, func() []any {
+			if strings.HasPrefix(q, "insert into dbos.workflow_status") {
+				return []any{old, now}
+			}
+			return nil
+		}()...); err != nil {
+			t.Fatal(err)
+		}
 	}
 	left := func() string {
 		var ids string
-		db.QueryRow(ctx, `select string_agg(workflow_uuid, ' ' order by workflow_uuid) from dbos.workflow_status where workflow_uuid ~ '^i[kn]'`).Scan(&ids)
+		db.QueryRow(ctx, `select concat_ws(' / ', (select string_agg(workflow_uuid, ' ' order by workflow_uuid) from dbos.workflow_status
+			where workflow_uuid ~ '^(work|proposal):'), (select string_agg(value, ' ' order by value) from town.enums where set = 'id' and value ~ '-90'),
+			(select count(*) from dbos.notifications) + (select count(*) from dbos.workflow_events where workflow_uuid = 'work:old:1'))`).Scan(&ids)
 		return ids
 	}
-	if n, err := l.srv.Core.Prune(time.Now().Add(-14 * 24 * time.Hour)); err != nil || n != 1 {
+	if n, err := l.srv.Core.Prune(time.Now().Add(-14 * 24 * time.Hour)); err != nil || n != 2 {
 		t.Fatalf("pruned %d: %v", n, err)
 	}
-	if got := left(); got != "ikend ikend.later iknew ikrun in-end in-new in-run" {
+	if got := left(); got != "work:new:1 work:run:1 work:run:1.A.1 / run-901 work-901 work-902 / 0" {
 		t.Fatalf("left %s", got)
 	}
-	if _, err := db.Exec(ctx, `update dbos.workflow_status set status = 'SUCCESS', completed_at = $1 where workflow_uuid in ('ikrun', 'ikend.later')`,
-		time.Now().UnixMilli()); err != nil {
+	if _, err := db.Exec(ctx, `update dbos.workflow_status set status = 'SUCCESS', completed_at = $1 where workflow_uuid = 'work:run:1'`, old); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := l.srv.Core.Prune(time.Now().Add(-14 * 24 * time.Hour)); err != nil || n != 2 {
+	if n, err := l.srv.Core.Prune(time.Now().Add(-14 * 24 * time.Hour)); err != nil || n != 1 {
 		t.Fatalf("pruned %d once all finished: %v", n, err)
 	}
-	if got := left(); got != "iknew in-new" {
+	if got := left(); got != "work:new:1 / work-902 / 0" {
 		t.Fatalf("left %s once all finished", got)
 	}
 	// upkeep, as its schedule starts it: the prune, then the roll-up leaves an old record as its day's

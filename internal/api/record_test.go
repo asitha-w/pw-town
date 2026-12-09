@@ -13,8 +13,7 @@ import (
 
 // TestRecords: the Doctor's rounds are check and health records and the Health tab reads them back,
 // the town's checks from the newest round that checked the town; a quiet tick leaves checks and no
-// report; what a check saw is shown masked; an agent run's cost is a cost record that today's spend
-// adds up, once per run.
+// report; what a check saw is shown masked. (An agent run's cost record: TestWorkLife.)
 func TestRecords(t *testing.T) {
 	ctx := context.Background()
 	pool := dbPool(t)
@@ -52,20 +51,6 @@ func TestRecords(t *testing.T) {
 	}
 	if d := page.Reports[0].Lines[0].Detail; strings.Contains(d, tok) || !strings.Contains(d, "[masked: looks like a token]") {
 		t.Fatalf("a report's line shown as %q", d)
-	}
-
-	addTask(t, pool, "ik1.A.1", "step", time.Hour)
-	for range 2 { // the runner may report a run's usage again: one record
-		if _, err := client.New(ts.URL, callerTokens[Runner]).Do(ctx, http.MethodPost, "/v1/tasks/ik1.A.1/usage",
-			Usage{Model: "sonnet", CostUSD: 0.5, TokensIn: 10, TokensOut: 5}, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var n int
-	var spent float64
-	pool.QueryRow(ctx, `select count(*), `+flow.Spent(flow.Today)+` from town.record where kind = 'cost' and run = 'ik1.A.1'`).Scan(&n, &spent)
-	if n != 1 || spent != 0.5 {
-		t.Fatalf("cost records %d, spent today $%.2f", n, spent)
 	}
 }
 

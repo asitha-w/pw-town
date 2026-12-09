@@ -46,8 +46,8 @@ func TestMigrateTwiceIsANoOp(t *testing.T) {
 		t.Fatalf("second migrate changed the database:\nbefore %s\nafter  %s", before, after)
 	}
 	var tables int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = 'town'").Scan(&tables); err != nil || tables != 10 {
-		t.Fatalf("town tables: %d, err %v; want the 10 of 0001_town.sql", tables, err)
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = 'town'").Scan(&tables); err != nil || tables != 5 {
+		t.Fatalf("town tables: %d, err %v; want the 5 of 0001_town.sql", tables, err)
 	}
 }
 
@@ -98,7 +98,7 @@ func TestRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(dbosPool.Close)
-	for _, table := range []string{"town.threads", "town.inbox", "knowledge.types", "knowledge.nodes", "knowledge.entries", "knowledge.edges"} {
+	for _, table := range []string{"town.work", "town.record", "knowledge.types", "knowledge.nodes", "knowledge.entries", "knowledge.edges"} {
 		_, err := dbosPool.Exec(ctx, "SELECT * FROM "+table)
 		if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.Code != "42501" {
 			t.Errorf("%s SELECT %s: err %v; want permission denied (42501)", dbos.Name, table, err)
@@ -110,7 +110,7 @@ func TestRoles(t *testing.T) {
 	}
 }
 
-func TestInboxInsertNotifiesTownChanged(t *testing.T) {
+func TestInsertNotifiesTownChanged(t *testing.T) {
 	t.Parallel()
 	pool, dbURL := storetest.New(t)
 	ctx := context.Background()
@@ -124,11 +124,9 @@ func TestInboxInsertNotifiesTownChanged(t *testing.T) {
 	t.Cleanup(func() { listener.Close(context.Background()) })
 	mustExec(t, listener, "LISTEN town_changed")
 	for table, insert := range map[string]string{
-		"inbox": `INSERT INTO town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, author)
-			VALUES ('rq-0a1b2c', 'ik00001:plan', 'th-health', 'direction', 'session', 'inv:ik00001', 'Plan needed for ik00001', 'core')`,
-		"threads": `INSERT INTO town.threads (id, key, title, source, watch) VALUES ('th-0a1b2c', 'shop/web', 'crash loop', 'watch', 'pods')`,
-		"defs":    `INSERT INTO town.defs (kind, name, version, doc, by) VALUES ('setting', 'stopped', 1, '{"all": false}', 'session')`,
-		"record":  `INSERT INTO town.record (kind, name) VALUES ('check', 'docker')`,
+		"work":   `INSERT INTO town.work (id, key, title, source, watch) VALUES ('work_0a1b2c_1', 'shop/web', 'crash loop', 'watch', 'pods')`,
+		"defs":   `INSERT INTO town.defs (kind, name, version, doc, by) VALUES ('setting', 'stopped', 1, '{"all": false}', 'session')`,
+		"record": `INSERT INTO town.record (kind, name) VALUES ('check', 'docker')`,
 	} {
 		mustExec(t, pool, insert)
 		wctx, cancel := context.WithTimeout(ctx, 5*time.Second)

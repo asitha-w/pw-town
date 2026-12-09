@@ -86,27 +86,24 @@ func TestRoles(t *testing.T) {
 func TestClear(t *testing.T) {
 	s, c := hallServer(t)
 	ctx := context.Background()
-	sqlExec(t, s, `insert into town.threads (id, key, title, source) values ('th-x', 'shop/slow', 't', 'overseer'), ('th-w', 'watch/w', 'Watch w', 'watch')`,
-		`insert into town.investigations (id, thread_id, started_by, goal) values ('ikx1', 'th-x', 'overseer', 'g')`,
-		`insert into town.tasks (id, kind, investigation, step, queue, token_hash, expires_at) values ('ikx1.A.1', 'step', 'ikx1', 'A', 'agents', 'x', now())`,
-		`insert into town.inbox (id, wait_key, thread_id, kind, addressee, subject, title, body, author) values ('item-x', 'k', 'th-x', 'direction', 'session', 'inv:ikx1', 't', '', 'judge')`,
+	sqlExec(t, s, `insert into town.work (id, key, title, source) values ('work_x_1', 'shop/slow', 't', 'ask')`,
+		`select town.issue('run', 'work_x_1.A.1'), town.issue('item', 'work_x_1')`,
 		`insert into town.defs (kind, name, version, body, state, live, by) values ('watch', 'w', 1, 'x', 'active', '{"failures": 3, "delay_s": 60}', 'session')`)
 	count := func() string {
 		var n string
-		s.Pool.QueryRow(ctx, `select concat_ws(' ', (select count(*) from town.threads where id in ('th-x', 'th-w')), (select count(*) from town.investigations),
-			(select count(*) from town.tasks), (select count(*) from town.inbox), (select count(*) from town.defs where live ? 'failures'),
-			(select count(*) from town.defs where kind = 'watch'))`).Scan(&n)
+		s.Pool.QueryRow(ctx, `select concat_ws(' ', (select count(*) from town.work), (select count(*) from town.enums where set = 'id' and value ~ '^(work|run|item)-'),
+			(select count(*) from town.defs where live ? 'failures'), (select count(*) from town.defs where kind = 'watch'))`).Scan(&n)
 		return n
 	}
 	out := map[string]int64{}
-	if _, err := c.Do(ctx, http.MethodPost, "/v1/clear", map[string]bool{"yes": false}, &out); err != nil || out["threads"] < 1 || count() != "2 1 1 1 1 1" {
+	if _, err := c.Do(ctx, http.MethodPost, "/v1/clear", map[string]bool{"yes": false}, &out); err != nil || out["works"] != 1 || count() != "1 3 1 1" {
 		t.Fatalf("a count only: %v %v, left %s", out, err, count())
 	}
 	if _, err := c.Do(ctx, http.MethodPost, "/v1/clear", map[string]bool{"yes": true}, nil); err == nil || !strings.Contains(err.Error(), "pw stop") {
 		t.Fatalf("clear while running: %v", err)
 	}
 	sqlExec(t, s, `insert into town.defs (kind, name, version, by) values ('setting', 'stopped', 1, 'session')`)
-	if _, err := c.Do(ctx, http.MethodPost, "/v1/clear", map[string]bool{"yes": true}, &out); err != nil || count() != "1 0 0 0 0 1" {
+	if _, err := c.Do(ctx, http.MethodPost, "/v1/clear", map[string]bool{"yes": true}, &out); err != nil || count() != "0 0 0 1" {
 		t.Fatalf("clear: %v %v, left %s", out, err, count())
 	}
 }

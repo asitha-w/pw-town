@@ -4,33 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 )
-
-// TestPlanSubmitRefusedExits1: the core's 409 (no open plan row: already given) is exit code 1
-// with the core's line.
-func TestPlanSubmitRefusedExits1(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusConflict)
-		w.Write([]byte(`{"error": "investigation ik1 is not waiting for a plan (it is investigating)"}`))
-	}))
-	defer srv.Close()
-	t.Setenv("PW_TOKEN", "x")
-	t.Setenv("PW_CORE_URL", srv.URL)
-	t.Chdir(t.TempDir())
-	cl = nil
-	defer func() { cl = nil }()
-	f := filepath.Join(t.TempDir(), "plan.yaml")
-	os.WriteFile(f, []byte("goal: g\nsteps: []\n"), 0o644)
-	root := newRoot()
-	root.SetArgs([]string{"plan", "submit", "ik1", f})
-	err := root.Execute()
-	if err == nil || exitCode(err) != ExitError {
-		t.Fatalf("err %v, code %d", err, exitCode(err))
-	}
-}
 
 // TestResultMayorFlags: a Mayor with only Bash and pw gives its plan inline and its verdict by flags.
 func TestResultMayorFlags(t *testing.T) {

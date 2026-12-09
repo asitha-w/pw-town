@@ -36,10 +36,10 @@ func TestRecvOnlyInAllowedFiles(t *testing.T) {
 	}
 }
 
-// TestWorkStartsOnlyInIntake: the work workflow starts in one place, intake's startWork
-// (flow/intake.go); flow/core.go registers it. Nothing enqueues it by its name.
-func TestWorkStartsOnlyInIntake(t *testing.T) {
-	workFn := regexp.MustCompile(`\.investigation,\s*(InvestigationIn\{|dbos\.)`) // the workflow function, run or registered
+// TestWorkStartsOnlyInStartWork: the Work workflow starts in one place, Core.StartWork
+// (flow/work.go), which writes its row first; flow/core.go registers it. Nothing enqueues it by its name.
+func TestWorkStartsOnlyInStartWork(t *testing.T) {
+	workFn := regexp.MustCompile(`\bc\.work,\s*(in\b|WorkIn\{|dbos\.)`) // the workflow function, run or registered
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -49,12 +49,12 @@ func TestWorkStartsOnlyInIntake(t *testing.T) {
 			return err
 		}
 		p := filepath.ToSlash(path)
-		if workFn.Match(b) && p != "flow/intake.go" && p != "flow/core.go" {
-			t.Errorf("%s starts the work workflow: only intake may (flow/intake.go, startWork)", path)
+		if workFn.Match(b) && p != "flow/work.go" && p != "flow/core.go" {
+			t.Errorf("%s starts the Work workflow: only Core.StartWork may (flow/work.go)", path)
 		}
 		for _, l := range strings.Split(string(b), "\n") {
 			if strings.Contains(l, "Enqueue") && strings.Contains(l, "WfWork") {
-				t.Errorf("%s enqueues the work workflow by name: only intake starts it", path)
+				t.Errorf("%s enqueues the Work workflow by name: only Core.StartWork starts it", path)
 			}
 		}
 		return nil

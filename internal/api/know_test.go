@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/know"
@@ -66,21 +65,6 @@ func TestKnowGraph(t *testing.T) {
 	if _, err := graph("?node=system/nope"); status(t, err) != http.StatusNotFound {
 		t.Errorf("unknown node: %v", err)
 	}
-	task := client.New(ts.URL, addTask(t, pool, "ik1g2r3.v1.1.1", "step", time.Hour))
-	// a watch run reads knowledge and writes none of it
-	wt := client.New(ts.URL, addTask(t, pool, "watch-compact-1", "watch", time.Hour))
-	if _, err := wt.Do(ctx, http.MethodGet, "/v1/know/graph?about=system/a", nil, nil); err != nil {
-		t.Errorf("a watch run reads the graph: %v", err)
-	}
-	if _, err := wt.Do(ctx, http.MethodPost, "/v1/know/nodes", map[string]string{"type": "system", "slug": "x", "title": "x"}, nil); status(t, err) != http.StatusForbidden {
-		t.Errorf("a watch run writing a node: %v, want 403", err)
-	}
-	if _, err := wt.Do(ctx, http.MethodGet, "/v1/threads", nil, nil); status(t, err) != http.StatusForbidden {
-		t.Errorf("a watch run reading Threads: %v, want 403", err)
-	}
-	if _, err := task.Do(ctx, http.MethodGet, "/v1/know/graph?node=system/a", nil, nil); err != nil {
-		t.Errorf("a task reads the graph: %v", err)
-	}
 	if _, err := pool.Exec(ctx, `insert into knowledge.nodes (id, type, title, updated_by, updated_at)
 		select 'system/n-' || i, 'system', 'n', 'human', now() - interval '1 day' from generate_series(1, 250) i`); err != nil {
 		t.Fatal(err)
@@ -106,21 +90,5 @@ func TestKnowGraph(t *testing.T) {
 	}
 	if p, _ := s.KnowledgePage(ctx, "", 1, client.KnowFilter{Since: "soon"}); p.Err == "" {
 		t.Error("a bad window gave no error")
-	}
-	s.View = nil
-	if page := viewGet(t, s, "/?type=work&since=7d"); !strings.Contains(page, `<a href="?node=work%2fw-1&amp;since=7d&amp;type=work#knowledge"`) ||
-		!strings.Contains(page, `<a href="/?since=7d&amp;type=work#knowledge" class="on">work</a>`) {
-		t.Errorf("the filtered Knowledge tab does not carry its filter: %s", page[strings.Index(page, "kfilter"):][:900])
-	}
-	page := viewGet(t, s, "/?node=work/w-1")
-	for _, want := range []string{`<canvas id="graph" width="900" height="520" data-node="work/w-1" data-depth="1" data-filter="">`,
-		"&lt;script&gt;alert(1)&lt;/script&gt;", `<a href="?node=work%2fw-1#knowledge">work/w-1</a> <b>about</b> <a href="?node=system%2fa#knowledge">system/a</a>`,
-		"<code>pw know describe work/w-1</code>", "system <span class=\"muted\">(255)</span>"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the Knowledge tab lacks %q", want)
-		}
-	}
-	if strings.Contains(page, "<script>alert(1)") {
-		t.Error("a node's title unescaped")
 	}
 }

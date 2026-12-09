@@ -14,7 +14,6 @@ import (
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
-	"github.com/asitha-w/pw-town/internal/inbox"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -129,8 +128,9 @@ func TestKillSwitch(t *testing.T) {
 	if run := tick(t, l, flow.WatchTickIn{Name: "ok", Kind: "tick"}); run != "" {
 		t.Fatalf("a tick ran while stopped: %s", run)
 	}
-	if why, err := l.srv.Core.Halt(ctx, inbox.Pgx(l.srv.Pool), ""); why != flow.HaltKill || err != nil {
-		t.Fatalf("halt while stopped: %q %v", why, err)
+	var halted bool
+	if err := l.srv.Pool.QueryRow(ctx, `select `+flow.Stopped).Scan(&halted); !halted || err != nil {
+		t.Fatalf("halt while stopped: %v %v", halted, err)
 	}
 	if err := post(ctx, l.session, "/v1/start", nil, nil); err != nil {
 		t.Fatal(err)

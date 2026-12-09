@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/runner"
@@ -87,7 +86,7 @@ esac
 
 // A connection gets one agreement with an id; a command is recorded under it; a new label keeps the
 // id; a changed target or agreement revokes it and makes the next id; a connection that is gone is
-// revoked. A worker's command, reported by its hook, is recorded under the connection whose tool it runs.
+// revoked. (A worker's command under its run's connections: TestWorkLife.)
 func TestConnectionAgreements(t *testing.T) {
 	s, c := hallServer(t)
 	ctx := context.Background()
@@ -129,25 +128,6 @@ func TestConnectionAgreements(t *testing.T) {
 	s.Town.Connections["kube"] = cn
 	if cs = sync(); len(cs) != 3 || cs[0].ID != "connection-3" || cs[0].Agreement != cn.Agreement || len(cs[0].Never) != 1 {
 		t.Fatalf("after a new agreement: %+v", cs)
-	}
-	task := client.New(c.URL, addTask(t, s.Pool, "ik1.A.1", "step", time.Hour))
-	sqlExec(t, s, `update town.tasks set state = 'running', scope = '{"connections": ["kube"]}' where id = 'ik1.A.1'`)
-	for _, r := range []client.RanCommand{{ID: "call-w1", Command: "kubectl --context kind-y get pods", Stdout: "web 1/1"},
-		{ID: "call-w2", Command: "kubectl delete pod web", Never: "kubectl delete"}, {ID: "call-w3", Command: "ls -la"}} {
-		if _, err := task.Do(ctx, http.MethodPost, "/v1/calls/record", r, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var got string
-	// each call leaves one record, its agreement in force among its labels and what it said in its
-	// body; a call sent again leaves none
-	task.Do(ctx, http.MethodPost, "/v1/calls/record", client.RanCommand{ID: "call-w1", Command: "kubectl get pods"}, nil)
-	s.Pool.QueryRow(ctx, `select string_agg(name || ':' || labels::text || ':' || (body->>'tool') || ':' || coalesce(body->>'rule', '-') || ':' || (body->>'stdout'), ' ' order by id)
-		from town.record where kind = 'call' and run = 'ik1.A.1'`).Scan(&got)
-	if got != `step:{"call": "call-w1", "tool": "kubectl", "refused": "no", "agreement": "connection-3", "connection": "kube"}:kubectl::web 1/1 `+
-		`step:{"call": "call-w2", "tool": "kubectl", "refused": "yes", "agreement": "connection-3", "connection": "kube"}:kubectl:never: kubectl delete: `+
-		`step:{"call": "call-w3", "tool": "other", "refused": "no"}:ls::` {
-		t.Fatalf("call records: %s", got)
 	}
 	s.Town.Connections = map[string]town.Connection{}
 	if cs = sync(); len(cs) != 3 || cs[0].State != "revoked" || cs[1].State != "revoked" {

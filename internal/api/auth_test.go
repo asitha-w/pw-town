@@ -1,8 +1,8 @@
 package api
 
 import (
-	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -40,18 +39,6 @@ func dbPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	return pool
-}
-
-// addTask inserts a town.tasks row and returns its token.
-func addTask(t *testing.T, pool *pgxpool.Pool, id, kind string, expires time.Duration) string {
-	t.Helper()
-	tok := NewToken("pwt_")
-	_, err := pool.Exec(context.Background(), `INSERT INTO town.tasks (id, kind, queue, token_hash, expires_at)
-		VALUES ($1, $2, 'agents', $3, now() + $4::interval)`, id, kind, HashToken(tok), expires.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tok
 }
 
 func status(t *testing.T, err error) int {
@@ -86,56 +73,17 @@ func TestEachRoleReachesWhoami(t *testing.T) {
 			t.Errorf("%s token: whoami = %+v, %v", caller, p, err)
 		}
 	}
-	for _, kind := range []string{"step", "watch"} {
-		id := "ik00001.v1.s1.1-" + kind
-		p, err := client.New(ts.URL, addTask(t, pool, id, kind, time.Hour)).Whoami(ctx)
-		if err != nil || p != (client.Principal{Caller: Task, Kind: kind, Task: id}) {
-			t.Errorf("%s task token: whoami = %+v, %v", kind, p, err)
-		}
-	}
 }
 
-func TestExpiredTaskTokenIs401(t *testing.T) {
-	pool := dbPool(t)
-	_, ts := testServer(t, pool, routes)
-	tok := addTask(t, pool, "ik00002.v1.s1.1", "step", -time.Minute)
-	_, err := client.New(ts.URL, tok).Whoami(context.Background())
-	if got := status(t, err); got != http.StatusUnauthorized {
-		t.Fatalf("expired task token: %d, want 401", got)
-	}
-	tok = addTask(t, pool, "ik00002.v1.s1.2", "step", time.Hour)
-	if _, err := pool.Exec(context.Background(), `UPDATE town.tasks SET state = 'done' WHERE id = 'ik00002.v1.s1.2'`); err != nil {
-		t.Fatal(err)
-	}
-	_, err = client.New(ts.URL, tok).Whoami(context.Background())
-	if got := status(t, err); got != http.StatusUnauthorized {
-		t.Fatalf("token of a finished task: %d, want 401", got)
-	}
-}
-
-func TestTaskMessagesArePrintedInTheBanner(t *testing.T) {
-	pool := dbPool(t)
-	s, ts := testServer(t, pool, routes)
-	at := time.Date(2026, 11, 16, 10, 14, 0, 0, time.UTC)
-	s.Messages = func(_ context.Context, p client.Principal) []client.Message {
-		if p.Caller != Task {
-			t.Errorf("messages asked for a %s token", p.Caller)
+// A run token is the run's workflow id with an HMAC only the core can make: a made-up one, or one
+// for a workflow DBOS does not hold, is refused.
+func TestForgedRunTokenIs401(t *testing.T) {
+	s, ts := testServer(t, nil, routes)
+	for _, tok := range []string{"pwt_" + hex.EncodeToString([]byte("work:x:1.A.1")) + "_00", s.runToken("work:x:1.A.1"), "pwt_zz_zz"} {
+		_, err := client.New(ts.URL, tok).Whoami(context.Background())
+		if got := status(t, err); got != http.StatusUnauthorized {
+			t.Errorf("token %q: status %d, want 401", tok, got)
 		}
-		return []client.Message{{At: at, Text: "check the ingress too"}}
-	}
-	c := client.New(ts.URL, addTask(t, pool, "ik00003.v1.s1.1", "step", time.Hour))
-	if _, err := c.Whoami(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	c.PrintMessages(&out)
-	want := "--- message from the overseer (2026-11-16T10:14Z) ---\ncheck the ingress too\n--- end of message ---\n"
-	if out.String() != want {
-		t.Fatalf("printed %q, want %q", out.String(), want)
-	}
-	m := client.New(ts.URL, callerTokens[Session])
-	if _, err := m.Whoami(context.Background()); err != nil || len(m.Messages()) != 0 {
-		t.Fatalf("a mayor response carried messages: %v %v", m.Messages(), err)
 	}
 }
 
