@@ -176,6 +176,7 @@ tr.hl td.wf { color: var(--falu); }
 .th-side { background: var(--ui-side); border-right: 1px solid var(--ui-line); padding: 20px 12px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .th-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; padding: 0 8px; }
 .th-brand .mark { width: 12px; height: 12px; border-radius: 3px; background: var(--falu); }
+.th-brand .gen { font-size: 10px; font-weight: 700; line-height: 1; padding: 3px 6px; border-radius: 999px; background: var(--falu); color: #fff; }
 .th-brand small { color: var(--muted); font-weight: 500; font-size: 12px; }
 .th-status { border: 1px solid var(--ui-line); background: var(--ui-card); border-radius: 8px; padding: 9px 11px; font-size: 12.5px; }
 .th-status .s { display: flex; align-items: center; gap: 7px; font-weight: 700; }
@@ -315,7 +316,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <section class="hero">
   <div class="wrap">
     <div>
-      <span class="kicker">pw-town · open source</span>
+      <span class="kicker">pw-town v2 · open source</span>
       <h1>Scripts keep watch. <em>AI is on call.</em></h1>
       <p class="tagline">A model only thinks when something's wrong.</p>
       <p class="sub">A small, self-hosted town of agents that looks into trouble on your platform and hands you the answer. <span class="mustard">You decide.</span></p>
@@ -610,10 +611,10 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <p class="lead">A read-only page. Every change is a <code>pw</code> command. Example data.</p>
 
     <figure class="shot" aria-label="The town's page, recreated">
-      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · pw-town acme-town</span></div>
+      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · pw-town v2 acme-town</span></div>
       <div class="th">
         <div class="th-side">
-          <div class="th-brand"><span class="mark"></span>pw-town <small>acme-town</small></div>
+          <div class="th-brand"><span class="mark"></span>pw-town <span class="gen">v2</span> <small>acme-town</small></div>
           <div class="th-status">
             <div class="s"><span class="dot"></span>running</div>
             <div class="m">runners 2/2 · 3 need you · 12 Works live</div>

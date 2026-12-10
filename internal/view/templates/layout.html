@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{with .Title}}{{.}} · {{end}}pw-town {{.Town}}</title>
+<title>{{with .Title}}{{.}} · {{end}}pw-town v2 {{.Town}}</title>
 <link rel="stylesheet" href="/static/view.css">
 {{with .Script}}<script src="/static/{{.}}" defer></script>{{end}}
 </head>
 <body class="app">
 <aside class="side">
-  <a class="brand" href="/"><span class="mark"></span>pw-town <small>{{.Town}}</small></a>
+  <a class="brand" href="/"><span class="mark"></span>pw-town <span class="gen" title="This town runs the v2 engine: one Work workflow, five town tables, ids you can say">v2</span> <small>{{.Town}}</small></a>
   {{if eq .Script "townhall.js"}}<div class="status" id="p-header">{{template "part-header" .}}</div>
   <nav class="sidenav" id="p-tabs">{{template "part-tabs" .}}</nav>
   <a id="bell" class="muted" href="#notify" hidden>notify me</a>{{else}}<nav class="sidenav">{{template "sidenav-static"}}</nav>{{end}}

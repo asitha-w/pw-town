@@ -23,6 +23,7 @@ body.app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-heigh
 .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--side); border-right: 1px solid var(--line); padding: 22px 14px 18px; display: flex; flex-direction: column; gap: 18px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
 .brand small { color: var(--muted); font-weight: 400; font-size: 13px; }
+.brand .gen { font-size: 11px; font-weight: 600; line-height: 1; padding: 3px 6px; border-radius: 999px; background: var(--accent); color: var(--bg); letter-spacing: .02em; }
 .brand .mark { width: 14px; height: 14px; border-radius: 4px; background: var(--accent); }
 .status { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: 13px; }
 .status .srow { display: flex; align-items: center; gap: 8px; text-transform: capitalize; }
