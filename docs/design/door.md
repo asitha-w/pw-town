@@ -101,8 +101,11 @@ runner's own (`PATH HOME LANG LC_ALL TZ USER TMPDIR`), the one connection's logi
 `AZURE_EXTENSION_USE_DYNAMIC_INSTALL=no`, and for gh and git the locked-down git configuration.
 gh finds a token in `GH_CONFIG_DIR` first and in the OS keyring after: a gh connection whose
 `hosts.yml` holds no token of its own would run as the overseer's own GitHub login (seen in the
-smoke test). So a local runner does not start, and `pw up` stops, while a gh connection's
-`hosts.yml` lacks its token, and gh runs with `DBUS_SESSION_BUS_ADDRESS` pointing nowhere, which
+smoke test). So a gh connection whose `hosts.yml` lacks its token counts as not logged in, as
+one with no login file does: its runner starts, refuses every call through it before the tool runs
+(naming `pw connection login <name>`), and points its tool at a folder that cannot exist (under
+`/dev/null`), so a watch script's gh finds no login at all; the rest of the runner works. gh runs
+with `DBUS_SESSION_BUS_ADDRESS` pointing nowhere, which
 cuts the Linux keyring (the macOS keychain has no such switch: the token check is what holds
 there).
 The request carries the argv, the reason, the folder and the timeout, nothing else.

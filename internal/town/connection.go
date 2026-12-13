@@ -3,6 +3,7 @@ package town
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -125,11 +126,14 @@ func ConnectionAccount(dir, name string, cn Connection) (string, error) {
 	return string(bytes.TrimSpace(out)), err
 }
 
+// ErrNoLogin is a connection not logged in yet: a runner starts without it and refuses its calls.
+var ErrNoLogin = errors.New("not logged in")
+
 // ConnectionFiles checks that a connection's login exists and that only the overseer can read it.
 func ConnectionFiles(dir, name string, c Connection) error {
 	login := filepath.Join(dir, ConnectionDir(name), ConnectionFile(c.Tool))
 	if _, err := os.Stat(login); err != nil {
-		return fmt.Errorf("%s is missing", filepath.Join(ConnectionDir(name), ConnectionFile(c.Tool)))
+		return fmt.Errorf("%s is missing (%w)", filepath.Join(ConnectionDir(name), ConnectionFile(c.Tool)), ErrNoLogin)
 	}
 	open := ""
 	filepath.Walk(login, func(path string, info os.FileInfo, err error) error {
@@ -142,16 +146,16 @@ func ConnectionFiles(dir, name string, c Connection) error {
 		return fmt.Errorf("%s is readable by others (want mode 600)", open)
 	}
 	if b, _ := os.ReadFile(login); c.Tool == "gh" && !ghToken.Match(b) { // else gh takes the overseer's token from the OS keyring
-		return fmt.Errorf("%s holds no token of its own", filepath.Join(ConnectionDir(name), ConnectionFile(c.Tool)))
+		return fmt.Errorf("%s holds no token of its own (%w)", filepath.Join(ConnectionDir(name), ConnectionFile(c.Tool)), ErrNoLogin)
 	}
 	return nil
 }
 
-// ConnectionsReady is why a runner cannot start, or nil: the login files of every connection it
-// holds (held) are there, its own and closed (ConnectionFiles).
+// ConnectionsReady is why a runner cannot start, or nil: each connection it holds (held) that is
+// logged in has its own closed login (ConnectionFiles); one not logged in (ErrNoLogin) only waits.
 func ConnectionsReady(dir string, held map[string]Connection) error {
 	for _, id := range slices.Sorted(maps.Keys(held)) {
-		if err := ConnectionFiles(dir, id, held[id]); err != nil {
+		if err := ConnectionFiles(dir, id, held[id]); err != nil && !errors.Is(err, ErrNoLogin) {
 			return fmt.Errorf("connection %s: %v (pw connection add or pw connection login)", id, err)
 		}
 	}

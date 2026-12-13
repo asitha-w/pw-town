@@ -1,6 +1,7 @@
 package town
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -131,9 +132,12 @@ func TestGhLoginHoldsItsToken(t *testing.T) {
 			t.Errorf("%q: %v, want ok %v", body, err, ok)
 		}
 	}
-	// pw up asks the same before it starts a local runner, which would refuse and leave calls waiting
+	// it is a connection not logged in: its runner starts and refuses its calls (runner.TestNotLoggedInConnection)
 	os.WriteFile(login, []byte("github.com:\n    git_protocol: https\n"), 0o600)
-	if err := ConnectionsReady(dir, map[string]Connection{"gh": {Tool: "gh"}}); err == nil || !strings.Contains(err.Error(), "connection gh") {
-		t.Errorf("a gh login with no token is ready: %v", err)
+	if err := ConnectionFiles(dir, "gh", Connection{Tool: "gh"}); !errors.Is(err, ErrNoLogin) {
+		t.Errorf("a gh login with no token: %v", err)
+	}
+	if err := ConnectionsReady(dir, map[string]Connection{"gh": {Tool: "gh"}}); err != nil {
+		t.Errorf("a gh login with no token keeps its runner down: %v", err)
 	}
 }

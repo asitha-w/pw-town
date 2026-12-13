@@ -1,12 +1,14 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -67,4 +69,42 @@ func TestChecksConnectionFiles(t *testing.T) {
 	os.Chmod(filepath.Join(dir, town.ConnectionDir("kube"), "kubeconfig"), 0o644)
 	_, _, err := Check(dir, c, "local", 0)
 	wantRefused(t, err, "want mode 600")
+}
+
+// One connection not logged in keeps no runner down: the local runner starts, a call through that
+// connection is refused with the fix and never runs its tool, its tool's environment points at no
+// login (never the overseer's own), and the logged-in connection's calls run.
+func TestNotLoggedInConnection(t *testing.T) {
+	dir, c := setup(t)
+	c.Connections["gh"] = town.Connection{Tool: "gh"}
+	if _, _, err := Check(dir, c, "local", 0); err != nil {
+		t.Fatalf("a runner with gh not logged in: %v", err)
+	}
+	ran := filepath.Join(t.TempDir(), "ran")
+	bin := os.Getenv("PATH")
+	for _, tool := range []string{"gh", "kubectl"} {
+		os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\necho "+tool+" >> "+ran+"\n"), 0o755)
+	}
+	t.Setenv("PATH", bin+":/bin:/usr/bin")
+	carrier := &Carrier{Dir: dir, Held: c.Held("local")}
+	out := carrier.run(context.Background(), flow.Handoff{CommandIn: flow.CommandIn{ID: "c1", Connection: "gh", Argv: []string{"gh", "api", "user"}, TimeoutS: 5}, Tool: "gh"})
+	if out.State != "refused" || !strings.Contains(out.Rule, "gh/hosts.yml is missing") || !strings.Contains(out.Rule, "pw connection login gh") {
+		t.Fatalf("a call through gh: %+v", out)
+	}
+	if out = carrier.run(context.Background(), flow.Handoff{CommandIn: flow.CommandIn{ID: "c2", Connection: "kube", Argv: []string{"kubectl", "get", "nodes"}, TimeoutS: 5}, Tool: "kubectl"}); out.State != "done" {
+		t.Fatalf("a call through kube: %+v", out)
+	}
+	if b, _ := os.ReadFile(ran); string(b) != "kubectl\n" {
+		t.Fatalf("tools run: %q", b)
+	}
+	os.MkdirAll(filepath.Join(dir, town.ConnectionDir("gh"), "gh"), 0o700) // a hosts.yml with a user and no token sends gh to the keyring
+	os.WriteFile(filepath.Join(dir, town.ConnectionDir("gh"), "gh", "hosts.yml"), []byte("github.com:\n    user: someone\n"), 0o600)
+	for _, e := range ShellEnv(dir, c.Held("local")) {
+		if strings.HasPrefix(e, "GH_CONFIG_DIR=") && e != "GH_CONFIG_DIR="+filepath.Join(os.DevNull, "no-login", "gh") {
+			t.Fatalf("gh without a token of its own: %s", e)
+		}
+	}
+	if err := town.ConnectionsReady(dir, c.Held("local")); err != nil {
+		t.Fatalf("gh with no token of its own is not logged in: %v", err)
+	}
 }

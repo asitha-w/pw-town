@@ -73,6 +73,8 @@ func (c *Carrier) carry(ctx context.Context, h flow.Handoff) {
 func (c *Carrier) run(ctx context.Context, h flow.Handoff) flow.CallOut {
 	if _, ok := c.Held[h.Connection]; !ok {
 		return flow.CallOut{State: "refused", Rule: "this runner does not hold the connection " + h.Connection}
+	} else if err := town.ConnectionFiles(c.Dir, h.Connection, town.Connection{Tool: h.Tool}); err != nil {
+		return flow.CallOut{State: "refused", Rule: "connection " + h.Connection + " cannot be used: " + err.Error() + ": pw connection login " + h.Connection}
 	}
 	folder, root, rule := os.TempDir(), "", ""
 	switch {
