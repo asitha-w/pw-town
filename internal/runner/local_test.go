@@ -100,7 +100,8 @@ func TestBrokeredGitRunsNothingTheRepositoryNames(t *testing.T) {
 		run := strings.ReplaceAll(v.name, " ", "-")
 		w := filepath.Join(dir, town.WorkDir, run)
 		v.make(w)
-		plain(w, "config", "--local", "user.email", "t@example.com") // git commit needs one; a plain key
+		plain(w, "config", "--local", "user.email", "t@example.com") // git commit needs both; plain keys
+		plain(w, "config", "--local", "user.name", "t")
 		plain(filepath.Join(w, v.folder), v.argv[1:]...)
 		if _, err := os.Stat(ran); err != nil {
 			t.Fatalf("%s: plain git did not run the payload, so the case proves nothing", v.name)
