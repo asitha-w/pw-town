@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,7 +50,9 @@ func Command(tool string, argv []string) string {
 			return argv[0] + " " + rule
 		}
 	}
-	if argv[0] != "git" {
+	if argv[0] == "kubectl" {
+		return rawActs(argv)
+	} else if argv[0] != "git" {
 		return ""
 	}
 	for _, a := range argv[2:] {
@@ -62,6 +65,24 @@ func Command(tool string, argv []string) string {
 		}
 		if strings.Contains(a, "::") || strings.Contains(a, "@") && strings.Contains(a, ":") {
 			return fmt.Sprintf("%q: git reaches https://github.com/ only", a)
+		}
+	}
+	return ""
+}
+
+// rawActs is why a kubectl --raw path is refused: a segment, decoded as the API server decodes it,
+// that acts through the API server rather than reads (a proxy to any HTTP server in the cluster,
+// exec, attach, port-forward). kubectl get is a read: without this, such a GET was carried.
+func rawActs(argv []string) string {
+	for i := 1; i < len(argv) && argv[i] != "--"; i++ {
+		v, ok := strings.CutPrefix(argv[i], "--raw=")
+		if argv[i] == "--raw" && i+1 < len(argv) {
+			v, ok = argv[i+1], true
+		}
+		p, err := url.PathUnescape(strings.ToLower(v))
+		if ok && (err != nil || slices.ContainsFunc(strings.FieldsFunc(p, func(r rune) bool { return strings.ContainsRune("/?;", r) }),
+			func(s string) bool { return s == "proxy" || s == "exec" || s == "attach" || s == "portforward" })) {
+			return "kubectl --raw " + v + ": a proxy, exec, attach or port-forward acts in the cluster; --raw reads API paths only"
 		}
 	}
 	return ""
