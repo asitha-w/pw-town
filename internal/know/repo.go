@@ -90,10 +90,16 @@ func OpenRepo(ctx context.Context, pool *pgxpool.Pool, dir string) (*Repo, error
 	return r, err
 }
 
+// GitTimeout bounds one git command: a write holds the knowledge lock and a transaction across it.
+var GitTimeout = time.Minute
+
 func (r *Repo) git(args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", r.Dir, "-c", "safe.directory=*", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+	ctx, cancel := context.WithTimeout(context.Background(), GitTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Dir, "-c", "safe.directory=*", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
 		"-c", "commit.gpgsign=false", "-c", "user.name=pw town", "-c", "user.email=town@pw.invalid"}, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1")
+	cmd.WaitDelay = time.Second // a child that keeps git's pipes open does not hold the cut
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {

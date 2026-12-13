@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -320,5 +321,19 @@ func TestOpenRefusesATownThatHasNotMoved(t *testing.T) {
 	mk(t, pool, Human, "system", "shop", nil)
 	if _, err := OpenRepo(ctx, pool, t.TempDir()); err == nil || !strings.Contains(err.Error(), "move-knowledge.sh") {
 		t.Fatalf("opened: %v", err)
+	}
+}
+
+// A git that hangs is cut at GitTimeout: a write holds the knowledge lock and a transaction.
+func TestGitTimeout(t *testing.T) {
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	was := GitTimeout
+	GitTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { GitTimeout = was })
+	start := time.Now()
+	if _, err := (&Repo{Dir: t.TempDir()}).git("status"); err == nil || time.Since(start) > 10*time.Second {
+		t.Fatalf("a hung git: %v after %s", err, time.Since(start))
 	}
 }
