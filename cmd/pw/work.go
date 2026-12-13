@@ -32,9 +32,10 @@ func runnerWork(ctx dbos.Context, env *runner.Env) {
 	(&runner.Steps{Env: env, Claude: []string{"claude"}, Pw: pw, Settings: settings, Skills: skills}).Register(ctx)
 }
 
-// workVerb is a command on one Work (work-7): act posts to its route and says what happened.
+// workVerb is a command on one Work (work-7): act posts to its route and says what happened. Its
+// arguments are the words of use after the verb.
 func workVerb(use, short, long string, act func(cmd *cobra.Command, x thing, args []string) error) *cobra.Command {
-	return &cobra.Command{Use: use, Short: short, Long: long, Args: cobra.ExactArgs(len(strings.Fields(use))),
+	return &cobra.Command{Use: use, Short: short, Long: long, Args: cobra.ExactArgs(len(strings.Fields(use)) - 1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			x, err := resolve(cmd, args[0], "work")
 			if err != nil {
