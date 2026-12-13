@@ -72,6 +72,14 @@ func brokerAsk(t *testing.T, c *client.Client, in client.Call) client.Call {
 // TestBroker: a worker reaches a system only by asking the broker, which runs only what the
 // worker's step holds, with no shell, never what a never list names, and records every call itself:
 // the intent before the command runs, the outcome after.
+// A brokered call answers within what the client waits: a longer CallWait cut every slow call
+// with "core unreachable" while the command still ran.
+func TestCallWaitFitsTheClient(t *testing.T) {
+	if CallWait > client.MaxWait {
+		t.Fatalf("CallWait %s is longer than the client's MaxWait %s", CallWait, client.MaxWait)
+	}
+}
+
 func TestBroker(t *testing.T) {
 	l := startLiveTown(t)
 	run, worker := brokerRun(t, l, "kube")
@@ -151,7 +159,7 @@ func TestBroker(t *testing.T) {
 			t.Fatal("a run read a call that is not its own")
 		}
 		os.WriteFile(gate, nil, 0o644)
-		CallWait = 30 * time.Second
+		CallWait = client.MaxWait
 		if _, err := worker.Do(context.Background(), "GET", "/v1/calls/"+c.ID, nil, &c); err != nil || c.State != "done" ||
 			!strings.Contains(c.Stdout, "kubectl get events") {
 			t.Fatalf("%+v %v", c, err)

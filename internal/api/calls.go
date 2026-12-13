@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"path"
-	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
@@ -13,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// CallWait is how long a request waits for a brokered command before it answers "running": under
-// the 90 s that anything a worker runs may block.
-var CallWait = 80 * time.Second
+// CallWait is how long a request waits for a brokered command before it answers "running": no
+// longer than any handler holds a request (client.MaxWait), which the client's timeout is built on.
+var CallWait = client.MaxWait
 
 // callStart is POST /v1/calls: the broker. Who asks comes from the token: the session holds every
 // connection, a run the connections of its step (its uses). The core checks, records and runs the

@@ -24,7 +24,7 @@ func newX() *cobra.Command {
 			"core checks it (a worker may use only the connections its step holds), records it and has the local runner run\n" +
 			"it with that connection's login, no shell. A command a connection's never list names is not run. Prints the\n" +
 			"command's output and the call id, and exits with its code: 4 when it was refused, 5 when it still runs after\n" +
-			"80 s (pick it up with pw x --wait <call>). A worker runs it from inside its work folder; files it names must be there.",
+			"25 s (pick it up with pw x --wait <call>). A worker runs it from inside its work folder; files it names must be there.",
 		Example: "  pw x kubectl get pods -A\n  pw x --connection kube-dev --reason \"why web restarts\" kubectl logs deploy/web -n shop --since 1h\n" +
 			"  pw x --connection gh git push origin fix-probe\n  pw x --wait call-01jf3k2m9x",
 		Args: func(cmd *cobra.Command, args []string) error {

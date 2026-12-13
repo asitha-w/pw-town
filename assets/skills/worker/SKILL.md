@@ -21,7 +21,7 @@ the overseer: what you open or write where others read it says that the town's a
   do not pass `--context`, `--kubeconfig` or a login, and never read or print a token. The broker
   refuses a connection your step does not hold, and a command a connection's never list names. Do
   not rephrase a refused command to get it through; say in your finding that it was refused.
-- A command still running after 80 s exits 5 with `still running: pw x --wait <call>`: run that to
+- A command still running after 25 s exits 5 with `still running: pw x --wait <call>`: run that to
   wait for it again.
 - Your current folder is your work folder (`$PW_WORK`), shared with the broker and removed when your
   step ends: anything worth keeping must be pushed or be in your finding. Read, Write and Edit
