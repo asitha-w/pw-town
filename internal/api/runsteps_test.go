@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
 	"log/slog"
@@ -117,6 +119,18 @@ func TestRunnerSteps(t *testing.T) {
 	body, err := l.session.Raw(ctx, "/v1/runs/"+id+".A.1/transcript?file=stream")
 	if err != nil || !strings.Contains(string(body), `"type":"result"`) {
 		t.Fatalf("transcript: %v %.200s", err, body)
+	}
+	// a transcript the core cannot keep is an error to the runner, never a silent 204
+	in := filepath.Join(l.dir, ".pw", "state", "runs", id+".A.1", "stderr.gz")
+	os.Remove(in)
+	os.MkdirAll(in, 0o755)
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	zw.Write([]byte("x"))
+	zw.Close()
+	rtok, _ := town.ReadSecret(l.dir, town.TokenFile("runner"))
+	if err := client.New(l.url, rtok).Put(ctx, "/v1/runs/"+id+".A.1/transcript?file=stderr", "application/gzip", gz.Bytes()); err == nil {
+		t.Fatal("a transcript that could not be written was taken")
 	}
 	if n := records(t, l, `kind = 'cost' and work = $1`, id); n != 3 {
 		t.Fatalf("cost records %d, want one per run", n)

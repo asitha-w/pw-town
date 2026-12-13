@@ -382,7 +382,7 @@ func (s *Server) runTranscript(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "body: a gzip stream: "+err.Error())
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err == nil {
+	if err = os.MkdirAll(filepath.Dir(path), 0o700); err == nil {
 		err = os.WriteFile(path, body, 0o600)
 	}
 	if err != nil {
