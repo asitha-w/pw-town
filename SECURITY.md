@@ -24,15 +24,20 @@ A runner container on the same machine can reach the core and read the page. Tha
 
 ## Workers
 
-- A worker runs on your machine, as you, with your shell.
-- Every worker has every connection's login in its environment, whatever its step says it uses.
-  The step's agreements tell it which to use; nothing stops it from using another.
-- **The login is the only hard limit.** Give the town the weakest login that does the job. A login
-  that can delete can be made to delete.
-- A connection's agreement is a promise kept by a model, not a lock.
-- The never list (`gh pr merge`, `kubectl delete`) is a hook that stops the plain cases before they
-  run. It is not a wall: a command it does not recognise runs.
-- Every command a worker runs is recorded with its output.
+- A worker thinks in a container that holds no login, no session token and none of your files: only
+  its run's token, the Claude token and its own work folder (`.pw/work/<run>`).
+- It reaches a system only through the broker (`pw x`): the core checks that its step holds the
+  connection, that the first word is the connection's tool (no shell), that the tool's floor allows
+  it (nothing that prints a login, sends it elsewhere or runs a program the worker wrote) and that
+  the never list does not name the command, records it, and the local runner runs it with that connection's login only.
+  [`docs/design/door.md`](docs/design/door.md) has the checks and what they do not stop.
+- **Give the town the weakest login that does the job.** A login that can write can be asked,
+  through the broker, to write a command no never list names.
+- A connection's agreement is a promise kept by a model, not a lock; a never list matches words.
+- What a command prints goes to the worker: a login that can read secrets hands them over.
+- Every brokered command is recorded by the town, with its output; no token can write a call record.
+- Watch scripts and the Doctor run on your machine with every connection's login: they are text you
+  approved and run no model.
 
 ## Reporting a problem
 

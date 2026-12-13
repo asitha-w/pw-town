@@ -64,6 +64,19 @@ PW_FROM_SOURCE=1 PW_SRC=~/.cache/pw-town/src sh ~/.cache/pw-town/src/install.sh
 
 A town keeps its token, its connections and its data through every update.
 
+A town made before the broker (its local runner serves `agents`) is refused until its runners
+move: workers now think in the docker runner, and the local runner serves brokered commands.
+
+```sh
+pw config set runners.local.serves "[watches, calls]"
+pw config set runners.workers.serves "[agents:staff, agents]"
+pw config apply
+```
+
+Workers no longer read your checkouts: a worker clones what it needs into its own work folder. If
+the town's `environment` points workers at folders on your machine, say instead which repositories
+to clone.
+
 ## Moving knowledge to a new town
 
 A town's knowledge (its types, nodes, entries and edges) moves as one file. From a running town:

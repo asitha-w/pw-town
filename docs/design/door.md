@@ -30,24 +30,21 @@ to an agents queue, so to a container.
       whose tool runs the first word;
    3. the first word: exactly the connection's tool (`kubectl`, `az`, `gh`, `gcx`), or `git` for a
       gh connection. No path, no shell: the argv goes to `exec` as it is;
-   4. `git` (gh connections only) carries `clone`, `fetch`, `push` and `ls-remote`, with the
-      subcommand first, no option that runs a program or names a config (`-c`, `--upload-pack`,
-      `--receive-pack`, `--exec`, `--template`, `--config`, `--separate-git-dir`, `--reference`,
-      `--shared`, `--recurse-submodules`), and every URL `https://github.com/…`. A commit, a branch
-      and a merge are local work: the worker does them with git in its container;
-   5. the connection's never list, matched on the argv: the entry's program is the first word and
-      its other words follow in order; an entry with `@<context>` stands for its connection's
-      context.
+   4. the tool's floor (below), which no town.yaml can open;
+   5. the connection's own never list, matched on the argv: the entry's program is the first word
+      and its other words follow in order, whatever flags come between.
 4. Step `record`: one call record (kind `call`) with the argv, the reason and the agreement in
    force, label `state` `running`, or `refused` with the rule. A refused call ends here.
-5. The core enqueues the `command` workflow on queue `calls`; a local runner takes it. Its one
-   step:
+5. The core enqueues the `command` workflow on queue `calls`; a local runner takes it. Its
+   step `run` (the work folder checks are `town.Workspace`):
    1. leaves a marker in `.pw/state/calls/`; finding its own marker means a runner died while
       the command ran: it does not run it again and reports it lost;
    2. the folder: a run's is `.pw/work/<run>/<folder>`, and must resolve (links followed) inside
       `.pw/work/<run>`. A session's call runs in a temporary folder;
-   3. the files: any argument (or the part after `=` or a leading `@`) that names an existing
-      file or folder must resolve inside the run's work folder; one starting with `~` is refused;
+   3. the files: any argument (and the part after any `=`, the value of `-fVALUE`, each without a
+      leading `@`) that names an existing file or folder must resolve inside the run's work
+      folder; one that is not yet a file must not sit in an existing folder outside it (other
+      than `/`), so a command writes nowhere else; one starting with `~` is refused;
    4. a git repository the command runs in must have a real `.git` inside the work folder, no
       `objects/info/alternates`, and only plain config keys (`core.*` format keys, `remote.*`,
       `branch.*`, `user.*`), every remote `https://github.com/…`;
@@ -65,6 +62,32 @@ The core records; the agent never does. `POST /v1/calls/record` is gone: no toke
 call record. A queued call outlives a runner restart and runs when a local runner is back; one a
 runner was running when it died is recorded `lost`, never run twice. `pw stop` cancels the calls
 still queued.
+
+## The floor
+
+Each tool's commands and global options were read once (kubectl 1.37, gh 2.92, az 2.85, gcx 0.2)
+against three questions: does it print the login, send the login elsewhere,
+or run a program or read config from a path the worker can write? Whatever answered yes is refused
+in code, `internal/guard/floor.go`, before the never list. It is a list: a tool upgrade that adds
+a command or an option means reading it again.
+
+| Tool | Carried | Refused |
+|---|---|---|
+| kubectl | the verb first, from a list: `get describe logs top events explain api-resources api-versions version cluster-info auth apply create delete replace patch label annotate set scale rollout autoscale expose run exec cp debug attach wait diff cordon uncordon drain taint certificate` | any other verb (`config`, `proxy`, `port-forward`, `edit`, `plugin`, `kustomize`, `alpha`, and an unknown verb, which would run a `kubectl-<verb>` plugin); `--kubeconfig --context --cluster --user --server/-s --token --as --as-group --as-uid --certificate-authority --client-certificate --client-key --username --password --insecure-skip-tls-verify --as-user-extra --kuberc --proxy-url --vmodule --tls-server-name --cache-dir --profile --profile-output -v/--v -k/--kustomize --enable-alpha-plugins --enable-exec --enable-helm --helm-command` |
+| gh | the verb first, from a list: `api pr issue repo run workflow release search label status cache secret variable ruleset project gist org` | `auth`, `config`, `alias`, `extension`, `codespace`, `browse` and any unknown verb (an alias or an extension); the words `clone checkout sync set-default` anywhere (gh's own git; a worker clones with brokered git); `--hostname --clone --web/-w --editor`; a `gh api` URL off `https://api.github.com/` |
+| az | any command not refused (its tree is too large for a list; dynamic extension install is off) | first word `config extension cloud find init feedback interactive upgrade self-test bicep login logout ssh`; the words `login logout get-access-token get-credentials install-cli ssh` anywhere; `--debug --expose-token`; `az rest` with `--resource`, or a URL off `https://management.azure.com/` and `https://graph.microsoft.com/` |
+| gcx | the verb first, from a list: `aio11y alert api appo11y datasources dashboards fleet frontend irm k6 kg logs metrics profiles slo synth traces resources commands help-tree` | `config login setup skills providers dev completion`; the words `edit serve login config`; `--context --config --log-http-payload --verbose/-v`; `gcx api` with anything but a path |
+| git | `clone fetch push ls-remote`, the subcommand first, the options on a short list per subcommand | every other option (`-c`, `--upload-pack`, `--receive-pack`, `--template`, `--recurse-submodules`, `--reference` …), a forced refspec (`+x:main`), a URL off `https://github.com/` (no `ext::`, no `user@host:`). A commit, a branch and a merge are local work, done with git in the container |
+
+An option is matched in every form: `--x`, `--x=v`, `-x v`, `-xv`, and inside a group of short
+options read as pflag reads one (`-As https://elsewhere` is `-A -s https://elsewhere`). What follows
+`--` is a command for a pod, not the tool's, and is not read.
+
+The broker's environment is built by the runner, never from the request: an allow-list of the
+runner's own (`PATH HOME LANG LC_ALL TZ USER TMPDIR`), the one connection's login (`KUBECONFIG`,
+`AZURE_CONFIG_DIR`, `GH_CONFIG_DIR` or `GCX_CONFIG`), `NO_COLOR`, for az
+`AZURE_EXTENSION_USE_DYNAMIC_INSTALL=no`, and for gh and git the locked-down git configuration.
+The request carries the argv, the reason, the folder and the timeout, nothing else.
 
 ## The workspace
 
@@ -92,6 +115,12 @@ string `Breaks`, the hook's call records), `POST /v1/calls/record` and `client.R
 `pw x` running a command itself on the overseer's machine.
 
 ## What the door does not stop
+
+- A command's output can hold secrets the login can read: `kubectl get secret -o yaml`, `az
+  keyvault secret show`, `gh secret` never shows values but a workflow log can. That is the
+  login's scope, not the door's: give the town a login that cannot read them.
+- The floor is a list read against today's tools. A command or option a tool adds later that
+  prints or moves a login passes until the list is read again.
 
 - A login that can write can be asked, through the broker, to write a command no never list
   names: `gh api -X POST`, `kubectl set image`. The never list matches words, and a connection's

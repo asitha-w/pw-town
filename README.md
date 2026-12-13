@@ -17,11 +17,12 @@ Cheap when it's quiet, careful when it's not.
 1. **Zero-cost loops.** Watches and the Doctor are plain scripts and fixed commands you approve as
    text. They run all day without calling a model; the model is paid only when a script finds
    something, and spend limits cap it.
-2. **Runners where the tools are.** A workers runner in a container takes the Mayor's turns. A local
-   runner on your machine uses its tools for worker steps, watches and the Doctor. Each step goes to
-   the runner that has what it needs.
-3. **Connections in your words.** A tool, a login and an agreement you write, plus a never list
-   enforced by a hook. Every command is recorded. The login is the only hard limit.
+2. **Agents think where there is nothing to steal.** The Mayor and every worker run in a container
+   that holds no login. A local runner on your machine holds the logins and runs watches, the
+   Doctor and the commands workers ask for. No model runs there.
+3. **One broker for every outside command.** A worker asks (`pw x`); the town checks the command
+   against the connections its step holds and their never lists, records it, runs it with that one
+   login and records how it went. The agent never records its own calls.
 4. **The second time is cheaper.** Answers go into a knowledge graph that every agent searches first.
    The Mayor writes playbooks from real work; you mark them reviewed
    (`pw know set playbook/<slug> reviewed=true`).
@@ -67,21 +68,32 @@ Built in Go on Postgres and DBOS. Runs on Linux and macOS.
 ## How the town reaches your systems
 
 A **connection** is a tool, the town's own login for it, and where it points: a kubectl context, an
-az login, a gh login, a Grafana context. Four things bound what a worker does with one:
+az login, a gh login, a Grafana context. Its login stays on your machine, in the town folder, and
+never enters a container.
+
+A worker thinks in a container with no login. It reaches a system only by asking the town's
+broker: `pw x --connection <name> <tool> <args…>`. The core checks the request, records it, and the
+local runner runs it with that connection's login and no other, without a shell, then the core
+records how it went. [`docs/design/door.md`](docs/design/door.md) has the whole path.
 
 | Part | What it is | What holds it |
 |---|---|---|
-| the login | What is possible at all. Give the town the weakest login that does the job. | The system itself. **This is the only hard limit.** |
+| the login | What is possible at all. Give the town the weakest login that does the job. | The system itself. |
+| the step's `uses` | Which connections a worker may ask for. | The broker: any other connection is refused. |
 | the agreement | Your words for what a worker may do: "open pull requests, never merge". | The worker: it is in the brief of every step that uses the connection. |
-| the never list | Commands stopped before they run: `gh pr merge`, `kubectl delete`. | A hook on the worker. It stops the plain cases; it is not a wall. |
-| the record | Every command, with its output, under the agreement in force. | The town's database. |
+| the floor | What no connection may be asked: commands and options that print a login, send it elsewhere, or run a program the worker wrote (`kubectl config`, `gh auth token`, `--kubeconfig`, `az rest --resource`). | The broker, in code; town.yaml cannot open it. |
+| the never list | Commands refused before they run: `gh pr merge`, `kubectl delete`. | The broker, on the command's words. |
+| the record | Every brokered command, with its output, under the agreement in force. | The town's database, written by the town. |
 
 Read this before you connect anything that can write:
 
-- An agreement is a promise kept by a model, not a lock. A login that can delete can be made to delete.
-- Workers and watch scripts run on your machine, as you, with your shell.
-- Every worker has every connection's login in its environment, whatever its step says it uses.
-  The step's agreements tell it which to use; nothing stops it from using another.
+- An agreement is a promise kept by a model, not a lock, and a never list matches words. A login
+  that can write can be asked, through the broker, to write: `gh api -X POST`, `kubectl set image`.
+- A connection reaches what its login reaches: a gh login any repository it can, an az login any
+  subscription. What a command prints is the worker's: a login that can read Kubernetes Secrets
+  or Key Vault hands them over.
+- Watch scripts and the Doctor run on your machine, as you, with every connection's login: they are
+  text you approved, and run no model.
 
 ## What it is made of
 
@@ -89,8 +101,8 @@ Read this before you connect anything that can write:
 |---|---|---|
 | core | Docker | The API, the workflows, the read-only page. |
 | postgres | Docker | All state. |
-| workers runner | Docker | The Mayor's turns. Has no connection. |
-| local runner | your machine | Worker steps, watch scripts and the Doctor, through the town's connections. |
+| workers runner | Docker | The Mayor's turns and worker steps. Has no connection; sees only `.pw/work`. |
+| local runner | your machine | Brokered commands, watch scripts and the Doctor, through the town's connections. No model. |
 | `/pw` skill | your Claude Code session | The front desk: setup, status, questions, approvals on your word. |
 
 ## Install
