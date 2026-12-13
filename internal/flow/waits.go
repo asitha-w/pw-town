@@ -1,11 +1,11 @@
 package flow
 
 // The core's cache of open waits: what the page's inbox, its counts and pw inbox read, so a click or
-// a count costs no query. WaitForPerson writes it in the step that opens a wait; the reply path
-// takes the item out the moment it accepts a reply, before the workflow wakes, so a second reply is
-// refused at once. It holds nothing DBOS does not: CheckWaits rebuilds it from DBOS (the pending
-// workflows with the attribute waiting, and each one's event), at start and on a timer, and keeps
-// what it found different as a problem the Doctor shows.
+// a count costs no query. WaitForPerson writes it once DBOS holds a wait (its event and attribute),
+// on every execution, a replay too; the reply path takes the item out the moment it accepts a reply,
+// before the workflow wakes, so a second reply is refused at once. It holds nothing DBOS does not:
+// CheckWaits rebuilds it from DBOS (the pending workflows with the attribute waiting, and each one's
+// event), at start and on a timer, and keeps what it found different as a problem the Doctor shows.
 
 import (
 	"context"

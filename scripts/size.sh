@@ -4,7 +4,7 @@
 # has no budget, or when the total is over the limit. A "!" marks each package that fails.
 set -eu
 cd "$(dirname "$0")/.."
-LIMIT=22799
+LIMIT=22805
 
 budget() {
 	case "$1" in
@@ -12,7 +12,7 @@ budget() {
 	cmd/pw) echo 3750 ;;
 	internal/api) echo 7450 ;;
 	internal/doctor) echo 410 ;;
-	internal/flow) echo 5024 ;;
+	internal/flow) echo 5030 ;;
 	internal/guard) echo 560 ;;
 	internal/know) echo 2250 ;;
 	internal/plan) echo 1105 ;;

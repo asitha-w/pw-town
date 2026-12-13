@@ -118,6 +118,29 @@ func TestDurable(t *testing.T) {
 	}
 	awaitWork(t, l, again)
 
+	// a core that stops after a wait's item is issued and before DBOS holds the wait: the next core
+	// replays it into the inbox at once, not at the cache's next check a minute on
+	gap := make(chan struct{})
+	var opened sync.Once
+	l.srv.Core.Hook = func(p string) {
+		if p == "wait-opened" {
+			opened.Do(func() { close(gap) })
+			select {}
+		}
+	}
+	cut, _ := ask(t, l, "[s:waiting] holiday hours")
+	select {
+	case <-gap:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the wait never opened")
+	}
+	l.restart(t)
+	eventually(t, 20*time.Second, "the cut wait is in the inbox", func() bool { return len(l.srv.Core.Waits.Of(cut)) == 1 })
+	if err := reply(l, l.srv.Core.Waits.Of(cut)[0].Item, "yes"); err != nil {
+		t.Fatal(err)
+	}
+	awaitWork(t, l, cut)
+
 	// a run that never reports fails at its deadline and is tried once more
 	was := flow.StepDeadline
 	flow.StepDeadline = 2 * time.Second

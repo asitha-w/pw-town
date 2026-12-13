@@ -81,7 +81,7 @@ const (
 )
 
 // WaitForPerson is the only place a workflow waits for a person. It opens the wait (its item id
-// issued, the cache told, the event and the attribute set), waits on the wait's message name until
+// issued, the event and the attribute set, then the cache told), waits on the wait's message name until
 // the overseer replies, the timeout passes or a.News says to stop, then closes it.
 func WaitForPerson(ctx dbos.Context, c *Core, a Ask) (Reply, bool, error) {
 	wf, err := dbos.GetWorkflowID(ctx)
@@ -96,11 +96,13 @@ func WaitForPerson(ctx dbos.Context, c *Core, a Ask) (Reply, bool, error) {
 		now := time.Now().UTC()
 		w := client.Wait{Item: item, Work: wf, Kind: a.Kind, Question: runes.Cut(a.Question, 4000, ""), Options: a.Options,
 			Message: "wait-" + strings.TrimPrefix(item, "item-"), Since: now, Until: now.Add(a.Timeout)}
-		c.Waits.add(w)
 		return w, nil
 	}, dbos.WithStepName("wait-open"))
 	if err != nil {
 		return Reply{}, false, err
+	}
+	if c.Hook != nil {
+		c.Hook("wait-opened")
 	}
 	if err := dbos.SetEvent(ctx, EventWait, w); err != nil {
 		return Reply{}, false, err
@@ -108,6 +110,9 @@ func WaitForPerson(ctx dbos.Context, c *Core, a Ask) (Reply, bool, error) {
 	if err := dbos.SetWorkflowAttributes(ctx, wf, map[string]any{"waiting": true}, dbos.WithMergeAttributes()); err != nil {
 		return Reply{}, false, err
 	}
+	// the cache only once DBOS holds the wait, and on every execution: a core that stopped between
+	// the item and the attribute replays to here, so its wait is in the inbox at once
+	c.Waits.add(w)
 	var r Reply
 	timedOut, stop := false, false
 	if a.News != nil {
@@ -145,6 +150,7 @@ func WaitForPerson(ctx dbos.Context, c *Core, a Ask) (Reply, bool, error) {
 	}, dbos.WithStepName("wait-close")); err != nil {
 		return Reply{}, false, err
 	}
+	c.Waits.take(w.Item) // a replay of a wait closed long ago adds it above: out again
 	if err := dbos.SetEvent(ctx, EventWait, client.Wait{}); err != nil {
 		return Reply{}, false, err
 	}
