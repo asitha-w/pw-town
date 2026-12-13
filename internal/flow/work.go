@@ -151,6 +151,7 @@ type workStart struct {
 	Plan     *plan.Doc
 	Settings workSettings
 	Level    client.Level
+	Weak     string // the playbook matched weakly: it lends its text, never its level or a report
 }
 
 // StartWork starts a Work unless one of its key is live, and returns its workflow id and whether
@@ -216,6 +217,7 @@ type works struct {
 	follows bool   // past the patch "follow": the answer is followed to its end (docs/design/following-through.md)
 	closed  string // how the answer's ask ended, for WorkOut.Closed
 	doc     *plan.Doc
+	weak    string // startWork's Weak
 	round   int
 	results map[string]any
 	status  map[string]string
@@ -266,7 +268,7 @@ func (c *Core) begin(ctx dbos.Context, in WorkIn, wf string) (*works, workStart,
 	}); err != nil {
 		return nil, st, err
 	}
-	w.short, w.brief, w.set, w.doc = st.Short, st.Brief, st.Settings, st.Plan
+	w.short, w.brief, w.set, w.doc, w.weak = st.Short, st.Brief, st.Settings, st.Plan, st.Weak
 	if in.Again != nil {
 		w.said = []string{in.Again.Words}
 		w.brief.Said = w.said
@@ -293,7 +295,7 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	if st.Level, err = Standing(ctx, c.Pool, c.Town, map[bool]string{true: book.ID}[help == ""], book.Version); err != nil {
 		return st, err
 	}
-	st.Level.Why = cmp.Or(help, st.Level.Why)
+	st.Level.Why, st.Weak = cmp.Or(help, st.Level.Why), map[bool]string{true: book.ID}[help != ""]
 	nodes := in.Nodes
 	if in.Again != nil && in.Again.Node != "" { // the Work sent back is read first
 		nodes = append([]string{in.Again.Node}, nodes...)
@@ -603,6 +605,9 @@ func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, boo
 	reason := map[bool]string{true: "gone"}[w.news.State == NewsGone]
 	if outcome == "unanswered" {
 		reason = "no-reply"
+	}
+	if learn != nil && learn.ID == w.weak && (learn.Fit == nil || !*learn.Fit || w.doc == nil || !slices.ContainsFunc(w.doc.Steps, func(s plan.Step) bool { return s.Playbook == w.weak && w.status[s.ID] == plan.Finished })) {
+		learn = nil // a weak match is written to only when it fit and its steps were the ones run
 	}
 	if learn != nil && learn.None == "" {
 		if err := w.unit(Unit{Name: UnitLearn}, func(rec *Rec) error {

@@ -108,3 +108,42 @@ func TestWorkAnswersOnlyWhatItConcerns(t *testing.T) {
 		t.Fatalf("the system it concerns has %d answer lines", answered)
 	}
 }
+
+// A playbook matched weakly lends its text, not a record: the Mayor's report on it is not written
+// unless it says it fit and a step of the playbook ran. Then its log line is keyed by the Work id.
+func TestWeakPlaybookIsNotWritten(t *testing.T) {
+	l := startLiveTown(t)
+	ctx, pool := context.Background(), l.srv.Pool
+	report := func(fit bool) func(string, int) map[string]any {
+		return func(string, int) map[string]any {
+			return map[string]any{"verdict": "answer", "action": "none", "answer": "dispatched", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}},
+				"playbook": map[string]any{"id": "playbook/merge-pair", "worked": true, "fit": fit, "note": "it matched on shared words"}}
+		}
+	}
+	fakeAgents(t, l, map[string]*scene{"weak": {judge: report(true)}, "ran": {judge: report(true), playbook: "playbook/merge-pair"}})
+	if err := l.srv.Core.Know.Write(ctx, pool, know.Who{Writer: know.Human}, "a playbook", func(tx pgx.Tx) error {
+		_, err := know.Create(ctx, tx, know.Human, client.KnowNew{Type: "playbook", Slug: "merge-pair", Title: "merge the pair and dispatch",
+			Fields: map[string]any{"when": "two pull requests of one change are both approved", "goal": "both merged"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(l.dir, "knowledge", "playbook", "merge-pair.md")
+	was, _ := os.ReadFile(file)
+	ref, _ := ask(t, l, "[s:weak] dispatch the pair")
+	if o := awaitWork(t, l, ref); o.Outcome != "answered" {
+		t.Fatalf("the Work: %+v", o)
+	}
+	if b, _ := os.ReadFile(file); !bytes.Equal(b, was) {
+		t.Fatalf("a weak match was written to:\n%s", b)
+	}
+	ref, _ = ask(t, l, "[s:ran] dispatch the pair")
+	if o := awaitWork(t, l, ref); o.Outcome != "answered" {
+		t.Fatalf("the Work: %+v", o)
+	}
+	var n int
+	pool.QueryRow(ctx, `select count(*) from knowledge.entries where node_id = 'playbook/merge-pair' and key = $1`, "inv:"+ref+":playbook:playbook/merge-pair").Scan(&n)
+	if n != 1 {
+		t.Fatalf("the report of a Work that ran the playbook's step: %d lines keyed by its id", n)
+	}
+}

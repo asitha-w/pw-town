@@ -24,7 +24,9 @@ goal (Postgres's English words: `pods` is `pod`). Anything else is weak, and a p
 `when` is always weak. A weakly matched playbook is **help**: the Mayor reads its text, but the Work
 runs at look, its row keeps the playbook as help with why, and its record keeps the reason (label
 `help`: "matched playbook X weakly: its level is not used (…)") and no playbook, so the Work counts
-neither way for it. The same sentence is the level's evidence on every call the Work makes. When
+neither way for it, and the Mayor's report on it is not written to the playbook unless the report
+says `fit: true` and a step of the Work's plan that names the playbook finished. The same sentence
+is the level's evidence on every call the Work makes. When
 the Mayor's judge turn reports `fit: false` on the Work's playbook (it was another job that shared
 its words), the playbook becomes help from that answer on: the Work's later calls are at look, its
 misses and its end count neither way, and its record says why (`help`).

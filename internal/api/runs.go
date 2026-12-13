@@ -119,7 +119,7 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 			err = s.checkMore(ctx, p.Work, t)
 		}
 		if err == nil && t.Learn != nil && t.Learn.None == "" {
-			err = know.CheckLearned(ctx, s.Pool, flow.Learned(t.Learn))
+			err = know.CheckLearned(ctx, s.Pool, flow.Learned(t.Learn, ""))
 		}
 	} else if res, cerr := plan.CheckResult(raw, cited); cerr != nil {
 		err = cerr

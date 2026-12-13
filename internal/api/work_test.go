@@ -24,8 +24,9 @@ import (
 // prompt of its runs. The Mayor plans one step A; judge gives each judge turn's verdict (nil, or a
 // nil verdict: answer none); work runs a worker (nil: a finding with a $0.01 cost).
 type scene struct {
-	judge func(prompt string, n int) map[string]any
-	work  func(ctx dbos.Context, in flow.StepIn, tok, rc *client.Client) flow.StepOut
+	judge    func(prompt string, n int) map[string]any
+	playbook string // the plan's step names it, as a step that is part of a playbook
+	work     func(ctx dbos.Context, in flow.StepIn, tok, rc *client.Client) flow.StepOut
 
 	mu     sync.Mutex
 	plans  []string // the plan prompts
@@ -76,7 +77,7 @@ func fakeAgents(t *testing.T, l *liveTown, scenes map[string]*scene) {
 			sc.plans = append(sc.plans, in.Prompt)
 			sc.mu.Unlock()
 			return result(map[string]any{"plan": map[string]any{"goal": tag + " goal",
-				"steps": []map[string]any{{"id": "A", "do": "agent", "prompt": tag + " look"}}}}), nil
+				"steps": []map[string]any{{"id": "A", "do": "agent", "prompt": tag + " look", "playbook": sc.playbook}}}}), nil
 		case in.Kind == "mayor":
 			n := len(sc.judges)
 			sc.judges = append(sc.judges, in.Prompt)

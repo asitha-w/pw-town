@@ -93,9 +93,9 @@ func (c *Core) bestPlaybook(ctx context.Context, goal, watch string) (text strin
 	return know.PlaybookText(n, at != nil), RanOnBook{ID: n.ID, Version: v, Score: hits[0].Score, Steps: steps(n.Fields)}, why, nil
 }
 
-// Learned is a Mayor's playbook report as Town knowledge takes it.
-func Learned(l *plan.Learn) know.Learned {
-	return know.Learned{Playbook: l.ID, Worked: l.Worked, Note: l.Note, Title: l.Title, Summary: l.Summary, Fields: l.Fields}
+// Learned is a Mayor's playbook report as Town knowledge takes it, keyed by the Work's full id.
+func Learned(l *plan.Learn, work string) know.Learned {
+	return know.Learned{Playbook: l.ID, Worked: l.Worked, Note: l.Note, Title: l.Title, Summary: l.Summary, Fields: l.Fields, Key: work}
 }
 
 // learn writes what the Mayor's answer says about a playbook. What Town knowledge refuses (the
@@ -110,7 +110,7 @@ func (c *Core) learn(ctx context.Context, work, short string, nodes []string, l 
 	}
 	err := c.Know.Write(ctx, c.Pool, know.Who{Writer: know.Mayor, Work: short}, short+": the Mayor's report on "+l.ID, func(tx pgx.Tx) error {
 		node, _ := WorkNode(ctx, tx, work, short)
-		return know.Learn(ctx, tx, short, node, systems, Learned(l))
+		return know.Learn(ctx, tx, short, node, systems, Learned(l, work))
 	})
 	for _, refused := range []error{know.ErrInvalid, know.ErrNotOwner, know.ErrUndeclared, know.ErrConflict, know.ErrNotFound} {
 		if errors.Is(err, refused) {

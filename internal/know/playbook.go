@@ -1,6 +1,7 @@
 package know
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -95,6 +96,7 @@ type Learned struct {
 	Title    string         // a new playbook: the job
 	Summary  string         // the job in one sentence (the node's state)
 	Fields   map[string]any // when, goal, steps, limits, cause, aliases: what to write
+	Key      string         // what keys the log line, so a replay adds nothing: the Work id; inv when ""
 }
 
 // PlaybookText is a playbook as the Mayor reads it: every field in a fixed order, the steps one
@@ -215,7 +217,7 @@ func Learn(ctx context.Context, db DB, inv, work string, systems []string, l Lea
 	if n := strings.TrimSpace(l.Note); n != "" {
 		line += ". " + n
 	}
-	if _, err := AddEntry(ctx, db, Mayor, l.Playbook, client.KnowEntryIn{Section: "log", Text: line, Key: "inv:" + inv + ":playbook:" + l.Playbook}); err != nil {
+	if _, err := AddEntry(ctx, db, Mayor, l.Playbook, client.KnowEntryIn{Section: "log", Text: line, Key: "inv:" + cmp.Or(l.Key, inv) + ":playbook:" + l.Playbook}); err != nil {
 		return err
 	}
 	if what == "used" {
