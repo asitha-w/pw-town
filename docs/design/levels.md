@@ -1,0 +1,122 @@
+# Earned levels
+
+Inside what the operator delegates, the town starts by asking and moves to acting on its own
+record, per kind of job; a miss moves it back. This page says how `pw` does that, and what it still
+does not stop. It replaces the town-wide `autonomy` switch.
+
+## Three levels, per playbook
+
+| Level | The town may | A Work is at it when |
+|---|---|---|
+| look | read and report | always; a Work with no playbook is at look |
+| propose | also make changes a person reviews before they take effect: a branch, a pull request, a comment | its playbook's current version is reviewed by the operator |
+| finish | also make changes that take effect directly: apply to a cluster, restart a workload | propose, and `levels.finish_after` (3) Works on that version ended well since the last miss |
+
+A kind of job is a playbook. A Work runs on the playbook that matched its goal when it started
+(`internal/flow/playbooks.go`); its row keeps the playbook's id and **version**, and its record when
+it ends keeps both with how it ended.
+
+**The version** is a hash of the playbook as written: title, state and the fields `when goal steps
+limits cause body` (`know.PlaybookVersion`). It is computed, never stored, so no writer can set it.
+Any change to those starts a new version; a playbook put back word for word to an earlier text is
+that version again, with its record (it still needs the review again, below).
+
+**Reviewed** is the playbook field `reviewed`, which only the operator may write: its owner is
+`human` alone, and only the session's token writes knowledge as human. The store sets it false
+whenever a write changes the version, whoever writes, unless the same write sets it (the operator
+editing and approving at once). When the operator sets it true, the store adds a log line keyed by
+the version (`reviewed version <v>`), which is when it was reviewed. The Mayor's report on a
+playbook (`pw result --playbook`) can no longer name `reviewed`: it is refused as not its owner.
+
+**The level** is computed by code (`flow.Standing`) every time it is needed, from the record only:
+
+1. Not reviewed (or the Work's version is no longer the current one): look.
+2. Else walk the outcomes on this playbook and version in time order, starting at propose with a
+   count of 0. A good outcome adds 1; at propose, a count of `finish_after` makes it finish; at
+   look, one good outcome makes it propose again and the count starts over. A miss drops one
+   level and the count starts over.
+
+So a miss at finish leaves propose until `finish_after` more good outcomes; a miss at propose
+leaves look until one good outcome. A good outcome is a Work on the version that ended
+`answered` and was never sent back. A miss today is `pw again` on a Work of the version (a live
+one waiting on done, or a finished one): its control record names the Work, the playbook and the
+version. Later steps add "the finding came back" and "the pull request was closed unmerged" as
+misses; they need only write the same record.
+
+## Delegation sets the ceiling, per connection
+
+Each connection says what a change made through it counts as: `changes: none | propose | finish`
+in town.yaml, `none` by default. `none` is read only: a change is refused always, at every level,
+with or without leave. The operator may also name extra reads on a connection, `reads:`, each a
+command's first words (`kubectl exec -n db pg-0 -- psql -c`): a command that begins with exactly
+those words is a read. Both are part of the agreement on record (`town.connections`); changing them
+revokes the row and makes a new one.
+
+## Read or change, per tool
+
+Beside the floor, in code (`internal/guard/reads.go`). Anything not known to be a read is a change.
+
+| Tool | Reads |
+|---|---|
+| kubectl | `get describe logs top events explain version api-resources api-versions cluster-info diff wait`, `auth can-i`, `auth whoami`, `rollout status`, `rollout history`. Not `exec`, `attach`, `debug`, `cp`, `run`: they can do anything. |
+| gh | `status`; `search …`; `<group> view\|list\|diff\|checks\|status`; `gh api` with no method other than GET (`-X`, `--method`, in every form), no field (`-f -F --field --raw-field --input`) and no method-override header |
+| git | `clone fetch ls-remote` |
+| az | a command whose last command word is `list show query version`; `az rest` with no method other than GET and no `--body` |
+| gcx | `commands`, `help-tree`, and a command whose last command word is `list get query search show labels values` |
+
+## The door, in order
+
+`call`, step `check` (`internal/flow/call.go`): the kill switch; the connection the caller holds;
+the first word and the floor; the never list; then **read or change**:
+
+1. a read is carried;
+2. a change through a connection with `changes: none` is refused;
+3. the operator's own `pw x` is carried (the session is the delegator: level `operator`);
+4. a change the Work has the operator's leave for (the same connection, the same argv) is carried,
+   and its record names the leave;
+5. a change is carried when the Work's level is at least the connection's `changes`;
+6. else it is refused, with the rule: what it counts as, the level, why (reviewed when, good runs
+   of how many, last miss), and how to ask.
+
+The call record gets `labels.level` (look, propose, finish, operator), `labels.change` (yes, no),
+`labels.leave` (the item that gave it) and in its body the evidence (`level`): playbook, version,
+reviewed at, good, need, last miss. The record alone says why the town acted.
+
+## Asking replaces the switch
+
+- `autonomy` is gone, and with it the question before each extra round (`more()`): the Mayor's
+  rounds are bounded by `limits.max_rounds` and `limits.work_usd`, which ask when used up.
+- The "investigate or done?" gate is gone: a watch's finding starts its Work at once, the Mayor
+  planning (with the playbook, at its level; with none, at look) or its responder step running. A
+  finding the watch marked `respond: false` is as before: the operator is told and asked.
+- A worker refused a change asks for leave: `pw question --leave <call> "<why>" --notes …`. The
+  step parks and the Work, without a Mayor turn, asks the operator (`flow.WaitForPerson`, options
+  yes and no): the command, the connection, what it counts as, the level and why, the worker's
+  reason. Yes is kept on the Work (`state.leave`) and the step continues with it: the same command
+  is then carried, for that Work only, and each call record it covers names the item. It never
+  raises the playbook's level.
+- Silence is no. A leave question that times out (`hitl.question_timeout`) is no, whatever
+  `hitl.on_question_timeout` says. Other questions keep that setting: `assume` lets a worker or the
+  Mayor go on with a stated assumption, which can no longer become a change, because the door
+  holds the level whatever the Work assumes.
+
+## In-flight Works
+
+`flow.VersionTown` stays. The new path is behind `dbos.Patch(ctx, "levels")` at the top of a Work's
+`live()`: a Work recorded past that point before this change replays the gate and `more()` as it
+did, with the autonomy it recorded at start (the field stays in the recorded settings only for
+that). Its row has no playbook, so its calls are at look: its changes go to the operator.
+
+## What this does not stop
+
+- The read/change split is a word list, like the floor: a tool's new verb, or a read verb a plugin
+  or server-side hook turns into a write, is misjudged until the list is read again. `reads:` is the
+  operator's own words and can be wide (`psql -c` runs any SQL).
+- The login is still the only hard limit. A level never adds reach a login lacks; a login that can
+  do more than `changes` says is held back by this list only.
+- Earned is only as good as the operator's judgement: one who marks every playbook reviewed and
+  never sends a Work back gives the town finish on a record that means nothing. A Work that ends
+  `answered` is counted good although no one checked the result (following through, step 3).
+- The hash binds the count to the text, not to what the text does: a playbook whose steps say
+  "use the playbook's judgement" keeps its record as the systems it touches change.
+- Leave covers an exact argv for the rest of the Work, as many times as it is asked.
