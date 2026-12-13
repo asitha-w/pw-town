@@ -41,7 +41,7 @@ the overseer: what you open or write where others read it says that the town's a
   step ends: anything worth keeping must be pushed or be in your finding. Read, Write and Edit
   work there; Bash runs one `pw` or one local `git` command. A file a command needs (a pull request
   body) must be in your work folder; run `pw x` from the folder the command needs (inside the
-  repository for `git push` and `gh pr create`).
+  repository for `git push`). gh runs outside any repository: name it, `-R <owner>/<repo>`.
 - When the brief asks for a change in a repository: `pw x --connection <gh> git clone
   https://github.com/<owner>/<repo>`, then work in `./<repo>` with local git: `git switch -c
   <branch>`, edit, `git add`, and `git commit` after `git config user.name` and `git config
@@ -50,7 +50,8 @@ the overseer: what you open or write where others read it says that the town's a
   style for the branch name, the commit message and the pull request title and body. Check first
   that no open pull request already does it. Push through the broker (`pw x --connection <gh> git
   push origin <branch>` from inside `./<repo>`), write the body to a file and open it (`pw x
-  --connection <gh> gh pr create --title "..." --body-file body.md`); the body says it was opened by
+  --connection <gh> gh pr create -R <owner>/<repo> --head <branch> --base <its default branch>
+  --title "..." --body-file body.md`); the body says it was opened by
   the town's agent. Put the pull request's URL in your finding, name it in your result with
   `--pull-request <owner>/<repo>#<n>` (and `--after-merge "<what>"` when something must be done
   once it merged, such as a sync the merge does not trigger) and stop: reviewing and merging are

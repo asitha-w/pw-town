@@ -158,8 +158,11 @@ in `.pw/secrets`, and git takes the gh login from a credential helper set in the
 environment, never written to the repository. The worker clones through the broker
 (`pw x … git clone https://github.com/o/r`), reads and edits with its own tools, commits with
 `git` in the container, and pushes through the broker (`pw x … git push origin <branch>`). A file
-it writes (a pull request body) is read by the brokered command at the same relative path:
-`pw x … gh pr create --body-file body.md`. Overseer checkouts are no longer read: a worker clones.
+it writes (a pull request body) is read by the brokered command at the same relative path. gh never
+runs in the worker's repository, where the git it starts would read the worker's config and
+attributes (a filter is a program): the runner runs it in an empty folder of its own, its file
+options (`--body-file`, `-F`, `--input`) made absolute, so it names the repository and gh pr create
+its branches: `pw x … gh pr create -R o/r --head <branch> --base main --body-file body.md`. Overseer checkouts are no longer read: a worker clones.
 
 ## Identity
 

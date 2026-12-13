@@ -93,7 +93,7 @@ func followRunner(t *testing.T, l *liveTown) func(work, kind string) int {
 			mu.Unlock()
 			return finding("applied what merged", 0.9), nil
 		case m != nil:
-			c := call("gh", "gh", "pr", "create", "--repo", "o/shop", "--head", "b"+m[1], "--title", "fix", "--body", "fix")
+			c := call("gh", "gh", "pr", "create", "--repo", "o/shop", "--head", "b"+m[1], "--base", "main", "--title", "fix", "--body", "fix")
 			if c.State != "done" {
 				return flow.StepOut{Outcome: "failed", Reason: fmt.Sprintf("pr create: %+v", c)}, nil
 			}

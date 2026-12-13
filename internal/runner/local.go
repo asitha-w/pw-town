@@ -20,8 +20,14 @@ import (
 // Local runs one checked command as a connection of the town on this machine, with no shell, at
 // the place town.Workspace checked (none, a session's or the Doctor's call: an empty folder of its
 // own, never /tmp, where anyone could leave a repository for git), with that connection's login
-// only (ConnectionEnv) and its context added; git as gitEnv says. It fills the call's output and code.
+// only (ConnectionEnv) and its context added; git as gitEnv says. gh never runs in a worker's
+// repository, where the git it starts would read the worker's config and attributes (a filter is a
+// program): always in an empty folder, its file options made absolute. It fills the call's output and code.
 func Local(ctx context.Context, dir string, c *town.Config, call *client.Call, at town.Place, timeout time.Duration) {
+	argv := append([]string{}, call.Argv...)
+	if call.Tool == "gh" && at.Dir != "" {
+		argv, at = ghFiles(at.Dir, argv), town.Place{}
+	}
 	if at.Dir == "" {
 		empty, err := os.MkdirTemp("", "pw-call-")
 		if err != nil {
@@ -31,7 +37,6 @@ func Local(ctx context.Context, dir string, c *town.Config, call *client.Call, a
 		at = town.Place{Dir: empty, Root: empty}
 	}
 	cn := c.Connections[call.Connection]
-	argv := append([]string{}, call.Argv...)
 	if cn.Context != "" && (cn.Tool == "kubectl" || cn.Tool == "gcx") {
 		argv = append(argv, "--context", cn.Context)
 	}
@@ -59,6 +64,39 @@ func Local(ctx context.Context, dir string, c *town.Config, call *client.Call, a
 		fmt.Fprintf(errOut, "\n[stopped after %s]", timeout)
 	}
 	call.ExitCode, call.Stdout, call.Stderr = &code, out.String(), errOut.String()
+}
+
+// ghFiles makes the files gh's file options name (--body-file, -F, --field key=@file, --input)
+// absolute in dir, the folder town.Workspace checked them in.
+func ghFiles(dir string, argv []string) []string {
+	abs := func(v string) string {
+		if k, f, ok := strings.Cut(v, "=@"); ok {
+			return k + "=@" + abs1(dir, f)
+		}
+		return abs1(dir, v)
+	}
+	for i := 0; i < len(argv); i++ {
+		name, v, eq := strings.Cut(argv[i], "=")
+		switch {
+		case !slices.Contains([]string{"--body-file", "-F", "--field", "--input"}, name):
+			if strings.HasPrefix(argv[i], "-F") && len(argv[i]) > 2 {
+				argv[i] = "-F" + abs(argv[i][2:])
+			}
+		case eq:
+			argv[i] = name + "=" + abs(v)
+		case i+1 < len(argv):
+			i++
+			argv[i] = abs(argv[i])
+		}
+	}
+	return argv
+}
+
+func abs1(dir, f string) string {
+	if f == "-" || filepath.IsAbs(f) {
+		return f
+	}
+	return filepath.Join(dir, f)
 }
 
 // gitEnv is how the broker runs git, and the git that gh runs, in a repository the worker wrote: no

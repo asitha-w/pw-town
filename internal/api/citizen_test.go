@@ -143,7 +143,7 @@ func citizenRunner(t *testing.T, l *liveTown) (*sync.Map, func(work, kind string
 				return park("/v1/runs/self/wait", map[string]any{"gone": true, "notes": "applied what merged"}, flow.StepOut{Outcome: "parked", Notes: "applied what merged",
 					Wait: &flow.WaitFor{Gone: true}})
 			}
-			c := call("gh", "gh", "pr", "create", "--repo", "o/shop", "--head", "b5", "--title", "fix", "--body", "fix")
+			c := call("gh", "gh", "pr", "create", "--repo", "o/shop", "--head", "b5", "--base", "main", "--title", "fix", "--body", "fix")
 			if c.State != "done" {
 				return flow.StepOut{Outcome: "failed", Reason: fmt.Sprintf("pr create: %+v", c)}, nil
 			}

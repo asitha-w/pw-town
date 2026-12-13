@@ -19,7 +19,7 @@ import (
 // every file an argument names (the argument, the part after any =, the value of a short option
 // -fVALUE, each without a leading @) must be inside root, links followed; a name that is not yet a
 // file must have its first existing folder inside root (other than /), so nothing is written there.
-// A git repository it runs in must be one git cannot be steered out of (gitRepo), and git runs
+// A git repository git runs in must be one git cannot be steered out of (gitRepo), and git runs
 // only in one (clone and ls-remote aside). It returns where the command runs, or why not.
 func Workspace(root, folder string, argv []string) (Place, string) {
 	real, err := filepath.EvalSymlinks(root)
@@ -41,7 +41,7 @@ func Workspace(root, folder string, argv []string) (Place, string) {
 		}
 	}
 	at := Place{Dir: dir, Root: real}
-	if argv[0] == "git" || argv[0] == "gh" {
+	if argv[0] == "git" { // gh runs in an empty folder of its own (runner.Local)
 		var rule string
 		if at.Git, rule = gitRepo(real, dir); rule != "" {
 			return Place{}, rule

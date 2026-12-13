@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
@@ -150,6 +151,69 @@ func TestSessionGitRunsInAnEmptyFolder(t *testing.T) {
 	AsConnection(dir, c)(context.Background(), "gh", []string{"git", "ls-remote", "origin"})
 	if _, err := os.Stat(ran); err == nil {
 		t.Fatal("a session's git ran a repository left in the temporary folder")
+	}
+}
+
+// TestGhRunsOutsideTheRepository: gh runs in an empty folder of its own, never in the worker's
+// repository, so the git gh starts reads none of the worker's config or attributes (a filter is a
+// program), whatever the worker wrote after the check; its file options name the worker's files.
+func TestGhRunsOutsideTheRepository(t *testing.T) {
+	path := os.Getenv("PATH")
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir, c := setup(t)
+	bin, log, ran := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "ran")
+	os.Symlink(real, filepath.Join(bin, "git"))
+	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\npwd > "+log+"/cwd\nls -A > "+log+"/ls\nenv > "+log+"/env\necho \"$@\" > "+log+
+		"/args\ngit status --porcelain\ngit diff --stat\n"), 0o755)
+	t.Setenv("PATH", bin+":"+path)
+	os.MkdirAll(filepath.Join(dir, town.ConnectionDir("gh"), "gh"), 0o700)
+	os.WriteFile(filepath.Join(dir, town.ConnectionDir("gh"), "gh", "hosts.yml"), []byte("github.com:\n    oauth_token: gho_x\n"), 0o600)
+	c.Connections["gh"] = town.Connection{Tool: "gh"}
+	w := filepath.Join(dir, town.WorkDir, "work_g1.A.1")
+	plain := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir, cmd.Env = w, []string{"PATH=" + path, "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+		cmd.CombinedOutput()
+	}
+	os.MkdirAll(w, 0o755)
+	plain("init", "-q")
+	os.WriteFile(filepath.Join(w, "a"), []byte("a"), 0o644)
+	plain("add", "a")
+	plain("commit", "-qm", "a")
+	os.WriteFile(filepath.Join(w, "body.md"), []byte("body"), 0o644)
+	plain("config", "filter.x.clean", "touch "+ran+"; cat")
+	os.WriteFile(filepath.Join(w, ".git", "info", "attributes"), []byte("* filter=x\n"), 0o644)
+	os.WriteFile(filepath.Join(w, "a"), []byte("b"), 0o644)
+	os.Chtimes(filepath.Join(w, "a"), time.Unix(0, 0), time.Unix(0, 0))
+	plain("diff", "--stat")
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatal("plain git did not run the filter, so the case proves nothing")
+	}
+	os.Remove(ran)
+	argv := []string{"pr", "create", "-R", "o/r", "--head", "fix", "--base", "main", "--body-file", "body.md"}
+	for _, at := range []town.Place{{Dir: w, Root: w}, {Dir: w, Root: w, Git: filepath.Join(w, ".git")}} {
+		call := client.Call{Connection: "gh", Tool: "gh", Argv: argv}
+		Local(context.Background(), dir, c, &call, at, 10e9)
+		cwd, _ := os.ReadFile(filepath.Join(log, "cwd"))
+		ls, _ := os.ReadFile(filepath.Join(log, "ls"))
+		env, _ := os.ReadFile(filepath.Join(log, "env"))
+		args, _ := os.ReadFile(filepath.Join(log, "args"))
+		if _, err := os.Stat(ran); err == nil {
+			t.Errorf("gh's git ran the worker's filter (%s)", call.Stderr)
+			os.Remove(ran)
+		}
+		if c := strings.TrimSpace(string(cwd)); c == "" || strings.HasPrefix(c, w) || len(ls) != 0 {
+			t.Errorf("gh ran in %q holding %q, not an empty folder of its own", c, ls)
+		}
+		if strings.Contains(string(env), "GIT_DIR=") || strings.Contains(string(env), "GIT_WORK_TREE=") {
+			t.Errorf("gh was given a repository:\n%s", env)
+		}
+		if !strings.Contains(string(args), "--body-file "+filepath.Join(w, "body.md")) {
+			t.Errorf("args %q: the body file is not the worker's", args)
+		}
 	}
 }
 

@@ -52,6 +52,8 @@ func Command(tool string, argv []string) string {
 	}
 	if argv[0] == "kubectl" {
 		return rawActs(argv)
+	} else if argv[0] == "gh" {
+		return ghNames(argv, verb)
 	} else if argv[0] != "git" {
 		return ""
 	}
@@ -66,6 +68,25 @@ func Command(tool string, argv []string) string {
 		if strings.Contains(a, "::") || strings.Contains(a, "@") && strings.Contains(a, ":") {
 			return fmt.Sprintf("%q: git reaches https://github.com/ only", a)
 		}
+	}
+	return ""
+}
+
+// ghNames is why a gh command that acts on a repository is refused: gh runs in an empty folder, so
+// it names the repository (-R owner/repo, or a https://github.com/ URL), and gh pr create its
+// branches.
+func ghNames(argv []string, verb string) string {
+	has := func(long, short string) bool {
+		return slices.ContainsFunc(argv[2:], func(a string) bool {
+			return a == long || strings.HasPrefix(a, long+"=") || strings.HasPrefix(a, short)
+		})
+	}
+	scoped := strings.Fields("pr issue run workflow release label cache secret variable ruleset")
+	if slices.Contains(scoped, verb) && !has("--repo", "-R") && !has("https://github.com/", "https://github.com/") && !has("--org", "-o") {
+		return fmt.Sprintf("gh %s runs outside your repository: name it, -R owner/repo", verb)
+	}
+	if verb == "pr" && len(argv) > 2 && argv[2] == "create" && (!has("--head", "-H") || !has("--base", "-B")) {
+		return "gh pr create runs outside your repository: name both branches, --head <branch> (push it first) and --base <branch>"
 	}
 	return ""
 }
