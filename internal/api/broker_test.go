@@ -144,12 +144,16 @@ func TestBroker(t *testing.T) {
 
 	t.Run("recorded before it runs, completed after", func(t *testing.T) {
 		old := CallWait
-		CallWait = time.Second
+		CallWait = time.Millisecond // answers "running" at once, before the call is even recorded
 		t.Cleanup(func() { CallWait = old })
 		c := brokerAsk(t, worker, client.Call{Tool: "kubectl", Argv: []string{"get", "events"}})
 		if c.State != "running" || c.ID == "" {
 			t.Fatalf("%+v", c)
 		}
+		// the call workflow waits for the core queue's poll before it records: "running" can come first
+		eventually(t, 10*time.Second, "the call's record", func() bool {
+			return records(t, l, `kind = 'call' and labels->>'call' = $1`, c.ID) == 1
+		})
 		r := call(c.ID)
 		if b, _ := os.ReadFile(ran); r["state"] != "running" || r["body"].(map[string]any)["exit_code"] != nil || strings.Contains(string(b), "events") {
 			t.Fatalf("before it ran: record %v, ran %s", r, b)
