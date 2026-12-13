@@ -103,17 +103,35 @@ func (r *Repo) git(args ...string) (string, error) {
 }
 
 // commit commits exactly paths (relative to Dir) as one commit, when git sees a change in them.
+// A file the operator deleted with git (git rm, a commit of theirs, a pull) is in neither the folder
+// nor git's index: git add refuses its path, so only paths git or the folder still has are added,
+// and only what is then staged is committed.
 func (r *Repo) commit(what string, who Who, paths []string) error {
+	var add []string
+	for _, p := range paths {
+		if _, err := os.Lstat(filepath.Join(r.Dir, p)); err == nil {
+			add = append(add, p)
+		} else if _, err := r.git("ls-files", "--error-unmatch", "--", p); err == nil {
+			add = append(add, p)
+		}
+	}
+	if len(add) > 0 {
+		if _, err := r.git(append([]string{"add", "-A", "--"}, add...)...); err != nil {
+			return err
+		}
+	}
 	if len(paths) == 0 {
 		return nil
 	}
-	if _, err := r.git(append([]string{"add", "-A", "--"}, paths...)...); err != nil {
+	out, err := r.git(append([]string{"diff", "--cached", "--name-only", "-z", "--"}, paths...)...)
+	if err != nil {
 		return err
 	}
-	if _, err := r.git(append([]string{"diff", "--cached", "--quiet", "--"}, paths...)...); err == nil {
+	staged := strings.FieldsFunc(out, func(c rune) bool { return c == 0 })
+	if len(staged) == 0 {
 		return nil // nothing to commit
 	}
-	_, err := r.git(append([]string{"commit", "-q", "-m", what + "\n\n" + who.trailers(), "--"}, paths...)...)
+	_, err = r.git(append([]string{"commit", "-q", "-m", what + "\n\n" + who.trailers(), "--"}, staged...)...)
 	return err
 }
 

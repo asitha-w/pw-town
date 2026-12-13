@@ -87,6 +87,44 @@ func TestRepoThroughALink(t *testing.T) {
 	}
 }
 
+// A file the operator deletes with git, staged (git rm) or committed by them, takes its node out
+// and leaves every later write working: git add refuses a path git no longer has.
+func TestHandDeletionThroughGit(t *testing.T) {
+	t.Parallel()
+	pool, r := townRepo(t)
+	ctx := context.Background()
+	if _, err := r.git("rm", "-q", "work/work-7.md"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.PickUp(ctx, pool); err != nil {
+		t.Fatalf("pick-up after git rm: %v", err)
+	}
+	if _, err := Get(ctx, pool, "work/work-7"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a node deleted with git rm is still indexed: %v", err)
+	}
+	if log := gitLog(t, r); !strings.HasPrefix(log, "hand edit: work/work-7.md|human (hand edit)") {
+		t.Fatalf("the deletion was not committed as the operator's:\n%s", log)
+	}
+	if _, err := r.git("rm", "-q", "person/ana.md"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.git("commit", "-q", "-m", "the operator drops ana"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.PickUp(ctx, pool); err != nil {
+		t.Fatalf("pick-up after a committed deletion: %v", err)
+	}
+	if _, err := Get(ctx, pool, "person/ana"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a node deleted in the operator's commit is still indexed: %v", err)
+	}
+	if err := r.Write(ctx, pool, Who{Writer: Human, Via: "session"}, "log", func(tx pgx.Tx) error {
+		_, err := AddEntry(ctx, tx, Human, "system/cluster", client.KnowEntryIn{Section: "log", Text: "a write after the deletions"})
+		return err
+	}); err != nil {
+		t.Fatalf("a write after the deletions: %v", err)
+	}
+}
+
 // Every node of the example town round-trips: the file the core renders from the index reads
 // back to the same node as the file it was read from.
 func TestEveryNodeRoundTrips(t *testing.T) {
