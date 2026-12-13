@@ -155,9 +155,11 @@ type workStart struct {
 }
 
 // StartWork starts a Work unless one of its key is live, and returns its workflow id and whether
-// it started it; the key is no longer settled. Its id is work_<hash of the key>_<n>, n one more than the Works of the key that
-// ended, so two starts of one finding are one workflow to DBOS, a finding that comes back after its
-// Work ended starts a new one, and the id is safe in a URL path and a folder name. It writes the row first: the key is unique, so a live Work keeps it.
+// it started it; the key is no longer settled. Its id is work_<hash of the town and key>_<n>, n the
+// number of its readable id work-<n>, issued here from the town's counter, which upkeep never
+// prunes: two starts of one finding are one workflow to DBOS, a finding that comes back after its
+// Work ended starts a new one, no id repeats, and the id is safe in a URL path and a folder name.
+// It writes the row first: the key is unique, so a live Work keeps it.
 // Inside a workflow it runs in a step (its starts are not children: a Work outlives what
 // started it, and its runs are its own children).
 func (c *Core) StartWork(ctx context.Context, in WorkIn) (string, bool, error) {
@@ -170,12 +172,15 @@ func (c *Core) StartWork(ctx context.Context, in WorkIn) (string, bool, error) {
 		if tx.QueryRow(ctx, `select id from town.work where key = $1`, in.Key).Scan(&id) == nil {
 			return nil // live: started again below, which DBOS dedups (a start cut off after the row is finished here)
 		}
-		var n int
-		if err := tx.QueryRow(ctx, `select count(*) from town.record where kind = $1 and name = $2`, RecordWork, in.Key).Scan(&n); err != nil {
+		var short string // issued for the key, then given the id: the row's trigger then issues none
+		if err := tx.QueryRow(ctx, `select town.issue('work', $1)`, in.Key).Scan(&short); err != nil {
 			return err
 		}
 		sum := sha256.Sum256([]byte(c.Town.ID + "\n" + in.Key)) // the town too: knowledge lines are keyed by the id, and outlive a town
-		id, started = fmt.Sprintf("work_%x_%d", sum[:6], n+1), true
+		id, started = fmt.Sprintf("work_%x_%s", sum[:6], strings.TrimPrefix(short, "work-")), true
+		if _, err := tx.Exec(ctx, `update town.enums set ref = $1 where set = 'id' and value = $2`, id, short); err != nil {
+			return err
+		}
 		back, err := c.cameBack(ctx, tx, id, &in)
 		if err != nil {
 			return err
@@ -885,7 +890,7 @@ func (c *Core) Say(ctx context.Context, id, words string) error {
 // Again sends a Work back with what was wrong (pw again) and returns the Work that works on
 // it. A live Work waiting on done (its answer asked the overseer to act) gets the words and the
 // reply again, and works another round; another live Work is busy (ErrBusy). A finished one starts
-// a new Work on its key, one generation on, whose Mayor reads the finished Work's knowledge node
+// a new Work on its key, whose Mayor reads the finished Work's knowledge node
 // and the words first; ErrBusy when a Work of the key is live already.
 func (c *Core) Again(ctx context.Context, id, words string) (string, error) {
 	var live bool

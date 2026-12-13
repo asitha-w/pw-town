@@ -319,7 +319,7 @@ func TestWorkEngine(t *testing.T) {
 			t.Fatal(err)
 		}
 		next := out["ref"]
-		if !strings.HasSuffix(next, "_2") || strings.TrimSuffix(next, "_2") != strings.TrimSuffix(said, "_1") {
+		if cut := strings.LastIndex(said, "_"); next == said || !strings.HasPrefix(next, said[:cut+1]) { // the same key, a new number
 			t.Fatalf("the next Work %s of %s", next, said)
 		}
 		if err := post(ctx, l.session, "/v1/work/"+saidShort+"/again", map[string]string{"text": "twice"}, nil); status(t, err) != http.StatusConflict {
@@ -383,6 +383,21 @@ func TestWorkEngine(t *testing.T) {
 		}
 		if n := records(t, l, `kind = 'control' and name in ('say', 'again') and labels->>'outcome' = 'done'`); n != 4 {
 			t.Fatalf("control records of say and again: %d", n)
+		}
+	})
+
+	t.Run("a Work id never repeats, though upkeep deletes old records", func(t *testing.T) {
+		first, _ := ask(t, l, "[s:daymore] the same question")
+		awaitWork(t, l, first)
+		second, _ := ask(t, l, "[s:daymore] the same question")
+		awaitWork(t, l, second)
+		sqlExec(t, l.srv, `delete from town.record where work = '`+first+`'`) // as upkeep does after limits.record_days
+		third, short := ask(t, l, "[s:daymore] the same question")
+		if third == first || third == second || !strings.HasSuffix(third, "_"+strings.TrimPrefix(short, "work-")) {
+			t.Fatalf("ids %s, %s, then %s (%s)", first, second, third, short)
+		}
+		if o := awaitWork(t, l, third); o.Outcome != "answered" {
+			t.Fatalf("the third Work: %+v", o)
 		}
 	})
 
