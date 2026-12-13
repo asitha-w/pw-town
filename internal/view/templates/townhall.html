@@ -154,17 +154,17 @@ rule quote what an agent asked: shown as data. */}}
 {{with .H.Settled}}<table class="watches"><tr><th>Finding</th><th>Watch</th><th>Work</th><th>Answer</th><th>Settled</th><th>Last seen</th></tr>
 {{range .}}<tr><td><code>{{.Key}}</code></td><td>{{.Watch}}</td><td><a href="/work/{{.Ref}}">{{or .Work .Ref}}</a></td><td>{{links (headline .Answer)}}</td><td>{{day .At}}</td><td>{{template "since" .SeenAt}} ({{.Seen}} runs)</td></tr>{{end}}</table>{{else}}<p class="muted">No finding is settled.</p>{{end}}
 <h2>Finished <span class="muted">(the last {{len .H.Finished}}; DBOS keeps their runs {{.H.Kept}} days, the record and the knowledge node stay)</span></h2>
-{{with .H.Finished}}<div class="list"><div class="lhead"><span>Outcome</span><span>Work</span><span>Rounds · cost</span><span>Knowledge</span><span>Ended</span></div>
+{{with .H.Finished}}<div class="list"><div class="lhead"><span>Outcome</span><span>Work</span><span>Rounds · cost</span><span>Knowledge</span><span>Ended … ago</span></div>
 {{range .}}<details class="item" data-k="f/{{.Record}}">
 <summary><span><b class="badge b-{{if eq .Outcome "verified"}}running{{else if eq .Outcome "answered"}}read{{else if eq .Outcome "stopped"}}note{{else}}done{{end}}">{{.Outcome}}</b>{{with .Closed}} <span class="muted">{{.}}</span>{{end}}</span>
   <span class="t">{{with .ID}}<b class="sid">{{.}}</b> {{end}}{{if .Citizen}}<span class="muted">citizen</span> {{end}}{{links (headline (or .Title .Key))}}</span>
   <span class="c">{{.Rounds}} · ${{printf "%.2f" .CostUSD}}</span>
-  <span class="c">{{or .Node "none"}}</span>
+  <span class="c">{{with .Node}}<a href="?node={{.}}#knowledge">what it learned</a>{{else}}<span class="muted" title="no node of its own: it ended before its ledger began, or its node was taken by another">none</span>{{end}}</span>
   <span class="c">{{template "since" .At}}</span></summary>
 <div class="body">
   <div class="asked"><a href="/work/{{.Ref}}">Open {{or .ID .Record}}</a> · {{.Source}}{{with .Watch}} · watch {{.}}{{end}} · key {{.Key}} · {{.Record}}{{with .Reason}} · {{.}}{{end}}{{with .Closed}} · closed {{.}}{{end}}</div>
   <div class="asked">{{if .Changed}}it carried a change{{else}}it changed nothing{{end}}{{with .PullRequest}} · pull request {{links .}}{{end}} · {{if eq .Outcome "verified"}}verified: the proof was seen{{else if eq .Closed "unverified"}}answered, never proven: it counts neither way{{else}}{{.Outcome}}{{end}}</div>
-  <div class="asked">{{if .Playbook}}playbook <a href="/?node={{.Playbook}}#knowledge">{{.Playbook}}</a> version {{.Version}}{{else if .Help}}{{.Help}}{{else}}no playbook: it ran at look{{end}}</div>
+  <div class="asked">{{if .Playbook}}playbook <a href="/?node={{.Playbook}}#knowledge">{{.Playbook}}</a> version {{.Version}}{{else if .Help}}{{.Help}}{{else}}no playbook{{end}}{{with .Level}} · it ran at {{.}}{{else}}{{if not .Playbook}}: it ran at look{{end}}{{end}}</div>
   {{with .Node}}<div class="asked">what it learned: <a href="?node={{.}}#knowledge">{{.}}</a></div>{{end}}
   <div class="copybox"><code>pw show {{or .ID .Record}}</code> <button class="copy" type="button">copy</button></div>
 </div></details>{{end}}</div>{{else}}<p class="muted">No Work has finished yet.</p>{{end}}{{end}}

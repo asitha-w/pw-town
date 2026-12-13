@@ -287,7 +287,7 @@ func workPage(t *testing.T, l *liveTown, short, ref string) {
 	t.Helper()
 	ctx := context.Background()
 	h, err := l.srv.Hall(ctx)
-	if err != nil || len(h.Finished) == 0 || h.Finished[0].Ref != ref || h.Finished[0].Node != "work/"+short {
+	if err != nil || len(h.Finished) == 0 || h.Finished[0].Ref != ref || h.Finished[0].Node != "work/"+short || h.Finished[0].Level != "look" {
 		t.Fatalf("finished: %+v %v", h.Finished, err)
 	}
 	for _, id := range []string{short, ref, h.Finished[0].Record} {

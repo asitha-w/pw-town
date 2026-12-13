@@ -465,7 +465,7 @@ func TestTheModelOnThePage(t *testing.T) {
 	f.h.Inbox = []client.Item{{Wait: client.Wait{Item: "item-14", Work: "work_5f9a_1", Kind: "leave", Options: []string{"yes", "no"}, Since: at,
 		Question: "An agent of this Work asks leave for one change it may not make on its own record:\n\n  kubectl set image deployment/web web=web:1.2 -n shop\n\nthrough kube"},
 		WorkID: "work-21", Replies: []string{"pw reply item-14 yes", "pw reply item-14 no"}}}
-	f.h.Finished = []client.Finished{{ID: "work-20", Ref: "work_04c5_1", Record: "record-809", Outcome: "verified", Closed: "shown", Changed: true, Playbook: lv.Playbook, Version: lv.Version, At: at},
+	f.h.Finished = []client.Finished{{ID: "work-20", Ref: "work_04c5_1", Record: "record-809", Outcome: "verified", Closed: "shown", Changed: true, Playbook: lv.Playbook, Version: lv.Version, At: at, Node: "work/work-20", Level: "propose"},
 		{ID: "work-19", Ref: "work_6b35_1", Record: "record-1076", Outcome: "answered", Closed: "unverified", Changed: true, Citizen: true, At: at,
 			Help: "matched playbook playbook/deploy-bad-image-tag weakly: its level is not used (not every word of its when is in the goal)"}}
 	f.rs = []client.Runner{{Name: "local", Where: "local", Serves: []string{"watches", "calls"}, Holds: []string{"kube"}, Seen: &at},
@@ -494,7 +494,8 @@ func TestTheModelOnThePage(t *testing.T) {
 		"calls": {"<h3>Refused (1)</h3>", "a change through kube counts as finish; this Work is at look", "carried <b>under leave item-14</b>, exit 0", "change, counts as finish",
 			"<td>kube · local</td>", "waiting for runner far, never seen", "<b class=\"sev-degraded\">lost</b>", `<a href="/work/work_5f9a_1">work-21</a>`},
 		"finished": {`<b class="badge b-running">verified</b> <span class="muted">shown</span>`, "verified: the proof was seen", "answered, never proven: it counts neither way",
-			`playbook <a href="/?node=playbook%2fdeploy-bad-image-tag#knowledge">playbook/deploy-bad-image-tag</a> version e42ac83e284b`, "matched playbook playbook/deploy-bad-image-tag weakly"},
+			`playbook <a href="/?node=playbook%2fdeploy-bad-image-tag#knowledge">playbook/deploy-bad-image-tag</a> version e42ac83e284b`, "matched playbook playbook/deploy-bad-image-tag weakly",
+			`<a href="?node=work%2fwork-20#knowledge">what it learned</a>`, "version e42ac83e284b · it ran at propose", "<span>Ended … ago</span>", `title="no node of its own`},
 		"playbooks":   {"Playbooks (2, 1 not reviewed)", "not reviewed: version 77aa", "<td><b>came-back</b></td>", `<a href="/work/work_3e67_2">work-12</a>`},
 		"connections": {"held by local", "a change counts as <b>finish</b>: carried for a Work at finish or above", "namespaces <b>shop</b>", "a change counts as <b>none</b>: read only, every change refused", "held by far"},
 	} {

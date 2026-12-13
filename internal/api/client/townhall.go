@@ -304,6 +304,7 @@ type Finished struct {
 	Citizen     bool      `json:"citizen,omitempty"`
 	Changed     bool      `json:"changed,omitempty"`
 	PullRequest string    `json:"pull_request,omitempty"`
+	Level       string    `json:"level,omitempty"` // look, propose or finish: the level it ran at
 }
 
 // WorkPage is GET /v1/work/{id}: one Work, live or finished. A live Work has its row; a finished

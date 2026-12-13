@@ -323,7 +323,7 @@ func (s *Server) finished(ctx context.Context, ref string, limit int) ([]client.
 		coalesce(n.title, ''), r.at, coalesce(r.labels->>'outcome', ''), coalesce(r.labels->>'reason', ''), coalesce(r.labels->>'closed', ''), coalesce(r.labels->>'source', ''),
 		coalesce(r.labels->>'watch', ''), coalesce((r.measures->>'rounds')::int, 0), coalesce((r.measures->>'cost_usd')::float8, 0), coalesce(n.id, ''),
 		coalesce(r.labels->>'playbook', ''), coalesce(r.labels->>'version', ''), coalesce(r.labels->>'help', ''), r.labels->>'citizen' is not null,
-		r.labels->>'changed' is not null, coalesce(r.labels->>'pull_request', '')
+		r.labels->>'changed' is not null, coalesce(r.labels->>'pull_request', ''), coalesce(r.labels->>'level', '')
 		from town.record r left join knowledge.nodes n on n.id = (select node_id from knowledge.entries where key in ('work:' || r.work || ':started', 'work:' || r.work || ':ended') limit 1)
 		where r.kind = $1 and ($2 = '' or r.work = $2) order by r.at desc limit $3`, flow.RecordWork, ref, limit)
 }
