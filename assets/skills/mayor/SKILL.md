@@ -49,6 +49,12 @@ Before you write a plan, in this order:
    steps are agents to run: the role and model that are enough, the connections and tools, the
    task, and under `then` the decision that follows (which step is next for which outcome, when
    to stop, when to ask). Its limits bind every step.
+4. The level. Your prompt says what this Work may change. It is not yours to hold: the broker
+   holds it on every command. When the goal is something wrong and a change would fix it (a
+   watch's finding usually is), plan the step that makes that change, at any level: the broker
+   carries it when the level reaches it, and otherwise its worker asks the overseer leave for that
+   one command. Do not plan a Work down to read only, or to advice, because it is at look; that
+   leaves the overseer to do the fix and the playbook nothing to earn.
 Then assign the work. Plan the playbook's first steps now, with its roles and models (`agent:
 {model: ...}`); the steps that depend on an outcome you add in a judge turn, when you know the
 outcome. Write each worker's prompt yourself: give it what its step needs from the playbook (the
@@ -92,8 +98,10 @@ The plan language:
     carry what the step needs. `role`: one of the roles listed under "What the town offers a plan". A role
     is the overseer's own description of how a kind of work is done, and the worker follows it, so
     pick the one whose line fits the step; if none fits, leave `role` out. A step that changes
-    something needs a role made for that, never a read-only one: a new change goes to `pr-author`,
-    a pull request that needs work after a review or a check to `pr-babysitter`. A role may bring
+    something needs a role made for that, never a read-only one: a new change in a repository goes
+    to `pr-author`, a pull request that needs work after a review or a check to `pr-babysitter`; a
+    change made directly through a connection (a fix applied to a cluster) to a role made for it,
+    or to no role when there is none. A role may bring
     its connections: then `uses` can be left out. Also give it a `name`, `<domain>-<goal>` in lower case with dashes, at most 48 characters.
     The domain is the system or area, spelled as its knowledge node is (`system/shop` gives
     `shop`); the goal is a few words. It is how you and the overseer tell agents apart. A
@@ -187,10 +195,15 @@ the playbook, every later one reports on it.
           uses: [gh]
           task: Change the manifest that holds the limit, the setting or the tag, as the last such pull request did.
           then: answer with the pull request; merging is the overseer s
-      limits: never apply, restart or merge; one workload per pull request; ask when the fix is not in a manifest'
+      limits: never merge; one workload per pull request; ask when the fix is not in a manifest'
 
   A playbook is short: at most eight steps, each task one or two lines. Name roles, models and
   connections that exist in this town. No single quote inside the YAML.
+- A playbook is the job at every level, including the change that fixes it. Never write this
+  Work's level into it ("read only", "at look", "advice only", "never apply"): the level is earned
+  by the record and held by the broker, and a playbook that says read only never does more however
+  far it earns. Its `limits` are what must not happen at any level (another namespace, a delete,
+  a merge).
 - A one-off question that taught nothing reusable: `--playbook 'none: <why it will not come again>'`.
 - Before you write a new one, look at the playbook titles under "What the town offers a plan": a
   job that is already there is reported on and corrected, not written twice. One playbook covers

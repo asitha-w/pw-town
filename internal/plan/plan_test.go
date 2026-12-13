@@ -2,6 +2,7 @@ package plan_test
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -282,5 +283,25 @@ func TestResponderGetsItsFinding(t *testing.T) {
 	if route != plan.RouteResponder || !strings.Contains(d.Steps[0].Prompt, "Add what is missing.") ||
 		!strings.Contains(d.Steps[0].Prompt, "key: view:core_x") || !strings.Contains(d.Steps[0].Prompt, `"fields": ["A"]`) {
 		t.Fatalf("route %s, plan %+v", route, d)
+	}
+}
+
+// A Work at look plans the fix its job needs: the broker holds the level, and the worker asks
+// leave above it. A Mayor told otherwise (or shown a playbook whose limits say "never apply")
+// planned a watch's finding down to advice and wrote that into the playbook, which then could
+// never do more however far it earned.
+func TestLookStillPlansTheChange(t *testing.T) {
+	p := plan.PlanPrompt(plan.Brief{Goal: "deployment api is not ready", Level: "look: not reviewed"})
+	if !strings.Contains(p, "Plan the change the job needs whatever the level") || !strings.Contains(p, "Never write the level into a playbook") {
+		t.Errorf("the level line does not tell the Mayor to plan the change:\n%s", p)
+	}
+	skill, err := os.ReadFile("../../assets/skills/mayor/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(skill), "\n") {
+		if strings.Contains(l, "limits:") && (strings.Contains(l, "never apply") || strings.Contains(l, "read only")) {
+			t.Errorf("the Mayor skill shows a playbook limited by a level: %s", strings.TrimSpace(l))
+		}
 	}
 }
