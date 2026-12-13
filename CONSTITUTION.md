@@ -59,17 +59,27 @@ three are for.
 
 ## Where the town stands
 
-The town does not meet all of this yet. The known gaps, and the order they are closed in:
+The town does not meet all of this yet. What is built, and what is still open:
 
-1. **The door.** An agent that thinks holds no login that can write; one broker performs every
-   outside action, in the place that holds the grant, and records it.
-2. **Earned levels.** A level per playbook (look, propose, finish), computed from the record,
-   replaces the town-wide autonomy switch.
-3. **Following through.** A Work waits on events (a pull request merged, an alert cleared), then
-   verifies, in place of waiting for a person to type that it is done.
+Built:
+
+1. **The door.** An agent that thinks holds no login; one broker performs every outside action, in
+   the place that holds the grant, and records it. [`docs/design/door.md`](docs/design/door.md)
+2. **Earned levels.** A level per playbook (look, propose, finish), computed from the record.
+   [`docs/design/levels.md`](docs/design/levels.md)
+3. **Following through.** A Work waits on events (a pull request merged, its finding gone), then
+   verifies. [`docs/design/following-through.md`](docs/design/following-through.md)
 4. **Knowledge at the centre.** What the town knows is plain Markdown in git; the record of what
    happened, and anything that is law, stay in the database.
-5. **Citizens in the core.** An agent decides its next move from what it just saw, and durability
-   is something it stands on; today the workflow decides the order and the agent fills in a step.
-6. **A remote ring.** A runner that dials out to the town with a token, always on, under the town's
-   own identity.
+   [`docs/design/knowledge.md`](docs/design/knowledge.md)
+
+Built in part:
+
+5. **Citizens in the core.** A Work can run as a citizen: one agent that decides its next move from
+   what it just saw, waits, and is woken fresh from a ledger the town wrote. The planned Work is
+   still the default, until the citizen is proven on larger jobs.
+   [`docs/design/citizens.md`](docs/design/citizens.md)
+6. **A remote ring.** A runner on another machine dials out to the town with its own credential and
+   carries commands. Agents and watch scripts do not run there yet, a command for a runner that is
+   away is lost after minutes, not held, and the town has no identity of its own yet: it works with
+   what the operator lends. [`docs/design/rings.md`](docs/design/rings.md)
