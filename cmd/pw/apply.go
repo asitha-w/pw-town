@@ -68,14 +68,15 @@ func apply(cmd *cobra.Command, dir string, c *town.Config) error {
 		if r.Where != "local" {
 			continue
 		}
-		if changed || !localRunning(dir, c, r) {
+		ran, _ := os.ReadFile(buildStamp(dir, r.Name))
+		if what := startWhy(r.Name, changed, localRunning(dir, c, r), string(ran)); what != "" {
 			if err := town.ConnectionsReady(dir, c.Held(r.Name)); err != nil { // the runner would refuse to start, and every brokered call would wait
 				return exitErr(ExitError, "local runner %s cannot start: %v", r.Name, err)
 			}
 			if err := c.StartLocal(dir, pw, r); err != nil {
 				return exitErr(ExitError, "local runner %s: %v", r.Name, err)
 			}
-			fmt.Fprintf(w, "started local runner %s\n", r.Name)
+			fmt.Fprintln(w, what)
 		}
 	}
 	// the applied snapshot is what pw config diff compares against: a town running a config it
@@ -90,6 +91,20 @@ func apply(cmd *cobra.Command, dir string, c *town.Config) error {
 		fmt.Fprintln(w, "nothing changed")
 	}
 	return nil
+}
+
+// startWhy is the line apply prints when it (re)starts local runner name, or "": town.yaml changed,
+// it is not running, or it runs another build of pw (ran, written at its start), as after an upgrade.
+func startWhy(name string, changed, alive bool, ran string) string {
+	if changed || !alive {
+		return "started local runner " + name
+	}
+	return map[bool]string{true: "restarted local runner " + name + ": it ran another build of pw than this one, " + build()}[ran != build()]
+}
+
+func build() string { return version + " " + commit }
+func buildStamp(dir, name string) string {
+	return filepath.Join(dir, town.StateDir, "runners", name+".build")
 }
 
 // localRunning says whether a local runner's service or process is alive.

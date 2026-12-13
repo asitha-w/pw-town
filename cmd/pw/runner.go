@@ -54,6 +54,7 @@ func newRunner() *cobra.Command {
 			}
 			o.CoreURL = envOr("PW_CORE_URL", o.CoreURL)
 			o.Name, o.Version = name, version
+			os.WriteFile(buildStamp(dir, name), []byte(build()), 0o644) // what pw up compares its own build with
 			o.Index, _ = strconv.Atoi(os.Getenv("PW_RUNNER_INDEX"))
 			o.Log = slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)).With("runner", name)
 			o.Work = runnerWork
