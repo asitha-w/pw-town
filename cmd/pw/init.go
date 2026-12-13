@@ -16,8 +16,8 @@ func newInit() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Make the current folder a town: town.yaml, its secrets and the /pw skill; finds your logins",
-		Long: "Make the current folder a town. Writes town.yaml with a Docker runner for the Mayor and a local\n" +
-			"runner for workers, watch scripts and the Doctor, and .pw/ (mode 700) with the town's secrets.\n" +
+		Long: "Make the current folder a town. Writes town.yaml with a Docker runner for the Mayor and the workers\n" +
+			"and a local runner for brokered commands, watch scripts and the Doctor, and .pw/ (mode 700) with the town's secrets.\n" +
 			"Looks for kubectl contexts, az subscriptions and a gh login and proposes a connection for each\n" +
 			"(commented out in town.yaml). Writes the /pw skill into .claude/skills/pw/. Refuses a folder that\n" +
 			"already has town.yaml.",

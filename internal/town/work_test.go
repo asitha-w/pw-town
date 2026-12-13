@@ -117,3 +117,24 @@ func TestOpenUp(t *testing.T) {
 		}
 	}
 }
+
+// A gh connection whose hosts.yml holds no token of its own is refused: gh would take the
+// overseer's own token from the OS keyring instead (found in the live smoke test).
+func TestGhLoginHoldsItsToken(t *testing.T) {
+	dir := t.TempDir()
+	login := filepath.Join(dir, ConnectionDir("gh"), ConnectionFile("gh"))
+	os.MkdirAll(filepath.Dir(login), 0o700)
+	for body, ok := range map[string]bool{"github.com:\n    git_protocol: https\n": false, "github.com:\n    user: town\n    oauth_token:\n": false,
+		"github.com:\n    oauth_token: gho_x\n    user: town\n": true} {
+		os.WriteFile(login, []byte(body), 0o600)
+		if err := ConnectionFiles(dir, "gh", Connection{Tool: "gh"}); (err == nil) != ok {
+			t.Errorf("%q: %v, want ok %v", body, err, ok)
+		}
+	}
+	// pw up asks the same before it starts a local runner, which would refuse and leave calls waiting
+	os.WriteFile(login, []byte("github.com:\n    git_protocol: https\n"), 0o600)
+	c := &Config{Connections: map[string]Connection{"gh": {Tool: "gh"}}}
+	if err := c.ConnectionsReady(dir); err == nil || !strings.Contains(err.Error(), "connection gh") {
+		t.Errorf("a gh login with no token is ready: %v", err)
+	}
+}

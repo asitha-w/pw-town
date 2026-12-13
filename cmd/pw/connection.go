@@ -17,8 +17,8 @@ func newConnection() *cobra.Command {
 		Use:   "add kube|gcx --context <ctx> [--name <name>]",
 		Short: "Add a connection: the town's own kubeconfig or gcx (Grafana CLI) config for one context",
 		Long: "Copy one context of your kubeconfig (minified and flattened) or of your gcx config into the town's\n" +
-			"secrets and add the connection to town.yaml with the tool's read-only agreement. The login itself is the\n" +
-			"only hard limit: give the town a context that can only do what you would let it. Then: pw config apply.",
+			"secrets and add the connection to town.yaml with the tool's read-only agreement. Its login is what the\n" +
+			"town's broker can reach: give the town a context that can only do what you would let it. Then: pw config apply.",
 		Args: cobra.ExactArgs(1),
 	}
 	var kctx string

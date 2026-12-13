@@ -77,7 +77,7 @@ func ConnectionEnv(dir, name string, cn town.Connection) []string {
 	case "az":
 		return []string{"AZURE_CONFIG_DIR=" + filepath.Join(base, "azure"), "AZURE_EXTENSION_USE_DYNAMIC_INSTALL=no"}
 	case "gh":
-		return append([]string{"GH_CONFIG_DIR=" + filepath.Join(base, "gh"), "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0"}, gitConfig(ghCredential)...)
+		return append([]string{"GH_CONFIG_DIR=" + filepath.Join(base, "gh"), "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0", "DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null"}, gitConfig(ghCredential)...)
 	case "gcx":
 		return []string{"GCX_CONFIG=" + filepath.Join(base, town.ConnectionFile("gcx"))}
 	}

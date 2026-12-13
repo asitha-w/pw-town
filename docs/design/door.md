@@ -21,7 +21,7 @@ to an agents queue, so to a container.
    sends the argv, the reason and its folder (relative to its work folder) to the core,
    `POST /v1/calls`, with the run's token.
 2. The core starts the `call` workflow (queue `core`; its id is the call id, which the core
-   chooses), then waits for it up to 80 s.
+   chooses), then waits for it up to 25 s (`client.MaxWait`, what any handler holds a request).
 3. `call`, step `check` (reads town.yaml, so a replay gets the same decision), in this order:
    1. the kill switch: a run's call is refused while the town is stopped; a session's while it is
       stopped with `--all`;
@@ -56,7 +56,7 @@ to an agents queue, so to a container.
 6. Step `complete`: the record gets the exit code, stdout and stderr, label `state` `done`
    (`refused` when step 5 refused it, `lost` when no runner finished it).
 7. `pw x` prints the output and exits with the command's code: 4 refused, 5 still running after
-   80 s (`pw x --wait <call>` picks it up, again for at most 80 s), 1 lost.
+   25 s (`pw x --wait <call>` picks it up, again for at most 25 s), 1 lost.
 
 The core records; the agent never does. `POST /v1/calls/record` is gone: no token can write a
 call record. A queued call outlives a runner restart and runs when a local runner is back; one a
@@ -88,6 +88,12 @@ The broker's environment is built by the runner, never from the request: an allo
 runner's own (`PATH HOME LANG LC_ALL TZ USER TMPDIR`), the one connection's login (`KUBECONFIG`,
 `AZURE_CONFIG_DIR`, `GH_CONFIG_DIR` or `GCX_CONFIG`), `NO_COLOR`, for az
 `AZURE_EXTENSION_USE_DYNAMIC_INSTALL=no`, and for gh and git the locked-down git configuration.
+gh finds a token in `GH_CONFIG_DIR` first and in the OS keyring after: a gh connection whose
+`hosts.yml` holds no token of its own would run as the overseer's own GitHub login (seen in the
+smoke test). So a local runner does not start, and `pw up` stops, while a gh connection's
+`hosts.yml` lacks its token, and gh runs with `DBUS_SESSION_BUS_ADDRESS` pointing nowhere, which
+cuts the Linux keyring (the macOS keychain has no such switch: the token check is what holds
+there).
 The request carries the argv, the reason, the folder and the timeout, nothing else.
 
 ## The workspace

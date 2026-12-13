@@ -68,6 +68,9 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 	bin := t.TempDir()
 	count := filepath.Join(bin, "count")
 	os.WriteFile(filepath.Join(bin, "kubectl"), []byte("#!/bin/sh\necho run >> "+count+"\necho \"kubectl $*\"\n"), 0o755)
+	// a fake gh too: the real one, with a login-less hosts.yml, answered the Doctor with the
+	// overseer's own GitHub login from the OS keyring
+	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho \"gh $*\"\n"), 0o755)
 	t.Setenv("PATH", bin+":/bin:/usr/bin")
 
 	c, _ := town.Load(dir)
@@ -86,7 +89,7 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 	os.MkdirAll(idDir, 0o700)
 	os.WriteFile(filepath.Join(idDir, "kubeconfig"), []byte("apiVersion: v1\n"), 0o600)
 	os.MkdirAll(filepath.Join(dir, town.ConnectionDir("gh"), "gh"), 0o700)
-	os.WriteFile(filepath.Join(dir, town.ConnectionDir("gh"), "gh", "hosts.yml"), []byte("github.com: {}\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, town.ConnectionDir("gh"), "gh", "hosts.yml"), []byte("github.com:\n    oauth_token: gho_fake\n"), 0o600)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

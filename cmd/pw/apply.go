@@ -69,6 +69,9 @@ func apply(cmd *cobra.Command, dir string, c *town.Config) error {
 			continue
 		}
 		if changed || !localRunning(dir, c, r) {
+			if err := c.ConnectionsReady(dir); err != nil { // the runner would refuse to start, and every brokered call would wait
+				return exitErr(ExitError, "local runner %s cannot start: %v", r.Name, err)
+			}
 			if err := c.StartLocal(dir, pw, r); err != nil {
 				return exitErr(ExitError, "local runner %s: %v", r.Name, err)
 			}

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -139,5 +141,22 @@ func ConnectionFiles(dir, name string, c Connection) error {
 	if open != "" {
 		return fmt.Errorf("%s is readable by others (want mode 600)", open)
 	}
+	if b, _ := os.ReadFile(login); c.Tool == "gh" && !ghToken.Match(b) { // else gh takes the overseer's token from the OS keyring
+		return fmt.Errorf("%s holds no token of its own", filepath.Join(ConnectionDir(name), ConnectionFile(c.Tool)))
+	}
 	return nil
 }
+
+// ConnectionsReady is why a local runner cannot start, or nil: every connection's login files are
+// there, its own and closed (ConnectionFiles).
+func (c *Config) ConnectionsReady(dir string) error {
+	for _, id := range slices.Sorted(maps.Keys(c.Connections)) {
+		if err := ConnectionFiles(dir, id, c.Connections[id]); err != nil {
+			return fmt.Errorf("connection %s: %v (pw connection add or pw connection login)", id, err)
+		}
+	}
+	return nil
+}
+
+// ghToken is a gh login stored in its hosts.yml (gh auth login --insecure-storage).
+var ghToken = regexp.MustCompile(`(?m)^\s+oauth_token:\s*\S`)

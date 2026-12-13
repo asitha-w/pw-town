@@ -78,8 +78,12 @@ esac
 	if _, err := l.session.Do(ctx, http.MethodGet, "/v1/health", nil, &page); err != nil {
 		t.Fatal(err)
 	}
-	// the quiet first run on a watch's behalf would leave no report; "asked" is a full run and does
-	if page.State != "healthy" || len(page.Conns) != 1 || len(page.Reports) != 3 || page.Reports[0].Repaired != 1 {
+	// the quiet first run on a watch's behalf would leave no report; "asked" is a full run and does.
+	// The runner's own start round (this machine, every connection) may land too: its lines depend
+	// on the machine the test runs on, so only this test's rounds and kube's line are read.
+	own := slices.DeleteFunc(slices.Clone(page.Reports), func(r client.HealthReport) bool { return r.Cause == "start" })
+	kubeOK := slices.ContainsFunc(page.Conns, func(h client.Health) bool { return h.Name == "kube" && h.OK && h.Repair == "repaired" })
+	if len(own) != 3 || own[0].State != "healthy" || own[0].Repaired != 1 || !kubeOK {
 		t.Fatalf("the health page: %+v", page)
 	}
 }
