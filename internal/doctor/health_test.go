@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,5 +125,24 @@ func TestTownAndReport(t *testing.T) {
 	}
 	if lines := Town("", nil, nil); len(lines) == 0 || lines[len(lines)-1].Name == "disk" {
 		t.Fatalf("outside a town: the install checks alone, got %+v", lines)
+	}
+}
+
+// Every problem of the catalogue fails a line of the town section, except a failing connection,
+// which is its own section's line: a problem no group names is shown by pw now and missed by the
+// Doctor (a knowledge file that does not validate was).
+func TestEveryProblemHasADoctorLine(t *testing.T) {
+	for id := range town.Catalogue {
+		if id == "connection-failing" {
+			continue
+		}
+		if !slices.ContainsFunc(townChecks, func(g struct {
+			name string
+			ids  []string
+		}) bool {
+			return slices.Contains(g.ids, id)
+		}) {
+			t.Errorf("problem %s fails no line of the Doctor's town section", id)
+		}
 	}
 }

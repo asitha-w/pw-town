@@ -52,6 +52,7 @@ var townChecks = []struct {
 	{"spend", []string{"spend-near", "spend-over"}},
 	{"kill switch", []string{"town-stopped"}},
 	{"watches", []string{"watch-failing"}},
+	{"knowledge", []string{"knowledge-invalid"}},
 	{"disk", []string{"disk-low"}},
 }
 
