@@ -404,6 +404,14 @@ func TestWorkEngine(t *testing.T) {
 		if spent != 0.25 || recorded != 0.25 {
 			t.Fatalf("spent %v, recorded on the Work %v", spent, recorded)
 		}
+		// a Work whose spend cannot be read is at its limit, never past it unchecked
+		blind, blindShort := ask(t, l, "[s:daymore] spend unknown")
+		sqlExec(t, l.srv, `insert into town.record (kind, at, name, work, measures) values ('cost', now() - interval '2 days', 'worker', '`+blind+`', '{"cost_usd": "x"}')`)
+		awaitWait(t, l, blind, "reached limits.work_usd")
+		sqlExec(t, l.srv, `delete from town.record where kind = 'cost' and work = '`+blind+`' and measures->>'cost_usd' = 'x'`)
+		if err := post(ctx, l.session, "/v1/work/"+blindShort+"/stop", nil, nil); err != nil {
+			t.Fatal(err)
+		}
 		*lim = old
 		lim.TownDayUSD = 1
 		sqlExec(t, l.srv, `insert into town.record (kind, name, measures) values ('cost', 'worker', '{"cost_usd": 5}')`)

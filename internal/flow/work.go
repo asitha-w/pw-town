@@ -535,6 +535,8 @@ func (w *works) outOfRounds(round, limit int) string {
 	}, dbos.WithStepName(fmt.Sprintf("spent:%d", round)))
 	if err == nil {
 		w.setState("", map[string]any{"spent": spent})
+	} else if unread, perr := dbos.Patch(w.ctx, "spend-unread"); perr != nil || unread {
+		return "spend-limit" // a spend that cannot be read is at the limit; a Work recorded before went on
 	}
 	if err == nil && spent >= w.set.WorkUSD {
 		return "spend-limit"
