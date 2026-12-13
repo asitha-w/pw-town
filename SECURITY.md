@@ -45,6 +45,27 @@ A runner container on the same machine can reach the core and read the page. Tha
 - Watch scripts and the Doctor run on your machine with every connection's login: they are text you
   approved and run no model.
 
+## Knowledge
+
+The town's knowledge is Markdown files in the town folder's `knowledge/`, a git repository. The core
+mounts that folder read-write at `/town-rw/knowledge`, beside `watches/`; no runner mounts it, so a
+worker or the Mayor reads knowledge only through the API and never writes a file. The core is the
+one writer: each write is a commit by `pw town <town@pw.invalid>` whose message names who wrote it
+(your session, a run, a Work, a watch). The folder holds no login, token or command output:
+
+- Text shaped like a token is masked before a write reaches the index or a file, and a hand edit
+  that holds one is refused, left as it is and never committed.
+- What a command printed stays in the record, in Postgres; a Work's node holds a summary of its
+  milestones, not their output. Prose that quotes output is not detected: the masking is a second
+  line, as on the page.
+- The core runs git with hooks, fsmonitor and signing off and no credential prompt, and never
+  pushes or pulls: where the folder goes (a `git remote`, a backup) is yours, and no credential is
+  ever put in its `.git/config`.
+- You may edit a file by hand; the core checks it against its type and commits it as yours. A
+  playbook's review is not in its file: only your session gives it (`pw know set playbook/<slug>
+  reviewed=true`), it is held in Postgres for that version of the text, and a file that says
+  `reviewed` reviews nothing.
+
 ## Reporting a problem
 
 Use GitHub's private vulnerability reporting on this repository: the **Security** tab, then

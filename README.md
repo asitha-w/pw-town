@@ -24,8 +24,11 @@ Cheap when it's quiet, careful when it's not.
    against the connections its step holds and their never lists, records it, runs it with that one
    login and records how it went. The agent never records its own calls.
 4. **The second time is cheaper.** Answers go into a knowledge graph that every agent searches first.
-   The Mayor writes playbooks from real work; you mark them reviewed
-   (`pw know set playbook/<slug> reviewed=true`).
+   It is Markdown files in the town folder's `knowledge/`, a git repository: one file per node, one
+   commit per write, naming who wrote. Read it, edit it by hand, `git clone` it; Postgres holds only
+   an index of it. Each Work keeps its own node from its start. The Mayor writes playbooks from real
+   work; you mark them reviewed (`pw know set playbook/<slug> reviewed=true`), and that mark lives
+   in the record, not in the file.
 5. **Levels are earned.** A playbook's level (look, propose, finish) is computed from the record:
    reviewed by you is propose; a few Works on that version that ended well with no `pw again` since
    is finish. Each connection says what a change through it counts as (`changes`, read only by
@@ -115,7 +118,8 @@ Read this before you connect anything that can write:
 | Part | Where it runs | What it does |
 |---|---|---|
 | core | Docker | The API, the workflows, the read-only page. |
-| postgres | Docker | All state. |
+| postgres | Docker | The record, the workflows, the reviews and the index of the knowledge. |
+| `knowledge/` | the town folder | The knowledge: Markdown files in git. The core is its one writer; you may edit it by hand. |
 | workers runner | Docker | The Mayor's turns and worker steps. Has no connection; sees only `.pw/work`. |
 | local runner | your machine | Brokered commands, watch scripts and the Doctor, through the town's connections. No model. |
 | `/pw` skill | your Claude Code session | The front desk: setup, status, questions, approvals on your word. |

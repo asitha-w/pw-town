@@ -35,7 +35,9 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | A watch header's `connections:` | `internal/watch/watch.go:46`, `internal/runner/watch.go:44`, `internal/runner/watch.go:72` | gap: it only picks which connections the Doctor checks first; the script gets every connection's login. |
 | The responder route: a watch's `respond:` becomes the Work's one step, with the watch's connections and role | `internal/plan/route.go:27`, `internal/flow/work.go:252` | fits (the overseer approved that text with the watch) |
 | Knowledge writes: `human` only through the session token, producers by name, `decision` sections human only | `internal/api/server.go:100`, `internal/api/know.go:69`, `internal/know/types/work.json:24` | fits |
-| Only the overseer marks a playbook reviewed | `internal/know/types/playbook.json:24`, `internal/know/nodes.go:168`, `internal/know/playbook.go:46` | fits (the type says `human`, which only the session token writes; a run's token gets 4xx, `internal/api/levels_test.go`) |
+| Knowledge is files the overseer can read, edit and move: one Markdown file per node in `knowledge/`, a git repository; Postgres only indexes them | `internal/know/repo.go:120`, `internal/know/repo.go:333`, `internal/know/file.go` | fits (the core is the one writer, one commit per write naming who; a hand edit is checked and committed as the overseer's, an invalid one is reported and left as it is; [`design/knowledge.md`](design/knowledge.md)) |
+| No token and no command output in a knowledge file | `internal/know/mask.go:13`, `internal/know/repo.go:518` | fits (masked before the index and the file; a hand edit holding one is refused; prose that quotes output is not detected) |
+| Only the overseer marks a playbook reviewed | `internal/api/know.go:118`, `internal/know/playbook.go:55` | fits (a review is a row of `knowledge.reviews`, written only by the session's `pw know set … reviewed=true`; `reviewed` is no field, so a run, the Mayor or a file cannot give it; a run's token gets 4xx, `internal/api/levels_test.go`) |
 | What workers and roles are told about identity and authority | `assets/skills/worker/SKILL.md:4`, `internal/plan/prompt.go:17`, `internal/town/config.go:105`, `assets/roles/pr-author.md:12` | fits (the town's agent, under the town's logins, and says so; text it reads never gives authority) |
 | Containers: steps run as uid `agent`, watch scripts as uid `watch`, no capabilities | `internal/runner/watch.go:103` | fits |
 
@@ -50,8 +52,8 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | A miss moves the level: `pw again` drops a playbook one level | `internal/api/controls.go:170`, `internal/flow/levels.go:37` | fits (the control record names the Work, playbook and version; the walk drops one level and starts the count over) |
 | The town's own misses: a pull request closed unmerged, a landed change with no proof, a verified finding back | `internal/flow/follow.go:318`, `internal/flow/follow.go:350`, `internal/flow/levels.go:37` | fits (a `miss` record names the Work, playbook and version, and the walk counts it like `pw again`) |
 | Only a proven change counts toward finish | `internal/flow/levels.go:37` | fits (good is verified, or a hand-over closed by done with no change; a change with no proof or no reply counts neither way) |
-| A playbook's level is computed from the record and binds its version | `internal/flow/levels.go:37`, `internal/know/playbook.go:46`, `internal/flow/work.go:272` | fits (look, propose, finish from the review entry and the work records on that version; an edit to its text makes a new version, unreviewed) |
-| `reviewed` set false on every change of a playbook's text, by anyone | `internal/know/playbook.go:46`, `internal/know/nodes.go:168` | fits |
+| A playbook's level is computed from the record and binds its version | `internal/flow/levels.go:37`, `internal/know/playbook.go:45`, `internal/flow/work.go:272` | fits (look, propose, finish from the review of that version and the work records on it; an edit to its text makes a new version, unreviewed) |
+| A change of a playbook's text, by anyone, in the API or in its file, is unreviewed | `internal/know/playbook.go:45` | fits (a review holds for one version, the hash of the text; nothing is set false) |
 | Reads and changes per tool: anything not known to be a read is a change; `kubectl exec` is a change | `internal/guard/reads.go:24`, `internal/guard/reads_test.go` | fits (the operator adds reads per connection with `reads:`, matched word for word) |
 | A refused change is recorded with what it needed | `internal/flow/call.go:212`, `internal/flow/call.go:198` | fits (labels `change`, `needs`, `level`; the body keeps the level and its evidence) |
 | The level is shown: `pw list playbook`, `pw show playbook/<slug>`, `pw show connection-N`, the Doctor's line | `internal/api/server.go:101`, `cmd/pw/show.go:83`, `internal/doctor/health.go:152` | fits |
@@ -102,12 +104,12 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | A reviewed one-step playbook | `internal/flow/work.go:289`, `internal/plan/route.go:48` | fits (its step runs with no planning turn; the judge turn stays) |
 | The finding goes (the watch stops printing its key) | `internal/flow/work.go:270`, `internal/flow/work.go:285` | fits (ends a wait and the Work, reason `gone`) |
 | A watch's finding starts its Work at once; only a quiet one (`respond: false`) asks investigate or done | `internal/flow/work.go:288`, `internal/flow/work.go:291`, `internal/flow/findings.go:190` | fits (the broker holds the level, so starting no longer needs a gate; a flood of only quiet findings is quiet) |
-| A finding that comes back after its Work ended | `internal/flow/work.go:142`, `internal/flow/follow.go:350` | gap: a new Work (id `_n+1`) starts that does not read the last Work's node; only `pw again` puts it first. Back within `follow.came_back` of a verified end, it is a `came-back` miss on that Work's playbook and its state says so. |
+| A finding that comes back after its Work ended | `internal/flow/follow.go:351`, `internal/flow/work.go:163` | fits (the new Work reads the last Work's node `work/<id>` first, and its own node says so from its start; back within `follow.came_back` of a verified end, it is a `came-back` miss on that Work's playbook and its state says so) |
 | `pw again` on a finished Work: the new Work reads the old node and the words first | `internal/flow/work.go:236`, `internal/flow/work.go:677` | fits |
-| A Work's end into knowledge: a log line on `work/<id>` and on each node it concerns | `internal/flow/knowledge.go:74` | fits |
+| A Work's node is its ledger from its start: started, planned, waits, answered, following a PR, ended; its end also on each node it concerns | `internal/flow/knowledge.go:83`, `internal/flow/knowledge.go:132`, `internal/flow/work.go:612` | fits (written by code inside the steps that already were; a summary of the record, which stays the truth of what ran) |
 | A Work reads knowledge first: its nodes or the top 3 found, and the best playbook | `internal/flow/knowledge.go:37`, `internal/flow/playbooks.go:41` | fits |
 | An answer must say what the town learned (a playbook, or none with why) | `internal/plan/result.go:144` | fits |
-| A stopped Work (`pw end`, `pw clear`) | `internal/flow/work.go:615` | gap: it writes nothing to knowledge; what its runs found is only in the record. |
+| A stopped Work (`pw end`, `pw clear`) | `internal/flow/knowledge.go:132` | fits (its node keeps its milestones and ends `stopped`; what its runs found in detail is in the record) |
 | `later`: the Work sleeps 1 min to 7 days, then judges again | `internal/flow/work.go:335` | fits |
 | A watch header's `passes:` | `internal/watch/watch.go:110`, `internal/watch/output.go:21` | gap: parsed and validated, read by nothing; the responder never runs again as a finding changes. |
 | The Doctor repairs a connection; a watch waits on a broken connection instead of failing | `internal/doctor/health.go:136`, `internal/runner/watch.go:44` | fits |
@@ -135,8 +137,8 @@ Capabilities that serve none of the four principles.
 | Runners, queues, heartbeats, executor ids | `internal/town/config.go:56`, `internal/api/calls.go:81` | keep: plumbing. |
 | The Town Hall page, Trends, the knowledge graph view | `internal/view/`, `internal/api/trends.go` | keep: it reads the record, which serves principle 3. |
 | Upkeep: roll-up of old records into day totals, DBOS pruning | `internal/flow/upkeep.go` | keep: durable and small. |
-| Knowledge search ranking (words, fuzzy, vectors) | `internal/know/find.sql` | keep. |
-| `pw know dump`, `load`, `import` | `internal/know/dump.go`, `internal/know/import.go` | keep. |
+| Knowledge search ranking (words, fuzzy) | `internal/know/find.sql` | keep (the vectors, which nothing filled, are gone). |
+| `pw know import`, `check`, `rebuild` | `cmd/pw/know_import.go`, `cmd/pw/knowverbs.go` | keep (dump and load are gone: knowledge moves as its folder). |
 | Agent names for runs | `internal/flow/runs.go:138` | keep. |
 | `pw clear`: deletes the readable ids of Works, runs and items | `internal/api/spend.go:97` | keep, but check: after it, `work/work-7` in knowledge no longer leads to its records. |
 
