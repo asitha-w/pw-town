@@ -46,8 +46,10 @@ runner may serve which queue: [`rings.md`](rings.md).
       `.pw/work/<run>`. A session's call runs in the system's temporary folder;
    3. the files: any argument (and the part after any `=`, the value of `-fVALUE`, each without a
       leading `@`) that names an existing file or folder must resolve inside the run's work
-      folder; one that is not yet a file must not sit in an existing folder outside it (other
-      than `/`), so a command writes nowhere else; one starting with `~` is refused;
+      folder; for one that is not yet a file, the first folder on its path that exists must (other
+      than `/`), so a command that makes the folders between writes nowhere else. Links and `..`
+      resolve as the system resolves them (`link/..` is the link's parent), and a `..` below a
+      folder not yet made is refused; one starting with `~` is refused;
    4. git and gh: the repository git would find, looking no higher than the work folder, must
       have its `.git` as a folder inside the work folder, no `objects/info/alternates`, and only
       plain config keys (`core.*` format keys, `remote.*`, `branch.*`, `user.*`), every remote

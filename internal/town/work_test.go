@@ -40,6 +40,15 @@ func TestWorkspace(t *testing.T) {
 		{"", "gh release download v1 -O " + filepath.Dir(outside) + "/new", "outside your work folder"},
 		{"", "gh release download v1 -O new.tgz", ""},
 		{"", "kubectl get --raw /healthz", ""},
+		// a name not yet a file, below folders not yet made: its first existing folder decides
+		{"", "kubectl cp shop/web-0:/x " + filepath.Dir(outside) + "/new/dir/f", "outside your work folder"},
+		{"", "kubectl cluster-info dump --output-directory=" + filepath.Dir(outside) + "/new/b", "outside your work folder"},
+		{"", "kubectl cp shop/web-0:/x away/new/dir/f", "outside your work folder"},
+		{"", "kubectl cp shop/web-0:/x away/../new/f", "outside your work folder"},
+		{"repo", "kubectl cp shop/web-0:/x new/../../../x", "outside your work folder"},
+		{"", "kubectl cp shop/web-0:/x repo/new/dir/f", ""},
+		{"", "kubectl cluster-info dump --output-directory=dump/a", ""},
+		{"", "az resource show --ids /subscriptions/0000/resourceGroups/rg/providers/x", ""},
 	} {
 		_, got := Workspace(root, c.folder, strings.Fields(c.argv))
 		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {

@@ -16,7 +16,7 @@ import (
 // Workspace checks a worker's command against its work folder, root: the folder it runs in and
 // every file an argument names (the argument, the part after any =, the value of a short option
 // -fVALUE, each without a leading @) must be inside root, links followed; a name that is not yet a
-// file must not be in an existing folder outside root (other than /), so nothing is written there.
+// file must have its first existing folder inside root (other than /), so nothing is written there.
 // A git repository it runs in must be one git cannot be steered out of (gitRepo), and git runs
 // only in one (clone and ls-remote aside). It returns where the command runs, or why not.
 func Workspace(root, folder string, argv []string) (Place, string) {
@@ -44,17 +44,9 @@ func Workspace(root, folder string, argv []string) (Place, string) {
 				return Place{}, fmt.Sprintf("%q: name files inside your work folder", a)
 			}
 			if !filepath.IsAbs(n) {
-				n = filepath.Join(dir, n)
+				n = dir + "/" + n // not cleaned: link/.. is the link's parent, as the system reads it
 			}
-			if _, err := os.Lstat(n); err != nil {
-				if n = filepath.Dir(n); n == "/" {
-					continue
-				}
-				if _, err := os.Lstat(n); err != nil {
-					continue // not a file: a name, an API path, a resource id
-				}
-			}
-			if r, err := filepath.EvalSymlinks(n); err != nil || !inside(real, r) {
+			if !within(real, n) {
 				return Place{}, fmt.Sprintf("%q names a file outside your work folder", a)
 			}
 		}
@@ -75,6 +67,27 @@ func Workspace(root, folder string, argv []string) (Place, string) {
 // Place is where the broker runs a worker's command: the folder, the run's work folder (Root), and
 // the .git that gitRepo checked (Git), the only repository git is let use, links resolved in all.
 type Place struct{ Dir, Root, Git string }
+
+// within reports whether the file a name points at, or when it is not yet one the first folder on
+// its path that exists (a command may make the folders between), is inside root, links and ..
+// resolved as the system resolves them. A name with no existing folder but / is not a file (an API
+// path, a resource id); a .. below a folder not yet made is refused.
+func within(root, n string) bool {
+	for missing := false; ; missing = true {
+		if n = strings.TrimRight(n, "/"); n == "" {
+			return missing
+		}
+		if _, err := os.Lstat(n); err == nil {
+			r, err := filepath.EvalSymlinks(n)
+			return err == nil && inside(root, r)
+		}
+		i := strings.LastIndex(n, "/")
+		if n[i+1:] == ".." {
+			return false
+		}
+		n = n[:i]
+	}
+}
 
 func inside(root, p string) bool {
 	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
