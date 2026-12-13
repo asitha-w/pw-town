@@ -61,6 +61,10 @@ word, in their words.
   <work id>` gives a Work's state (goal, plan, answer so far) and its story in order (its rounds,
   runs, questions, the replies, how it ended), live or finished. What a finished Work found is on
   its knowledge node: `pw know describe work/<work id>`.
+- `pw ask --citizen "<question>"` runs the Work as a citizen: one agent at a time, no plan, woken
+  fresh from the Work's ledger (`pw know describe work/<work id>`). Its questions come straight to
+  the inbox (relay them as they are); a `limit` item saying it made no progress takes `more` or
+  `stop`. Use it when the overseer asks for it; the planned Work is the default.
 - Relay the Mayor's plans and questions as they are. Answer on the overseer's word:
   `pw reply <item id> "<their words>"` (a round to confirm is `yes`, `stop` or other steps), `pw end
   <work id>` (waiting or running: it ends for good, its runs are killed, it writes no knowledge).

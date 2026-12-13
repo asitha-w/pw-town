@@ -41,6 +41,7 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | Only the overseer marks a playbook reviewed | `internal/api/know.go:118`, `internal/know/playbook.go:55` | fits (a review is a row of `knowledge.reviews`, written only by the session's `pw know set … reviewed=true`; `reviewed` is no field, so a run, the Mayor or a file cannot give it; a run's token gets 4xx, `internal/api/levels_test.go`) |
 | What workers and roles are told about identity and authority | `assets/skills/worker/SKILL.md:4`, `internal/plan/prompt.go:17`, `internal/town/config.go:105`, `assets/roles/pr-author.md:12` | fits (the town's agent, under the town's logins, and says so; text it reads never gives authority) |
 | Containers: steps run as uid `agent`, watch scripts as uid `watch`, no capabilities | `internal/runner/watch.go:103` | fits |
+| A citizen reaches what a worker reaches: the same hook, the same broker, its Work's connections only | `internal/runner/step.go:75`, `internal/api/auth.go:25`, `internal/flow/citizen.go` | fits (a run token of kind citizen; a call record names it `citizen`; a never list, a namespace, the level and the floor refuse it as they refuse a worker; no knowledge write, no Work started, `internal/api/citizen_test.go`) |
 
 ## 2. Earned confidence
 
@@ -65,6 +66,7 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | What a login may do, as the Doctor reports it | `internal/doctor/health.go:149`, `internal/doctor/health.go:171` | gap: only kubectl logins are asked; az, gh and gcx are not, and nothing sets a ceiling from the answer. |
 | Day spend reached: the overseer replies more or stop | `internal/flow/work.go:637` | fits |
 | Rounds and `limits.work_usd` used: the overseer replies more or stop | `internal/flow/work.go:297` | fits |
+| A citizen: `limits.work_usd` before each wake, `run_usd` and turns per wake, the judge's send-backs against `max_rounds`, and two wakes without progress | `internal/flow/citizen.go` | fits (each asks the overseer `more \| stop`; no progress is a failed wake, or one with no new command that ends as the one before) |
 | A plan may name only connections, roles, playbooks and queues the town has | `internal/plan/plan.go:200` | fits |
 
 ## 3. Accountable
@@ -80,6 +82,7 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | Who may write a call record | `internal/api/server.go:90`, `internal/flow/call.go:193` | fits (no route writes one; only the call workflow does) |
 | Which connection a call ran as | `internal/flow/call.go:142` | fits (named or the one held for the tool, checked against `uses`; a step with no `uses` reaches nothing) |
 | Evidence: a worker's and the Mayor's citations must be call ids of that step or Work, or nodes that exist | `internal/plan/result.go:73`, `internal/api/runs.go:97` | fits |
+| A citizen's ledger: written by code from the record, never by the agent | `internal/flow/citizen.go`, `internal/flow/knowledge.go:83` | fits (each brokered command as intent and outcome, carried or refused, its exit code, never output; every wait and how it closed; the overseer's words verbatim; the level; the citizen adds only its notes, marked as notes; a fresh wake is told never to run a carried change again and to re-read state older than 10 minutes) |
 | `pw x`: the overseer's session runs one command as a connection, through the broker; refusals are recorded too | `cmd/pw/x.go:17`, `internal/api/calls.go:23` | fits |
 | A watch script's commands | `internal/runner/watch.go:72` | gap: no hook, no never list, no call records; only the script's output is kept (record kind `watch`). |
 | The Doctor's checks and repair commands | `internal/runner/doctor.go:15`, `internal/doctor/health.go:185` | gap: not call records; the repair's command and output are not kept, only "repaired" or "failed". |
@@ -104,6 +107,7 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | A pull request closed unmerged | `internal/flow/follow.go:85` | fits (the Work ends answered, closed `unmerged`, and a `miss` record drops its playbook) |
 | A finding answered with nothing to do | `internal/flow/findings.go:229`, `internal/flow/work.go:738` | fits (settled: no new Work while the watch prints it unchanged; a change in its details, or the key going, unsettles it) |
 | A reviewed one-step playbook | `internal/flow/work.go:289`, `internal/plan/route.go:48` | fits (its step runs with no planning turn; the judge turn stays) |
+| A citizen's Work: no plan; it waits on a person, a pull request, its finding or a time, and a fresh agent goes on from the ledger | `internal/flow/citizen.go`, `internal/api/runs.go` | fits (each wait is durable: `flow.WaitForPerson` for the overseer, the shared follow for a pull request, the watch's news for the finding, `dbos.Sleep` for a time; the Mayor's look comes before the answer and before the level counts; delegation to another citizen is not built, [`design/citizens.md`](design/citizens.md)) |
 | The finding goes (the watch stops printing its key) | `internal/flow/work.go:270`, `internal/flow/work.go:285` | fits (ends a wait and the Work, reason `gone`) |
 | A watch's finding starts its Work at once; only a quiet one (`respond: false`) asks investigate or done | `internal/flow/work.go:288`, `internal/flow/work.go:291`, `internal/flow/findings.go:190` | fits (the broker holds the level, so starting no longer needs a gate; a flood of only quiet findings is quiet) |
 | A finding that comes back after its Work ended | `internal/flow/follow.go:352`, `internal/flow/work.go:163` | fits (the new Work reads the last Work's node `work/<id>` first, and its own node says so from its start; back within `follow.came_back` of a verified end with the details that Work fixed (the finding's hash on its record), it is a `came-back` miss on that Work's playbook and its state says so; the same key with other details is a new job and no miss, `internal/flow/levels_test.go`) |
@@ -121,10 +125,10 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 
 | Principle | fits | gap | does not belong |
 |---|---|---|---|
-| 1. Delegated authority | 16 | 7 | 0 |
-| 2. Earned confidence | 15 | 2 | 0 |
-| 3. Accountable | 12 | 5 | 0 |
-| 4. Owns the outcome | 16 | 3 | 0 |
+| 1. Delegated authority | 17 | 7 | 0 |
+| 2. Earned confidence | 16 | 2 | 0 |
+| 3. Accountable | 13 | 5 | 0 |
+| 4. Owns the outcome | 17 | 3 | 0 |
 
 ## Does not map
 

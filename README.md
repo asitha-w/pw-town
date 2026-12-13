@@ -80,6 +80,15 @@ Six steps. You show up for one of them, and only when the town needs you.
   verified changes earn a playbook more reach. A finding answered with nothing to do is **settled**
   and starts no new Work until it changes.
 
+A Work can also run as a **citizen** (`pw ask --citizen "<question>"`, or `# citizen: yes` in a
+watch's header): no plan and no Mayor planning turn; one agent decides each move from what it just
+saw, and ends its run by finishing, asking you, asking leave, or waiting (for a pull request, its
+finding to go, a time). The Work waits durably and wakes a fresh agent, which goes on from the
+ledger the town wrote from its record: every command with whether it was carried, every wait, your
+words. The Mayor still looks at its answer before you are told, and the follow-through is the same.
+It is the experiment of step 5 of the constitution's gaps; the planned Work stays the default.
+[`docs/design/citizens.md`](docs/design/citizens.md)
+
 Built in Go on Postgres and DBOS. Runs on Linux and macOS.
 
 ## How the town reaches your systems
@@ -157,6 +166,7 @@ not list them.
 
 ```sh
 pw ask "why do pods in shop restart?"     # a Work; prints its id (work-7)
+pw ask --citizen "why is web down?"       # the same, run as a citizen
 pw show work-7                            # its state and its story so far, in order
 pw define crashloops.py                   # try a watch once and ask for your approval (pw reply item-5 approve)
 pw now                                    # what needs you, problems, what is running
