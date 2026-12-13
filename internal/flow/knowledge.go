@@ -76,7 +76,19 @@ type note struct {
 	end       bool
 }
 
-// ledger writes notes onto the Work's node work/<short> as producer:work, one commit: the node is
+// WorkNode is the node of Work id (readable id short): the first of work/<short>, work/<short>-2,
+// ... whose log holds the Work's started or ended line, keyed by its id ("" when none), and free,
+// the first such name no node has. A node not this Work's (carried from another town,
+// made by hand or by a watch) is never taken: ids carry the town, short numbers never repeat in one.
+func WorkNode(ctx context.Context, db know.DB, id, short string) (own, free string) {
+	db.QueryRow(ctx, `with c as (select i, 'work/' || $1 || case when i > 1 then '-' || i else '' end as n from generate_series(1, 99) i)
+		select coalesce((select n from c where exists (select from knowledge.entries e where e.node_id = n and e.key = any($2)) order by i limit 1), ''),
+		coalesce((select n from c where not exists (select from knowledge.nodes k where k.id = n) order by i limit 1), '')`,
+		short, []string{"work:" + id + ":started", "work:" + id + ":ended"}).Scan(&own, &free)
+	return own, free
+}
+
+// ledger writes notes onto the Work's node (WorkNode) as producer:work, one commit: the node is
 // made when missing (titled by the Work, linked to the systems it concerns), and each change the
 // Work carried that is not on it yet goes first, from its call record. The lines are code's, from
 // what the town recorded, never an agent's own account (docs/design/knowledge.md).
@@ -87,9 +99,12 @@ func (c *Core) ledger(ctx context.Context, id, short string, ns ...note) error {
 	var title string
 	nodes := []string{}
 	c.Pool.QueryRow(ctx, `select title, nodes from town.work where id = $1`, id).Scan(&title, &nodes)
-	node := "work/" + short
 	who := know.Who{Writer: Producer, Work: short}
 	return c.Know.Write(ctx, c.Pool, who, short+": "+ns[len(ns)-1].key, func(tx pgx.Tx) error {
+		node, free := WorkNode(ctx, tx, id, short)
+		if node == "" { // made now: a started line marks it this Work's; a Work's own goes first, so this one adds nothing then
+			node, ns = free, append(ns, note{key: "started", text: "(its ledger starts at this milestone)"})
+		}
 		own := client.KnowLine{Node: node, Type: "work", Title: runes.Cut(cmp.Or(title, short), 120, "")}
 		for _, n := range nodes {
 			if strings.HasPrefix(n, "system/") {
@@ -148,8 +163,9 @@ func (c *Core) ended(ctx context.Context, id, short string, in WorkIn, nodes []s
 		return nil
 	}
 	return c.Know.Write(ctx, c.Pool, know.Who{Writer: Producer, Work: short}, short+": its answer onto the nodes it concerns", func(tx pgx.Tx) error {
+		own, _ := WorkNode(ctx, tx, id, short)
 		for _, n := range nodes {
-			if n == "work/"+short {
+			if n == own {
 				continue
 			}
 			e := client.KnowEntryIn{Section: "log", Text: body, Key: fmt.Sprintf("work:%s:%s:%s", id, n, h)}

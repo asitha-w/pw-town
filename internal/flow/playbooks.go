@@ -109,7 +109,8 @@ func (c *Core) learn(ctx context.Context, work, short string, nodes []string, l 
 		}
 	}
 	err := c.Know.Write(ctx, c.Pool, know.Who{Writer: know.Mayor, Work: short}, short+": the Mayor's report on "+l.ID, func(tx pgx.Tx) error {
-		return know.Learn(ctx, tx, short, "work/"+short, systems, Learned(l))
+		node, _ := WorkNode(ctx, tx, work, short)
+		return know.Learn(ctx, tx, short, node, systems, Learned(l))
 	})
 	for _, refused := range []error{know.ErrInvalid, know.ErrNotOwner, know.ErrUndeclared, know.ErrConflict, know.ErrNotFound} {
 		if errors.Is(err, refused) {

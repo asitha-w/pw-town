@@ -1,0 +1,71 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/know"
+)
+
+// A town's knowledge holds work/work-1 from another town (moved, or cloned), with the started line
+// of the Work id the same key had there. The new town's work-1 on that key writes its own node,
+// work/work-1-2, and leaves the carried one, and the node it links to, byte for byte as they were.
+func TestWorkNodeIsItsOwn(t *testing.T) {
+	l := startLiveTown(t)
+	ctx, pool := context.Background(), l.srv.Pool
+	fakeAgents(t, l, map[string]*scene{"own": {}})
+	q := "[s:own] is the shop slow"
+	sum := sha256.Sum256([]byte("ask/" + q))
+	carried := fmt.Sprintf("work_%x_1", sum[:6]) // the id this key's first Work had in a town of before
+	if err := l.srv.Core.Know.Write(ctx, pool, know.Who{Writer: flow.Producer, Work: "work-1"}, "carried", func(tx pgx.Tx) error {
+		err := know.Apply(ctx, tx, flow.Producer, carried, []client.KnowLine{{Node: "work/work-1", Type: "work", Title: "rotate certificate on edge",
+			Links: []client.KnowLink{{Rel: "concerns", To: "system/edge"}}}})
+		if err == nil {
+			_, err = know.AddEntry(ctx, tx, flow.Producer, "work/work-1", client.KnowEntryIn{Section: "log", Text: "started from ask", Key: "work:" + carried + ":started"})
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, n := range []string{"work/work-1", "system/edge"} {
+		b, err := os.ReadFile(filepath.Join(l.dir, "knowledge", n+".md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[n] = b
+	}
+
+	ref, short := ask(t, l, q)
+	if short != "work-1" || ref == carried {
+		t.Fatalf("the new Work is %s (%s); the carried one was work-1 (%s)", short, ref, carried)
+	}
+	if o := awaitWork(t, l, ref); o.Outcome != "answered" {
+		t.Fatalf("the Work: %+v", o)
+	}
+	for n, was := range files {
+		if b, _ := os.ReadFile(filepath.Join(l.dir, "knowledge", n+".md")); !bytes.Equal(b, was) {
+			t.Fatalf("%s changed:\n%s\nwas:\n%s", n, b, was)
+		}
+	}
+	if node, _ := flow.WorkNode(ctx, pool, ref, short); node != "work/work-1-2" {
+		t.Fatalf("the new Work's node: %q", node)
+	}
+	node := "work/work-1-2"
+	d, err := know.Describe(ctx, pool, node)
+	if err != nil || d.Node.Fields["stage"] != "done" {
+		t.Fatalf("%s: %+v %v", node, d, err)
+	}
+	if p, err := l.srv.WorkPage(ctx, short); err != nil || p.Node != node || p.Record == nil || p.Record.Node != node {
+		t.Fatalf("the Work's page shows node %q: %+v %v", p.Node, p.Record, err)
+	}
+}

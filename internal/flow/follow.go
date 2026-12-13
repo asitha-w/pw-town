@@ -371,8 +371,8 @@ func (c *Core) cameBack(ctx context.Context, tx pgx.Tx, id string, in *WorkIn) (
 	} else if err != nil {
 		return "", err
 	}
-	if short != "" && !slices.Contains(in.Nodes, "work/"+short) {
-		in.Nodes = append([]string{"work/" + short}, in.Nodes...)
+	if node, _ := WorkNode(ctx, tx, prev, short); node != "" && !slices.Contains(in.Nodes, node) {
+		in.Nodes = append([]string{node}, in.Nodes...)
 	}
 	if outcome != "verified" || !recent {
 		return "", nil

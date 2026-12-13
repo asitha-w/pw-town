@@ -32,7 +32,7 @@ workers.
 
 ## The ledger
 
-The Work's node `work/<work-n>` (docs/design/knowledge.md) is the ledger. Code writes, at the end
+The Work's node `work/<work-n>` (`-2`, ... when that name is not its own; docs/design/knowledge.md) is the ledger. Code writes, at the end
 of each wake and around each wait, from the record:
 
 ```

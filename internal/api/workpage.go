@@ -86,7 +86,8 @@ func (s *Server) WorkPage(ctx context.Context, id string) (client.WorkPage, erro
 		p.Work.ID = strings.ToLower(id)
 	}
 	if p.Work.ID != "" {
-		if d, err := know.Describe(ctx, s.Pool, "work/"+p.Work.ID); err == nil {
+		n, _ := flow.WorkNode(ctx, s.Pool, ref, p.Work.ID) // "" is no node: Describe finds none
+		if d, err := know.Describe(ctx, s.Pool, n); err == nil {
 			p.Node, p.NodeText = d.Node.ID, masked(d.Text)
 			p.Work.Title = cmp.Or(p.Work.Title, d.Node.Title)
 		}

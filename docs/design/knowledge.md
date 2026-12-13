@@ -131,7 +131,11 @@ outlive it.
 ## A Work's ledger
 
 A Work gets its node `work/<work-n>` in its first step, and code writes a log line, by
-`producer:work`, from what the town recorded, at each milestone:
+`producer:work`, from what the town recorded, at each milestone. A node is a Work's own only when
+its log holds that Work's started (or ended) line, keyed by the Work's id, which carries the town;
+when a node of the name is there and is not its own (carried from another town, made by hand or by
+a watch), the Work takes `work/<work-n>-2`, `-3`, ... and never writes into the one it found
+(`flow.WorkNode`):
 
 | Milestone | Line | Written in |
 |---|---|---|
@@ -174,7 +178,6 @@ The playbook field `reviewed` and the rule that unset it.
   the entry's size. What a worker printed stays in `town.record`.
 - A link's time is not kept; its order in the file is.
 - `pw know import` still writes through the API, one commit per write.
-- `pw clear` restarts the Work numbers, so a new `work-1` appends to the old `work/work-1` node.
 - The ledger is a summary from the record; the record (calls, costs, asks) is the evidence.
 - Types live in the binary; a type only a database holds (none can be made today) moves with the
   database, not with the folder.

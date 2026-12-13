@@ -243,15 +243,16 @@ func (c *Core) wakePrompt(ctx context.Context, id, short string, br plan.Brief, 
 	if err := c.ledger(ctx, id, short, ns...); err != nil {
 		return "", err
 	}
-	text, err := c.ledgerText(ctx, short)
+	text, err := c.ledgerText(ctx, id, short)
 	s.Prompt = plan.CitizenTask
 	return plan.CitizenPrompt(br, s, text, happened, level, c.Town), err
 }
 
 // ledgerText is the Work's ledger as an agent reads it: its node's log lines, oldest first, each
 // with its age; past LedgerCap the oldest are left out.
-func (c *Core) ledgerText(ctx context.Context, short string) (string, error) {
-	rows, err := c.Pool.Query(ctx, `select at, text from knowledge.entries where node_id = $1 and section = 'log' order by at, id`, "work/"+short)
+func (c *Core) ledgerText(ctx context.Context, id, short string) (string, error) {
+	node, _ := WorkNode(ctx, c.Pool, id, short)
+	rows, err := c.Pool.Query(ctx, `select at, text from knowledge.entries where node_id = $1 and section = 'log' order by at, id`, node)
 	if err != nil {
 		return "", err
 	}
@@ -396,7 +397,7 @@ func (z *citizens) look(raw json.RawMessage) (string, bool, WorkOut, error) {
 		}
 		z.round++
 		z.setState(PhaseJudging, map[string]any{"round": z.round})
-		text, err := dbos.RunAsStep(z.ctx, func(ctx context.Context) (string, error) { return z.c.ledgerText(ctx, z.short) },
+		text, err := dbos.RunAsStep(z.ctx, func(ctx context.Context) (string, error) { return z.c.ledgerText(ctx, z.work, z.short) },
 			dbos.WithStepName(fmt.Sprintf("ledger:%d", z.round)))
 		if err != nil {
 			return "", true, WorkOut{}, err

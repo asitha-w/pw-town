@@ -76,10 +76,11 @@ type WorkIn struct {
 	Citizen bool `json:"citizen,omitempty"`
 }
 
-// Again is what sends a finished Work's key round again: the finished Work's readable id, whose
-// knowledge node the new Work reads first, and what the overseer said was wrong.
+// Again is what sends a finished Work's key round again: the finished Work's readable id, its
+// knowledge node (WorkNode), which the new Work reads first, and what the overseer said was wrong.
 type Again struct {
 	Of    string `json:"of"`
+	Node  string `json:"node,omitempty"`
 	Words string `json:"words"`
 }
 
@@ -172,7 +173,7 @@ func (c *Core) StartWork(ctx context.Context, in WorkIn) (string, bool, error) {
 		if err := tx.QueryRow(ctx, `select count(*) from town.record where kind = $1 and name = $2`, RecordWork, in.Key).Scan(&n); err != nil {
 			return err
 		}
-		sum := sha256.Sum256([]byte(in.Key))
+		sum := sha256.Sum256([]byte(c.Town.ID + "\n" + in.Key)) // the town too: knowledge lines are keyed by the id, and outlive a town
 		id, started = fmt.Sprintf("work_%x_%d", sum[:6], n+1), true
 		back, err := c.cameBack(ctx, tx, id, &in)
 		if err != nil {
@@ -294,8 +295,8 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	}
 	st.Level.Why = cmp.Or(help, st.Level.Why)
 	nodes := in.Nodes
-	if in.Again != nil { // the Work sent back is read first
-		nodes = append([]string{"work/" + in.Again.Of}, nodes...)
+	if in.Again != nil && in.Again.Node != "" { // the Work sent back is read first
+		nodes = append([]string{in.Again.Node}, nodes...)
 	}
 	k, err := c.knownNodes(ctx, in.Goal, nodes)
 	if err != nil {
@@ -912,11 +913,12 @@ func (c *Core) Again(ctx context.Context, id, words string) (string, error) {
 		}
 		json.Unmarshal(b, &in)
 	}
+	node, _ := WorkNode(ctx, c.Pool, id, short)
 	if in.Title == "" { // pruned: the knowledge node's title is what is left
-		c.Pool.QueryRow(ctx, `select title from knowledge.nodes where id = $1`, "work/"+short).Scan(&in.Title)
+		c.Pool.QueryRow(ctx, `select title from knowledge.nodes where id = $1`, node).Scan(&in.Title)
 	}
 	in.Title, in.Goal = cmp.Or(in.Title, in.Key), cmp.Or(in.Goal, in.Title, in.Key)
-	in.Quiet, in.Again = false, &Again{Of: short, Words: runes.Cut(words, 2000, "")}
+	in.Quiet, in.Again = false, &Again{Of: short, Node: node, Words: runes.Cut(words, 2000, "")}
 	again, started, err := c.StartWork(ctx, in)
 	if err == nil && !started {
 		return again, ErrBusy
