@@ -51,6 +51,42 @@ func write(t *testing.T, r *Repo, rel, text string) {
 	}
 }
 
+// A knowledge folder reached through a link (the core's town folder links it to its mount) is
+// read as the folder itself: every file is read in, and a write keeps every node and line.
+func TestRepoThroughALink(t *testing.T) {
+	t.Parallel()
+	pool, ctx, base := db(t), context.Background(), t.TempDir()
+	real, link := filepath.Join(base, "mount"), filepath.Join(base, "knowledge")
+	if out, err := exec.Command("cp", "-r", "testdata/town/.", real).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenRepo(ctx, pool, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := r.PickUp(ctx, pool); err != nil || out.Read != 5 {
+		t.Fatalf("read through a link: %+v %v %v", out, err, r.Problems())
+	}
+	before, _ := os.ReadDir(filepath.Join(real, "work"))
+	if err := r.Write(ctx, pool, Who{Writer: Human}, "a line", func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `update knowledge.nodes set updated_at = now() where id = (select min(id) from knowledge.nodes where type = 'work')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `select count(*) from knowledge.nodes`).Scan(&n); err != nil || n != 5 {
+		t.Fatalf("after a write through a link the index holds %d nodes, want 5 (%v)", n, err)
+	}
+	after, _ := os.ReadDir(filepath.Join(real, "work"))
+	if len(after) != len(before) {
+		t.Fatalf("work files %d before, %d after", len(before), len(after))
+	}
+}
+
 // Every node of the example town round-trips: the file the core renders from the index reads
 // back to the same node as the file it was read from.
 func TestEveryNodeRoundTrips(t *testing.T) {

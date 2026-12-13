@@ -65,7 +65,13 @@ var HandEdit = Who{Writer: Human, Via: "hand edit"}
 // OpenRepo makes dir a git repository when it is not one. It refuses a folder without one while
 // the index holds nodes: that town's knowledge is still only in the database and has to move
 // first (scripts/move-knowledge.sh).
+// dir may be a link (the core's town folder links knowledge to its mount): Dir is where it points,
+// because a walk does not descend a root that is a link, and a scan that sees no file would take
+// every node of the index as deleted.
 func OpenRepo(ctx context.Context, pool *pgxpool.Pool, dir string) (*Repo, error) {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
 	r := &Repo{Dir: dir, seen: map[string]seenFile{}, problems: map[string]string{}, held: map[string]bool{}}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 		return r, nil
