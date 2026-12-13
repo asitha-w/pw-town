@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pw-town</title>
-<meta name="description" content="pw-town, a platform watch with AI on call: scripts watch your platform for free; a model only thinks when something is wrong, and you decide.">
+<meta name="description" content="pw-town, a platform watch with AI on call: an agent that watches your platform, finds out why, acts within what it has earned and follows its work through until it is verified. You decide.">
 <meta property="og:title" content="pw-town">
 <meta property="og:description" content="Scripts keep watch. AI is on call. A model only thinks when something's wrong.">
 <meta name="twitter:card" content="summary_large_image">
@@ -133,7 +133,7 @@ p { margin: 0 0 12px; }
 .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 9px; }
 
 /* story */
-.story { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 48px 0 0; padding: 0; list-style: none; counter-reset: s; }
+.story { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; margin: 48px 0 0; padding: 0; list-style: none; counter-reset: s; }
 .story li { padding: 26px 22px 0 0; border-top: 1px solid var(--c); position: relative; }
 .story li::before { counter-increment: s; content: counter(s); font-family: var(--display); font-weight: 600; font-size: 26px; color: var(--c); opacity: .85; display: block; line-height: 1; margin-bottom: 12px; }
 .story b { display: block; font-size: 18px; line-height: 1.3; margin-bottom: 4px; }
@@ -304,8 +304,8 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <a class="brand" href="#"><span class="logo"></span>pw-town</a>
     <nav aria-label="Sections">
       <a href="#zero">$0</a>
-      <a href="#how">How it works</a><a href="#different">Keeps watch</a><a href="#roles">Roles</a><a href="#control">Control</a>
-      <a href="#see">See it</a>
+      <a href="#how">How it works</a><a href="#different">Keeps watch</a><a href="#roles">Roles</a><a href="#control">Control</a><a href="#constitution">Constitution</a>
+      <a href="#see">See it</a><a href="#start">Quick start</a>
       <a class="gh" href="https://github.com/asitha-w/pw-town">GitHub</a>
     </nav>
   </div>
@@ -316,10 +316,10 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <section class="hero">
   <div class="wrap">
     <div>
-      <span class="kicker">pw-town v2 · open source</span>
+      <span class="kicker">pw-town 2.1 · open source</span>
       <h1>Scripts keep watch. <em>AI is on call.</em></h1>
       <p class="tagline">A model only thinks when something's wrong.</p>
-      <p class="sub">A small, self-hosted town of agents that looks into trouble on your platform and hands you the answer. <span class="mustard">You decide.</span></p>
+      <p class="sub">A self-hosted agent that works like a responsible member of your platform team: it watches, finds out why, acts within what it has earned, and follows its work through until it is verified. <span class="mustard">You decide.</span></p>
       <a class="btn primary" href="https://github.com/asitha-w/pw-town">View on GitHub</a><a class="btn ghost" href="#how">How it works</a>
     </div>
     <figure class="cabins"><img src="img/hero-lighthouse.webp" alt="A red and white lighthouse on a rocky Nordic skerry" width="720" height="720"></figure>
@@ -336,13 +336,14 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <section id="how">
   <div class="wrap">
     <h2>How it works</h2>
-    <p class="lead">Five steps. You show up when it asks, and at the end.</p>
+    <p class="lead">Six steps. You show up when it asks.</p>
     <ol class="story">
       <li style="--c:var(--moss)"><b>Something looks off</b><em class="cost">$0</em><span>A watch notices, or you ask.</span></li>
       <li style="--c:var(--moss)"><b>A Work starts</b><em class="cost">$0</em><span>One thing to look at.</span></li>
       <li style="--c:var(--falu)"><b>The Mayor makes a plan</b><em class="cost">paid · capped</em><span>Or reuses a playbook.</span></li>
-      <li style="--c:var(--falu)"><b>Workers check things</b><em class="cost">paid · capped</em><span>Read-only, by default.</span></li>
+      <li style="--c:var(--falu)"><b>Workers check things</b><em class="cost">paid · capped</em><span>Through one door. Read-only until earned.</span></li>
       <li style="--c:var(--mustard)"><b>You get the answer and decide</b><em class="cost">your call</em><span>In your inbox.</span></li>
+      <li style="--c:var(--moss)"><b>It follows through</b><em class="cost">$0</em><span>Until the fix is verified.</span></li>
     </ol>
     <pre class="art wide"><span class="in">                               <span class="m">1 something looks off</span>                       <span class="y">or you ask</span>
                                     <span class="m">┌──────────┐</span>                          <span class="y">┌──────────┐</span>
@@ -432,7 +433,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
          <span class="y">[ you decide ]</span></pre>
       </article>
       <article class="feat has-art" style="--c:var(--muted)">
-        <div><span class="n">2</span><h3>Runners where the tools are</h3><p>The Mayor's turns run in a container. Worker steps, watches and the Doctor run on your machine, with its tools.</p></div>
+        <div><span class="n">2</span><h3>Agents think where there is nothing to steal</h3><p>The Mayor and every worker run in a container that holds no login. The runner that holds a connection, on your machine or another you choose, carries its commands. No model runs there.</p></div>
       <pre class="art">               <span class="r">┌──────────┐</span>
                <span class="r">│  Mayor   │</span>  writes the plan
                <span class="r">└────┬─────┘</span>
@@ -441,13 +442,13 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   <span class="f">┌───────────────┐   ┌────────────────┐</span>
   <span class="f">│ workers runner│   │ local runner   │</span>
   <span class="f">│  ▣ container  │   │ ⌂ your machine │</span>
-  <span class="f">│               │   │  kubectl  gh   │</span>
-  <span class="f">│  Mayor turns  │   │  az   gcx      │</span>
+  <span class="f">│  no login     │   │  kubectl  gh   │</span>
+  <span class="f">│ Mayor, workers│   │  az   gcx      │</span>
   <span class="f">└───────────────┘   └────────────────┘</span>
-     each step goes where its tools are</pre>
+     each command runs where its login is</pre>
       </article>
       <article class="feat has-art" style="--c:var(--mustard)">
-        <div><span class="n">3</span><h3>Connections in your words</h3><p>A tool, a login and an agreement you write, plus a never list held by a hook. Every command is recorded.</p></div>
+        <div><span class="n">3</span><h3>Connections in your words</h3><p>A tool, a login and an agreement you write, plus a never list the broker holds. Every command is recorded.</p></div>
       <pre class="art">  connection  <span class="f">kube-staging</span>
   ┌─────────────────────────────────────┐
   │ tool       kubectl                  │
@@ -458,12 +459,12 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   └─────────────────────────────────────┘
       worker tries:  kubectl delete pod x
                 │
-         <span class="m">hook ──┤</span>  <span class="m">✗ refused, recorded</span>
+         <span class="m">broker ┤</span>  <span class="m">✗ refused, recorded</span>
                 │
       worker runs:   kubectl get pods   <span class="m">✓</span></pre>
       </article>
       <article class="feat has-art" style="--c:var(--falu)">
-        <div><span class="n">4</span><h3>The second time is cheaper</h3><p>Answers go into a knowledge graph every agent searches first. A job done once becomes a playbook.</p></div>
+        <div><span class="n">4</span><h3>The second time is cheaper</h3><p>Answers go into a knowledge graph every agent searches first: Markdown files in git, in your town folder, that you can read and edit. A job done once becomes a playbook.</p></div>
       <pre class="art">  first time                   second time
   <span class="r">●───●───●───●───●</span>              <span class="m">●═══════●</span>
   look  try  ask  find  fix      playbook  fix
@@ -477,7 +478,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
      the second time is cheaper</pre>
       </article>
       <article class="feat has-art" style="--c:var(--moss)">
-        <div><span class="n">5</span><h3>The Doctor</h3><p>Checks every login, says plainly when one can write, and repairs what it can. No model.</p></div>
+        <div><span class="n">5</span><h3>The Doctor</h3><p>Checks every login, says plainly when a kubectl login can write, and repairs what it can. No model.</p></div>
       <pre class="art">  $ pw doctor          <span class="m">every hour · no model</span>
   ┌─────────────────────────────────────┐
   │ <span class="m">ok</span>        core                      │
@@ -499,9 +500,35 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
      <span class="f">⚡ the machine restarts</span>
            │
   <span class="m">↻ resume</span>   replays the record,
-             pays for nothing twice
+             runs nothing finished
   <span class="r">→ worker step 2</span>          runs once
   <span class="m">✓</span> answer                 <span class="y">in your inbox</span></pre>
+      </article>
+      <article class="feat has-art" style="--c:var(--mustard)">
+        <div><span class="n">7</span><h3>Levels are earned</h3><p>Each playbook earns a level from the record: look, propose, finish. A connection says what a change through it counts as, read only by default. Above the level, the worker asks you for that one command. A miss moves it back.</p></div>
+<pre class="art">  playbook  <span class="f">shop-crash-loop</span>
+  ┌─────────────────────────────────────┐
+  │ <span class="m">look</span>     new: reads only            │
+  │ <span class="y">propose</span>  you reviewed it            │
+  │ <span class="r">finish</span>   3 Works verified on it,    │
+  │          no miss since              │
+  └─────────────────────────────────────┘
+  above the level   <span class="y">the worker asks you</span>
+  a miss            <span class="r">one level down</span></pre>
+      </article>
+      <article class="feat has-art" style="--c:var(--moss)">
+        <div><span class="n">8</span><h3>Followed until verified</h3><p>Done means live and verified, not a pull request. After the answer the town keeps reading, with no model: the pull request until it merges, then the proof. Only a verified change earns a playbook more reach.</p></div>
+<pre class="art">  <span class="y">answer</span>  Merge shop#12
+      │
+      ▼  <span class="m">reads only · no model · $0</span>
+  merged?  ── closed unmerged ──▶ <span class="r">a miss</span>
+      │ yes
+      ▼
+  the finding gone, or its check
+  shows the fix
+      │
+      ▼
+  <span class="m">✓ verified</span></pre>
       </article>
     </div>
   </div>
@@ -512,7 +539,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 <section id="roles">
   <div class="wrap">
     <h2>Your roles, your playbooks</h2>
-    <p class="lead">The town ships two roles. The rest you write.</p>
+    <p class="lead">The town ships three roles. The rest you write.</p>
     <div class="pair">
       <article style="--c:var(--falu)">
         <span class="k">Custom roles</span>
@@ -538,7 +565,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
       <article style="--c:var(--mustard)">
         <span class="k">Playbooks</span>
         <h3>How your town does one job</h3>
-        <p>When it applies, the goal, up to eight steps with a role each, and the limits. The Mayor reads the matching one before it plans. You review it, correct it, or write it first.</p>
+        <p>When it applies, the goal, up to eight steps with a role each, and the limits. The Mayor reads the matching one before it plans. You review it, correct it, or write it first. Its level is earned from the record.</p>
         <pre class="art">  playbook  <span class="f">shop-crash-loop</span>       <span class="m">✓ reviewed</span>
   ┌────────────────────────────────────────┐
   │ when    a shop pod crash loops         │
@@ -546,7 +573,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   │ steps   <span class="f">A</span>  <span class="r">investigator</span>  read the pod  │
   │         <span class="f">B</span>  <span class="r">db-reader</span>     check the db  │
   │         <span class="f">C</span>  <span class="r">pr-author</span>     open the fix  │
-  │ limits  <span class="y">never apply or restart</span>         │
+  │ limits  <span class="y">never another namespace</span>        │
   └───────────────────▲────────────────────┘
           ┌───────────┴───────────┐
      <span class="r">the Mayor writes it</span>      <span class="y">or you write it</span>
@@ -564,14 +591,28 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <h2>You hold the controls</h2>
     <p class="quote-big ctl-quote">A Work reaches <span>only what you connected</span>, does <span>only what you agreed</span>, and stops <span>when you say</span>.</p>
     <div class="ctl">
-      <article><span class="k">Reach</span><h3>Connections are the only way in</h3><p>One tool, one login, one target. Only you add them.</p></article>
+      <article><span class="k">Reach</span><h3>Connections are the only way in</h3><p>One tool, one login, one target. Only you add them, and each is read only until you say otherwise.</p></article>
       <article><span class="k">Rules</span><h3>An agreement in your words</h3><p>"Open pull requests, never merge." It goes into the worker's brief word for word.</p></article>
-      <article><span class="k">Hard stops</span><h3>A never list, held by a hook</h3><p>A command it names is not run, and is recorded as refused.</p></article>
+      <article><span class="k">Hard stops</span><h3>A never list, held by the broker</h3><p>A command it names is not run, and is recorded as refused.</p></article>
       <article><span class="k">Approval</span><h3>Nothing is scheduled unasked</h3><p>You approve each watch and job. The Mayor runs nothing against your systems.</p></article>
       <article><span class="k">Limits</span><h3>Money, rounds and time are capped</h3><p>Per run, per Work and per day. Out of rounds, it answers or asks you.</p></article>
       <article><span class="k">Record and stop</span><h3>Every command kept, one switch</h3><p><code>pw end</code> ends one Work; <code>pw stop</code> halts every agent.</p></article>
     </div>
     <p class="ctl-note"><b>Said plainly:</b> an agreement is a promise. The hard limit is the login, so give each connection the weakest one that does the job.</p>
+  </div>
+</section>
+
+<section id="constitution">
+  <div class="wrap">
+    <h2>The constitution</h2>
+    <p class="lead">This town works on live systems, with authority that belongs to someone else: a mistake costs an outage, and the operator answers for it. Every behaviour answers to one of four principles.</p>
+    <div class="ctl">
+      <article><span class="k">1 · Delegated authority</span><h3>Which grant covers this action?</h3><p>The town acts under its own identity, on authority the operator lends it.</p></article>
+      <article><span class="k">2 · Earned confidence</span><h3>What evidence let it act without asking?</h3><p>Inside what is delegated, it starts by asking and moves to acting on its own record, per kind of job.</p></article>
+      <article><span class="k">3 · Accountable</span><h3>Could you defend it from the record alone?</h3><p>Before anything leaves the town, it is validated against the live system and the way back is known.</p></article>
+      <article><span class="k">4 · Owns the outcome</span><h3>Away for a week: finished or abandoned?</h3><p>Done means live, verified and the alert cleared, not a pull request.</p></article>
+    </div>
+    <p class="ctl-note"><b>Said plainly:</b> the town does not meet all of this yet. <a href="https://github.com/asitha-w/pw-town/blob/main/CONSTITUTION.md">The constitution</a> says what is built and what is still open.</p>
   </div>
 </section>
 
@@ -585,18 +626,21 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <ul class="costs">
           <li><span>A Work</span><b>resumes at the same move</b></li>
           <li><span>A finished step</span><b>never paid for twice</b></li>
-          <li><span>A step cut off mid-run</span><b>reruns once, at most</b></li>
+          <li><span>A step cut off mid-run</span><b>is recovered twice, at most</b></li>
           <li><span>A Work sent back</span><b>starts from what it learned</b></li>
           <li><span>A later look</span><b>waits through a restart, fires once</b></li>
         </ul>
       </div>
-      <table aria-label="The seven workflows">
+      <table aria-label="The ten workflows">
         <tbody>
           <tr><td class="wf">schedule</td><td class="d">Time to run a watch or a job</td></tr>
           <tr><td class="wf">probe</td><td class="d">One check: a watch's script, its findings into Works</td></tr>
           <tr><td class="wf">script</td><td class="d">Run the script on a runner, return its output</td></tr>
-          <tr class="hl"><td class="wf">work</td><td class="d">A Work from start to finish: knowledge, the Mayor's plan, runs, waits, what it learned</td></tr>
+          <tr class="hl"><td class="wf">work</td><td class="d">A Work from start to finish: knowledge, the Mayor's plan, runs, waits, following through, what it learned</td></tr>
+          <tr><td class="wf">citizen</td><td class="d">A Work run by one agent, woken fresh from its ledger</td></tr>
           <tr><td class="wf">agent</td><td class="d">One Claude run</td></tr>
+          <tr><td class="wf">call</td><td class="d">A brokered command: checked, recorded, carried, recorded again</td></tr>
+          <tr><td class="wf">command</td><td class="d">Hands one command to the runner that holds its connection</td></tr>
           <tr><td class="wf">upkeep</td><td class="d">Prune old history and total old records, daily</td></tr>
           <tr><td class="wf">proposal</td><td class="d">A proposed watch or job waits for your approval</td></tr>
         </tbody>
@@ -611,16 +655,16 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <p class="lead">A read-only page. Every change is a <code>pw</code> command. Example data.</p>
 
     <figure class="shot" aria-label="The town's page, recreated">
-      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · pw-town v2 acme-town</span></div>
+      <div class="chrome"><i></i><i></i><i></i><span class="url">127.0.0.1 · pw-town acme-town</span></div>
       <div class="th">
         <div class="th-side">
-          <div class="th-brand"><span class="mark"></span>pw-town <span class="gen">v2</span> <small>acme-town</small></div>
+          <div class="th-brand"><span class="mark"></span>pw-town <small>acme-town</small></div>
           <div class="th-status">
             <div class="s"><span class="dot"></span>running</div>
             <div class="m">runners 2/2 · 3 need you · 12 Works live</div>
           </div>
           <div class="th-nav">
-            <div class="ng"><div class="nl">Runtime</div><span class="on">Inbox <em>3</em></span><span>Activity</span><span>Finished</span><span>Trends</span></div>
+            <div class="ng"><div class="nl">Runtime</div><span class="on">Inbox <em>3</em></span><span>Activity</span><span>Calls</span><span>Finished</span><span>Trends</span></div>
             <div class="ng ng-gap"><div class="nl">Context</div><span>Knowledge</span><span>Playbooks</span><span>Roles</span></div>
             <div class="ng ng-gap"><div class="nl">Configuration</div><span>Definitions</span><span>Connections</span><span>Health</span><span>Config</span><span>Documentation</span></div>
           </div>
@@ -632,7 +676,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
               <h5>Decide <span>(3) · newest first</span></h5>
               <div class="rq"><div class="k">item-7<span>12m</span></div><div class="t">work-31: which namespace runs the shop's API?</div><code>pw reply item-7 "&lt;your words&gt;"</code></div>
               <div class="rq"><div class="k">item-6<span>41m</span></div><div class="t">Approve the watch gh-old?</div><code>pw reply item-6 approve</code></div>
-              <div class="rq"><div class="k">item-5<span>1h05m</span></div><div class="t">work-28: Merge: watch my-prs has a pull request for you</div><code>pw reply item-5 done</code></div>
+              <div class="rq"><div class="k">item-5<span>1h05m</span></div><div class="t">work-28 asks leave for one change: kubectl rollout restart deploy/api</div><code>pw reply item-5 yes</code></div>
             </div>
             <div class="th-card">
               <h4>Activity</h4>
@@ -720,13 +764,23 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
       <div class="fo-row hot" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/></svg>When nothing is wrong</div><div class="fo-gt" role="cell">Agents on continuous patrol</div><div class="fo-pw" role="cell">$0. No model runs</div></div>
       <div class="fo-row hot" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watchers</div><div class="fo-gt" role="cell">Agents</div><div class="fo-pw" role="cell">Deterministic scripts, $0 a tick</div></div>
       <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Works on</div><div class="fo-gt" role="cell">Git repositories</div><div class="fo-pw" role="cell">Live systems, read-only by default</div></div>
-      <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Guard rails</div><div class="fo-gt" role="cell">A merge queue and verification gates</div><div class="fo-pw" role="cell">Your agreement, a never-list hook, the weakest login</div></div>
+      <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Guard rails</div><div class="fo-gt" role="cell">A merge queue and verification gates</div><div class="fo-pw" role="cell">One door for every command: the floor, your never list, earned levels</div></div>
       <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Limits and record</div><div class="fo-gt" role="cell">Concurrency limits, telemetry</div><div class="fo-pw" role="cell">Capped spend, every command recorded</div></div>
       <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>Work comes from</div><div class="fo-gt" role="cell">You, via the Mayor</div><div class="fo-pw" role="cell">Watches, or you</div></div>
-      <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Remembers in</div><div class="fo-gt" role="cell">Git</div><div class="fo-pw" role="cell">Postgres, via DBOS</div></div>
+      <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Remembers in</div><div class="fo-gt" role="cell">Git</div><div class="fo-pw" role="cell">Knowledge in git, the record in Postgres</div></div>
       <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Models</div><div class="fo-gt" role="cell">Multi-vendor</div><div class="fo-pw" role="cell">Claude Code</div></div>
     </div>
     <p class="fo-note"><b>Shared roots.</b> The town and its Mayor come from Steve Yegge's Gas Town. Source: <a href="https://github.com/steveyegge/gastown">Gas Town on GitHub</a></p>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>Quick start</h2>
+    <p class="lead">Linux or macOS, Docker with Compose v2, git, make and Claude Code. No sudo. In a Claude Code session, say:</p>
+<pre class="art">  Install pw-town from https://github.com/asitha-w/pw-town (follow its INSTALL.md)
+  and set up a town for me with /pw.</pre>
+    <p class="lead" style="margin-top:20px">Claude builds <code>pw</code> and the town's image, installs the <code>/pw</code> skill and sets up the town with you. You add each login as a read-only connection, and you type the Claude token yourself.</p>
   </div>
 </section>
 
