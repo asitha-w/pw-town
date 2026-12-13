@@ -90,7 +90,7 @@ func (c *Config) Compose(image string) ([]byte, error) {
 			}
 			svcs[fmt.Sprintf("runner-%s-%d", r.Name, i)] = composeService{Image: image, Command: []string{"runner", "--name", r.Name},
 				Restart: "unless-stopped", Environment: env, StopGrace: "30s",
-				Volumes:   append(sec(TokenFile("runner"), DBPasswordFile("pw_dbos"), SecretClaude), "./state:/town-rw/state", "./work:/town-rw/work"),
+				Volumes:   append(sec(TokenFile("runner"), DBPasswordFile("pw_dbos"), SecretClaude), "./work:/town-rw/work"),
 				DependsOn: map[string]map[string]string{"postgres": {"condition": "service_healthy"}, "core": {"condition": "service_started"}}}
 		}
 	}

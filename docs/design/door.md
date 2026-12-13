@@ -150,9 +150,9 @@ hard limit: give the town a login whose roles are bound in those namespaces only
 
 ## The workspace
 
-The workers runner mounts two folders of the town, `.pw/work` (at `/town-rw/work`) and
-`.pw/state` (at `/town-rw/state`), beside its own secret files (the runner token, the DBOS
-database password, the Claude token), and no other of the overseer's. Each worker step gets `.pw/work/<run>`, writable by the agent, its current
+The workers runner mounts one folder of the town, `.pw/work` (at `/town-rw/work`), beside its own
+secret files (the runner token, the DBOS database password, the Claude token), and no other of the
+overseer's. Each worker step gets `.pw/work/<run>`, writable by the agent, its current
 folder and `PW_WORK`; it is removed when the step ends. Nothing in it holds a secret: logins stay
 in `.pw/secrets`, and git takes the gh login from a credential helper set in the broker's
 environment, never written to the repository. The worker clones through the broker

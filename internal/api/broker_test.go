@@ -33,7 +33,7 @@ func brokerRun(t *testing.T, l *liveTown, uses ...string) (string, *client.Clien
 		var claim struct {
 			Token string `json:"token"`
 		}
-		rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", nil, &claim)
+		rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": dbos.GetExecutorID(ctx)}, &claim)
 		toks <- claim.Token
 		<-release
 		return flow.StepOut{Outcome: "failed", Reason: "test"}, nil

@@ -10,7 +10,7 @@ The town has no identity of its own yet: a runner carries the logins the operato
 | Ring | Where | Reaches the core by | Holds | Never holds |
 |---|---|---|---|---|
 | core | Docker, beside Postgres | — | the database, DBOS, the hashes of every token and credential | any connection's login |
-| workers runner (the Mayor and every worker, as uid `agent`) | Docker | the database (agent steps) | the Claude token, the runner token, the DBOS database password, a run's token, `.pw/work`, `.pw/state` | any connection's login, the session token, the overseer's other files |
+| workers runner (the Mayor and every worker, as uid `agent`) | Docker | the database (agent steps) | the Claude token, the runner token, the DBOS database password, a run's token, `.pw/work` | any connection's login, the session token, the overseer's other files |
 | local runner (brokered commands, watch scripts, the Doctor; no model) | the overseer's machine | the API (calls) and the database (watch scripts) | the logins of the connections it holds (`.pw/secrets/connection/`), its runner credential | — |
 | remote runner | any machine | the API only, HTTPS | the logins of the connections it holds, its runner credential | the database address and password, DBOS, the session token, `.pw/work` |
 
@@ -56,7 +56,7 @@ the row and makes a new one.
 | session | `pw init` | `.pw/secrets/tokens/session` | everything a person does |
 | registration token (`pwi_`) | the session: `pw config runner-token <name>` | shown once; its hash, 1 hour, single use | `POST /v1/runners/join`, once |
 | runner credential (`pwc_`) | the core, at join | the runner's machine, `.pw/secrets/runners/<name>`; its hash in `town.runners` | `/v1/whoami`, its heartbeat, `GET /v1/runners/self` (what it holds), and `/v1/runners/self/…`: claim hand-offs of the connections it holds, post their outcome |
-| runner token (`pwr_`) | `pw init` | `.pw/secrets/tokens/runner`, mounted in docker runners | the database transport's routes: claim a run's token, progress, usage, transcript, the Doctor's report |
+| runner token (`pwr_`) | `pw init` | `.pw/secrets/tokens/runner`, mounted in docker runners | the database transport's routes: claim a run's token (once per attempt, naming the executor DBOS gave the run), progress, usage, transcript, the Doctor's report; heartbeat only as a local or docker runner of town.yaml |
 
 A runner credential cannot read the record, the inbox, knowledge or the page's data, cannot start
 a call, cannot claim another runner's hand-off, and cannot act as the session: the guard refuses it

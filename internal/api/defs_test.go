@@ -188,4 +188,13 @@ func TestRunnerHeartbeat(t *testing.T) {
 	if _, versions := beat("agents", "watches"); versions != 1 || !notice() {
 		t.Fatalf("a new declaration: %d versions, or no notice", versions)
 	}
+	// the shared runner token beats only as a local or docker runner of town.yaml, as one of its executors
+	for _, hb := range []client.Heartbeat{{ID: "runner-x", Name: "workers"}, {ID: "runner-w1", Name: "elsewhere"}, {ID: "far", Name: "far", Where: "remote"}} {
+		b, _ := json.Marshal(hb)
+		w := httptest.NewRecorder()
+		s.heartbeat(w, httptest.NewRequest(http.MethodPost, "/v1/runners/heartbeat", bytes.NewReader(b)))
+		if w.Code != http.StatusForbidden {
+			t.Errorf("a beat as %+v: %d", hb, w.Code)
+		}
+	}
 }

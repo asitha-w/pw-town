@@ -60,9 +60,12 @@ func levelsRunner(t *testing.T, l *liveTown) *sync.Map {
 		var claim struct {
 			Token string `json:"token"`
 		}
-		if _, err := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", nil, &claim); err != nil {
+		if _, err := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": dbos.GetExecutorID(ctx)}, &claim); err != nil {
 			return flow.StepOut{Outcome: "failed", Reason: "claim: " + err.Error()}, nil
 		}
+		_, again := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": dbos.GetExecutorID(ctx)}, nil)
+		_, other := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": "elsewhere"}, nil)
+		seen.Store("claim:"+run, again != nil && other != nil)
 		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, run), 0o777)
 		w := client.New(l.url, claim.Token)
 		st, _ := w.Do(ctx, "PATCH", "/v1/know/nodes/playbook/stuck-pod", client.KnowPatch{Fields: map[string]any{"reviewed": true}}, nil)
@@ -226,6 +229,12 @@ func TestLevels(t *testing.T) {
 		if lv := level(); lv.Level != "look" {
 			t.Fatalf("leave raised the level: %+v", lv)
 		}
+		seen.Range(func(k, v any) bool { // a run's token is claimed once, by the executor DBOS gave the run
+			if strings.HasPrefix(k.(string), "claim:") && !v.(bool) {
+				t.Errorf("a second claim, or another executor's, got the run's token: %v", k)
+			}
+			return true
+		})
 		denied := 0
 		seen.Range(func(k, v any) bool {
 			if strings.HasPrefix(k.(string), "patch:") && v.(int) < 400 {

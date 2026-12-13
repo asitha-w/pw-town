@@ -71,7 +71,7 @@ func startStepRunner(t *testing.T, l *liveTown) stepRunner {
 	cfg, _ := town.Load(l.dir)
 	rtok, _ := town.ReadSecret(l.dir, town.TokenFile("runner"))
 	settings, _ := assets.FS.ReadFile("agent-settings.json")
-	env := &runner.Env{Dir: l.dir, Town: cfg, Runner: cfg.Runners[0], Core: client.New(l.url, rtok), Log: slog.New(slog.DiscardHandler)}
+	env := &runner.Env{Dir: l.dir, Town: cfg, Runner: cfg.Runners[0], Executor: "steps-test", Core: client.New(l.url, rtok), Log: slog.New(slog.DiscardHandler)}
 	steps := &runner.Steps{Env: env, Claude: []string{claude}, Pw: pwBinary(t), Scratch: sr.scratch, Settings: settings,
 		ExtraEnv: []string{"FAKE_COUNT=" + sr.count, "FAKE_OUT=" + sr.out, "FAKE_TOKENS=" + sr.tokens, "FAKE_PLAN=" + plan, "FAKECLAUDE=" + fake,
 			"FAKECLAUDE_FIXTURE=finding", `FAKE_RESULT={"finding": "pods are fine", "evidence": [{"node": "system/shop", "note": "no restarts"}], "confidence": 0.9}`,

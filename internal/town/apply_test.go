@@ -50,9 +50,9 @@ func TestCompose(t *testing.T) {
 		if strings.HasPrefix(name, "runner-") && !strings.Contains(vols, "tokens/runner") {
 			t.Errorf("%s lacks its token", name)
 		}
-		// the agents' ring: no connection's login, no session token, its workers' work folders
+		// the agents' ring: no connection's login, no session token, no .pw/state, its workers' work folders
 		if strings.HasPrefix(name, "runner-") && (strings.Contains(vols, "connection") || strings.Contains(vols, "session") ||
-			!strings.Contains(vols, "./work:/town-rw/work")) {
+			strings.Contains(vols, "./state:") || !strings.Contains(vols, "./work:/town-rw/work")) {
 			t.Errorf("%s mounts a login or lacks the work folders: %s", name, vols)
 		}
 		for _, v := range s.Volumes {

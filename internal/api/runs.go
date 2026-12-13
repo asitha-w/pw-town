@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5"
@@ -47,15 +48,49 @@ func (s *Server) isRun(id string) bool {
 	return err == nil && len(ws) == 1 && (ws[0].Name == flow.WfAgent || ws[0].Name == flow.WfScript)
 }
 
-// runClaim is POST /v1/runs/{id}/claim (runner): the run's token, while DBOS has it pending.
+// runClaim is POST /v1/runs/{id}/claim (runner): the run's token, while DBOS has it pending, to
+// the executor DBOS gave the run (the body names it), once per attempt (a run recovered after a
+// crash is a new attempt). The runner token is shared, so naming the executor proves little; once
+// is the lock: the executor claims as it starts the run, and anyone asking after it gets nothing.
+// claims lives in the core's memory: after the core restarts, a run's next claim is its first.
 func (s *Server) runClaim(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	p, ok := s.runPrincipal(r.Context(), s.runToken(id))
-	if !ok {
-		fail(w, http.StatusConflict, "no running run "+id)
-		return
+	var in struct {
+		Executor string `json:"executor"`
 	}
-	s.reply(w, r, http.StatusOK, map[string]string{"token": s.runToken(id), "kind": p.Kind})
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in)
+	ws, err := dbos.ListWorkflows(s.Core.F.Ctx, dbos.WithFilterWorkflowIDs(id), dbos.WithFilterStatus(dbos.WorkflowStatusPending),
+		dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+	p, ok := s.runPrincipal(r.Context(), s.runToken(id))
+	switch {
+	case !ok || err != nil || len(ws) != 1:
+		fail(w, http.StatusConflict, "no running run "+id)
+	case ws[0].ExecutorID != in.Executor:
+		fail(w, http.StatusConflict, "run "+id+" was not given to executor "+in.Executor+": claim only the runs you started")
+	case !s.claims.first(id, ws[0].Attempts):
+		fail(w, http.StatusConflict, "run "+id+" was claimed already in this attempt")
+	default:
+		s.reply(w, r, http.StatusOK, map[string]string{"token": s.runToken(id), "kind": p.Kind})
+	}
+}
+
+// claims is the attempt of each run whose token was claimed.
+type claims struct {
+	mu sync.Mutex
+	at map[string]int
+}
+
+// first records a claim of run in attempt and reports whether it is the first in that attempt.
+func (c *claims) first(run string, attempt int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if prev, ok := c.at[run]; ok && prev >= attempt {
+		return false
+	} else if c.at == nil {
+		c.at = map[string]int{}
+	}
+	c.at[run] = attempt
+	return true
 }
 
 // ended marks a Work's run done on its row and sends its outcome to its agent workflow, in one

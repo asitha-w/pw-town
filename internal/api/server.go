@@ -39,6 +39,7 @@ type Server struct {
 	hall    hall         // the change stream (stream.go)
 	snap    snap         // the Town Hall's cache (hall.go)
 	View    *view.View   // the read-only page; nil serves the API only
+	claims  claims       // the attempt of each run whose token was claimed (runs.go)
 }
 
 // route is one row of the route table: the callers that may call it and its handler.

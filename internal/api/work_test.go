@@ -67,7 +67,7 @@ func fakeAgents(t *testing.T, l *liveTown, scenes map[string]*scene) {
 		var claim struct {
 			Token string `json:"token"`
 		}
-		if _, err := rc.Do(ctx, "POST", "/v1/runs/"+in.Run+"/claim", nil, &claim); err != nil {
+		if _, err := rc.Do(ctx, "POST", "/v1/runs/"+in.Run+"/claim", map[string]string{"executor": dbos.GetExecutorID(ctx)}, &claim); err != nil {
 			return flow.StepOut{Outcome: "failed", Reason: "claim: " + err.Error()}, nil
 		}
 		tok := client.New(l.url, claim.Token)

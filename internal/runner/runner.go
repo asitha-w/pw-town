@@ -35,11 +35,22 @@ type Options struct {
 
 // Env is what a running runner shares with the work it registers.
 type Env struct {
-	Dir    string
-	Town   *town.Config
-	Runner town.Runner
-	Core   *client.Client
-	Log    *slog.Logger
+	Dir      string
+	Town     *town.Config
+	Runner   town.Runner
+	Executor string // this runner's DBOS executor id: the one its runs' claims name
+	Core     *client.Client
+	Log      *slog.Logger
+}
+
+// Claim is a run's token, from the core: the claim names this executor, which the core checks
+// against the one DBOS gave the run, once per attempt.
+func (e *Env) Claim(ctx context.Context, run string) (string, error) {
+	var claim struct {
+		Token string `json:"token"`
+	}
+	_, err := e.Core.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": e.Executor}, &claim)
+	return claim.Token, err
 }
 
 // Run checks, launches DBOS on the runner's queues but calls (watch scripts, agent steps), carries
@@ -60,7 +71,7 @@ func Run(ctx context.Context, o Options) error {
 	if o.Log == nil {
 		o.Log = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
-	env := &Env{Dir: o.Dir, Town: c, Runner: r, Core: client.New(o.CoreURL, o.Token), Log: o.Log}
+	env := &Env{Dir: o.Dir, Town: c, Runner: r, Executor: execID, Core: client.New(o.CoreURL, o.Token), Log: o.Log}
 	if queues := slices.DeleteFunc(slices.Clone(r.Serves), func(q string) bool { return q == flow.QueueCalls }); len(queues) > 0 {
 		f, err := flow.Launch(ctx, flow.Options{ExecutorID: execID, DatabaseURL: o.DatabaseURL,
 			Listen: queues, Town: c, Logger: o.Log, Register: func(d dbos.Context) {

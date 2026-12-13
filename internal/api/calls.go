@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"path"
+	"slices"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5"
 )
@@ -83,7 +85,8 @@ func (s *Server) stopSetting(ctx context.Context) *client.Stopped {
 
 // heartbeat is POST /v1/runners/heartbeat: the runner's defs row, named by its executor id. A beat that
 // declares nothing new (doc) changes live only: no new version, no change notice. A runner's
-// credential beats as its own runner of town.yaml, whatever its body says.
+// credential beats as its own runner of town.yaml, whatever its body says; the shared runner token
+// only as a local or docker runner of town.yaml and one of its executor ids.
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 	var hb client.Heartbeat
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&hb)
@@ -99,6 +102,12 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil || hb.ID == "" || hb.Name == "" {
 		fail(w, http.StatusBadRequest, "a heartbeat needs id and name")
+		return
+	} else if Who(r).Runner == "" && !slices.ContainsFunc(s.Town.Runners, func(tr town.Runner) bool {
+		return tr.Name == hb.Name && tr.Where != "remote" && slices.Contains(tr.ExecutorIDs, hb.ID)
+	}) {
+		// the shared runner token beats only for a local or docker runner of town.yaml, as one of its executors
+		fail(w, http.StatusForbidden, "runner "+hb.Name+" with executor "+hb.ID+" is not a local or docker runner of town.yaml")
 		return
 	}
 	_, err = s.Pool.Exec(r.Context(), `insert into town.defs (kind, name, version, doc, live, by)

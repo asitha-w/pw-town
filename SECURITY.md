@@ -58,9 +58,18 @@ A runner container on the same machine can reach the core, but not read the page
 ## Workers
 
 - A worker thinks in a container that holds no connection's login, no session token and none of
-  your files. The workers runner's container mounts its run's token, the Claude token, the work
-  folders (`.pw/work`), and also the shared runner token, the DBOS database password and `.pw/state`
-  (runner logs, call markers); moving those out is open ([`docs/design/rings.md`](docs/design/rings.md)).
+  your files. The workers runner's container mounts the Claude token, the work folders
+  (`.pw/work`), and also the shared runner token and the DBOS database password, which the agent's
+  uid cannot read.
+- **Open: the workers runner still holds a database role.** With the DBOS password (role
+  `pw_dbos`, the `dbos` schema) a process that took over the runner's uid could enqueue a
+  workflow the core never checked or recorded, such as a `command` hand-off, and with the shared
+  runner token claim the token of a run it was not given. The core narrows the second (a run's
+  token goes once per attempt to the executor DBOS gave the run; after a core restart, a run's
+  next claim is its first again) but cannot close it while the token is shared. The plan
+  ([`docs/design/rings.md`](docs/design/rings.md)): a credential per docker runner like a remote
+  runner's (`pwc_`), agent runs handed over the API as calls are, and no database role in the
+  container.
 - It reaches a system only through the broker (`pw x`): the core checks that its step holds the
   connection, that the first word is the connection's tool (no shell), that the tool's floor allows
   it (nothing that prints a login, sends it elsewhere or runs a program the worker wrote) and that

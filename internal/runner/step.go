@@ -111,10 +111,8 @@ func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 // the folder. It returns the failure reason to use when no result came, and the run's last result line.
 func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD float64, work string, flags func(dir string) []string) (string, runResult) {
 	core := s.Env.Core
-	var claim struct {
-		Token string `json:"token"`
-	}
-	if _, err := core.Do(ctx, "POST", "/v1/runs/"+wf+"/claim", nil, &claim); err != nil {
+	token, err := s.Env.Claim(ctx, wf)
+	if err != nil {
 		return "claim: " + err.Error(), runResult{}
 	}
 	root := s.Scratch
@@ -150,7 +148,7 @@ func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD flo
 	cmd.WaitDelay = 5 * time.Second
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + filepath.Dir(s.Pw) + ":/usr/local/bin:/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "TERM=dumb",
-		"DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "PW_CORE_URL=" + core.URL, "PW_TOKEN=" + claim.Token,
+		"DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "PW_CORE_URL=" + core.URL, "PW_TOKEN=" + token,
 		"CLAUDE_CODE_OAUTH_TOKEN=" + strings.TrimSpace(tok)}
 	if work != "" { // a clone the broker made belongs to another uid: git in the container may still use it
 		cmd.Dir, cmd.Env = work, append(cmd.Env, "PW_WORK="+work, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*")

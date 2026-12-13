@@ -35,10 +35,8 @@ func (w *Watches) script(ctx dbos.Context, in flow.WatchRunIn) (flow.WatchRunOut
 }
 
 func (w *Watches) exec(ctx context.Context, run string, in flow.WatchRunIn) flow.WatchRunOut {
-	var claim struct {
-		Token string `json:"token"`
-	}
-	if _, err := w.Env.Core.Do(ctx, "POST", "/v1/runs/"+run+"/claim", nil, &claim); err != nil {
+	token, err := w.Env.Claim(ctx, run)
+	if err != nil {
 		return flow.WatchRunOut{ExitCode: -1, Error: "claim the run's token: " + err.Error()}
 	}
 	if len(in.Connections) > 0 && !InContainer() {
@@ -69,7 +67,7 @@ func (w *Watches) exec(ctx context.Context, run string, in flow.WatchRunIn) flow
 	defer cancel()
 	c := exec.CommandContext(cctx, argv[0], argv[1:]...)
 	c.Dir = dir
-	c.Env = append(ShellEnv(w.Env.Dir, w.Env.Town.Held(w.Env.Runner.Name)), "PYTHONDONTWRITEBYTECODE=1", "PW_CORE_URL="+w.Env.Core.URL, "PW_TOKEN="+claim.Token,
+	c.Env = append(ShellEnv(w.Env.Dir, w.Env.Town.Held(w.Env.Runner.Name)), "PYTHONDONTWRITEBYTECODE=1", "PW_CORE_URL="+w.Env.Core.URL, "PW_TOKEN="+token,
 		"PW_WATCH_SINCE="+in.Since)
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
