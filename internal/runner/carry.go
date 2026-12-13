@@ -76,7 +76,8 @@ func (c *Carrier) run(ctx context.Context, h flow.Handoff) flow.CallOut {
 	} else if err := town.ConnectionFiles(c.Dir, h.Connection, town.Connection{Tool: h.Tool}); err != nil {
 		return flow.CallOut{State: "refused", Rule: "connection " + h.Connection + " cannot be used: " + err.Error() + ": pw connection login " + h.Connection}
 	}
-	folder, root, rule := os.TempDir(), "", ""
+	var at town.Place
+	var rule string
 	switch {
 	case h.Run != "" && c.Remote:
 		empty, err := os.MkdirTemp("", "pw-call-")
@@ -84,18 +85,18 @@ func (c *Carrier) run(ctx context.Context, h flow.Handoff) flow.CallOut {
 			return flow.CallOut{State: "refused", Rule: err.Error()}
 		}
 		defer os.RemoveAll(empty)
-		if folder, root, rule = town.Workspace(empty, "", h.Argv); rule != "" {
+		if at, rule = town.Workspace(empty, "", h.Argv); rule != "" {
 			return flow.CallOut{State: "refused", Rule: rule + " (this connection is held on another machine, which does not see your work folder)"}
 		}
 	case h.Run != "":
-		if folder, root, rule = town.Workspace(filepath.Join(c.Dir, town.WorkDir, h.Run), h.Folder, h.Argv); rule != "" {
+		if at, rule = town.Workspace(filepath.Join(c.Dir, town.WorkDir, h.Run), h.Folder, h.Argv); rule != "" {
 			return flow.CallOut{State: "refused", Rule: rule}
 		}
-		defer town.OpenUp(root)
+		defer town.OpenUp(at.Root)
 	}
 	cfg := &town.Config{Connections: map[string]town.Connection{h.Connection: {Tool: h.Tool, Context: h.Context}}}
 	call := client.Call{Connection: h.Connection, Tool: h.Argv[0], Argv: h.Argv[1:]}
-	Local(ctx, c.Dir, cfg, &call, folder, root, time.Duration(h.TimeoutS)*time.Second)
+	Local(ctx, c.Dir, cfg, &call, at, time.Duration(h.TimeoutS)*time.Second)
 	return flow.CallOut{State: "done", ExitCode: call.ExitCode, Stdout: call.Stdout, Stderr: call.Stderr}
 }
 

@@ -48,12 +48,21 @@ runner may serve which queue: [`rings.md`](rings.md).
       leading `@`) that names an existing file or folder must resolve inside the run's work
       folder; one that is not yet a file must not sit in an existing folder outside it (other
       than `/`), so a command writes nowhere else; one starting with `~` is refused;
-   4. a git repository the command runs in must have a real `.git` inside the work folder, no
-      `objects/info/alternates`, and only plain config keys (`core.*` format keys, `remote.*`,
-      `branch.*`, `user.*`), every remote `https://github.com/…`;
+   4. git and gh: the repository git would find, looking no higher than the work folder, must
+      have its `.git` as a folder inside the work folder, no `objects/info/alternates`, and only
+      plain config keys (`core.*` format keys, `remote.*`, `branch.*`, `user.*`), every remote
+      `https://github.com/…`; git with no such `.git` runs only `clone` and `ls-remote`. A folder
+      that is itself a bare repository (`HEAD`, `objects/`, `refs/`, `config`) is never used;
    5. runs the argv with that connection's login only (never the others'), the context appended
-      for kubectl and gcx, and git with `core.hooksPath=/dev/null`, `protocol.allow=never` but
-      https, no system or global config, `GIT_CEILING_DIRECTORIES` at the work folder; output is
+      for kubectl and gcx. git (and gh's git) runs so that no repository config can run a program,
+      even one the worker rewrites after step 4: `GIT_DIR` and `GIT_WORK_TREE` are the `.git`
+      step 4 checked, the one folder `safe.directory` names; `safe.bareRepository=explicit`; no
+      system or global config; `GIT_ALLOW_PROTOCOL=https` (which overrides any `protocol.*.allow`
+      and `remote.*.vcs`); command-scope values, which win over the repository's, for every key
+      that names a program (hooks path, fsmonitor, ssh command, askpass, pager, editor, alternate
+      refs command, push signing) and the credential helpers reset to gh's alone;
+      `GIT_CEILING_DIRECTORIES` at the work folder's parent. A session's call and the Doctor's run
+      in an empty folder of their own, never the shared temporary folder; output is
       capped (256 KiB of stdout, 16 KiB of stderr; the record keeps 64 KiB and 16 KiB); the
       timeout is 60 s by default and at most 10 minutes; then opens the work folder back to the agent
       (everything group and world writable, through `os.Root`, which never follows a link out).
@@ -190,8 +199,11 @@ script's environment.)
 - What the worker legitimately read can leave through the container's network (it has one: Claude
   needs it), and the container holds the Claude token in the agent's environment.
 - Brokered git and gh run on the host in a repository the worker wrote. Its config is held to an
-  allow-list of keys and hooks are off, but any other file of a repository that a future git
-  release reads a program from would pass: watch git upgrades.
+  allow-list of keys, and every fixed key that runs a program is overridden at command scope, but a
+  key with a name of the worker's choosing (`filter.<driver>.clean`, `diff.<driver>.textconv`)
+  written into the config after the check would run its program if the command reads it: brokered
+  `fetch`, `push` and `ls-remote` do not, gh's `git status` (in `pr create`) can. Any other file
+  of a repository that a future git release reads a program from would pass: watch git upgrades.
 - The overseer's own `pw x` goes through the broker but skips the workspace checks (no run folder).
 - Watch scripts and the Doctor still run on the host with the logins in their environment: they are
   text the overseer approved, and run no model.

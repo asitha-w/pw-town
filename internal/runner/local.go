@@ -17,11 +17,19 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// Local runs one checked command as a connection of the town on this machine, with no shell, in
-// folder (inside root, a worker's work folder that git does not look above), with that connection's
-// login only (ConnectionEnv) and its context added. git runs with hooks off, https only, no config
-// but the repository's (checked) and gh's credential helper. It fills the call's output and code.
-func Local(ctx context.Context, dir string, c *town.Config, call *client.Call, folder, root string, timeout time.Duration) {
+// Local runs one checked command as a connection of the town on this machine, with no shell, at
+// the place town.Workspace checked (none, a session's or the Doctor's call: an empty folder of its
+// own, never /tmp, where anyone could leave a repository for git), with that connection's login
+// only (ConnectionEnv) and its context added; git as gitEnv says. It fills the call's output and code.
+func Local(ctx context.Context, dir string, c *town.Config, call *client.Call, at town.Place, timeout time.Duration) {
+	if at.Dir == "" {
+		empty, err := os.MkdirTemp("", "pw-call-")
+		if err != nil {
+			empty = filepath.Join(os.DevNull, "no-folder") // the command cannot start, and says so
+		}
+		defer os.RemoveAll(empty)
+		at = town.Place{Dir: empty, Root: empty}
+	}
 	cn := c.Connections[call.Connection]
 	argv := append([]string{}, call.Argv...)
 	if cn.Context != "" && (cn.Tool == "kubectl" || cn.Tool == "gcx") {
@@ -32,11 +40,9 @@ func Local(ctx context.Context, dir string, c *town.Config, call *client.Call, f
 	cmd := exec.CommandContext(ctx, call.Tool, argv...)
 	cmd.Env = append(append(BaseEnv(), ConnectionEnv(dir, call.Connection, cn)...), "NO_COLOR=1")
 	if cn.Tool == "gh" {
-		cmd.Env = append(append(cmd.Env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CEILING_DIRECTORIES="+root), gitConfig(append(slices.Clone(ghCredential), [2]string{"core.hooksPath", os.DevNull},
-			[2]string{"core.fsmonitor", "false"}, [2]string{"protocol.allow", "never"}, [2]string{"protocol.https.allow", "always"},
-			[2]string{"safe.directory", "*"}, [2]string{"submodule.recurse", "false"}, [2]string{"core.askPass", ""}))...)
+		cmd.Env = append(cmd.Env, gitEnv(at)...)
 	}
-	cmd.Dir, cmd.WaitDelay = folder, 2*time.Second
+	cmd.Dir, cmd.WaitDelay = at.Dir, 2*time.Second
 	out, errOut := &Capped{Limit: 256 << 10}, &Capped{Limit: 16 << 10}
 	cmd.Stdout, cmd.Stderr = out, errOut
 	err := cmd.Run()
@@ -53,6 +59,30 @@ func Local(ctx context.Context, dir string, c *town.Config, call *client.Call, f
 		fmt.Fprintf(errOut, "\n[stopped after %s]", timeout)
 	}
 	call.ExitCode, call.Stdout, call.Stderr = &code, out.String(), errOut.String()
+}
+
+// gitEnv is how the broker runs git, and the git that gh runs, in a repository the worker wrote: no
+// repository config may run a program. No system or global config; command-scope config, read after
+// the repository's so each value wins, for every key that names a program, and the credential
+// helpers reset to gh's alone; GIT_ALLOW_PROTOCOL, which overrides protocol.*.allow and
+// remote.*.vcs: https only. Git looks no higher than the work folder (the ceiling is its parent: git
+// never searches the ceiling itself), uses a bare repository only where GIT_DIR names it, and
+// GIT_DIR is the .git town.Workspace checked, the one repository safe.directory trusts. The
+// allow-list of keys in town.Workspace is the first line; this one holds if the worker rewrites
+// the config after it.
+func gitEnv(at town.Place) []string {
+	env := []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CEILING_DIRECTORIES=" + filepath.Dir(at.Root),
+		"GIT_ALLOW_PROTOCOL=https", "GIT_PAGER=cat", "GIT_EDITOR=false", "GIT_SSH_COMMAND=false"}
+	kv := append([][2]string{{"safe.bareRepository", "explicit"}, {"credential.helper", ""}}, ghCredential...)
+	kv = append(kv, [][2]string{{"core.hooksPath", os.DevNull}, {"core.fsmonitor", "false"}, {"core.sshCommand", "false"},
+		{"core.askPass", ""}, {"core.pager", "cat"}, {"core.editor", "false"}, {"core.alternateRefsCommand", ""},
+		{"push.gpgSign", "false"}, {"protocol.allow", "never"}, {"protocol.https.allow", "always"},
+		{"submodule.recurse", "false"}, {"fetch.recurseSubmodules", "false"}, {"push.recurseSubmodules", "no"}}...)
+	if at.Git != "" {
+		env = append(env, "GIT_DIR="+at.Git, "GIT_WORK_TREE="+filepath.Dir(at.Git))
+		kv = append(kv, [2]string{"safe.directory", filepath.Dir(at.Git)}, [2]string{"safe.directory", at.Git})
+	}
+	return append(env, gitConfig(kv)...)
 }
 
 // ghCredential makes git take the gh connection's login from gh, for github.com only.

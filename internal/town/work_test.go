@@ -41,12 +41,12 @@ func TestWorkspace(t *testing.T) {
 		{"", "gh release download v1 -O new.tgz", ""},
 		{"", "kubectl get --raw /healthz", ""},
 	} {
-		_, _, got := Workspace(root, c.folder, strings.Fields(c.argv))
+		_, got := Workspace(root, c.folder, strings.Fields(c.argv))
 		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
 			t.Errorf("%q in %q: %q, want %q", c.argv, c.folder, got, c.want)
 		}
 	}
-	if _, _, got := Workspace(filepath.Join(root, "gone"), "", []string{"kubectl", "get", "pods"}); got == "" {
+	if _, got := Workspace(filepath.Join(root, "gone"), "", []string{"kubectl", "get", "pods"}); got == "" {
 		t.Error("a run with no work folder ran")
 	}
 }
@@ -87,17 +87,27 @@ func TestWorkspaceGit(t *testing.T) {
 		{repo("included", [2]string{"include.path", "/etc/gitconfig"}), "include.path"},
 		{repo("elsewhere", [2]string{"remote.origin.url", "ext::sh -c id"}), "github.com/ only"},
 	} {
-		if _, _, got := Workspace(root, c.folder, push); c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
+		if _, got := Workspace(root, c.folder, push); c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.folder, got, c.want)
 		}
 	}
+	if at, _ := Workspace(root, "plain", push); at.Git != filepath.Join(root, "plain", ".git") {
+		t.Errorf("the checked .git: %q", at.Git)
+	}
+	os.MkdirAll(filepath.Join(root, "none"), 0o755) // git finds no .git: only clone and ls-remote run
+	if _, got := Workspace(root, "none", push); !strings.Contains(got, "runs only in a repository you cloned") {
+		t.Errorf("git push with no repository: %q", got)
+	}
+	if _, got := Workspace(root, "none", []string{"git", "clone", "https://github.com/o/r"}); got != "" {
+		t.Errorf("git clone: %q", got)
+	}
 	os.MkdirAll(filepath.Join(root, "linked"), 0o755)
 	os.Symlink(filepath.Join(root, "plain", ".git"), filepath.Join(root, "linked", ".git"))
-	if _, _, got := Workspace(root, "linked", push); !strings.Contains(got, "must be a folder") {
+	if _, got := Workspace(root, "linked", push); !strings.Contains(got, "must be a folder") {
 		t.Errorf("a .git link: %q", got)
 	}
 	os.WriteFile(filepath.Join(root, "plain", ".git", "objects", "info", "alternates"), []byte("/elsewhere/objects\n"), 0o644)
-	if _, _, got := Workspace(root, "plain", push); !strings.Contains(got, "borrows") {
+	if _, got := Workspace(root, "plain", push); !strings.Contains(got, "borrows") {
 		t.Errorf("alternates: %q", got)
 	}
 }
