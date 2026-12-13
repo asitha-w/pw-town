@@ -54,6 +54,18 @@ func TestNamespaces(t *testing.T) {
 		{"kubectl diff --filename=deploy.yaml", false, false},
 		{"kubectl apply -f deploy.yaml -n shop", true, true},
 		{"kubectl exec web-0 -n shop -- ls -n other", true, true},
+		// a short option that takes no value in this verb never hides the next word
+		{"kubectl logs -n shop -p -nkube-system web-0", false, false},
+		{"kubectl logs -n shop -f -n kube-system web-0", false, false},
+		{"kubectl logs -n shop -pnkube-system web-0", false, false},
+		{"kubectl logs -n shop -fp --namespace=kube-system web-0", false, false},
+		{"kubectl logs -n shop -p --namespace kube-system web-0", false, false},
+		{"kubectl logs -n shop -p -n=kube-system web-0", false, false},
+		{"kubectl logs -n kube-system -n shop web-0", false, false},
+		{"kubectl get pods -l --namespace shop", false, false}, // -l takes "--namespace": no namespace named
+		{"kubectl logs -n shop -p -f web-0", false, true},
+		{"kubectl get pods -n shop -ojson", false, true},
+		{"kubectl get pods -n shop -l app=web,tier=n", false, true},
 	} {
 		rule := Namespaces(strings.Fields(c.cmd), held, c.change)
 		if (rule == "") != c.ok {

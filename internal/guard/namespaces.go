@@ -59,7 +59,7 @@ func Namespaces(argv, allowed []string, change bool) string {
 	if verb == "cordon" || verb == "uncordon" || verb == "drain" || change && slices.ContainsFunc(words, clusterKind) {
 		return "a change to a cluster-scoped object" + held
 	}
-	for _, n := range named {
+	for _, n := range append(named, mentions(argv)...) {
 		if !slices.Contains(allowed, n) {
 			return fmt.Sprintf("namespace %q%s", n, held)
 		}
@@ -73,6 +73,28 @@ func Namespaces(argv, allowed []string, change bool) string {
 		return "" // a read of cluster-scoped kinds only (nodes, namespaces, storage classes)
 	}
 	return "name the namespace: kubectl " + verb + " -n <namespace> …" + held
+}
+
+// mentions is every namespace the words name in any form, each word read on its own and never
+// skipped as an option's value (-p and -f take none in logs; reading too much only refuses). In a
+// group of short options only o, l, L and c, which take a value in every verb, end the reading.
+func mentions(argv []string) (ns []string) {
+	for i := 2; i < len(argv) && argv[i] != "--"; i++ {
+		a := argv[i]
+		v, ok := strings.CutPrefix(a, "--namespace")
+		if ok = ok && (v == "" || v[0] == '='); !ok && len(a) > 1 && a[0] == '-' && a[1] != '-' {
+			if j := strings.IndexAny(a[1:], "nolLc"); j >= 0 && a[1+j] == 'n' {
+				v, ok = a[2+j:], true
+			}
+		}
+		if ok && v == "" && i+1 < len(argv) {
+			v = argv[i+1]
+		}
+		if ok {
+			ns = append(ns, strings.TrimPrefix(v, "="))
+		}
+	}
+	return ns
 }
 
 // clusterKind reports whether a resource word (kind, kind/name, kind.group, kind1,kind2; plural or

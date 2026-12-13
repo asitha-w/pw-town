@@ -129,7 +129,9 @@ refused with the rule (`guard.Namespaces`, after the never list):
   `get ns`, `describe storageclass x`) or reads no object (`version`, `api-resources`,
   `api-versions`, `explain`, `auth`, `cluster-info` but not `cluster-info dump`);
 - a namespace not on the list, in every form of the option: `-n x`, `-nx`, `-n=x`, `--namespace x`,
-  `--namespace=x`, and each of several;
+  `--namespace=x`, inside a group of short options (`-pnx`), and each of several (kubectl takes the
+  last). Every word is read on its own for these, never skipped as another option's value: `-p`
+  and `-f` take a value in some verbs and none in `logs`;
 - `-A` (also inside a group of short options) and `--all-namespaces`, and `--raw`, which reads any
   path;
 - a change that names a cluster-scoped kind (`label node`, `create namespace`, `delete
