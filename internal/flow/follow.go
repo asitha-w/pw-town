@@ -6,6 +6,7 @@ package flow
 // gone, or the read its worker named showing what it should) and ends verified only on that.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -380,5 +381,5 @@ func (c *Core) cameBack(ctx context.Context, tx pgx.Tx, id string, in *WorkIn) (
 	_, err = tx.Exec(ctx, `insert into town.record (kind, name, work, run, labels) select $1, 'came-back', work, $3,
 		jsonb_strip_nulls(jsonb_build_object('playbook', labels->>'playbook', 'version', labels->>'version')) from town.record
 		where kind = $2 and work = $4`, RecordMiss, RecordWork, id, prev)
-	return short, err
+	return cmp.Or(short, prev), err // its readable id, or its id once that is pruned
 }

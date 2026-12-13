@@ -930,7 +930,7 @@ func (c *Core) Again(ctx context.Context, id, words string) (string, error) {
 		c.Pool.QueryRow(ctx, `select title from knowledge.nodes where id = $1`, node).Scan(&in.Title)
 	}
 	in.Title, in.Goal = cmp.Or(in.Title, in.Key), cmp.Or(in.Goal, in.Title, in.Key)
-	in.Quiet, in.Again = false, &Again{Of: short, Node: node, Words: runes.Cut(words, 2000, "")}
+	in.Quiet, in.Again = false, &Again{Of: cmp.Or(short, id), Node: node, Words: runes.Cut(words, 2000, "")}
 	again, started, err := c.StartWork(ctx, in)
 	if err == nil && !started {
 		return again, ErrBusy

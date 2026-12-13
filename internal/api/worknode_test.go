@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
@@ -69,6 +71,26 @@ func TestWorkNodeIsItsOwn(t *testing.T) {
 	if p, err := l.srv.WorkPage(ctx, short); err != nil || p.Node != node || p.Record == nil || p.Record.Node != node {
 		t.Fatalf("the Work's page shows node %q: %+v %v", p.Node, p.Record, err)
 	}
+
+	// its readable id pruned (upkeep, after limits.history_days): pw again still reads its node first
+	sqlExec(t, l.srv, `delete from town.enums where set = 'id' and value = '`+short+`'`)
+	again, err := l.srv.Core.Again(ctx, ref, "look at the edge too")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := dbos.ListWorkflows(l.srv.Core.F.Ctx, dbos.WithFilterWorkflowIDs(again))
+	var in flow.WorkIn
+	if err == nil && len(ws) == 1 {
+		b, _ := json.Marshal(ws[0].Input)
+		if s, ok := ws[0].Input.(string); ok {
+			b = []byte(s)
+		}
+		json.Unmarshal(b, &in)
+	}
+	if in.Again == nil || in.Again.Node != node || in.Again.Of != ref {
+		t.Fatalf("sent back with %+v, want node %s of %s", in.Again, node, ref)
+	}
+	awaitWork(t, l, again)
 }
 
 // Reading a node is not concerning it: a carried Work that the new Work's goal finds (it shares

@@ -135,7 +135,10 @@ A Work gets its node `work/<work-n>` in its first step, and code writes a log li
 its log holds that Work's started (or ended) line, keyed by the Work's id, which carries the town;
 when a node of the name is there and is not its own (carried from another town, made by hand or by
 a watch), the Work takes `work/<work-n>-2`, `-3`, ... and never writes into the one it found
-(`flow.WorkNode`):
+(`flow.WorkNode`). The line is found by its key alone, so `pw again` and a finding that comes back
+read an earlier Work's node also after upkeep pruned its readable id. A Work that ended before the
+ledger began (2026-12-13) has no such line: its node stays as it was, and `pw again` on it, or its
+finding coming back, starts without it; name it with `pw ask --nodes` to have it read.
 
 | Milestone | Line | Written in |
 |---|---|---|

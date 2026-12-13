@@ -76,14 +76,15 @@ type note struct {
 	end       bool
 }
 
-// WorkNode is the node of Work id (readable id short): the first of work/<short>, work/<short>-2,
-// ... whose log holds the Work's started or ended line, keyed by its id ("" when none), and free,
-// the first such name no node has. A node not this Work's (carried from another town,
-// made by hand or by a watch) is never taken: ids carry the town, short numbers never repeat in one.
+// WorkNode is the node of Work id: the one whose log holds the Work's started or ended line, keyed
+// by its id ("" when none; found by the key alone, so also once the readable id short is pruned),
+// and free, the first of work/<short>, work/<short>-2, ... no node has. A node not this Work's
+// (carried from another town, made by hand or by a watch) is never taken: ids carry the town and
+// never repeat in one. A Work that ended before its ledger began (2026-12-13) has no such line.
 func WorkNode(ctx context.Context, db know.DB, id, short string) (own, free string) {
 	db.QueryRow(ctx, `with c as (select i, 'work/' || $1 || case when i > 1 then '-' || i else '' end as n from generate_series(1, 99) i)
-		select coalesce((select n from c where exists (select from knowledge.entries e where e.node_id = n and e.key = any($2)) order by i limit 1), ''),
-		coalesce((select n from c where not exists (select from knowledge.nodes k where k.id = n) order by i limit 1), '')`,
+		select coalesce((select node_id from knowledge.entries where key = any($2) order by id limit 1), ''),
+		coalesce((select n from c where $1 <> '' and not exists (select from knowledge.nodes k where k.id = n) order by i limit 1), '')`,
 		short, []string{"work:" + id + ":started", "work:" + id + ":ended"}).Scan(&own, &free)
 	return own, free
 }
