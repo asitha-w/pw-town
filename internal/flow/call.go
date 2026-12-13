@@ -146,7 +146,7 @@ func (c *Core) call(ctx dbos.Context, in CallIn) (CallOut, error) {
 
 // checkCall is what the core decides before anything runs, in order: the kill switch, the
 // connection (one the caller holds), the command (guard.Command: its first word and git's shape),
-// the connection's never list, then read or change (docs/design/levels.md): a read is carried; a
+// the connection's never list, its namespaces, then read or change (docs/design/levels.md): a read is carried; a
 // change through a read-only connection never; the overseer's own; one the Work has leave for; one
 // its level reaches. It names the connection in every outcome it can.
 func (c *Core) checkCall(ctx context.Context, in CallIn) (CallOut, error) {
@@ -195,7 +195,11 @@ func (c *Core) checkCall(ctx context.Context, in CallIn) (CallOut, error) {
 	if _, never := cn.Terms(); guard.Never(in.Argv, never) != "" {
 		return refuse(name, "never: %s", guard.Never(in.Argv, never))
 	}
-	out := CallOut{Connection: name, State: "running", Change: !guard.Read(cn.Tool, in.Argv, cn.Reads), Needs: cn.Count()}
+	change := !guard.Read(cn.Tool, in.Argv, cn.Reads)
+	if rule := guard.Namespaces(in.Argv, cn.Namespaces, change); rule != "" {
+		return refuse(name, "%s", rule)
+	}
+	out := CallOut{Connection: name, State: "running", Change: change, Needs: cn.Count()}
 	switch {
 	case !out.Change:
 		out.Needs = ""

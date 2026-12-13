@@ -13,7 +13,7 @@ budget() {
 	internal/api) echo 7450 ;;
 	internal/doctor) echo 410 ;;
 	internal/flow) echo 4350 ;;
-	internal/guard) echo 500 ;;
+	internal/guard) echo 560 ;;
 	internal/know) echo 2250 ;;
 	internal/plan) echo 1050 ;;
 	internal/runes) echo 20 ;;

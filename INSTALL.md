@@ -100,6 +100,17 @@ propose. town.yaml needs nothing: `follow:` (`every` 10m, `tell_after` 24h, `cam
 defaults. Works already running keep their old path; a done wait nobody answers now ends them
 unanswered.
 
+A town made before a kube connection could be held to namespaces needs one column, with its
+Postgres up and before the new core starts:
+
+```sh
+sh scripts/move-namespaces.sh <town folder>           # what would change
+sh scripts/move-namespaces.sh <town folder> --apply
+```
+
+Every connection stays unheld until you name its namespaces: `pw config set
+connections.<name>.namespaces "[<namespace>]"`, then `pw config apply`.
+
 Workers no longer read your checkouts: a worker clones what it needs into its own work folder. If
 the town's `environment` points workers at folders on your machine, say instead which repositories
 to clone.

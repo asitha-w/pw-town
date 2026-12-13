@@ -32,7 +32,8 @@ to an agents queue, so to a container.
       gh connection. No path, no shell: the argv goes to `exec` as it is;
    4. the tool's floor (below), which no town.yaml can open;
    5. the connection's own never list, matched on the argv: the entry's program is the first word
-      and its other words follow in order, whatever flags come between.
+      and its other words follow in order, whatever flags come between;
+   6. a kubectl connection's namespaces, when town.yaml names them (below).
 4. Step `record`: one call record (kind `call`) with the argv, the reason and the agreement in
    force, label `state` `running`, or `refused` with the rule. A refused call ends here.
 5. The core enqueues the `command` workflow on queue `calls`; a local runner takes it. Its
@@ -95,6 +96,32 @@ smoke test). So a local runner does not start, and `pw up` stops, while a gh con
 cuts the Linux keyring (the macOS keychain has no such switch: the token check is what holds
 there).
 The request carries the argv, the reason, the folder and the timeout, nothing else.
+
+## Namespaces
+
+A kubectl connection may be held to namespaces: `namespaces: [shop, web]` in its town.yaml entry.
+It is part of the agreement on record (`town.connections.namespaces`): changing it revokes the row
+and makes a new one. When it is set, the broker refuses, and records as refused with the rule
+(`guard.Namespaces`, after the never list):
+
+- a command with no namespace option, unless it reads only cluster-scoped kinds (`get nodes`,
+  `get ns`, `describe storageclass x`) or reads no object (`version`, `api-resources`,
+  `api-versions`, `explain`, `auth`, `cluster-info` but not `cluster-info dump`);
+- a namespace not on the list, in every form of the option: `-n x`, `-nx`, `-n=x`, `--namespace x`,
+  `--namespace=x`, and each of several;
+- `-A` (also inside a group of short options) and `--all-namespaces`, and `--raw`, which reads any
+  path;
+- a change that names a cluster-scoped kind (`label node`, `create namespace`, `delete
+  clusterrole/x`) or is one (`cordon`, `uncordon`, `drain`), with or without the option;
+- `apply`, `create`, `replace`, `delete` or `diff` with `-f` and no namespace option (`-k` is
+  refused by the floor). The object's own namespace is inside the file, which the broker does not
+  read: this rests on kubectl's own check, which refuses a file whose namespace differs from the
+  one named. A cluster-scoped object in such a file is not stopped by it: kubectl applies it
+  whatever the option says.
+
+It is a word check, like the floor: it reads the argv, not the cluster, and a kind it does not
+list as cluster-scoped is taken as namespaced. RBAC on the connection's login is still the only
+hard limit: give the town a login whose roles are bound in those namespaces only.
 
 ## The workspace
 

@@ -292,11 +292,11 @@ func showConnection(out io.Writer, c client.Connection) {
 	if c.Health != nil {
 		health = healthWord(*c.Health) + " · " + c.Health.Detail
 	}
-	fmt.Fprintf(out, "%s · %s · %s · %s · %s\nhealth: %s\nagreed %s: %s\nnever: %s\nchanges: %s%s\nreads beside the tool's own: %s\ncommands: %d in 7 days, %d refused, the last %s\n",
+	fmt.Fprintf(out, "%s · %s · %s · %s · %s\nhealth: %s\nagreed %s: %s\nnever: %s\nchanges: %s%s\nreads beside the tool's own: %s\nnamespaces: %s\ncommands: %d in 7 days, %d refused, the last %s\n",
 		c.ID, c.State, c.Name, c.Tool, cmp.Or(c.Label, c.Target), health, day(c.AgreedAt), c.Agreement, cmp.Or(strings.Join(c.Never, "; "), "none"),
 		c.Changes, map[string]string{"none": " (read only: every change is refused)", "propose": " (a change needs a Work at propose or finish, or your leave)",
 			"finish": " (a change needs a Work at finish, or your leave)"}[c.Changes], cmp.Or(strings.Join(c.Reads, "; "), "none"),
-		c.Calls7d, c.Refused7d, when(c.LastCall))
+		cmp.Or(strings.Join(c.Namespaces, ", "), "any (no hold)"), c.Calls7d, c.Refused7d, when(c.LastCall))
 	if c.RevokedAt != nil {
 		fmt.Fprintf(out, "revoked %s\n", day(*c.RevokedAt))
 	}

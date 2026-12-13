@@ -52,22 +52,23 @@ type Heartbeat struct {
 // Connection is one row of GET /v1/connections: a connection of town.yaml with the id of its
 // agreement (connection-3), the commands recorded under it, and what the Doctor last saw of it.
 type Connection struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Tool      string     `json:"tool"`
-	Target    string     `json:"target,omitempty"`
-	Label     string     `json:"label,omitempty"`
-	Agreement string     `json:"agreement"` // what a worker using it is told it may do
-	Never     []string   `json:"never"`     // the commands the broker refuses
-	Changes   string     `json:"changes"`   // what a change through it counts as: none, propose, finish
-	Reads     []string   `json:"reads"`     // commands the overseer says only read, by their first words
-	State     string     `json:"state"`     // active | revoked
-	AgreedAt  time.Time  `json:"agreed_at"`
-	RevokedAt *time.Time `json:"revoked_at,omitempty"`
-	Calls7d   int        `json:"calls_7d"`   // commands recorded under it in the last 7 days
-	Refused7d int        `json:"refused_7d"` // of those, refused by the broker
-	LastCall  *time.Time `json:"last_call,omitempty"`
-	Health    *Health    `json:"health,omitempty"` // nil until the Doctor has checked it
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Tool       string     `json:"tool"`
+	Target     string     `json:"target,omitempty"`
+	Label      string     `json:"label,omitempty"`
+	Agreement  string     `json:"agreement"`  // what a worker using it is told it may do
+	Never      []string   `json:"never"`      // the commands the broker refuses
+	Changes    string     `json:"changes"`    // what a change through it counts as: none, propose, finish
+	Reads      []string   `json:"reads"`      // commands the overseer says only read, by their first words
+	Namespaces []string   `json:"namespaces"` // kubectl: the namespaces it is held to; empty: any
+	State      string     `json:"state"`      // active | revoked
+	AgreedAt   time.Time  `json:"agreed_at"`
+	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	Calls7d    int        `json:"calls_7d"`   // commands recorded under it in the last 7 days
+	Refused7d  int        `json:"refused_7d"` // of those, refused by the broker
+	LastCall   *time.Time `json:"last_call,omitempty"`
+	Health     *Health    `json:"health,omitempty"` // nil until the Doctor has checked it
 }
 
 // Health is one check of the Doctor as it last went (its newest check record).

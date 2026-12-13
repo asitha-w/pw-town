@@ -17,7 +17,9 @@ the overseer: what you open or write where others read it says that the town's a
   The first word is the connection's tool (`kubectl`, `az`, `gh`, `gcx`; `git` with a gh
   connection, for `clone`, `fetch`, `push` and `ls-remote` only). There is no shell: no pipes, no
   `&&`, no redirection; filter the output yourself. Put the verb right after the tool
-  (`kubectl get pods -n x`, not `kubectl -n x get pods`). The connection already points where it should:
+  (`kubectl get pods -n x`, not `kubectl -n x get pods`). A kubectl connection held to namespaces
+  (your prompt names them) needs `-n <one of them>` on every command but a read of nodes or
+  namespaces. The connection already points where it should:
   do not pass `--context`, `--kubeconfig` or a login, and never read or print a token. The broker
   refuses a connection your step does not hold, and a command a connection's never list names. Do
   not rephrase a refused command to get it through; say in your finding that it was refused.

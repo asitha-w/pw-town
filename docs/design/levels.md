@@ -80,8 +80,9 @@ Each connection says what a change made through it counts as: `changes: none | p
 in town.yaml, `none` by default. `none` is read only: a change is refused always, at every level,
 with or without leave. The operator may also name extra reads on a connection, `reads:`, each a
 command's first words (`kubectl exec -n db pg-0 -- psql -c`): a command that begins with exactly
-those words is a read. Both are part of the agreement on record (`town.connections`); changing them
-revokes the row and makes a new one.
+those words is a read. A kubectl connection may be held to namespaces, `namespaces:`
+(docs/design/door.md). All three are part of the agreement on record (`town.connections`);
+changing them revokes the row and makes a new one.
 
 ## Read or change, per tool
 

@@ -131,8 +131,9 @@ word, in their words.
   commands the broker refuses. `pw list connection` lists them; `pw show <connection id>` shows one.
   Its `changes` (none, the default: read only; propose; finish) is what a change through it
   counts as, the ceiling the overseer delegates: a Work changes something only when its
-  playbook's level reaches it, or with the overseer's leave. Never raise a connection's `changes`
-  or add `reads:` on your own: it widens what the town may do; ask, in those words.
+  playbook's level reaches it, or with the overseer's leave. A kubectl connection's `namespaces:`
+  holds it to those namespaces (the broker refuses the rest). Never raise a connection's `changes`,
+  add `reads:` or drop `namespaces:` on your own: it widens what the town may do; ask, in those words.
 - A wait that asks leave (`asks leave for one change`, replies `yes | no`) is a worker asking to run
   one exact command its Work's level does not reach. Show the overseer the command, the connection
   and why, and reply only on their word. Yes lets that one Work run that one command; it raises no

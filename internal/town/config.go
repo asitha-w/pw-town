@@ -104,6 +104,8 @@ type Connection struct {
 	// psql -c"), beside the tool's own (guard.Read).
 	Changes string   `yaml:"changes,omitempty"`
 	Reads   []string `yaml:"reads,omitempty"`
+	// Namespaces holds a kubectl connection to these namespaces (guard.Namespaces); empty: any.
+	Namespaces []string `yaml:"namespaces,omitempty"`
 	// Check is the read-only command (the tool first) the Doctor runs to see that the connection
 	// logs in and reaches its system; empty: the tool's own. Repair is a shell command the Doctor
 	// runs once when the check fails, such as the script that starts a port-forward.
@@ -419,10 +421,11 @@ func (p ConfigError) String() string {
 }
 
 var (
-	reName  = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
-	reClass = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-	reHHMM  = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
-	tools   = []string{"kubectl", "az", "gh", "gcx"}
+	reName   = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+	reClass  = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	reHHMM   = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+	dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`) // a namespace name
+	tools    = []string{"kubectl", "az", "gh", "gcx"}
 )
 
 // Errors is Validate without the warnings.
@@ -517,6 +520,9 @@ func (c *Config) Validate() []ConfigError {
 		}
 		if cn.Count() != ChangesNone && !slices.Contains(Levels[1:], cn.Count()) {
 			bad(p+".changes", "%q must be none, propose or finish", cn.Changes)
+		}
+		if len(cn.Namespaces) > 0 && (cn.Tool != "kubectl" || slices.ContainsFunc(cn.Namespaces, func(n string) bool { return !dnsLabel.MatchString(n) })) {
+			bad(p+".namespaces", "only a kubectl connection is held to namespaces, each a namespace name")
 		}
 		for _, r := range cn.Reads {
 			if w := strings.Fields(r); len(w) < 2 || w[0] != cn.Tool && !(cn.Tool == "gh" && w[0] == "git") {

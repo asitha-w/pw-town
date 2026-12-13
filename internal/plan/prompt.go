@@ -43,6 +43,9 @@ func WorkerPrompt(goal string, s Step, inputs map[string]any, known, work, level
 			if cn.Context != "" {
 				how += ", context " + cn.Context
 			}
+			if len(cn.Namespaces) > 0 {
+				how += ", held to the namespaces " + strings.Join(cn.Namespaces, ", ") + ": name one with -n on every command but reads of nodes and namespaces"
+			}
 			fmt.Fprintf(&b, "- %s (%s; a change through it counts as %s): %s\n", u, how, cn.Count(), text)
 		}
 		if level != "" {

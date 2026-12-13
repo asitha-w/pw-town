@@ -92,6 +92,7 @@ create table town.connections (
   never      jsonb not null default '[]', -- the commands the broker refuses
   changes    text not null default 'none' check (changes in ('none','propose','finish')), -- what a change through it counts as
   reads      jsonb not null default '[]', -- commands the overseer says only read, by their first words
+  namespaces jsonb not null default '[]', -- kubectl: the namespaces it is held to; empty: any
   state      text not null default 'active' check (state in ('active','revoked')),
   agreed_at  timestamptz not null default now(),
   revoked_at timestamptz);

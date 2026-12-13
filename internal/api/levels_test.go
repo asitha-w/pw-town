@@ -119,7 +119,8 @@ func TestLevels(t *testing.T) {
 	l := startLiveTown(t, func(c *town.Config) {
 		c.Connections = map[string]town.Connection{"kube": {Tool: "kubectl", Context: "kind-x", Changes: "finish", Never: []string{"kubectl delete"}},
 			"ro": {Tool: "kubectl", Context: "kind-x", Never: []string{"kubectl delete"}},
-			"pr": {Tool: "kubectl", Context: "kind-x", Changes: "propose", Never: []string{"kubectl delete"}}, "gh": {Tool: "gh"}}
+			"pr": {Tool: "kubectl", Context: "kind-x", Changes: "propose", Never: []string{"kubectl delete"}}, "gh": {Tool: "gh"},
+			"held": {Tool: "kubectl", Context: "kind-x", Changes: "finish", Namespaces: []string{"shop"}}}
 		flow.DoneTimeout = 5 * time.Second
 		c.HITL.QuestionTimeout = town.Duration(20 * time.Second)
 		c.Levels.FinishAfter = 2
@@ -301,6 +302,24 @@ func TestLevels(t *testing.T) {
 		}
 		if records(t, l, `kind = 'call' and name = 'session' and labels->>'level' = 'operator' and labels->>'change' = 'yes'`) != 1 {
 			t.Fatal("the session's change is not recorded at level operator")
+		}
+	})
+
+	t.Run("a connection held to namespaces: the broker refuses the rest, on the record", func(t *testing.T) {
+		var held []string
+		if err := pool.QueryRow(ctx, `select namespaces from town.connections where name = 'held' and state = 'active'`).Scan(&held); err != nil ||
+			!slices.Equal(held, []string{"shop"}) {
+			t.Fatalf("the agreement on record: %v %v", held, err)
+		}
+		for argv, rule := range map[string]string{"get pods": "name the namespace", "get pods --namespace=other": `namespace "other"`,
+			"get pods -A": "-A", "label node n1 x=y -n shop": "cluster-scoped", "get pods -n shop": "", "get nodes": ""} {
+			c := brokerAsk(t, l.session, client.Call{Connection: "held", Tool: "kubectl", Argv: strings.Fields(argv)})
+			if rule == "" && c.State != "done" || rule != "" && (c.State != "refused" || !strings.Contains(c.Rule, rule)) {
+				t.Errorf("%s: %+v", argv, c)
+			}
+		}
+		if records(t, l, `kind = 'call' and labels->>'connection' = 'held' and labels->>'refused' = 'yes' and body->>'rule' like '%held to the namespaces shop%'`) != 4 {
+			t.Error("the refused calls are not on the record with the rule")
 		}
 	})
 
