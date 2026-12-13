@@ -22,6 +22,23 @@ type Call struct {
 	Stderr     string   `json:"stderr,omitempty"`
 }
 
+// Level is the level a playbook's version has earned, and the evidence for it, as the town
+// computes it from its record (docs/design/levels.md); on a call record, the level the call was
+// judged at (operator for the overseer's own pw x).
+type Level struct {
+	Playbook   string     `json:"playbook,omitempty"`
+	Title      string     `json:"title,omitempty"`
+	Version    string     `json:"version,omitempty"`
+	Level      string     `json:"level"` // look | propose | finish | operator
+	Reviewed   bool       `json:"reviewed"`
+	ReviewedAt *time.Time `json:"reviewed_at,omitempty"` // when the overseer marked this version reviewed
+	Good       int        `json:"good"`                  // Works on the version that ended well since the last miss
+	Need       int        `json:"need"`                  // levels.finish_after
+	Misses     int        `json:"misses"`
+	LastMiss   *time.Time `json:"last_miss,omitempty"`
+	Why        string     `json:"why"` // the evidence in one line
+}
+
 // Heartbeat is the body of POST /v1/runners/heartbeat.
 type Heartbeat struct {
 	ID        string    `json:"id"`
@@ -42,6 +59,8 @@ type Connection struct {
 	Label     string     `json:"label,omitempty"`
 	Agreement string     `json:"agreement"` // what a worker using it is told it may do
 	Never     []string   `json:"never"`     // the commands the broker refuses
+	Changes   string     `json:"changes"`   // what a change through it counts as: none, propose, finish
+	Reads     []string   `json:"reads"`     // commands the overseer says only read, by their first words
 	State     string     `json:"state"`     // active | revoked
 	AgreedAt  time.Time  `json:"agreed_at"`
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`

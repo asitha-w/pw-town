@@ -32,7 +32,8 @@ func newShow() *cobra.Command {
 			"watch-3 job-1 the definition, its versions, state, schedule and last runs, and the item a proposal waits on\n" +
 			"role-2        the role as its file (save it, edit it, pw define it)\n" +
 			"item-4        the question, its options, the replies it takes and its Work\n" +
-			"connection-3  the agreement, the never list and the commands run under it\n" +
+			"connection-3  the agreement, the never list, what a change through it counts as and the commands run under it\n" +
+			"playbook/<slug> the level it has earned (look, propose, finish) and the evidence\n" +
 			"record-812    the record\n\n" +
 			"A watch's, job's or role's name works too where only one of them has it. DBOS keeps a finished Work's\n" +
 			"runs for limits.history_days; after that its record and knowledge node stay.",
@@ -76,6 +77,10 @@ func newShow() *cobra.Command {
 				var c client.Connection
 				c, err = pick(cmd, "/v1/connections", func(c client.Connection) bool { return c.ID == x.ID }, "no connection "+x.ID)
 				v, print = c, func(w io.Writer) { showConnection(w, c) }
+			case "playbook":
+				var l client.Level
+				l, err = pick(cmd, "/v1/levels", func(l client.Level) bool { return l.Playbook == x.Ref }, "no playbook "+x.Ref)
+				v, print = l, func(w io.Writer) { showLevel(w, l) }
 			case "record":
 				var r client.Record
 				v, print = &r, func(w io.Writer) { showRecord(w, r) }
@@ -281,12 +286,21 @@ func showConnection(out io.Writer, c client.Connection) {
 	if c.Health != nil {
 		health = healthWord(*c.Health) + " · " + c.Health.Detail
 	}
-	fmt.Fprintf(out, "%s · %s · %s · %s · %s\nhealth: %s\nagreed %s: %s\nnever: %s\ncommands: %d in 7 days, %d stopped by the never list, the last %s\n",
+	fmt.Fprintf(out, "%s · %s · %s · %s · %s\nhealth: %s\nagreed %s: %s\nnever: %s\nchanges: %s%s\nreads beside the tool's own: %s\ncommands: %d in 7 days, %d refused, the last %s\n",
 		c.ID, c.State, c.Name, c.Tool, cmp.Or(c.Label, c.Target), health, day(c.AgreedAt), c.Agreement, cmp.Or(strings.Join(c.Never, "; "), "none"),
+		c.Changes, map[string]string{"none": " (read only: every change is refused)", "propose": " (a change needs a Work at propose or finish, or your leave)",
+			"finish": " (a change needs a Work at finish, or your leave)"}[c.Changes], cmp.Or(strings.Join(c.Reads, "; "), "none"),
 		c.Calls7d, c.Refused7d, when(c.LastCall))
 	if c.RevokedAt != nil {
 		fmt.Fprintf(out, "revoked %s\n", day(*c.RevokedAt))
 	}
+}
+
+// showLevel is a playbook's level and the evidence for it.
+func showLevel(out io.Writer, l client.Level) {
+	fmt.Fprintf(out, "%s · %s\nlevel: %s · version %s\nwhy: %s\nreviewed: %s · good runs since the last miss: %d of %d for finish · misses: %d, the last %s\n",
+		l.Playbook, l.Title, l.Level, l.Version, l.Why, map[bool]string{true: "yes, " + when(l.ReviewedAt), false: "no"}[l.Reviewed], l.Good, l.Need,
+		l.Misses, when(l.LastMiss))
 }
 
 func showRecord(out io.Writer, r client.Record) {

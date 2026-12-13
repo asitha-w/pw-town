@@ -174,9 +174,10 @@ func TestWorkLife(t *testing.T) {
 	if err := pool.QueryRow(ctx, `select id, town.id_of('work', id) from town.work where key = 'disk/node-1'`).Scan(&id, &short); err != nil {
 		t.Fatalf("no Work for the finding: %v", err)
 	}
-	first := awaitWait(t, l, id, "disk 95% full")
-	if !strings.HasPrefix(first.Item, "item-") || !slices.Equal(first.Options, []string{"investigate", "done"}) {
-		t.Fatalf("first wait %+v", first)
+	// It starts at once, at look (no playbook): the Mayor plans, a worker runs, the Mayor asks.
+	ask := awaitWait(t, l, id, "grow the disk")
+	if !strings.HasPrefix(ask.Item, "item-") {
+		t.Fatalf("first wait %+v", ask)
 	}
 	tick(t, l, flow.WatchTickIn{Name: "disk", Kind: "tick"})
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
@@ -192,17 +193,8 @@ func TestWorkLife(t *testing.T) {
 	var works int
 	pool.QueryRow(ctx, `select count(*) from town.work`).Scan(&works)
 	ws, _ := dbos.ListWorkflows(l.srv.Core.F.Ctx, dbos.WithFilterName(flow.WfWork), dbos.WithFilterLoadInput(false))
-	if works != 1 || len(ws) != 1 || awaitWait(t, l, id, "disk 95% full").Item != first.Item {
+	if works != 1 || len(ws) != 1 || awaitWait(t, l, id, "grow the disk").Item != ask.Item {
 		t.Fatalf("after the second tick: %d rows, %d Work workflows, waits %+v", works, len(ws), waits(t, l))
-	}
-
-	// The overseer picks it up: the Mayor plans, a worker runs, the Mayor asks.
-	if err := reply(l, first.Item, "investigate"); err != nil {
-		t.Fatal(err)
-	}
-	ask := awaitWait(t, l, id, "grow the disk")
-	if err := reply(l, first.Item, "investigate"); status(t, err) != http.StatusConflict {
-		t.Fatalf("a late reply to an answered wait: %v", err)
 	}
 	// the wait is in DBOS alone: a cache rebuilt from nothing has it again, and the check reports
 	// the difference

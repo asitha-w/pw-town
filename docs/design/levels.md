@@ -38,7 +38,18 @@ playbook (`pw result --playbook`) can no longer name `reviewed`: it is refused a
 
 So a miss at finish leaves propose until `finish_after` more good outcomes; a miss at propose
 leaves look until one good outcome. A good outcome is a Work on the version that ended
-`answered` and was never sent back. A miss today is `pw again` on a Work of the version (a live
+`answered`, was never sent back, and either
+
+- carried a change through the door: a call record of the Work with `change: yes` that ran and
+  exited 0 (under the level or under leave), or
+- asked the overseer to act and was closed by their `done`.
+
+A Work whose answer waited on the overseer and got no reply (its record says `closed:
+unanswered`) counts neither way, even if it carried a change: nobody looked at the result. A Work
+that changed nothing and asked nothing counts nothing either. The reason is that finish lets the
+town change things directly, and only a change that happened and was not sent back, or one a
+person said was done, is evidence that the playbook's changes are safe to make; a run of "nothing to
+do" says nothing about that. A miss today is `pw again` on a Work of the version (a live
 one waiting on done, or a finished one): its control record names the Work, the playbook and the
 version. Later steps add "the finding came back" and "the pull request was closed unmerged" as
 misses; they need only write the same record.
@@ -62,7 +73,7 @@ Beside the floor, in code (`internal/guard/reads.go`). Anything not known to be 
 | gh | `status`; `search …`; `<group> view\|list\|diff\|checks\|status`; `gh api` with no method other than GET (`-X`, `--method`, in every form), no field (`-f -F --field --raw-field --input`) and no method-override header |
 | git | `clone fetch ls-remote` |
 | az | a command whose last command word is `list show query version`; `az rest` with no method other than GET and no `--body` |
-| gcx | `commands`, `help-tree`, and a command whose last command word is `list get query search show labels values` |
+| gcx | `commands`, `help-tree`; a command whose second word is `list get query search show labels values` (`gcx metrics query`), or whose third is and whose second is not a change verb (`gcx alert rules list`, not `gcx dashboards delete get`) |
 
 ## The door, in order
 
@@ -80,7 +91,9 @@ the first word and the floor; the never list; then **read or change**:
 
 The call record gets `labels.level` (look, propose, finish, operator), `labels.change` (yes, no),
 `labels.leave` (the item that gave it) and in its body the evidence (`level`): playbook, version,
-reviewed at, good, need, last miss. The record alone says why the town acted.
+reviewed at, good, need, last miss. The record alone says why the town acted. Every question a Work asks is a unit
+`ask` record with `labels.ask` (finding, limit, question, more, done, spend, plan, runner, leave), so
+what silence did is countable per kind.
 
 ## Asking replaces the switch
 
@@ -88,7 +101,8 @@ reviewed at, good, need, last miss. The record alone says why the town acted.
   rounds are bounded by `limits.max_rounds` and `limits.work_usd`, which ask when used up.
 - The "investigate or done?" gate is gone: a watch's finding starts its Work at once, the Mayor
   planning (with the playbook, at its level; with none, at look) or its responder step running. A
-  finding the watch marked `respond: false` is as before: the operator is told and asked.
+  finding the watch marked `respond: false` is as before: the operator is told and asked. A
+  flood made only of such findings is quiet too, so it asks the same way instead of starting.
 - A worker refused a change asks for leave: `pw question --leave <call> "<why>" --notes …`. The
   step parks and the Work, without a Mayor turn, asks the operator (`flow.WaitForPerson`, options
   yes and no): the command, the connection, what it counts as, the level and why, the worker's
@@ -107,6 +121,13 @@ reviewed at, good, need, last miss. The record alone says why the town acted.
 did, with the autonomy it recorded at start (the field stays in the recorded settings only for
 that). Its row has no playbook, so its calls are at look: its changes go to the operator.
 
+The rest adds no step to a recorded sequence: the level on a Work's start, the leave on a parked
+step, the item on a reply, the level fields on a call, the closing on a Work's output and the match
+score are new fields of recorded outputs, empty in old ones. The two steps of a leave question
+(`leave:<call>`, `leave-given:<call>`) run only after a park that asked leave, which no old Work
+recorded. The done wait records whether it timed out already, so an old Work waiting on done ends
+with the right `closed` label.
+
 ## What this does not stop
 
 - The read/change split is a word list, like the floor: a tool's new verb, or a read verb a plugin
@@ -115,8 +136,16 @@ that). Its row has no playbook, so its calls are at look: its changes go to the 
 - The login is still the only hard limit. A level never adds reach a login lacks; a login that can
   do more than `changes` says is held back by this list only.
 - Earned is only as good as the operator's judgement: one who marks every playbook reviewed and
-  never sends a Work back gives the town finish on a record that means nothing. A Work that ends
-  `answered` is counted good although no one checked the result (following through, step 3).
+  never sends a Work back gives the town finish on a record that means nothing. A Work that carried
+  a change and ended `answered` with nothing asked is counted good although no one checked the
+  result (following through, step 3).
+- Which playbook a Work runs on is a text match of its goal against the playbooks (Town knowledge's
+  search, `internal/flow/playbooks.go`), so a goal worded like another job lands on that job's
+  playbook and inherits its level. What bounds it: the match is made once, by code, when the Work
+  starts, from the finding's summary or the overseer's question; the agent never picks it and
+  cannot change it mid-run, and the Mayor is told to leave a playbook that does not fit. The score
+  is on the Work's record (`labels.match`, the fused rank of the search) so a weak match is
+  visible; nothing yet refuses one.
 - The hash binds the count to the text, not to what the text does: a playbook whose steps say
   "use the playbook's judgement" keeps its record as the systems it touches change.
 - Leave covers an exact argv for the rest of the Work, as many times as it is asked.

@@ -195,7 +195,7 @@ func (c *Core) Reply(item, text string) (client.Wait, error) {
 	if len(w.Options) > 0 {
 		text = strings.ToLower(text)
 	}
-	if err := dbos.Send(c.F.Ctx, w.Work, Reply{From: FromOverseer, Text: text}, w.Message, dbos.WithIdempotencyKey(w.Item)); err != nil {
+	if err := dbos.Send(c.F.Ctx, w.Work, Reply{From: FromOverseer, Text: text, Item: w.Item}, w.Message, dbos.WithIdempotencyKey(w.Item)); err != nil {
 		c.Waits.add(w)
 		return w, err
 	}

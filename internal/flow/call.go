@@ -16,8 +16,10 @@ import (
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 
+	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/guard"
 	"github.com/asitha-w/pw-town/internal/runes"
+	"github.com/asitha-w/pw-town/internal/town"
 )
 
 // CallIn is a brokered command as the core received it. Who asked comes from the caller's token,
@@ -48,14 +50,20 @@ type CommandIn struct {
 }
 
 // CallOut is how a call went. State: running (in the record until it ends), done, refused (Rule
-// says why) or lost (no runner finished it).
+// says why) or lost (no runner finished it). A change (not a read) says what it counts as on its
+// connection (Needs), the level it was judged at with the evidence, and the overseer's leave that
+// carried it, if one did.
 type CallOut struct {
-	Connection string `json:"connection,omitempty"`
-	State      string `json:"state"`
-	Rule       string `json:"rule,omitempty"`
-	ExitCode   *int   `json:"exit_code,omitempty"`
-	Stdout     string `json:"stdout,omitempty"`
-	Stderr     string `json:"stderr,omitempty"`
+	Connection string        `json:"connection,omitempty"`
+	State      string        `json:"state"`
+	Rule       string        `json:"rule,omitempty"`
+	Change     bool          `json:"change,omitempty"`
+	Needs      string        `json:"needs,omitempty"`
+	Level      *client.Level `json:"level,omitempty"`
+	Leave      string        `json:"leave,omitempty"`
+	ExitCode   *int          `json:"exit_code,omitempty"`
+	Stdout     string        `json:"stdout,omitempty"`
+	Stderr     string        `json:"stderr,omitempty"`
 }
 
 // CallQueued is how long a call may wait in the calls queue for a local runner before it is lost.
@@ -137,8 +145,10 @@ func (c *Core) call(ctx dbos.Context, in CallIn) (CallOut, error) {
 }
 
 // checkCall is what the core decides before anything runs, in order: the kill switch, the
-// connection (one the caller holds), the command (guard.Command: its first word and git's shape) and
-// the connection's never list. It names the connection in every outcome it can.
+// connection (one the caller holds), the command (guard.Command: its first word and git's shape),
+// the connection's never list, then read or change (docs/design/levels.md): a read is carried; a
+// change through a read-only connection never; the overseer's own; one the Work has leave for; one
+// its level reaches. It names the connection in every outcome it can.
 func (c *Core) checkCall(ctx context.Context, in CallIn) (CallOut, error) {
 	refuse := func(cn, f string, a ...any) (CallOut, error) {
 		return CallOut{Connection: cn, State: "refused", Rule: fmt.Sprintf(f, a...)}, nil
@@ -185,7 +195,26 @@ func (c *Core) checkCall(ctx context.Context, in CallIn) (CallOut, error) {
 	if _, never := cn.Terms(); guard.Never(in.Argv, never) != "" {
 		return refuse(name, "never: %s", guard.Never(in.Argv, never))
 	}
-	return CallOut{Connection: name, State: "running"}, nil
+	out := CallOut{Connection: name, State: "running", Change: !guard.Read(cn.Tool, in.Argv, cn.Reads), Needs: cn.Count()}
+	switch {
+	case !out.Change:
+		out.Needs = ""
+		return out, nil
+	case out.Needs == town.ChangesNone:
+		out.State, out.Rule = "refused", "this is a change, and "+name+" is read only (changes: none): no level and no leave changes anything through it"
+		return out, nil
+	case in.By == "session":
+		out.Level = &client.Level{Level: "operator", Why: "the overseer's own pw x"}
+		return out, nil
+	}
+	lv, leave, err := c.workLevel(ctx, in.Work, name, in.Argv)
+	out.Level, out.Leave = &lv, leave
+	if err != nil || leave != "" || Rank(lv.Level) >= Rank(out.Needs) {
+		return out, err
+	}
+	out.State, out.Rule = "refused", fmt.Sprintf("a change through %s counts as %s; this Work is at %s (%s). Put it to the overseer: "+
+		"pw question --leave %s \"<what it changes and why>\" --notes \"<what you established>\"", name, out.Needs, lv.Level, lv.Why, in.ID)
+	return out, nil
 }
 
 // recordCall writes the call's record once (a replay writes nothing more): who asked, the
@@ -195,15 +224,32 @@ func (c *Core) recordCall(ctx context.Context, in CallIn, out CallOut) error {
 	if !slices.Contains([]string{"kubectl", "az", "gh", "git", "gcx"}, tool) {
 		tool = "other"
 	}
-	body, _ := json.Marshal(map[string]any{"tool": in.Argv[0], "argv": in.Argv[1:], "reason": in.Reason, "folder": in.Folder, "rule": out.Rule})
+	body, _ := json.Marshal(map[string]any{"tool": in.Argv[0], "argv": in.Argv[1:], "reason": in.Reason, "folder": in.Folder, "rule": out.Rule,
+		"level": out.Level})
+	level := ""
+	if out.Level != nil {
+		level = out.Level.Level
+	}
 	_, err := c.Pool.Exec(ctx, `insert into town.record (kind, name, run, work, labels, body)
 		select $1, $2, $3, nullif($4, ''), jsonb_strip_nulls(jsonb_build_object('call', $5::text, 'connection', nullif($6, ''),
 			'agreement', (select id from town.connections c where c.name = $6 and c.state = 'active'), 'tool', $7::text,
-			'refused', $8::text, 'state', $9::text)), $10
+			'refused', $8::text, 'state', $9::text, 'change', $11::text, 'needs', nullif($12, ''), 'level', nullif($13, ''),
+			'leave', nullif($14, ''))), $10
 		where not exists (select 1 from town.record where kind = $1 and labels->>'call' = $5)`,
 		RecordCall, in.By, in.Run, in.Work, in.ID, out.Connection, tool, map[bool]string{true: "yes", false: "no"}[out.State == "refused"],
-		out.State, body)
+		out.State, body, changeLabel(out), out.Needs, level, out.Leave)
 	return err
+}
+
+// changeLabel is yes for a change, no for a read, "" for a call refused before it was told apart.
+func changeLabel(out CallOut) string {
+	switch {
+	case out.Change:
+		return "yes"
+	case out.State == "refused":
+		return ""
+	}
+	return "no"
 }
 
 // completeCall writes how the call went into its record.

@@ -21,6 +21,18 @@ the overseer: what you open or write where others read it says that the town's a
   do not pass `--context`, `--kubeconfig` or a login, and never read or print a token. The broker
   refuses a connection your step does not hold, and a command a connection's never list names. Do
   not rephrase a refused command to get it through; say in your finding that it was refused.
+- Reads are always carried. A change (anything the broker does not know to be a read) is carried
+  only when this Work's level reaches what a change through that connection counts as: your prompt
+  says both. Look reaches no change, propose reaches a connection whose changes count as propose
+  (a branch, a pull request, a comment), finish both. A connection whose changes are none is read
+  only: nothing changes anything through it. When the broker refuses a change for the level, its
+  rule names the call; if the change is what your step needs, ask the overseer for leave:
+
+      pw question --leave <call> "<what it changes, and why the step needs it>" --notes "<what you established>"
+
+  Your run ends there. The overseer answers yes or no; no reply is no. The step continues: with
+  yes, run exactly the same command again (no other option, no other word: another command needs
+  leave of its own); with no, change nothing and say in your finding what you would have changed.
 - A command still running after 25 s exits 5 with `still running: pw x --wait <call>`: run that to
   wait for it again.
 - Your current folder is your work folder (`$PW_WORK`), shared with the broker and removed when your

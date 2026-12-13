@@ -157,7 +157,15 @@ func Update(ctx context.Context, pool DB, writer, ref string, p client.KnowPatch
 				names = append(names, name)
 			}
 		}
+		before := *cur
+		before.Fields = maps.Clone(cur.Fields)
 		if err := change(t, writer, cur.Fields, p.Fields, names); err != nil {
+			return err
+		}
+		after := *cur
+		after.Title, after.State = deref(p.Title, cur.Title), deref(p.State, cur.State)
+		_, sets := p.Fields["reviewed"]
+		if err := reviewRule(ctx, tx, &before, &after, sets); err != nil {
 			return err
 		}
 		n, err = scanNode(tx.QueryRow(ctx, `UPDATE knowledge.nodes SET title = coalesce($2, title), state = coalesce($3, state),
@@ -166,6 +174,13 @@ func Update(ctx context.Context, pool DB, writer, ref string, p client.KnowPatch
 		return err
 	})
 	return n, err
+}
+
+func deref(p *string, or string) string {
+	if p != nil {
+		return *p
+	}
+	return or
 }
 
 // change checks writer may write names, applies the value rules, merges ch into fields and

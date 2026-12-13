@@ -4,7 +4,6 @@ name: home
 ports:
   core: 7480
   postgres: 7432
-autonomy: extension
 runners:
   - name: workers
     where: docker
@@ -26,6 +25,7 @@ runners:
 connections:
   gh:
     tool: gh
+    changes: propose
   kube-prod-ro:
     tool: kubectl
     context: prod-cluster
@@ -51,3 +51,5 @@ hitl:
   max_questions_per_step: 2
 findings:
   flood: 10
+levels:
+  finish_after: 3

@@ -23,12 +23,16 @@ type Config struct {
 	ID          string                `yaml:"id"`
 	Name        string                `yaml:"name"`
 	Ports       Ports                 `yaml:"ports"`
-	Autonomy    string                `yaml:"autonomy"`
 	Runners     []Runner              `yaml:"runners"`
 	Connections map[string]Connection `yaml:"connections"`
 	Agents      map[string]Agent      `yaml:"agents"`
 	Limits      Limits                `yaml:"limits"`
 	HITL        HITL                  `yaml:"hitl"`
+	// Levels: a playbook reaches finish after FinishAfter Works on its version ended well since its
+	// last miss (docs/design/levels.md)
+	Levels struct {
+		FinishAfter int `yaml:"finish_after"`
+	} `yaml:"levels"`
 	// Findings: a watch run printing more new findings than Flood starts one flood Work for them all
 	Findings struct {
 		Flood int `yaml:"flood"`
@@ -84,6 +88,13 @@ type Connection struct {
 	// Empty: the tool's defaults (Terms).
 	Agreement string   `yaml:"agreement,omitempty"`
 	Never     []string `yaml:"never,omitempty"`
+	// Changes is what a change made through it counts as: none (read only: every change is
+	// refused), propose (a person reviews it before it takes effect) or finish (it takes effect
+	// directly). A Work's playbook must have earned that level, or the operator give leave. Reads
+	// are commands the operator says only read, by their first words ("kubectl exec -n db pg-0 --
+	// psql -c"), beside the tool's own (guard.Read).
+	Changes string   `yaml:"changes,omitempty"`
+	Reads   []string `yaml:"reads,omitempty"`
 	// Check is the read-only command (the tool first) the Doctor runs to see that the connection
 	// logs in and reaches its system; empty: the tool's own. Repair is a shell command the Doctor
 	// runs once when the check fails, such as the script that starts a port-forward.
@@ -110,14 +121,32 @@ var terms = map[string]struct {
 		[]string{"gcx api", "gcx login", "gcx config", "gcx resources push", "gcx resources delete"}},
 }
 
-// Terms is the connection's agreement and never list, with the tool's defaults.
+// The levels, lowest first (docs/design/levels.md), and Changes's value for a read-only
+// connection.
+var (
+	Levels      = []string{"look", "propose", "finish"}
+	ChangesNone = "none"
+)
+
+// Terms is the connection's agreement and never list, with the tool's defaults. A read-only
+// connection's default agreement says so, whatever the tool's would allow.
 func (cn Connection) Terms() (string, []string) {
 	t := terms[cn.Tool]
 	if len(cn.Never) > 0 {
 		t.never = cn.Never
 	}
+	if cn.Agreement == "" && cn.Count() == ChangesNone {
+		t.text = cmp(readOnly[cn.Tool], t.text)
+	}
 	return cmp(cn.Agreement, t.text), t.never
 }
+
+// readOnly is a tool's default agreement on a connection whose changes are none, where the
+// tool's own allows changes.
+var readOnly = map[string]string{"gh": "Read only: issues, pull requests, runs and code. Change nothing: no branch, no pull request, no comment."}
+
+// Count is what a change through the connection counts as: changes, none when unset.
+func (cn Connection) Count() string { return cmp(cn.Changes, ChangesNone) }
 
 // Agent is an agent profile: the model one kind of agent runs on and what one run may spend.
 type Agent struct {
@@ -213,7 +242,7 @@ var BuiltinAgents = []string{"mayor", "worker"}
 // Defaults is the config of a new town before init sets id and name.
 func Defaults() Config {
 	c := Config{
-		Version: 1, Autonomy: "extension",
+		Version:     1,
 		Ports:       Ports{Core: 7480, Postgres: 7432},
 		Connections: map[string]Connection{},
 		Agents: map[string]Agent{
@@ -225,6 +254,7 @@ func Defaults() Config {
 			MaxQuestionsPerStep: 2},
 	}
 	c.Findings.Flood = 10
+	c.Levels.FinishAfter = 3
 	return c
 }
 
@@ -420,9 +450,6 @@ func (c *Config) Validate() []ConfigError {
 	if len(c.Watermark) > 80 || strings.ContainsAny(c.Watermark, "\n`") {
 		bad("watermark", "is one line of at most 80 characters, without backticks")
 	}
-	if c.Autonomy != "extension" && c.Autonomy != "autonomous" {
-		bad("autonomy", "%q must be extension or autonomous", c.Autonomy)
-	}
 	names, execs := map[string]bool{}, map[string]bool{}
 	for i, r := range c.Runners {
 		p := fmt.Sprintf("runners[%d]", i)
@@ -478,6 +505,14 @@ func (c *Config) Validate() []ConfigError {
 		if cn.Context != "" && cn.Tool != "kubectl" && cn.Tool != "gcx" {
 			bad(p+".context", "only kubectl and gcx connections have a context")
 		}
+		if cn.Count() != ChangesNone && !slices.Contains(Levels[1:], cn.Count()) {
+			bad(p+".changes", "%q must be none, propose or finish", cn.Changes)
+		}
+		for _, r := range cn.Reads {
+			if w := strings.Fields(r); len(w) < 2 || w[0] != cn.Tool && !(cn.Tool == "gh" && w[0] == "git") {
+				bad(p+".reads", "%q must be a %s command: the tool and at least its verb", r, cn.Tool)
+			}
+		}
 	}
 	for _, name := range BuiltinAgents {
 		if _, ok := c.Agents[name]; !ok {
@@ -503,6 +538,9 @@ func (c *Config) Validate() []ConfigError {
 	}
 	if c.Findings.Flood < 1 {
 		bad("findings.flood", "must be at least 1")
+	}
+	if c.Levels.FinishAfter < 1 {
+		bad("levels.finish_after", "must be at least 1")
 	}
 	return ps
 }

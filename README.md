@@ -26,9 +26,14 @@ Cheap when it's quiet, careful when it's not.
 4. **The second time is cheaper.** Answers go into a knowledge graph that every agent searches first.
    The Mayor writes playbooks from real work; you mark them reviewed
    (`pw know set playbook/<slug> reviewed=true`).
-5. **The Doctor.** Checks every login, says plainly when one can write, and repairs what it can,
+5. **Levels are earned.** A playbook's level (look, propose, finish) is computed from the record:
+   reviewed by you is propose; a few Works on that version that ended well with no `pw again` since
+   is finish. Each connection says what a change through it counts as (`changes`, read only by
+   default), and the broker carries a change only when the Work's level reaches it. Above it, the
+   worker asks you for that one command. [`docs/design/levels.md`](docs/design/levels.md)
+6. **The Doctor.** Checks every login, says plainly when one can write, and repairs what it can,
    such as a dropped port-forward. No model.
-6. **Durable execution, on DBOS.** Every Work, agent run and watch run is a
+7. **Durable execution, on DBOS.** Every Work, agent run and watch run is a
    [DBOS](https://github.com/dbos-inc/dbos-transact-golang) workflow in Postgres. A restart picks up
    where it stopped: nothing finished runs again, nothing paid for is paid twice, and a wait for you
    survives anything.
@@ -83,6 +88,7 @@ records how it went. [`docs/design/door.md`](docs/design/door.md) has the whole 
 | the agreement | Your words for what a worker may do: "open pull requests, never merge". | The worker: it is in the brief of every step that uses the connection. |
 | the floor | What no connection may be asked: commands and options that print a login, send it elsewhere, or run a program the worker wrote (`kubectl config`, `gh auth token`, `--kubeconfig`, `az rest --resource`). | The broker, in code; town.yaml cannot open it. |
 | the never list | Commands refused before they run: `gh pr merge`, `kubectl delete`. | The broker, on the command's words. |
+| `changes` | What a change through it counts as: `none` (read only, the default), `propose` or `finish`. A change is any command the broker does not know to be a read; `reads` adds a connection's own. | The broker, against the Work's level; your yes carries one command for one Work. |
 | the record | Every brokered command, with its output, under the agreement in force. | The town's database, written by the town. |
 
 Read this before you connect anything that can write:

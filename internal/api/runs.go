@@ -154,15 +154,18 @@ func (s *Server) checkMore(ctx context.Context, work string, t *plan.Turn) error
 	return d.Add(slices.Clone(t.Steps), s.Town)
 }
 
-// question is POST /v1/runs/self/question (a worker's token), body {text, notes, options}: the run
-// ends parked, and the Work asks the overseer; the step runs again with the reply. Every question
-// of a step counts, across its continuations (town.work.state.asked).
+// question is POST /v1/runs/self/question (a worker's token), body {text, notes, options, leave}:
+// the run ends parked, and the Work asks the overseer; the step runs again with the reply. leave
+// is the id of a change of this Work the broker refused for its level: the Work asks the overseer
+// leave for exactly that command (options yes, no). Every question of a step counts, across its
+// continuations (town.work.state.asked).
 func (s *Server) question(w http.ResponseWriter, r *http.Request) {
 	p, ctx := Who(r), r.Context()
 	var in struct {
 		Text    string   `json:"text"`
 		Notes   string   `json:"notes"`
 		Options []string `json:"options"`
+		Leave   string   `json:"leave"`
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil || strings.TrimSpace(in.Text) == "" || len(in.Text) > 1000 ||
 		strings.TrimSpace(in.Notes) == "" || len(in.Notes) > 4000 || len(in.Options) > 8 {
@@ -173,8 +176,18 @@ func (s *Server) question(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "only a worker asks with pw question; the Mayor asks with pw result --verdict ask")
 		return
 	}
+	if in.Leave != "" {
+		var ok bool
+		s.Pool.QueryRow(ctx, `select exists (select 1 from town.record where kind = $1 and labels->>'call' = $2 and work = $3
+			and labels->>'refused' = 'yes' and labels->>'needs' in ('propose', 'finish'))`, flow.RecordCall, in.Leave, p.Work).Scan(&ok)
+		if !ok {
+			fail(w, http.StatusBadRequest, "--leave takes the id of a change of this Work the broker refused for its level (its rule says so)")
+			return
+		}
+		in.Options = nil
+	}
 	max := s.Town.HITL.MaxQuestionsPerStep
-	err := s.ended(ctx, p.Run, p.Work, flow.StepOut{Outcome: "parked", Question: in.Text, Notes: in.Notes, Options: in.Options}, func(tx pgx.Tx) error {
+	err := s.ended(ctx, p.Run, p.Work, flow.StepOut{Outcome: "parked", Question: in.Text, Notes: in.Notes, Options: in.Options, Leave: in.Leave}, func(tx pgx.Tx) error {
 		var asked int
 		if err := tx.QueryRow(ctx, `update town.work set state = jsonb_set(state, '{asked}', coalesce(state->'asked', '{}') ||
 			jsonb_build_object($2::text, coalesce((state->'asked'->>$2)::int, 0) + 1)) where id = $1

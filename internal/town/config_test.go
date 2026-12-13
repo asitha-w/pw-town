@@ -62,7 +62,9 @@ func TestRules(t *testing.T) {
 		{"    tool: gh => " + "    tool: helm", "must be kubectl, az, gh or gcx"},
 		{"  run_usd: 1 => " + "  run_usd: 0", "every limit must be positive"},
 		{"  on_question_timeout: assume => " + "  on_question_timeout: maybe", "assume or fail"},
-		{"autonomy: extension => " + "autonomy: wild", "extension or autonomous"},
+		{"    changes: propose => " + "    changes: always", "none, propose or finish"},
+		{"    changes: propose => " + "    reads: [kubectl get]", "must be a gh command"},
+		{"  finish_after: 3 => " + "  finish_after: 0", "at least 1"},
 		{"  flood: 10 => " + "  flood: 0", "at least 1"},
 	} {
 		c := withValid(t, tc.edit)

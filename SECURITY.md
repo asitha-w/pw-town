@@ -29,10 +29,16 @@ A runner container on the same machine can reach the core and read the page. Tha
 - It reaches a system only through the broker (`pw x`): the core checks that its step holds the
   connection, that the first word is the connection's tool (no shell), that the tool's floor allows
   it (nothing that prints a login, sends it elsewhere or runs a program the worker wrote) and that
-  the never list does not name the command, records it, and the local runner runs it with that connection's login only.
+  the never list does not name the command, and that a change (any command not known to be a
+  read) is allowed by the connection's `changes` and the Work's earned level or your leave; it
+  records it, and the local runner runs it with that connection's login only.
+  [`docs/design/levels.md`](docs/design/levels.md) has the levels and what they do not stop.
   [`docs/design/door.md`](docs/design/door.md) has the checks and what they do not stop.
-- **Give the town the weakest login that does the job.** A login that can write can be asked,
-  through the broker, to write a command no never list names.
+- **Give the town the weakest login that does the job.** A connection is read only by default
+  (`changes: none`), but the read list matches words: a login that can write is one wrong entry in
+  it, or one `changes` raised, away from writing.
+- Only your session marks a playbook reviewed, and any change to its text unmarks it. Leave is given
+  only by your yes in the inbox; no reply is no.
 - A connection's agreement is a promise kept by a model, not a lock; a never list matches words.
 - What a command prints goes to the worker: a login that can read secrets hands them over.
 - Every brokered command is recorded by the town, with its output; no token can write a call record.

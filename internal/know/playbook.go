@@ -2,6 +2,9 @@ package know
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -17,6 +20,44 @@ import (
 const Mayor = "producer:mayor"
 
 var playbookID = regexp.MustCompile(`^playbook/[a-z0-9][a-z0-9-]{1,60}$`)
+
+// playbookText are the fields that are a playbook's text, beside its title and state: a change to
+// any of them is a new version.
+var playbookText = []string{"when", "goal", "steps", "limits", "cause", "body"}
+
+// PlaybookVersion is the version of a playbook as written: a hash of its title, state and text
+// fields. It is computed, never stored, so no writer sets it; the level a playbook has earned is
+// bound to it (docs/design/levels.md).
+func PlaybookVersion(title, state string, fields map[string]any) string {
+	c := map[string]any{"title": title, "state": state}
+	for _, k := range playbookText {
+		if v, ok := fields[k]; ok {
+			c[k] = v
+		}
+	}
+	b, _ := json.Marshal(c) // keys sorted
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:6])
+}
+
+// reviewRule keeps a playbook's reviewed to its version, inside an Update: a write that changes
+// the version sets reviewed false unless it sets reviewed itself; the operator marking a version
+// reviewed gets a log line keyed by the version, which says when.
+func reviewRule(ctx context.Context, tx DB, before *client.KnowNode, after *client.KnowNode, setsReviewed bool) error {
+	if before.Type != "playbook" {
+		return nil
+	}
+	v := PlaybookVersion(after.Title, after.State, after.Fields)
+	if v != PlaybookVersion(before.Title, before.State, before.Fields) && !setsReviewed {
+		after.Fields["reviewed"] = false
+	}
+	if r, _ := after.Fields["reviewed"].(bool); !r || !setsReviewed {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO knowledge.entries (node_id, section, text, by, key) VALUES ($1, 'log', $2, $3, $4)
+		ON CONFLICT (key) DO NOTHING`, after.ID, "reviewed version "+v, Human, "reviewed:"+after.ID+":"+v)
+	return err
+}
 
 // Learned is what a Mayor's answer says about a playbook: the one it used and whether it held, or
 // one it writes or changes from what the Work found.
@@ -118,7 +159,8 @@ func CheckLearned(ctx context.Context, db *pgxpool.Pool, l Learned) error {
 // Learn writes what a Mayor's answer says about a playbook, as producer:mayor: a new playbook is
 // created, an existing one gets the changed fields, and either way its log gets one line naming
 // the Work, keyed by it, so a replay adds nothing. What the Mayor writes is not yet read
-// by the overseer: reviewed is set false on every change. The playbook is linked to the work node
+// by the overseer: a new playbook is not reviewed, and the store sets reviewed false on every
+// change of its version (reviewRule). The playbook is linked to the work node
 // it was learned from and to the systems it applies to.
 func Learn(ctx context.Context, db DB, inv, work string, systems []string, l Learned) error {
 	fields := maps.Clone(l.Fields)
@@ -126,18 +168,10 @@ func Learn(ctx context.Context, db DB, inv, work string, systems []string, l Lea
 	what := "used"
 	switch {
 	case errors.Is(err, ErrNotFound):
-		if fields == nil {
-			fields = map[string]any{}
-		}
-		fields["reviewed"] = false
 		_, slug, _ := strings.Cut(l.Playbook, "/")
 		_, err = Create(ctx, db, Mayor, client.KnowNew{Type: "playbook", Slug: slug, Title: l.Title, State: l.Summary, Fields: fields})
 		what = "written"
 	case err == nil && (len(fields) > 0 || l.Summary != ""):
-		if fields == nil {
-			fields = map[string]any{}
-		}
-		fields["reviewed"] = false
 		p := client.KnowPatch{Fields: fields}
 		if l.Summary != "" {
 			p.State = &l.Summary

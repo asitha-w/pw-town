@@ -15,7 +15,7 @@ import (
 // as it is: its settings, its tables as Postgres has them, its knowledge types and its watches.
 func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) {
 	if c := s.Town; c != nil {
-		b, _ := yaml.Marshal(map[string]any{"autonomy": c.Autonomy, "limits": c.Limits, "hitl": c.HITL, "agents": c.Agents,
+		b, _ := yaml.Marshal(map[string]any{"levels": c.Levels, "limits": c.Limits, "hitl": c.HITL, "agents": c.Agents,
 			"findings": c.Findings, "runners": c.Runners, "environment": c.Environment, "watermark": c.Watermark})
 		r.Settings = string(b)
 	}

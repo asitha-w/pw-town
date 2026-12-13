@@ -2,6 +2,7 @@ package know
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Node.UpdatedBy != Mayor || d.Node.Fields["reviewed"] != false || len(d.Log) != 1 ||
+	if d.Node.UpdatedBy != Mayor || d.Node.Fields["reviewed"] == true || len(d.Log) != 1 ||
 		len(d.Out["applies_to"]) != 1 || len(d.Out["learned_from"]) != 1 {
 		t.Fatalf("written: %+v log %v out %v", d.Node, d.Log, d.Out)
 	}
@@ -62,7 +63,7 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ = Describe(ctx, pool, first.Playbook)
-	if d.Node.Fields["reviewed"] != false || len(d.Log) != 2 || !strings.Contains(d.Log[0].Text+d.Log[1].Text, "changed in ik00002: it did not hold. B must change the base manifest, not the overlay") {
+	if d.Node.Fields["reviewed"] != false || len(d.Log) != 3 || !strings.Contains(d.Log[0].Text+d.Log[1].Text+d.Log[2].Text, "changed in ik00002: it did not hold. B must change the base manifest, not the overlay") {
 		t.Fatalf("corrected: %+v %v", d.Node.Fields, d.Log)
 	}
 	// a report alone changes no field and leaves the review standing
@@ -73,7 +74,7 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 	if err := Learn(ctx, pool, "ik00003", "", nil, Learned{Playbook: first.Playbook, Worked: &yes}); err != nil {
 		t.Fatal(err)
 	}
-	if d, _ = Describe(ctx, pool, first.Playbook); d.Node.Fields["reviewed"] != true || len(d.Log) != 3 {
+	if d, _ = Describe(ctx, pool, first.Playbook); d.Node.Fields["reviewed"] != true || len(d.Log) != 5 {
 		t.Fatalf("reported: %+v %v", d.Node.Fields, d.Log)
 	}
 }
@@ -95,5 +96,59 @@ func TestCheckLearnedRefuses(t *testing.T) {
 		if err := CheckLearned(ctx, pool, c.l); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v; want %q", name, err, c.want)
 		}
+	}
+}
+
+// reviewed is the overseer's alone and holds for one version: the Mayor may not set it, a change
+// of the text by anyone sets it false unless the same write sets it, and the overseer's review is
+// logged with its version, once.
+func TestReviewedBindsToTheVersion(t *testing.T) {
+	t.Parallel()
+	pool, ctx := db(t), context.Background()
+	steps := []any{map[string]any{"id": "A", "task": "look"}}
+	l := Learned{Playbook: "playbook/disk-full", Title: "A disk fills", Summary: "Find what grew.", Fields: map[string]any{"goal": "space", "steps": steps}}
+	if err := Learn(ctx, pool, "w1", "", nil, l); err != nil {
+		t.Fatal(err)
+	}
+	self := l
+	self.Fields = map[string]any{"reviewed": true}
+	if err := CheckLearned(ctx, pool, self); !errors.Is(err, ErrNotOwner) {
+		t.Fatalf("the Mayor marked its playbook reviewed (check): %v", err)
+	}
+	if err := Learn(ctx, pool, "w2", "", nil, self); !errors.Is(err, ErrNotOwner) {
+		t.Fatalf("the Mayor marked its playbook reviewed (learn): %v", err)
+	}
+	if _, err := Update(ctx, pool, Mayor, l.Playbook, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); !errors.Is(err, ErrNotOwner) {
+		t.Fatalf("producer:mayor wrote reviewed: %v", err)
+	}
+	n, _ := Get(ctx, pool, l.Playbook)
+	v1 := PlaybookVersion(n.Title, n.State, n.Fields)
+	for range 2 {
+		if _, err := Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tags := []any{"disk"} // not the text: the version and the review stand
+	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"tags": tags}}); n.Fields["reviewed"] != true ||
+		PlaybookVersion(n.Title, n.State, n.Fields) != v1 {
+		t.Fatalf("tags moved the version or the review: %v", n.Fields)
+	}
+	goal := "space, and the cause named"
+	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"goal": goal}}); n.Fields["reviewed"] != false ||
+		PlaybookVersion(n.Title, n.State, n.Fields) == v1 {
+		t.Fatalf("the overseer's own edit kept the review: %v", n.Fields)
+	}
+	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"goal": goal + ".", "reviewed": true}}); n.Fields["reviewed"] != true {
+		t.Fatalf("an edit that approves at once: %v", n.Fields)
+	}
+	var logged []string
+	rows, _ := pool.Query(ctx, `select text from knowledge.entries where node_id = $1 and key like 'reviewed:%' order by id`, l.Playbook)
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		logged = append(logged, s)
+	}
+	if len(logged) != 2 || logged[0] != "reviewed version "+v1 {
+		t.Fatalf("review log: %v", logged)
 	}
 }

@@ -11,5 +11,7 @@ You make one change in one repository and hand it over as a pull request.
 - Run whatever check the repository documents for such a change before you push.
 - The pull request is opened by the town's agent, in the repository's style, and its body says so.
   Say in its body what it does and why, and what you could not verify.
+- A push and a pull request are changes: if the broker refuses one for this Work's level, ask the
+  overseer's leave for that exact command (your skill says how) and do nothing else meanwhile.
 - Open it and stop. Never merge, approve, add reviewers or labels, or touch another pull request.
 - Your finding is the pull request's URL, the files changed and what you could not check.

@@ -21,8 +21,20 @@ import (
 // steered runs a control and records it: its name, the kind of workflow it steers (h returns it)
 // and done, refused or failed. The labels hold no id; run is what the control addressed.
 func (s *Server) steered(w http.ResponseWriter, r *http.Request, name, run string, h func(http.ResponseWriter) string, note ...string) {
+	s.steer(w, r, name, run, func(w http.ResponseWriter) (string, ctl) { return h(w), ctl{} }, note...)
+}
+
+// ctl is what a control adds to its record: the Work it steered and labels of its own (pw again:
+// the playbook and version the Work ran on, so the miss counts against them).
+type ctl struct {
+	work   string
+	labels map[string]string
+}
+
+// steer is steered for a control whose record names a Work.
+func (s *Server) steer(w http.ResponseWriter, r *http.Request, name, run string, h func(http.ResponseWriter) (string, ctl), note ...string) {
 	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
-	target := h(sw)
+	target, c := h(sw)
 	outcome := "done"
 	if sw.code >= 500 {
 		outcome = "failed"
@@ -30,12 +42,17 @@ func (s *Server) steered(w http.ResponseWriter, r *http.Request, name, run strin
 		outcome = "refused"
 	}
 	labels := map[string]string{"target": target, "outcome": outcome}
+	for k, v := range c.labels {
+		if v != "" {
+			labels[k] = v
+		}
+	}
 	if len(note) > 0 && note[0] != "" { // the overseer's words for why (pw pause --reason): the roll-up keeps no note
 		labels["note"] = note[0]
 	}
 	lj, _ := json.Marshal(labels)
-	if _, err := s.Pool.Exec(context.WithoutCancel(r.Context()), `insert into town.record (kind, name, run, labels) values ($1, $2, $3, $4)`,
-		flow.RecordControl, name, run, lj); err != nil && s.Log != nil {
+	if _, err := s.Pool.Exec(context.WithoutCancel(r.Context()), `insert into town.record (kind, name, run, work, labels) values ($1, $2, $3, nullif($4, ''), $5)`,
+		flow.RecordControl, name, run, c.work, lj); err != nil && s.Log != nil {
 		s.Log.Warn("control record", "control", name, "err", err)
 	}
 }
@@ -136,18 +153,21 @@ func (s *Server) workSay(w http.ResponseWriter, r *http.Request) {
 
 // workAgain is POST /v1/work/{id}/again {text} (pw again): a finished Work starts again on its
 // key with the words; a live one waiting on done works another round with them. 409 for a Work
-// that is working, or a finished one whose key has a live Work: say it to that one.
+// that is working, or a finished one whose key has a live Work: say it to that one. Done, it is a
+// miss of the playbook version the Work ran on: its record names the Work, the playbook and the
+// version (flow.Standing counts it).
 func (s *Server) workAgain(w http.ResponseWriter, r *http.Request) {
-	s.steered(w, r, "again", "work", func(w http.ResponseWriter) string {
+	s.steer(w, r, "again", "work", func(w http.ResponseWriter) (string, ctl) {
 		text, ok := words(w, r)
 		if !ok {
-			return flow.WfWork
+			return flow.WfWork, ctl{}
 		}
 		var id string
 		if s.Pool.QueryRow(r.Context(), `select coalesce((select ref from town.enums where set = 'id' and value = lower($1)), $1)`,
 			r.PathValue("id")).Scan(&id) != nil {
 			id = r.PathValue("id")
 		}
+		pb, v := s.Core.RanOn(r.Context(), id)
 		again, err := s.Core.Again(r.Context(), id, text)
 		var short string
 		s.Pool.QueryRow(r.Context(), `select coalesce(town.id_of('work', $1), $1)`, again).Scan(&short)
@@ -161,6 +181,6 @@ func (s *Server) workAgain(w http.ResponseWriter, r *http.Request) {
 		default:
 			s.reply(w, r, http.StatusOK, map[string]string{"work": short, "ref": again})
 		}
-		return flow.WfWork
+		return flow.WfWork, ctl{work: id, labels: map[string]string{"playbook": pb, "version": v}}
 	})
 }

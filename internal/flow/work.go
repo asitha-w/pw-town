@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"gopkg.in/yaml.v3"
 
+	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/plan"
 	"github.com/asitha-w/pw-town/internal/runes"
 	"github.com/asitha-w/pw-town/internal/town"
@@ -77,6 +78,10 @@ type Again struct {
 type WorkOut struct {
 	Outcome string `json:"outcome"` // answered | unanswered | stopped
 	Reason  string `json:"reason,omitempty"`
+	// Closed is how an answer that asked something of the overseer ended: done (they replied
+	// done), unanswered (nobody replied), gone (its finding went first). Empty for an answer that
+	// asked nothing.
+	Closed string `json:"closed,omitempty"`
 }
 
 // StepIn is the agent workflow's input: one worker step or Mayor turn of a Work. Its run token is
@@ -98,13 +103,16 @@ type StepOut struct {
 	Result  json.RawMessage `json:"result,omitempty"`
 	Reason  string          `json:"reason,omitempty"`
 	Notes   string          `json:"notes,omitempty"`
-	// A parked worker's question (pw question).
+	// A parked worker's question (pw question); Leave: the refused call it asks leave for.
 	Question string   `json:"question,omitempty"`
 	Options  []string `json:"options,omitempty"`
+	Leave    string   `json:"leave,omitempty"`
 }
 
 // workSettings are the settings of town.yaml that steer a Work, as they were when it started:
-// recorded in its first step, so a replay after pw config set takes the same path.
+// recorded in its first step, so a replay after pw config set takes the same path. Autonomy is
+// only what a Work started before earned levels recorded (the town-wide switch is gone): it
+// replays its old path (works.levels false).
 type workSettings struct {
 	Autonomy        string
 	MaxRounds       int
@@ -114,12 +122,13 @@ type workSettings struct {
 }
 
 // workStart is what the Work's first step reads: its readable id, the brief, the plan a watch's
-// respond: or a job's goal gives, and the settings.
+// respond: or a job's goal gives, the settings, and the playbook it runs on with its level then.
 type workStart struct {
 	Short    string
 	Brief    plan.Brief
 	Plan     *plan.Doc
 	Settings workSettings
+	Level    client.Level
 }
 
 // StartWork starts a Work unless one of its key is live, and returns its workflow id and whether
@@ -169,6 +178,8 @@ type works struct {
 	short   string // work-<n>
 	brief   plan.Brief
 	set     workSettings
+	levels  bool // past the patch "levels": no gate, no question before a round (docs/design/levels.md)
+	closed  string // how the answer's ask ended, for WorkOut.Closed
 	doc     *plan.Doc
 	round   int
 	results map[string]any
@@ -204,6 +215,7 @@ func (c *Core) work(ctx dbos.Context, in WorkIn) (WorkOut, error) {
 		st, err = dbos.RunAsStep(ctx, func(sctx context.Context) (workStart, error) { return c.startWork(sctx, id, in) }, dbos.WithStepName("start"))
 		rec.Labels["know"], rec.Measures["nodes"] = "load", float64(len(st.Brief.Nodes))
 		rec.Labels["playbook"] = map[bool]string{true: "yes", false: "no"}[st.Brief.Playbook != ""]
+		rec.Labels["level"] = st.Level.Level
 		return err
 	}); err != nil {
 		return WorkOut{}, err
@@ -220,7 +232,7 @@ func (c *Core) work(ctx dbos.Context, in WorkIn) (WorkOut, error) {
 // the playbook that matches its goal), the plan its watch's respond: or its job gives, and the
 // settings it keeps.
 func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, error) {
-	st := workStart{Settings: workSettings{Autonomy: c.Town.Autonomy, MaxRounds: c.Town.Limits.MaxRounds, WorkUSD: c.Town.Limits.WorkUSD,
+	st := workStart{Settings: workSettings{MaxRounds: c.Town.Limits.MaxRounds, WorkUSD: c.Town.Limits.WorkUSD,
 		QuestionTimeout: c.Town.HITL.QuestionTimeout.D(), OnTimeout: c.Town.HITL.OnQuestionTimeout}}
 	if err := c.Pool.QueryRow(ctx, `select coalesce(town.id_of('work', $1), '')`, id).Scan(&st.Short); err != nil {
 		return st, err
@@ -228,8 +240,11 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	if err := LoadPlaybooks(ctx, c.Pool, c.Town); err != nil {
 		return st, err
 	}
-	pb, err := c.bestPlaybook(ctx, in.Goal)
+	pb, book, err := c.bestPlaybook(ctx, in.Goal)
 	if err != nil {
+		return st, err
+	}
+	if st.Level, err = Standing(ctx, c.Pool, c.Town, book.ID, book.Version); err != nil {
 		return st, err
 	}
 	nodes := in.Nodes
@@ -241,7 +256,7 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 		return st, err
 	}
 	st.Brief = plan.Brief{Work: st.Short, Key: in.Key, Title: in.Title, Goal: in.Goal, Nodes: k.Nodes, Known: k.Text, Playbook: pb,
-		Finding: in.Finding, Town: plan.TownOffer(c.Town)}
+		Finding: in.Finding, Town: plan.TownOffer(c.Town), Level: st.Level.Level + ": " + st.Level.Why}
 	s := plan.Subject{Source: map[string]string{SourceWatch: "event"}[in.Source], Watch: in.Watch, Nodes: k.Nodes, Goal: in.Goal, Finding: in.Finding}
 	var body string
 	switch {
@@ -257,22 +272,31 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	if pb == "" && !in.Quiet && in.Again == nil { // a known job, or one sent back: the Mayor plans it, not the one responder step
 		st.Plan, _ = plan.Route(s, c.Town)
 	}
-	_, err = c.Pool.Exec(ctx, `update town.work set nodes = $2 where id = $1`, id, k.Nodes)
+	ran, _ := json.Marshal(map[string]any{"playbook": book})
+	if book.ID == "" {
+		ran = []byte(`{}`)
+	}
+	_, err = c.Pool.Exec(ctx, `update town.work set nodes = $2, state = state || $3 where id = $1`, id, k.Nodes, ran)
 	return st, err
 }
 
-// live is the Work from its plan to its end.
+// live is the Work from its plan to its end. Past the patch "levels" a watch's finding starts at
+// once (its playbook's level, or look, holds what it may change); before it, a finding no
+// responder worked on asked the overseer first, and a Work recorded before the patch replays that.
 func (w *works) live() (WorkOut, error) {
-	if w.doc == nil && w.in.Source == SourceWatch && w.in.Again == nil {
-		// a finding no responder works on is the overseer's: they pick it up or let it go
+	var err error
+	if w.levels, err = dbos.Patch(w.ctx, "levels"); err != nil {
+		return WorkOut{}, err
+	}
+	if w.doc == nil && w.in.Source == SourceWatch && w.in.Again == nil && (!w.levels || w.in.Quiet) {
+		// a finding the watch said needs no worker is the overseer's: they pick it up or let it go
 		q := cmp.Or(w.in.Notify, w.in.Title) + "\n\nReply investigate for the Mayor to look into it, or done."
-		r, timedOut, err := w.ask(q, []string{"investigate", "done"}, 30*24*time.Hour)
+		r, timedOut, err := w.ask("finding", q, []string{"investigate", "done"}, 30*24*time.Hour)
 		if err != nil || r.From == FromNews || timedOut || r.Text != "investigate" {
 			return w.end("unanswered", cmp.Or(map[bool]string{true: "gone"}[r.From == FromNews], map[bool]string{true: "no-reply"}[timedOut], "done"), "", err)
 		}
 	}
 	if w.doc == nil {
-		var err error
 		if w.doc, err = w.mayorPlan(); err != nil || w.doc == nil {
 			return w.end("stopped", cmp.Or(w.halt, "no-plan"), "", err)
 		}
@@ -295,7 +319,7 @@ func (w *works) live() (WorkOut, error) {
 			}
 		}
 		if why := w.outOfRounds(round, limit); why != "" {
-			r, timedOut, err := w.ask(map[string]string{"out-of-rounds": "This Work used its judge rounds without an answer.",
+			r, timedOut, err := w.ask("limit", map[string]string{"out-of-rounds": "This Work used its judge rounds without an answer.",
 				"spend-limit": "This Work reached limits.work_usd without an answer."}[why]+" Reply more to give it more rounds, or stop.",
 				[]string{"more", "stop"}, w.set.QuestionTimeout)
 			if err != nil || timedOut || r.Text != "more" {
@@ -347,7 +371,7 @@ func (w *works) live() (WorkOut, error) {
 				return w.end("stopped", "no-plan", "", nil)
 			}
 		case t.Verdict == "ask":
-			r, timedOut, err := w.ask(t.Question+"\n\nWhy: "+t.Why, nil, w.set.QuestionTimeout)
+			r, timedOut, err := w.ask("question", t.Question+"\n\nWhy: "+t.Why, nil, w.set.QuestionTimeout)
 			if err != nil {
 				return WorkOut{}, err
 			}
@@ -365,16 +389,17 @@ func (w *works) live() (WorkOut, error) {
 	}
 }
 
-// more adds a judge's next steps: at once with autonomy autonomous; with extension the overseer
-// says yes, stop, or replies with other steps (YAML). A nil plan afterwards stops the Work.
+// more adds a judge's next steps; limits.max_rounds and limits.work_usd bound them. A Work
+// recorded before the patch "levels" with autonomy extension asked the overseer first (yes, stop,
+// or other steps in YAML), and replays that. A nil plan afterwards stops the Work.
 func (w *works) more(t *plan.Turn, round int) error {
 	steps := t.Steps
 	if len(steps) == 0 {
 		return nil
 	}
-	if w.set.Autonomy != "autonomous" {
+	if !w.levels && w.set.Autonomy != "autonomous" {
 		body, _ := yaml.Marshal(map[string]any{"steps": t.Steps})
-		r, timedOut, err := w.ask("The Mayor wants another round: "+t.Why+"\n\n"+string(body)+
+		r, timedOut, err := w.ask("more", "The Mayor wants another round: "+t.Why+"\n\n"+string(body)+
 			"\nReply yes to run it, stop, or the steps to run instead (YAML, as above).", nil, 7*24*time.Hour)
 		if err != nil {
 			return err
@@ -439,16 +464,28 @@ func (w *works) ruleAnswer() string {
 	return runes.Cut(strings.Join(parts, "\n"), 4000, "")
 }
 
+// DoneTimeout is how long an answer that asks something of the overseer waits for done or again.
+var DoneTimeout = 30 * 24 * time.Hour
+
 // answer ends the Work with its answer. One that asks the overseer to act (approval, merge or
 // direction) waits for them to say it is done, or for its finding to go, first; or for them to send
 // it back (again, pw again): then it returns true and the Work works another round, with what
-// they said and without its done rule.
+// they said and without its done rule. How the wait ended is the record's closed label: a
+// Work nobody answered counts neither way toward its playbook's level (docs/design/levels.md).
 func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, bool, error) {
 	w.setState("", map[string]any{"answer": runes.Cut(text, 4000, ""), "by": by})
 	if action != "" && action != "none" {
-		r, _, err := w.ask(text+"\n\nReply done when it is done, or again with what is wrong (pw again).", []string{"done", "again"}, 30*24*time.Hour)
+		r, timedOut, err := w.ask("done", text+"\n\nReply done when it is done, or again with what is wrong (pw again).", []string{"done", "again"}, DoneTimeout)
 		if err != nil {
 			return WorkOut{}, false, err
+		}
+		switch {
+		case timedOut:
+			w.closed = "unanswered"
+		case r.From == FromOverseer && r.Text == "done":
+			w.closed = "done"
+		case r.From == FromNews:
+			w.closed = "gone"
 		}
 		if r.From == FromOverseer && r.Text == "again" {
 			if _, err := w.readNews(); err != nil { // the words came before the reply
@@ -481,7 +518,7 @@ func (w *works) end(outcome, reason, answer string, err error) (WorkOut, error) 
 	if err != nil {
 		return WorkOut{}, err
 	}
-	out := WorkOut{Outcome: outcome, Reason: reason}
+	out := WorkOut{Outcome: outcome, Reason: reason, Closed: w.closed}
 	err = w.unit(Unit{Name: UnitAnswer}, func(rec *Rec) error {
 		rec.Labels["outcome"], rec.Labels["reason"], rec.Labels["by"] = outcome, reason, w.in.Source
 		rec.Measures["round"], rec.Measures["turns"] = float64(w.round), float64(w.turns)
@@ -509,9 +546,10 @@ func (w *works) setState(phase string, more map[string]any) {
 	}, dbos.WithStepName(fmt.Sprintf("state:%d", w.units)))
 }
 
-// ask is WaitForPerson for the Work, as the unit ask: its phase is waiting meanwhile, and its
-// finding's news may end the wait (FromNews) when the finding is gone.
-func (w *works) ask(question string, options []string, timeout time.Duration) (Reply, bool, error) {
+// ask is WaitForPerson for the Work, as the unit ask, labelled with what kind of question it is:
+// its phase is waiting meanwhile, and its finding's news may end the wait (FromNews) when the
+// finding is gone.
+func (w *works) ask(kind, question string, options []string, timeout time.Duration) (Reply, bool, error) {
 	var r Reply
 	var timedOut bool
 	w.setState(PhaseWaiting, nil)
@@ -520,6 +558,7 @@ func (w *works) ask(question string, options []string, timeout time.Duration) (R
 		w.waits++
 		r, timedOut, err = WaitForPerson(w.ctx, w.c, Ask{Question: question, Options: options, Timeout: timeout, News: w.readNews})
 		rec.Labels["outcome"] = map[bool]string{true: "timed-out", false: cmp.Or(map[bool]string{true: "gone"}[r.From == FromNews], "replied")}[timedOut]
+		rec.Labels["ask"] = kind
 		return err
 	})
 	w.setState(PhaseRunning, nil)
@@ -620,8 +659,10 @@ func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []
 	err := pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `insert into town.record (kind, name, work, labels, measures)
 			select $1, $2, $3, jsonb_strip_nulls(jsonb_build_object('outcome', $4::text, 'reason', nullif($5, ''), 'source', $6::text,
-				'watch', nullif($7, ''))), jsonb_build_object('rounds', $8::int, 'cost_usd', `+Spent(`work = $3`)+`)
-			where exists (select 1 from town.work where id = $3)`, RecordWork, in.Key, id, out.Outcome, out.Reason, in.Source, in.Watch, rounds)
+				'watch', nullif($7, ''), 'playbook', w.state->'playbook'->>'id', 'version', w.state->'playbook'->>'version',
+				'closed', nullif($9, ''), 'match', w.state->'playbook'->>'score')),
+				jsonb_build_object('rounds', $8::int, 'cost_usd', `+Spent(`work = $3`)+`)
+			from town.work w where w.id = $3`, RecordWork, in.Key, id, out.Outcome, out.Reason, in.Source, in.Watch, rounds, out.Closed)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // ended already (pw end)
 		}
@@ -641,7 +682,7 @@ func (w *works) hold(why string) (bool, error) {
 		w.setState(PhaseRunning, nil)
 		return true, err
 	}
-	r, timedOut, err := w.ask("Today's spend reached its day limit (limits.town_day_usd, or limits.watch_day_usd for this watch). "+
+	r, timedOut, err := w.ask("spend", "Today's spend reached its day limit (limits.town_day_usd, or limits.watch_day_usd for this watch). "+
 		"Reply more to let this Work go on today, or stop.", []string{"more", "stop"}, w.set.QuestionTimeout)
 	if err != nil || timedOut || r.Text != "more" {
 		return false, err

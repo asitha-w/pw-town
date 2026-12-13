@@ -98,6 +98,7 @@ var routes = []route{
 	{"GET /v1/know/find", knowReaders, (*Server).knowFind},
 	{"GET /v1/know/nodes", knowReaders, (*Server).knowList},
 	{"GET /v1/know/graph", knowReaders, (*Server).knowGraph},
+	{"GET /v1/levels", []string{Session, Page}, (*Server).levels},
 	{"POST /v1/know/nodes", []string{Session}, (*Server).knowNew},
 	{"PATCH /v1/know/nodes/{id}", []string{Session}, (*Server).knowPatch},
 	{"POST /v1/know/nodes/{id}/entries", []string{Session}, (*Server).knowEntry},

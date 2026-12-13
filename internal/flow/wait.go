@@ -44,10 +44,12 @@ const (
 	FromNews     = "news"
 )
 
-// Reply is what wakes a wait: the overseer's words, or a nudge that news came.
+// Reply is what wakes a wait: the overseer's words (and the item they answered), or a nudge
+// that news came.
 type Reply struct {
 	From string `json:"from"`
 	Text string `json:"text,omitempty"`
+	Item string `json:"item,omitempty"`
 }
 
 // What news says: the states a watch's run says a finding is in, and the overseer's words.

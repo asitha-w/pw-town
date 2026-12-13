@@ -43,7 +43,7 @@ func newConfig() *cobra.Command {
 		},
 	}, &cobra.Command{
 		Use: "set <path> <value>", Short: "Set a value in town.yaml (YAML: 3, [a, b], {k: v}; null removes); checked before it is written",
-		Example: "  pw config set runners.workers.count 2\n  pw config set limits.town_day_usd 10\n  pw config set autonomy autonomous",
+		Example: "  pw config set runners.workers.count 2\n  pw config set limits.town_day_usd 10\n  pw config set levels.finish_after 5",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, c, err := loadTown()

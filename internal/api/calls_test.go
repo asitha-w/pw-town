@@ -85,9 +85,13 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 	if err := c.Save(dir); err != nil {
 		t.Fatal(err)
 	}
-	idDir := filepath.Join(dir, town.ConnectionDir("kube"))
-	os.MkdirAll(idDir, 0o700)
-	os.WriteFile(filepath.Join(idDir, "kubeconfig"), []byte("apiVersion: v1\n"), 0o600)
+	for name, cn := range c.Connections { // a login for each kubectl connection
+		if cn.Tool == "kubectl" {
+			idDir := filepath.Join(dir, town.ConnectionDir(name))
+			os.MkdirAll(idDir, 0o700)
+			os.WriteFile(filepath.Join(idDir, "kubeconfig"), []byte("apiVersion: v1\n"), 0o600)
+		}
+	}
 	os.MkdirAll(filepath.Join(dir, town.ConnectionDir("gh"), "gh"), 0o700)
 	os.WriteFile(filepath.Join(dir, town.ConnectionDir("gh"), "gh", "hosts.yml"), []byte("github.com:\n    oauth_token: gho_fake\n"), 0o600)
 

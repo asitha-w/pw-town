@@ -42,7 +42,8 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>limits.history_days</code></td><td>How long DBOS keeps a finished Work's workflow, its runs and their inputs and outputs.</td></tr>
 <tr><td><code>limits.record_days</code></td><td>How long <code>town.record</code> keeps each record before upkeep keeps only its day's totals.</td></tr>
 <tr><td><code>findings.flood</code></td><td>The new findings one watch run may print before they start one flood Work instead of one Work each.</td></tr>
-<tr><td><code>hitl.question_timeout</code>, <code>hitl.on_question_timeout</code></td><td>How long a wait waits for you, and what a Work does when nobody replies.</td></tr></table>
+<tr><td><code>hitl.question_timeout</code>, <code>hitl.on_question_timeout</code></td><td>How long a wait waits for you, and what a Work does when nobody replies. A question asking leave for a change is a no when nobody replies.</td></tr>
+<tr><td><code>levels.finish_after</code></td><td>How many Works on a reviewed playbook's version must end well, with no <code>pw again</code> since, before it is at finish.</td></tr></table>
 {{end}}
 
 {{define "doc-storage"}}
@@ -262,7 +263,7 @@ knowledge types, its watches and its connections), as data. */}}
 <table><tr><th>Entity</th><th>How it moves</th></tr>
 <tr><td>a definition (watch, role, job)</td><td><b>proposed</b> → <b>active</b> on your approval (the active one it replaces is <b>retired</b>), or <b>rejected</b>; active ⇄ <b>paused</b>; a retired role stays on record. One version per name is active or paused at a time.</td></tr>
 <tr><td>a Work (<code>state.phase</code>)</td><td><b>starting</b> → <b>planning</b> (the Mayor plans) → <b>running</b> (a round of runs) → <b>judging</b> (the Mayor judges) → running again, or <b>waiting</b> (a wait open on you), or <b>later</b> (asleep until it judges again); <b>held</b> while the town is stopped. It ends answered, unanswered or stopped: the row is deleted and a record of kind work stays.</td></tr>
-<tr><td>a connection</td><td><b>active</b> → <b>revoked</b> when its tool, target, agreement or never list changes; a new row under a new id takes its place.</td></tr>
+<tr><td>a connection</td><td><b>active</b> → <b>revoked</b> when its tool, target, agreement, never list, changes or reads change; a new row under a new id takes its place.</td></tr>
 <tr><td>a wait</td><td><b>opened</b>: the Work's step <code>wait-open</code> issues its item, sets the event <code>wait</code> and the attribute <code>waiting</code>, and waits on a message name of its own; <b>cached</b>: the core adds it to its cache of open waits (and rebuilds the cache from DBOS at start); <b>replied</b>: <code>pw reply</code> takes it out of the cache and sends the message, so a second reply is refused; <b>cleared</b>: the step <code>wait-close</code> clears the event, after a reply or a timeout.</td></tr></table>
 
 <h3>Asked of DBOS, not stored</h3>
@@ -281,7 +282,7 @@ knowledge types, its watches and its connections), as data. */}}
 <table><tr><th>Table</th><th>Holds</th></tr>
 <tr><td><code>town.enums</code></td><td>Every allowed value of a kind, state or source column, and every id the town issued (<code>work-7</code>) with what it names. One trigger holds the other tables to it.</td></tr>
 <tr><td><code>town.defs</code></td><td>What you define: watches, roles, jobs, settings and runners, each by kind, name and version, with its state.</td></tr>
-<tr><td><code>town.connections</code></td><td>Each login, its agreement and its never list. An agreement changes only on your word, under a new id.</td></tr>
+<tr><td><code>town.connections</code></td><td>Each login, its agreement, its never list, what a change through it counts as and its own reads. An agreement changes only on your word, under a new id.</td></tr>
 <tr><td><code>town.work</code></td><td>One row per live Work: its key, title, theme, source, its state (phase, goal, plan, answer so far, news, what you said) and the progress of the runs it has going. The row goes when the Work ends.</td></tr>
 <tr><td><code>town.record</code></td><td>Everything that happened: units of work, costs, tool calls, controls, health checks and reports, watch runs, and one record per finished Work.</td></tr></table>
 <p>As Postgres has them now:</p>
@@ -356,9 +357,10 @@ knowledge types, its watches and its connections), as data. */}}
 
 {{define "doc-connections"}}
 <p>A connection is how the town reaches one system: a tool, the town's own login for it, where it points, and what you agreed a worker may do with it. Logins stay on this machine and never enter a container: a worker asks the broker (<code>pw x</code>), which runs only a connection its step holds and refuses what the never list names. The broker records every call under the agreement in force, before it runs and after.</p>
-<table><tr><th>Id</th><th>Connection</th><th>Name</th><th>Tool</th><th>Agreement</th><th>State</th><th>Calls, 7 days</th></tr>
-{{range .Connections}}<tr><td><b class="sid">{{.ID}}</b></td><td>{{or .Label .Target .Name}}</td><td>{{.Name}}</td><td>{{.Tool}}</td><td>{{.Agreement}}</td><td>{{.State}}</td><td>{{.Calls7d}} ({{.Refused7d}} stopped)</td></tr>
-{{else}}<tr><td colspan="7" class="muted">The town has no connection.</td></tr>{{end}}</table>
+<p>A command the broker does not know to be a read is a change. <b>Changes</b> is what a change through the connection counts as: <code>none</code> (read only, the default), <code>propose</code> or <code>finish</code>. The broker carries a change only when the Work's playbook has earned that level: <b>look</b> (no playbook, or not reviewed), <b>propose</b> (you reviewed this version), <b>finish</b> (propose and <code>levels.finish_after</code> Works on it that ended well, no <code>pw again</code> since). Above it, the worker asks you for that one command (<code>yes | no</code>); your yes is for that Work and that command, and raises no level. Through <code>none</code> nothing changes anything. <code>pw list playbook</code> shows each playbook's level and why.</p>
+<table><tr><th>Id</th><th>Connection</th><th>Name</th><th>Tool</th><th>Changes</th><th>Agreement</th><th>State</th><th>Calls, 7 days</th></tr>
+{{range .Connections}}<tr><td><b class="sid">{{.ID}}</b></td><td>{{or .Label .Target .Name}}</td><td>{{.Name}}</td><td>{{.Tool}}</td><td>{{or .Changes "none"}}</td><td>{{.Agreement}}</td><td>{{.State}}</td><td>{{.Calls7d}} ({{.Refused7d}} refused)</td></tr>
+{{else}}<tr><td colspan="8" class="muted">The town has no connection.</td></tr>{{end}}</table>
 {{end}}
 
 {{define "doc-health"}}

@@ -127,7 +127,7 @@ Read each step's result (finding, evidence, confidence) and failure, and submit 
 - **more** when a next step would settle it:
   `pw result --verdict more --why "<what is missing>" --steps '<steps as YAML>'`
   The new steps follow the same rules; their ids must be new, and `after` may name earlier steps.
-  With the town's autonomy at `extension` the overseer confirms each new round first.
+  It runs at once; `limits.max_rounds` and `limits.work_usd` bound the rounds.
 - **ask** when only a person knows (a decision, a fact no command shows):
   `pw result --verdict ask --question "<one clear question>" --why "<why you cannot go on>"`
 - **later** when only time will tell (a rollout still running, a fix waiting to show):

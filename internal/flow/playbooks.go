@@ -36,24 +36,34 @@ func LoadPlaybooks(ctx context.Context, q know.DB, cfg *town.Config) error {
 	return rows.Err()
 }
 
+// RanOnBook is the playbook a Work runs on, as its row keeps it: the id and the version it read,
+// and how well its goal matched (the search score; the record's match label shows a weak one).
+type RanOnBook struct {
+	ID      string  `json:"id,omitempty"`
+	Version string  `json:"version,omitempty"`
+	Score   float64 `json:"score,omitempty"`
+}
+
 // bestPlaybook is the playbook that matches a Work's goal best, in full, as the Mayor
-// reads it before it plans and each time it judges; "" when none is above know.FindThreshold.
-func (c *Core) bestPlaybook(ctx context.Context, goal string) (string, error) {
+// reads it before it plans and each time it judges, and its id and version; "" when none is above
+// know.FindThreshold.
+func (c *Core) bestPlaybook(ctx context.Context, goal string) (string, RanOnBook, error) {
 	if strings.TrimSpace(goal) == "" {
-		return "", nil
+		return "", RanOnBook{}, nil
 	}
 	hits, err := know.Find(ctx, c.Pool, client.KnowFind{Q: goal, Type: "playbook", Limit: 1}, nil)
 	if err != nil || len(hits) == 0 || hits[0].Score <= know.FindThreshold {
-		return "", err
+		return "", RanOnBook{}, err
 	}
 	n, err := know.Get(ctx, c.Pool, hits[0].ID)
 	if errors.Is(err, know.ErrNotFound) {
-		return "", nil
+		return "", RanOnBook{}, nil
 	}
 	if err != nil {
-		return "", err
+		return "", RanOnBook{}, err
 	}
-	return know.PlaybookText(n), nil
+	return know.PlaybookText(n), RanOnBook{ID: n.ID, Version: know.PlaybookVersion(n.Title, n.State, n.Fields),
+		Score: hits[0].Score}, nil
 }
 
 // Learned is a Mayor's playbook report as Town knowledge takes it.

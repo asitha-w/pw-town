@@ -149,6 +149,7 @@ func examine(ctx context.Context, dir, name string, conn town.Connection, deep b
 	if deep && conn.Tool == "kubectl" && conn.Check == "" {
 		line.Detail += writeAccess(ctx, name, run)
 	}
+	line.Detail += map[bool]string{true: "; read only (changes: none)", false: "; a change through it counts as " + conn.Count()}[conn.Count() == town.ChangesNone]
 	return line
 }
 
@@ -177,7 +178,7 @@ func writeAccess(ctx context.Context, name string, run Exec) string {
 	if len(rules) == 0 {
 		return "; its login reads only"
 	}
-	return fmt.Sprintf("; its login CAN WRITE (%d rules: %s): only its agreement keeps a worker from writing",
+	return fmt.Sprintf("; its login CAN WRITE (%d rules: %s): only its changes setting and the broker's word lists keep a worker from writing",
 		len(rules), strings.Join(rules[:min(3, len(rules))], ", "))
 }
 

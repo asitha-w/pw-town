@@ -19,8 +19,9 @@ import (
 )
 
 // TestWatches: a watch's script and what its runs do. Its pw x kubectl is recorded as the run's
-// call. New findings start Works, the same ones again are news to them, one no longer printed ends
-// its Work, a failed run changes nothing, and a burst becomes one flood Work. Three failures in a
+// call. New findings start Works (respond: false, so each waits on the overseer), the same ones
+// again are news to them, one no longer printed ends its Work, a failed run changes nothing, and
+// a burst becomes one flood Work. Three failures in a
 // row back the watch off and a tick in backoff runs nothing; a paused watch runs nothing and its
 // Works wait on. A proposal waits for the overseer: a new version withdraws the older one's, an
 // approval makes it active, a rejection rejected; through the CLI, pw define proposes and tries a
@@ -32,7 +33,7 @@ func TestWatches(t *testing.T) {
 	print := func(keys ...string) {
 		var b strings.Builder
 		for _, k := range keys {
-			fmt.Fprintf(&b, `{"key": "pods/%s", "summary": "%s crash loops"}`+"\n", k, k)
+			fmt.Fprintf(&b, `{"key": "pods/%s", "summary": "%s crash loops", "respond": false}`+"\n", k, k)
 		}
 		os.WriteFile(out, []byte(b.String()), 0o644)
 	}

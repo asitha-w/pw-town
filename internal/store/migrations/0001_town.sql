@@ -76,9 +76,10 @@ create index record_run on town.record (run);
 create index record_work on town.record (work) where work is not null;
 create trigger record_held before insert or update on town.record for each row execute function town.held('kind', 'record');
 
--- connections: the record of each connection in town.yaml: a tool, a login, where it reaches and
--- the agreement a worker using it is given. When its tool, target, agreement or never list changes
--- the row is revoked and a new one made under a new id, so what the town was allowed stays on record.
+-- connections: the record of each connection in town.yaml: a tool, a login, where it reaches, the
+-- agreement a worker using it is given and what a change through it counts as. When its tool,
+-- target, agreement, never list, changes or reads change the row is revoked and a new one made
+-- under a new id, so what the town was allowed stays on record.
 create table town.connections (
   id         text primary key,            -- 'connection-3', issued by town.issue
   name       text not null,               -- the connection's name in town.yaml
@@ -86,7 +87,9 @@ create table town.connections (
   target     text not null default '',    -- the kubectl or gcx context; '' when the tool's own login decides
   label      text not null default '',    -- your words for what it reaches: "Production cluster"
   agreement  text not null default '',    -- what a worker using it is told it may do
-  never      jsonb not null default '[]', -- the commands a worker's hook stops
+  never      jsonb not null default '[]', -- the commands the broker refuses
+  changes    text not null default 'none' check (changes in ('none','propose','finish')), -- what a change through it counts as
+  reads      jsonb not null default '[]', -- commands the overseer says only read, by their first words
   state      text not null default 'active' check (state in ('active','revoked')),
   agreed_at  timestamptz not null default now(),
   revoked_at timestamptz);

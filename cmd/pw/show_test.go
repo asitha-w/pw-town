@@ -77,7 +77,9 @@ func fakeTown() *townAPI {
 		"/v1/id/item-4":       ref("item-4", "item", "work_a1"),
 		"/v1/id/connection-3": ref("connection-3", "connection", "kube"),
 		"/v1/connections": []client.Connection{{ID: "connection-1", Name: "kube", State: "revoked", Agreement: "old"},
-			{ID: "connection-3", Name: "kube", Tool: "kubectl", Target: "kind-x", State: "active", Agreement: "read only", Never: []string{"kubectl delete"}, Calls7d: 12, Refused7d: 1}},
+			{ID: "connection-3", Name: "kube", Tool: "kubectl", Target: "kind-x", State: "active", Agreement: "read only", Never: []string{"kubectl delete"}, Changes: "none", Calls7d: 12, Refused7d: 1}},
+		"/v1/levels": []client.Level{{Playbook: "playbook/disk-full", Title: "A disk fills", Version: "0a1b2c3d4e5f", Level: "propose", Reviewed: true,
+			Good: 1, Need: 3, Why: "reviewed 2026-03-01 10:00Z; 1 good of 3 needed for finish since the version began (no miss)"}},
 		"/v1/records/record-812": client.Record{ID: "record-812", At: at, Kind: "call", Name: "session", Run: "run-12", Labels: json.RawMessage(`{"tool": "kubectl"}`),
 			Measures: json.RawMessage(`{}`), Body: json.RawMessage(`{"argv": ["get", "pods"]}`)},
 		"/v1/work":                  []client.Work{{ID: "work-7", Source: "ask", Title: "The shop is slow", StartedAt: at}},
@@ -108,7 +110,9 @@ func TestShow(t *testing.T) {
 		{[]string{"role-2"}, "GET /v1/id/role-2,GET /v1/roles", []string{"# pw-role: investigator\n# about: looks into a problem\n# connections: kube\nRead the logs first.\n"}},
 		{[]string{"item-4"}, "GET /v1/id/item-4,GET /v1/townhall", []string{"item-4 · work-7 · ", "question:\n  May I restart\n  the shop?", "options: yes | no", "  pw reply item-4 yes"}},
 		{[]string{"connection-3"}, "GET /v1/id/connection-3,GET /v1/connections", []string{"connection-3 · active · kube · kubectl · kind-x", ": read only",
-			"never: kubectl delete", "commands: 12 in 7 days, 1 stopped"}},
+			"never: kubectl delete", "changes: none (read only: every change is refused)", "commands: 12 in 7 days, 1 refused"}},
+		{[]string{"playbook/disk-full"}, "GET /v1/levels", []string{"playbook/disk-full · A disk fills\nlevel: propose · version 0a1b2c3d4e5f",
+			"good runs since the last miss: 1 of 3 for finish · misses: 0, the last never"}},
 		{[]string{"record-812"}, "GET /v1/records/record-812", []string{"record-812 · call session", "work - · run run-12", "labels:\n  {\n    \"tool\": \"kubectl\"", "body:\n  {\n    \"argv\""}},
 		{[]string{"disk"}, "GET /v1/defs,GET /v1/defs/watch/disk,GET /v1/townhall,GET /v1/defs/watch/disk/runs", []string{"watch-3 · watch disk"}},
 		{[]string{"investigator"}, "GET /v1/defs,GET /v1/roles", []string{"# pw-role: investigator"}},
@@ -145,12 +149,13 @@ func TestList(t *testing.T) {
 	}
 	for _, w := range []string{"Watches\nwatch-3        disk                     v1   active\nwatch-5        budget                   v1   paused\n",
 		"\nJobs\njob-1          budget                   v1   active\n", "\nRoles\nrole-2         investigator             v3   active · looks into a problem\n",
-		"\nLive Works\nwork-7         ask · ", "               The shop is slow\n", "\nConnections\nconnection-3   active   kind-x · kube · kubectl · 12 commands, 1 stopped in 7 days\n"} {
+		"\nLive Works\nwork-7         ask · ", "               The shop is slow\n", "\nConnections\nconnection-3   active   kind-x · kube · kubectl · changes none · 12 commands, 1 stopped in 7 days\n",
+		"\nPlaybooks, at the level each has earned\nplaybook/disk-full             propose  A disk fills\n"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("pw list lacks %q:\n%s", w, out)
 		}
 	}
-	if strings.Contains(out, "connection-1") || strings.Join(api.asked, ",") != "GET /v1/defs,GET /v1/work,GET /v1/connections" {
+	if strings.Contains(out, "connection-1") || strings.Join(api.asked, ",") != "GET /v1/defs,GET /v1/work,GET /v1/connections,GET /v1/levels" {
 		t.Errorf("pw list: a revoked connection, or asked %v", api.asked)
 	}
 	api = fakeTown()

@@ -1,0 +1,212 @@
+package flow
+
+// Earned levels (docs/design/levels.md): what a Work may change is computed from the record, per
+// playbook and version, every time it is needed, and never stored where an agent can write it. A
+// change above the level goes to the overseer as a question of leave for that one command.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/know"
+	"github.com/asitha-w/pw-town/internal/town"
+)
+
+// Rank is a level's place, look 0, propose 1, finish 2; -1 for any other word.
+func Rank(level string) int { return slices.Index(town.Levels, level) }
+
+// Standing is the level a playbook's version has earned and why. version "" is the current one.
+// Unreviewed, or a version that is no longer current, is look. Else the outcomes on the version
+// are walked in time order from propose: finish after cfg.Levels.FinishAfter good ones in a row,
+// a miss one level down, and from look one good outcome back to propose; each move starts the
+// count over. A good outcome is a Work on the version that ended answered, was never sent back,
+// and either carried a change through the door (a call record of it with change yes that ran and
+// exited 0) or was closed by the overseer's done; one whose ask nobody answered counts neither
+// way. A miss is pw again on one (its control record names the playbook and version).
+func Standing(ctx context.Context, q know.DB, cfg *town.Config, playbook, version string) (client.Level, error) {
+	lv := client.Level{Playbook: playbook, Level: "look", Need: cfg.Levels.FinishAfter}
+	if playbook == "" {
+		lv.Why = "no playbook: a Work with none is at look"
+		return lv, nil
+	}
+	var state string
+	var fields map[string]any
+	err := q.QueryRow(ctx, `select title, coalesce(state, ''), fields from knowledge.nodes where id = $1 and type = 'playbook'`, playbook).Scan(&lv.Title, &state, &fields)
+	if errors.Is(err, pgx.ErrNoRows) {
+		lv.Why = "the playbook is gone"
+		return lv, nil
+	} else if err != nil {
+		return lv, err
+	}
+	cur := know.PlaybookVersion(lv.Title, state, fields)
+	lv.Version = cmpStr(version, cur)
+	reviewed, _ := fields["reviewed"].(bool)
+	lv.Reviewed = reviewed && lv.Version == cur
+	if err := q.QueryRow(ctx, `select max(at) from knowledge.entries where key = $1`, "reviewed:"+playbook+":"+lv.Version).Scan(&lv.ReviewedAt); err != nil {
+		return lv, err
+	}
+	rows, err := q.Query(ctx, `select at, false from town.record w where kind = $1 and labels->>'playbook' = $2 and labels->>'version' = $3
+			and labels->>'outcome' = 'answered' and not exists (select 1 from town.record m where m.kind = $4 and m.name = 'again'
+			and m.work = w.work and m.labels->>'outcome' = 'done') and labels->>'closed' is distinct from 'unanswered'
+			and (labels->>'closed' = 'done' or exists (select 1 from town.record c where c.kind = $5 and c.work = w.work
+				and c.labels->>'change' = 'yes' and c.labels->>'refused' = 'no' and c.body->>'exit_code' = '0'))
+		union all select at, true from town.record where kind = $4 and name = 'again' and labels->>'outcome' = 'done'
+			and labels->>'playbook' = $2 and labels->>'version' = $3
+		order by 1`, RecordWork, playbook, lv.Version, RecordControl, RecordCall)
+	if err != nil {
+		return lv, err
+	}
+	level := 1
+	var at time.Time
+	var miss bool
+	if _, err := pgx.ForEachRow(rows, []any{&at, &miss}, func() error {
+		switch {
+		case miss:
+			t := at
+			level, lv.Good, lv.Misses, lv.LastMiss = max(level-1, 0), 0, lv.Misses+1, &t
+		case level == 0:
+			level = 1
+		default:
+			if lv.Good++; level == 1 && lv.Good >= lv.Need {
+				level = 2
+			}
+		}
+		return nil
+	}); err != nil {
+		return lv, err
+	}
+	switch {
+	case lv.Version != cur:
+		lv.Why = fmt.Sprintf("version %s is no longer the playbook's (now %s): a changed playbook starts over", lv.Version, cur)
+		return lv, nil
+	case !lv.Reviewed:
+		lv.Why = "not reviewed: the overseer marks this version reviewed (pw know set " + playbook + " reviewed=true) after reading it"
+		return lv, nil
+	}
+	lv.Level = town.Levels[level]
+	lv.Why = fmt.Sprintf("reviewed %s; %d good of %d needed for finish since %s", when(lv.ReviewedAt), lv.Good, lv.Need,
+		map[bool]string{true: "the last miss " + when(lv.LastMiss), false: "the version began (no miss)"}[lv.LastMiss != nil])
+	return lv, nil
+}
+
+func when(t *time.Time) string {
+	if t == nil {
+		return "(when not recorded)"
+	}
+	return t.UTC().Format("2006-01-02 15:04Z")
+}
+
+func cmpStr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// ranOn is the playbook and version a Work ran on: a live one's row, else its record.
+func ranOn(ctx context.Context, q know.DB, work string) (string, string) {
+	var pb, v string
+	if q.QueryRow(ctx, `select coalesce(state->'playbook'->>'id', ''), coalesce(state->'playbook'->>'version', '') from town.work where id = $1`,
+		work).Scan(&pb, &v) != nil {
+		q.QueryRow(ctx, `select coalesce(labels->>'playbook', ''), coalesce(labels->>'version', '') from town.record where kind = $1 and work = $2`,
+			RecordWork, work).Scan(&pb, &v)
+	}
+	return pb, v
+}
+
+// RanOn is ranOn for the control record of pw again: what the miss counts against.
+func (c *Core) RanOn(ctx context.Context, work string) (string, string) {
+	return ranOn(ctx, c.Pool, work)
+}
+
+// workLevel is a Work's level for one change, and the item of the overseer's leave when the Work
+// holds leave for exactly this command through this connection.
+func (c *Core) workLevel(ctx context.Context, work, connection string, argv []string) (client.Level, string, error) {
+	pb, v := ranOn(ctx, c.Pool, work)
+	lv, err := Standing(ctx, c.Pool, c.Town, pb, v)
+	if err != nil {
+		return lv, "", err
+	}
+	var item string
+	want, _ := json.Marshal(argv)
+	err = c.Pool.QueryRow(ctx, `select coalesce((select l->>'item' from town.work w, jsonb_array_elements(coalesce(w.state->'leave', '[]')) l
+		where w.id = $1 and l->>'connection' = $2 and l->'argv' = $3::jsonb limit 1), '')`, work, connection, want).Scan(&item)
+	return lv, item, err
+}
+
+// leaveAsk is a refused change as the overseer is asked about it; Err when the call is not one
+// this Work may ask leave for.
+type leaveAsk struct {
+	Command, Connection, Needs, Level, Why, Reason, Err string
+}
+
+func (c *Core) readLeave(ctx context.Context, work, call string) (leaveAsk, error) {
+	var a leaveAsk
+	var argv []string
+	var lv client.Level
+	err := c.Pool.QueryRow(ctx, `select labels->>'connection', labels->>'needs', body->>'tool', body->'argv', coalesce(body->>'reason', ''),
+		coalesce(body->'level', '{}') from town.record where kind = $1 and labels->>'call' = $2 and work = $3 and labels->>'refused' = 'yes'
+		and labels->>'needs' in ('propose', 'finish')`, RecordCall, call, work).Scan(&a.Connection, &a.Needs, &a.Command, &argv, &a.Reason, &lv)
+	if errors.Is(err, pgx.ErrNoRows) {
+		a.Err = call + " is not a change of this Work refused for its level: ask leave only for such a call, by its id"
+		return a, nil
+	}
+	for _, w := range argv {
+		if w == "" || strings.ContainsAny(w, " \t\n'\"") {
+			w = fmt.Sprintf("%q", w)
+		}
+		a.Command += " " + w
+	}
+	a.Level, a.Why = lv.Level, lv.Why
+	return a, err
+}
+
+// askLeave puts a worker's refused change to the overseer (pw question --leave), without a Mayor
+// turn. Yes goes onto the Work's state (leave), where the broker finds it for that one command
+// through that one connection; no, silence or the finding going leave it refused, whatever
+// hitl.on_question_timeout says. The step goes on either way, told which.
+func (w *works) askLeave(step, call string) error {
+	a, err := dbos.RunAsStep(w.ctx, func(ctx context.Context) (leaveAsk, error) { return w.c.readLeave(ctx, w.work, call) },
+		dbos.WithStepName("leave:"+call))
+	if err != nil {
+		return err
+	}
+	if a.Err != "" {
+		return w.resume(step, "town", a.Err)
+	}
+	q := fmt.Sprintf("A worker of this Work asks leave for one change it may not make on its own record:\n\n  %s\n\n"+
+		"through %s, where a change counts as %s. This Work is at %s: %s.\nWhy, in the worker's words: %s\n\n"+
+		"Reply yes to let this Work run exactly this command, or no. No reply is no.",
+		strings.TrimSpace(a.Command), a.Connection, a.Needs, a.Level, a.Why, w.parks[step].Question)
+	r, timedOut, err := w.ask("leave", q, []string{"yes", "no"}, w.set.QuestionTimeout)
+	if err != nil {
+		return err
+	}
+	if timedOut || r.From != FromOverseer || r.Text != "yes" {
+		why := map[bool]string{true: "no reply in time, which is no", false: "the overseer said no"}[timedOut]
+		if r.From == FromNews {
+			why = "the finding went"
+		}
+		return w.resume(step, "town", "No leave ("+why+"): do not make this change. Say in your result what you would have changed and why, so the overseer can make it.")
+	}
+	if _, err := dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
+		_, err := w.c.Pool.Exec(ctx, `update town.work w set state = jsonb_set(w.state, '{leave}', coalesce(w.state->'leave', '[]') ||
+			jsonb_build_array(jsonb_build_object('call', $2::text, 'item', $3::text, 'connection', r.labels->>'connection',
+			'argv', jsonb_build_array(r.body->>'tool') || (r.body->'argv'), 'at', now())))
+			from town.record r where w.id = $1 and r.kind = $4 and r.labels->>'call' = $2`, w.work, call, r.Item, RecordCall)
+		return true, err
+	}, dbos.WithStepName("leave-given:"+call)); err != nil {
+		return err
+	}
+	return w.resume(step, "overseer", "Leave given ("+r.Item+"): run exactly the same command again; the broker carries it for this Work only. "+
+		"Do not change it, not even an option: another command needs leave of its own.")
+}

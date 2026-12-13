@@ -3,7 +3,7 @@
 Every capability and behaviour of `pw`, held against the four principles of
 [`CONSTITUTION.md`](../CONSTITUTION.md). Each row was checked by reading the code at the place it
 names, at commit `d362007`; the rows the door closed ([`design/door.md`](design/door.md)) were
-checked again at the door's commit and cite its lines. A verdict is `fits`, `gap` (one sentence
+checked again at the door's commit and cite its lines; the rows the levels closed ([`design/levels.md`](design/levels.md)) cite the levels commit. A verdict is `fits`, `gap` (one sentence
 says what is missing) or `does not belong`.
 
 Words used here: a *worker* thinks in a container (the workers runner) and holds no login; the
@@ -35,7 +35,7 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | A watch header's `connections:` | `internal/watch/watch.go:46`, `internal/runner/watch.go:44`, `internal/runner/watch.go:72` | gap: it only picks which connections the Doctor checks first; the script gets every connection's login. |
 | The responder route: a watch's `respond:` becomes the Work's one step, with the watch's connections and role | `internal/plan/route.go:27`, `internal/flow/work.go:252` | fits (the overseer approved that text with the watch) |
 | Knowledge writes: `human` only through the session token, producers by name, `decision` sections human only | `internal/api/server.go:100`, `internal/api/know.go:69`, `internal/know/types/work.json:24` | fits |
-| The playbook type lets the Mayor own `reviewed` | `internal/know/types/playbook.json:24`, `internal/know/playbook.go:132` | gap: only `Learn` setting it false keeps the Mayor from marking its own playbook reviewed; the type allows it. |
+| Only the overseer marks a playbook reviewed | `internal/know/types/playbook.json:24`, `internal/know/nodes.go:168`, `internal/know/playbook.go:46` | fits (the type says `human`, which only the session token writes; a run's token gets 4xx, `internal/api/levels_test.go`) |
 | What workers and roles are told about identity and authority | `assets/skills/worker/SKILL.md:4`, `internal/plan/prompt.go:17`, `internal/town/config.go:105`, `assets/roles/pr-author.md:12` | fits (the town's agent, under the town's logins, and says so; text it reads never gives authority) |
 | Containers: steps run as uid `agent`, watch scripts as uid `watch`, no capabilities | `internal/runner/watch.go:103` | fits |
 
@@ -45,14 +45,17 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 
 | Capability or behaviour | Where | Verdict |
 |---|---|---|
-| `autonomy: extension \| autonomous` | `internal/town/config.go:423`, `internal/flow/work.go:375` | gap: one switch for the whole town, set by hand, not per kind of job and not computed from the record. |
-| What `extension` asks about | `internal/flow/work.go:274`, `internal/flow/work.go:375` | gap: it asks before a judge's extra round only; the Mayor's first plan and a responder step run without asking. |
-| A playbook's `worked` report | `internal/know/playbook.go:153` | gap: it becomes a line of text in the playbook's log; a miss moves nothing. |
-| The `reviewed` flag | `internal/plan/prompt.go:108`, `internal/know/playbook.go:39`, `internal/flow/playbooks.go:41` | gap: it is a note in the Mayor's prompt; an unreviewed playbook is picked and planned from exactly like a reviewed one. |
-| `reviewed` set false on every change the Mayor makes | `internal/know/playbook.go:132`, `internal/know/playbook.go:140` | fits |
+| A per-connection ceiling: `changes: none \| propose \| finish`, read only by default | `internal/town/config.go:96`, `internal/flow/call.go:198`, `internal/flow/call.go:203` | fits (the switch `autonomy` is gone; a change through a connection is carried only when the Work's earned level reaches its `changes`, and never through `none`) |
+| A change above the level asks the overseer, for one command in one Work | `internal/flow/call.go:212`, `internal/flow/levels.go:177`, `internal/flow/levels.go:133` | fits (the worker parks with `pw question --leave`; a yes is kept on the Work and on the call record as `leave`, and raises no level) |
+| A miss moves the level: `pw again` drops a playbook one level | `internal/api/controls.go:170`, `internal/flow/levels.go:35` | fits (the control record names the Work, playbook and version; the walk drops one level and starts the count over) |
+| A playbook's level is computed from the record and binds its version | `internal/flow/levels.go:35`, `internal/know/playbook.go:46`, `internal/flow/work.go:259` | fits (look, propose, finish from the review entry and the work records on that version; an edit to its text makes a new version, unreviewed) |
+| `reviewed` set false on every change of a playbook's text, by anyone | `internal/know/playbook.go:46`, `internal/know/nodes.go:168` | fits |
+| Reads and changes per tool: anything not known to be a read is a change; `kubectl exec` is a change | `internal/guard/reads.go:24`, `internal/guard/reads_test.go` | fits (the operator adds reads per connection with `reads:`, matched word for word) |
+| A refused change is recorded with what it needed | `internal/flow/call.go:212`, `internal/flow/call.go:198` | fits (labels `change`, `needs`, `level`; the body keeps the level and its evidence) |
+| The level is shown: `pw list playbook`, `pw show playbook/<slug>`, `pw show connection-N`, the Doctor's line | `internal/api/server.go:101`, `cmd/pw/show.go:83`, `internal/doctor/health.go:152` | fits |
 | A worker's confidence (0 to 1) | `internal/plan/result.go:20` | gap: self-reported and read by nothing. |
-| `hitl.on_question_timeout: assume` (the default), after 4 h | `internal/town/config.go:224`, `internal/flow/work.go:361`, `internal/flow/runs.go:361` | gap: silence becomes leave to go on, with no evidence. |
-| `pw again`: the overseer sends a Work back with what was wrong | `internal/flow/work.go:677` | fits (the correction path; it lowers no level, see `worked`) |
+| `hitl.on_question_timeout: assume` (the default), after 4 h | `internal/town/config.go:253`, `internal/flow/levels.go:194` | fits (a timed-out question still goes on with an assumption, but the broker holds the level whatever the Work assumes: silence never carries a change; a leave question's silence is no) |
+| `pw again`: the overseer sends a Work back with what was wrong | `internal/flow/work.go:718`, `internal/api/controls.go:170` | fits (it drops the playbook's level, see the miss row) |
 | What a login may do, as the Doctor reports it | `internal/doctor/health.go:149`, `internal/doctor/health.go:171` | gap: only kubectl logins are asked; az, gh and gcx are not, and nothing sets a ceiling from the answer. |
 | Day spend reached: the overseer replies more or stop | `internal/flow/work.go:637` | fits |
 | Rounds and `limits.work_usd` used: the overseer replies more or stop | `internal/flow/work.go:297` | fits |
@@ -90,9 +93,9 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 |---|---|---|
 | How a Work ends: answered, unanswered, stopped | `internal/flow/work.go:78` | gap: there is no verified end; an answer is the end. |
 | An answer that asks the overseer to act (merge, approval, direction) | `internal/flow/work.go:446` | gap: it waits for the overseer to type done, not for the pull request to merge or the alert to clear, and then verifies nothing. |
-| That wait with no reply | `internal/flow/work.go:449` | gap: the timeout is ignored; after 30 days the Work ends `answered`. |
+| That wait with no reply | `internal/flow/work.go:483`, `internal/flow/levels.go:59` | gap: after 30 days the Work still ends `answered`, but its record says `closed: unanswered` and it counts neither way toward its playbook's level. |
 | The finding goes (the watch stops printing its key) | `internal/flow/work.go:270`, `internal/flow/work.go:285` | fits (ends a wait and the Work, reason `gone`) |
-| The "investigate or done" gate: a finding with no responder asks the overseer | `internal/flow/work.go:266` | gap: asked again each time the finding comes back; 30 days of silence ends it `unanswered`. |
+| A watch's finding starts its Work at once; only a quiet one (`respond: false`) asks investigate or done | `internal/flow/work.go:288`, `internal/flow/work.go:291`, `internal/flow/findings.go:190` | fits (the broker holds the level, so starting no longer needs a gate; a flood of only quiet findings is quiet) |
 | A finding that comes back after its Work ended | `internal/flow/work.go:142`, `internal/flow/work.go:236` | gap: a new Work (id `_n+1`) starts that does not read the last Work's node; only `pw again` puts it first. |
 | `pw again` on a finished Work: the new Work reads the old node and the words first | `internal/flow/work.go:236`, `internal/flow/work.go:677` | fits |
 | A Work's end into knowledge: a log line on `work/<id>` and on each node it concerns | `internal/flow/knowledge.go:74` | fits |
@@ -141,12 +144,12 @@ window.
 |---|---|---|---|
 | 1 | **Asked twice**: finding keys whose Works asked the overseer in more than one Work, over keys that asked at all. Lower is better. | 4 | `select w.name, count(distinct u.work) from town.record w join town.record u on u.work = w.work and u.kind = 'unit' and u.name = 'ask' where w.kind = 'work' group by w.name having count(distinct u.work) > 1` |
 | 2 | **Came back after an answer**: Works of a watch that ended `answered` whose key started another Work later. Lower is better. | 4 | `select count(*) from town.record a where a.kind = 'work' and a.labels->>'outcome' = 'answered' and a.labels->>'source' = 'watch' and (exists (select 1 from town.record b where b.kind = 'work' and b.name = a.name and b.at > a.at) or exists (select 1 from town.work t where t.key = a.name))` |
-| 3 | **Ended verified vs ended at a hand-over**: answered Works closed by their finding going, over those closed by the overseer typing done or by the 30-day timeout. | 4 | Missing: the work record keeps no action and no closer. Add `labels.action` (none, merge, approval, direction) and `labels.closed` (gone, done, timeout) in `finish` (`internal/flow/work.go:614`). Today only `labels.reason = 'gone'` is countable. |
+| 3 | **Ended verified vs ended at a hand-over**: answered Works closed by their finding going, over those closed by the overseer typing done or by the 30-day timeout. | 4 | `select labels->>'closed', count(*) from town.record where kind = 'work' and labels->>'outcome' = 'answered' group by 1` (`labels.closed`: gone, done, unanswered; none for an answer that asked nothing, `internal/flow/work.go:663`). Missing: the action itself (merge, approval, direction) is not on the record. |
 | 4 | **Unrecorded actions**: per worker run, Bash calls in its cost record minus its call records, plus its Edit and Write calls. Target 0. | 3 | `select c.run, coalesce((c.measures->>'tool:Bash')::int, 0) - (select count(*) from town.record k where k.kind = 'call' and k.run = c.run) as bash_unrecorded, coalesce((c.measures->>'tool:Edit')::int, 0) + coalesce((c.measures->>'tool:Write')::int, 0) as writes_unrecorded from town.record c where c.kind = 'cost' and c.name = 'worker'` |
 | 5 | **Calls outside a grant**: worker calls recorded with no connection, and calls a never list refused, over all worker calls. | 1 | `select count(*) filter (where labels->>'connection' is null), count(*) filter (where labels->>'refused' = 'yes'), count(*) from town.record where kind = 'call' and name = 'worker'` |
-| 6 | **Playbook hold rate**: per playbook, reports that it held over all reports. The input an earned level would be computed from. | 2 | `select node_id, count(*) filter (where text like '%: it held%'), count(*) filter (where text like '%did not hold%') from knowledge.entries where section = 'log' and node_id like 'playbook/%' group by node_id`. Better: a `worked` label on the unit `learn` record (`internal/flow/work.go:465`), so it is not parsed from text. |
-| 7 | **Corrections**: `pw again` and inbox replies that stopped or replaced the Mayor's steps, per watch. A miss, which should move confidence back. | 2 | `again` is countable now: `select count(*) from town.record where kind = 'control' and name = 'again' and labels->>'outcome' = 'done'`. Missing: a control record names no Work (`internal/api/controls.go:22`), and an inbox reply leaves no record; add the Work id to the control record and a control record per reply. |
-| 8 | **Acted on silence**: asks that timed out and the Work went on with an assumption. | 1, 2 | `select count(*) from town.record where kind = 'unit' and name = 'ask' and labels->>'outcome' = 'timed-out'`. Missing: which kind of ask it was (question, more, done, investigate); add `labels.ask` in `works.ask` (`internal/flow/work.go:514`). |
+| 6 | **Playbook hold rate**: per playbook, the Works on its version that ended well over all on it. | 2 | `select labels->>'playbook', labels->>'version', count(*) filter (where labels->>'outcome' = 'answered'), count(*) from town.record where kind = 'work' and labels ? 'playbook' group by 1, 2`; the level itself is `GET /v1/levels` (`internal/flow/levels.go:35`). |
+| 7 | **Corrections**: `pw again` per playbook version. A miss, which drops the level. | 2 | `select labels->>'playbook', labels->>'version', count(*) from town.record where kind = 'control' and name = 'again' and labels->>'outcome' = 'done' group by 1, 2` (the control record names its Work, `internal/api/controls.go:170`). Missing: an inbox reply still leaves no control record. |
+| 8 | **Acted on silence**: asks that timed out and the Work went on with an assumption. | 1, 2 | `select labels->>'ask', count(*) from town.record where kind = 'unit' and name = 'ask' and labels->>'outcome' = 'timed-out' group by 1` (`labels.ask`, `internal/flow/work.go:561`); a timed-out `leave` is a refusal, not an act. |
 
 ## Surprises
 

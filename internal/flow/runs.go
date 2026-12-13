@@ -106,7 +106,7 @@ func (w *works) mayorPlan() (*plan.Doc, error) {
 		why = "The Mayor's plan was refused: " + v.Err
 	}
 	for i := range 3 {
-		r, timedOut, err := w.ask(why+"\nReply with a plan (YAML: goal, steps), or stop.", nil, 7*24*time.Hour)
+		r, timedOut, err := w.ask("plan", why+"\nReply with a plan (YAML: goal, steps), or stop.", nil, 7*24*time.Hour)
 		if err != nil || timedOut || r.From == FromNews || strings.TrimSpace(r.Text) == "stop" {
 			return nil, err
 		}
@@ -274,7 +274,7 @@ func (w *works) batch(run []plan.Step) error {
 			}
 		}
 		if !resume {
-			prompt = plan.WorkerPrompt(w.doc.Goal, s, inputs, w.brief.Known, w.short, w.c.Town)
+			prompt = plan.WorkerPrompt(w.doc.Goal, s, inputs, w.brief.Known, w.short, w.brief.Level, w.c.Town)
 			w.prompts[s.ID] = prompt
 		}
 		delete(w.cont, s.ID)
@@ -288,7 +288,7 @@ func (w *works) batch(run []plan.Step) error {
 		if s.Do != plan.DoAsk {
 			continue
 		}
-		r, timedOut, err := w.ask(s.Question, nil, w.set.QuestionTimeout)
+		r, timedOut, err := w.ask("question", s.Question, nil, w.set.QuestionTimeout)
 		if err != nil {
 			return err
 		}
@@ -305,6 +305,11 @@ func (w *works) batch(run []plan.Step) error {
 		}
 		if out.Outcome == "parked" { // its question waits for the Mayor's next turn
 			w.status[h.s.ID], w.parks[h.s.ID] = plan.Parked, plan.Park{Question: out.Question, Notes: out.Notes, Options: out.Options}
+			if out.Leave != "" { // leave for a change is the overseer's alone: no Mayor turn
+				if err := w.askLeave(h.s.ID, out.Leave); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if out.Reason == HaltKill {
@@ -343,7 +348,7 @@ func (w *works) answerParked(t *plan.Turn) (bool, bool, error) {
 			if t.Question != "" {
 				q += "\n\nThe Mayor adds: " + t.Question
 			}
-			r, timedOut, err := w.ask(q, p.Options, w.set.QuestionTimeout)
+			r, timedOut, err := w.ask("question", q, p.Options, w.set.QuestionTimeout)
 			switch from := "overseer"; {
 			case err != nil:
 				return false, false, err
@@ -407,7 +412,7 @@ func (w *works) awaitRunners(steps []plan.Step) (bool, error) {
 		if err != nil || len(missing) == 0 {
 			return err == nil, err
 		}
-		r, timedOut, err := w.ask("Start the runner that serves these queues (pw up), then reply started: "+strings.Join(missing, " "),
+		r, timedOut, err := w.ask("runner", "Start the runner that serves these queues (pw up), then reply started: "+strings.Join(missing, " "),
 			[]string{"started", "stop"}, 24*time.Hour)
 		if err != nil || timedOut || r.Text != "started" {
 			return false, err

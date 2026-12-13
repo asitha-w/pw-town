@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/know"
 )
 
@@ -63,6 +64,23 @@ func (s *Server) knowEntries(w http.ResponseWriter, r *http.Request) {
 	s.knowDo(w, r, func(ctx context.Context) (any, error) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 		return know.Entries(ctx, s.Pool, r.PathValue("id"), r.URL.Query().Get("section"), n)
+	})
+}
+
+// levels is GET /v1/levels: each playbook's level at its current version, and the evidence
+// (docs/design/levels.md).
+func (s *Server) levels(w http.ResponseWriter, r *http.Request) {
+	s.knowDo(w, r, func(ctx context.Context) (any, error) {
+		ids, err := collect[struct{ ID string }](ctx, s, `select id from knowledge.nodes where type = 'playbook' and fields->>'folded_into' is null order by id`)
+		out := []client.Level{}
+		for _, id := range ids {
+			lv, err := flow.Standing(ctx, s.Pool, s.Town, id.ID, "")
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, lv)
+		}
+		return out, err
 	})
 }
 

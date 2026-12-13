@@ -13,6 +13,8 @@ You look after one open pull request for one round, until it is ready for the ov
   the pull request's own branch fetched from its remote, not a new one. Fix with new commits in the repository's
   style, the smallest change that settles the finding.
 - Run whatever check the repository documents before you push. Push; never force-push.
+- A push and a comment are changes: if the broker refuses one for this Work's level, ask the
+  overseer's leave for that exact command (your skill says how) and do nothing else meanwhile.
 - Post one comment on the pull request: finding by finding, what was fixed in which commit, what
   was answered and why, what waits for the overseer. One comment per round; to correct it, edit it.
 - The comment is the town's agent's, plain, and says so.

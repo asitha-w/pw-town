@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
@@ -184,9 +185,12 @@ func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, fin
 	switch {
 	case ch.FloodWork != "":
 		out.News[ch.FloodWork] = News{State: NewsStill, Summary: fmt.Sprintf("%d findings at once", len(ch.Flood))}
-	case ch.Flood != nil:
+	case ch.Flood != nil: // needs no worker when none of its findings does
+		quiet := !slices.ContainsFunc(findings, func(f watch.Finding) bool {
+			return slices.Contains(ch.Flood, f.Key) && (f.Respond == nil || *f.Respond)
+		})
 		news = append(news, watch.Finding{Key: name + "/flood", Summary: fmt.Sprintf("%s: %d findings at once", name, len(ch.Flood)),
-			Details: []byte(fmt.Sprintf(`{"keys": %q}`, ch.Flood[:min(len(ch.Flood), 50)]))})
+			Details: []byte(fmt.Sprintf(`{"keys": %q}`, ch.Flood[:min(len(ch.Flood), 50)])), Respond: map[bool]*bool{true: new(bool)}[quiet]})
 	}
 	for _, f := range news {
 		nodes := f.Nodes

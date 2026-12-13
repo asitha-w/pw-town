@@ -73,6 +73,19 @@ pw config set runners.workers.serves "[agents:staff, agents]"
 pw config apply
 ```
 
+A town made before earned levels needs its data moved, with its Postgres up and before the new
+core starts:
+
+```sh
+sh scripts/move-levels.sh <town folder>           # what would change
+sh scripts/move-levels.sh <town folder> --apply
+```
+
+It adds the connections' `changes` and `reads`, unmarks every reviewed playbook (review each again:
+`pw know set playbook/<slug> reviewed=true`) and drops `autonomy` from town.yaml. Every connection
+is then read only: give each that may change something its ceiling, `pw config set
+connections.<name>.changes propose` (or `finish`), and `pw config apply`.
+
 Workers no longer read your checkouts: a worker clones what it needs into its own work folder. If
 the town's `environment` points workers at folders on your machine, say instead which repositories
 to clone.

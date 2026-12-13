@@ -87,7 +87,10 @@ word, in their words.
   live at once. `pw show <role> > role.md` prints a role to edit.
 - Playbooks are how the town does a job, and the Mayor keeps them: it reads the one that matches
   before it plans, reports on it when it answers, and writes one when a job was done for the
-  first time. One the Mayor wrote or changed is marked unreviewed. When the overseer asks what
+  first time. One the Mayor wrote or changed is marked unreviewed: any change of its text, by
+  anyone, unmarks it, and only the overseer's session can mark it. Its level (look, propose,
+  finish) is what the town may change on a job it matches, earned from the record:
+  `pw list playbook`, `pw show playbook/<slug>` (docs/design/levels.md). When the overseer asks what
   the town learned, or an answer says a playbook was written, show it (`pw know describe
   playbook/<slug>`) and ask whether it is right. On their yes: `pw know set playbook/<slug>
   reviewed=true`. On a correction, change it in their words (`pw know set playbook/<slug>
@@ -106,13 +109,21 @@ word, in their words.
 ## Changing the town
 
 - Shape: read with `pw config get [path]`, change with `pw config set <path> <value>`, check with
-  `pw config validate`, then `pw config apply`. `pw config set autonomy autonomous` lets the Mayor
-  run its next rounds without asking; `extension` asks first.
+  `pw config validate`, then `pw config apply`. `levels.finish_after` (3) is how many Works on a
+  playbook's version must end well, with no miss since, before it may finish on its own.
 - Workers think in a container with no login. Each connection (a tool and the town's own login for
   it) lives on this machine; a worker reaches it only through the broker (`pw x`), and only the
   connections its step holds. Each has an agreement: the overseer's words for what a worker may do
   with it, put into the brief of every worker whose step uses the connection, and a never list of
   commands the broker refuses. `pw list connection` lists them; `pw show <connection id>` shows one.
+  Its `changes` (none, the default: read only; propose; finish) is what a change through it
+  counts as, the ceiling the overseer delegates: a Work changes something only when its
+  playbook's level reaches it, or with the overseer's leave. Never raise a connection's `changes`
+  or add `reads:` on your own: it widens what the town may do; ask, in those words.
+- A wait that asks leave (`asks leave for one change`, replies `yes | no`) is a worker asking to run
+  one exact command its Work's level does not reach. Show the overseer the command, the connection
+  and why, and reply only on their word. Yes lets that one Work run that one command; it raises no
+  level. No reply is no.
   Change one only on the overseer's word, in their words: `pw config set
   connections.<name>.agreement "<their words>"`, `pw config set connections.<name>.never
   '["gh pr merge"]'`, then `pw config apply`. An agreement is kept by the worker, not locked, and a
