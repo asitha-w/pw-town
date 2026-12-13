@@ -17,7 +17,7 @@ import (
 )
 
 func newRunner() *cobra.Command {
-	var name, folder string
+	var name, folder, joinDir string
 	cmd := &cobra.Command{
 		Use:   "runner --name <runner> | --dir <runner folder>",
 		Short: "Run one runner instance (the town's own process; started by pw up, or by you on a remote runner's machine)",
@@ -72,17 +72,17 @@ func newRunner() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			url, _ := cmd.Flags().GetString("url")
 			tok, _ := cmd.Flags().GetString("token")
-			f, err := runner.Join(cmd.Context(), folder, url, tok)
+			f, err := runner.Join(cmd.Context(), joinDir, url, tok)
 			if err != nil {
 				return runnerExit(err)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "This folder is runner %s of %s. Next: pw connection add|login here for each connection it holds, then pw runner --dir %s\n", f.Runner, f.URL, folder)
+			fmt.Fprintf(cmd.OutOrStdout(), "This folder is runner %s of %s. Next: pw connection add|login here for each connection it holds, then pw runner --dir %s\n", f.Runner, f.URL, joinDir)
 			return nil
 		},
 	}
 	join.Flags().String("url", "", "the town's URL (https, or http on this machine)")
 	join.Flags().String("token", "", "the registration token")
-	join.Flags().StringVar(&folder, "dir", ".", "the runner's folder")
+	join.Flags().StringVar(&joinDir, "dir", ".", "the runner's folder")
 	join.MarkFlagRequired("url")
 	join.MarkFlagRequired("token")
 	cmd.AddCommand(join)

@@ -43,3 +43,15 @@ func TestCoreRefusesWithoutDatabase(t *testing.T) {
 		t.Fatalf("pw core without a database: %v (exit %d), want exit 2", err, exitCode(err))
 	}
 }
+
+// pw runner --name must not read join's --dir default as a remote runner's folder.
+func TestRunnerDirFlagsAreSeparate(t *testing.T) {
+	cmd := newRunner()
+	if got := cmd.Flags().Lookup("dir").Value.String(); got != "" {
+		t.Fatalf("pw runner --dir defaults to %q, want empty", got)
+	}
+	join, _, err := cmd.Find([]string{"join"})
+	if err != nil || join.Flags().Lookup("dir").Value.String() != "." {
+		t.Fatalf("pw runner join --dir: %v", err)
+	}
+}
