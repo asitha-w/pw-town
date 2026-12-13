@@ -226,11 +226,10 @@ func TestWatches(t *testing.T) {
 		if out := pw("reply", m[1], "approve"); out != "replied to "+m[1]+"\n" {
 			t.Fatalf("pw reply: %q", out)
 		}
-		eventually(t, 30*time.Second, "cli is active", func() bool {
-			return strings.Contains(pw("list", "watch"), " cli ") && strings.Contains(pw("show", "cli"), "v1   active")
+		// its state is committed before its schedule follows (SyncSchedules): pw show has both in the end
+		eventually(t, 30*time.Second, "cli is active on its schedule", func() bool {
+			show := pw("show", "cli")
+			return strings.Contains(pw("list", "watch"), " cli ") && strings.Contains(show, "v1   active") && strings.Contains(show, "active · every 5m")
 		})
-		if out := pw("show", "cli"); !strings.Contains(out, "active · every 5m") {
-			t.Fatalf("pw show cli:\n%s", out)
-		}
 	})
 }
