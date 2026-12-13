@@ -214,6 +214,22 @@ func TestCommand(t *testing.T) {
 		{"az", "az storage account keys list -n x", false},
 		{"az", "az acr credential show -n x", false},
 		{"az", "az storage container generate-sas -n x", false},
+		// az prints a secret under many names: any word with such a part
+		{"az", "az signalr key list -n x -g y", false},
+		{"az", "az eventgrid topic key list -n x -g y", false},
+		{"az", "az webpubsub key show -n x -g y", false},
+		{"az", "az cosmosdb list-read-only-keys -n x -g y", false},
+		{"az", "az cosmosdb list-connection-strings -n x -g y", false},
+		{"az", "az iot hub connection-string show -n x", false},
+		{"az", "az staticwebapp secrets list -n x", false},
+		{"az", "az redis list-keys -n x -g y", false},
+		{"az", "az search admin-key show --service-name x -g y", false},
+		{"az", "az webapp deployment list-publishing-credentials -n x -g y", false},
+		{"az", "az aks get-credentials -n x -g y", false},
+		{"az", "az acr token create -n t -r x", false},
+		{"az", "az keyvault list", true},
+		{"az", "az keyvault show -n x", true},
+		{"az", "az monitor metrics list --resource /subscriptions/0/resourceGroups/y/providers/Microsoft.KeyVault/vaults/v/keys/k", true},
 	} {
 		if got := Command(c.tool, strings.Fields(c.argv)); (got == "") != c.ok {
 			t.Errorf("%s as %s: %q, want ok %v", c.argv, c.tool, got, c.ok)

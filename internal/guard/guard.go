@@ -103,7 +103,8 @@ func (f floor) refuses(a, verb string) string {
 	}
 	switch {
 	case !strings.HasPrefix(a, "-"):
-		if slices.Contains(f.words, a) {
+		parts := strings.Split(strings.ReplaceAll(strings.ToLower(a), "connection-string", "connectionstring"), "-")
+		if slices.Contains(f.words, a) || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(f.parts, p) }) {
 			return fmt.Sprintf("%s: not through the broker (it prints, moves or widens a login, or runs a program)", a)
 		}
 	case strings.HasPrefix(a, "--"):

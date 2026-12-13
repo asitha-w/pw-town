@@ -10,6 +10,7 @@ type floor struct {
 	verbs     []string            // the only words allowed right after the tool; nil: any not refused
 	notVerbs  []string            // words refused right after the tool
 	words     []string            // command words refused wherever they stand
+	parts     []string            // parts of a hyphenated word (connection-string is one) refused wherever they stand
 	flags     []string            // options refused in every form
 	verbFlags map[string][]string // options refused under one verb
 	short     string              // short options that take a value, to read -abc as pflag does
@@ -48,15 +49,15 @@ var floors = map[string]floor{
 		urls:  map[string][]string{"api": {"https://api.github.com/"}},
 	},
 	// az: no login, token, config, extension, cloud (endpoints), ssh, credential download (aks
-	// get-credentials, acr login) or installer; nothing that mints or shows a secret (a service
-	// principal's password, an app or acr credential, account keys, a SAS, a connection string, a
-	// publishing profile, an acr token); no --debug; az rest reaches ARM and Graph, and never
-	// with --resource (which sends a token to any URL).
+	// get-credentials, acr login) or installer; nothing that mints or shows a secret: its tree is too
+	// large to list them, so any word with a part key(s), credential(s), token(s), sas, secrets,
+	// password(s) or connection-string(s) (signalr key list, list-read-only-keys, generate-sas,
+	// list-connection-strings), and a publishing profile; no --debug; az rest reaches ARM and Graph,
+	// and never with --resource (which sends a token to any URL).
 	"az": {
-		notVerbs: strings.Fields("config extension cloud find init feedback interactive upgrade self-test bicep login logout ssh"),
-		words: strings.Fields("login logout get-access-token get-credentials install-cli ssh create-for-rbac credential " +
-			"keys list-keys generate-sas show-connection-string connection-string list-publishing-credentials " +
-			"list-publishing-profiles admin-key query-key token"),
+		notVerbs:  strings.Fields("config extension cloud find init feedback interactive upgrade self-test bicep login logout ssh"),
+		words:     strings.Fields("login logout install-cli ssh create-for-rbac list-publishing-profiles"),
+		parts:     strings.Fields("key keys credential credentials token tokens sas secrets password passwords connectionstring connectionstrings"),
 		flags:     strings.Fields("--debug --expose-token"),
 		verbFlags: map[string][]string{"rest": {"--resource"}},
 		urls:      map[string][]string{"rest": {"https://management.azure.com/", "https://graph.microsoft.com/"}},
