@@ -53,7 +53,7 @@ func newConnection() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			n, err := c.WithConnection(name, town.Connection{Tool: "gcx", Context: kctx})
+			n, err := withConnection(c, name, town.Connection{Tool: "gcx", Context: kctx})
 			if err != nil {
 				return err
 			}
@@ -66,7 +66,7 @@ func newConnection() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		n, err := c.WithConnection(name, town.Connection{Tool: "kubectl", Context: kctx})
+		n, err := withConnection(c, name, town.Connection{Tool: "kubectl", Context: kctx})
 		if err != nil {
 			return err
 		}
@@ -85,7 +85,7 @@ func newConnection() *cobra.Command {
 		Use:   "login az|gh [--name <name>]",
 		Short: "Log the town in to az or gh with its own login (at a terminal: the tool asks you to log in)",
 		Long: "Run az login or gh auth login with the town's own config folder, so the login is the town's and not\n" +
-			"yours, and add the connection to town.yaml with the tool's default agreement.",
+			"yours. A new connection goes into town.yaml with the tool's default agreement; one already there keeps its terms.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tool := args[0]
@@ -102,7 +102,7 @@ func newConnection() *cobra.Command {
 					return err
 				}
 			}
-			n, err := c.WithConnection(name, town.Connection{Tool: tool})
+			n, err := withConnection(c, name, town.Connection{Tool: tool})
 			if err != nil && !remote {
 				return err
 			}
@@ -125,12 +125,27 @@ func newConnection() *cobra.Command {
 	return conn
 }
 
-// saveConnection writes town.yaml with the new connection and says who it logs in as.
-func saveConnection(cmd *cobra.Command, dir string, c *town.Config, name string) error {
-	if err := c.Save(dir); err != nil {
+// withConnection is c with connection name added on its tool's default terms, or nil when name is
+// in town.yaml already with that tool and context: a login writes only the login, never the terms.
+func withConnection(c *town.Config, name string, cn town.Connection) (*town.Config, error) {
+	if old, ok := c.Connections[name]; !ok {
+		return c.WithConnection(name, cn)
+	} else if old.Tool != cn.Tool || old.Context != cn.Context {
+		return nil, exitErr(ExitRefused, "connection %s is in town.yaml already, as %s %s: give another --name", name, old.Tool, old.Context)
+	}
+	return nil, nil
+}
+
+// saveConnection writes town.yaml with the new connection (n; nil: it was there, and town.yaml
+// stays as it is) and says who it logs in as.
+func saveConnection(cmd *cobra.Command, dir string, n *town.Config, name string) error {
+	if n == nil {
+		fmt.Fprintf(cmd.OutOrStdout(), "Connection %s logged in again; its terms in town.yaml are as they were\n", name)
+		return nil
+	} else if err := n.Save(dir); err != nil {
 		return err
 	}
-	who, err := town.ConnectionAccount(dir, name, c.Connections[name])
+	who, err := town.ConnectionAccount(dir, name, n.Connections[name])
 	if err != nil {
 		who = "check failed: " + who
 	}
