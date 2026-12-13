@@ -119,6 +119,9 @@ func (s *Server) runPrincipal(ctx context.Context, tok string) (client.Principal
 	p := client.Principal{Caller: Run, Run: string(id), Kind: "watch", Work: str("work"), Step: str("step")}
 	if ws[0].Name == flow.WfAgent {
 		p.Kind = map[bool]string{true: "mayor", false: "worker"}[str("step") == "mayor"]
+		if strings.HasPrefix(str("step"), "citizen.") { // a citizen's wake (docs/design/citizens.md): a worker to the broker
+			p.Kind = "citizen"
+		}
 	}
 	if us, ok := a["uses"].([]any); ok {
 		for _, u := range us {

@@ -22,7 +22,7 @@ func (s *Server) Workflows(ctx context.Context) (client.Workflows, error) {
 	}
 	d := s.Core.F.Ctx
 	rows := map[string]*client.WorkflowRow{}
-	for _, n := range []string{flow.WfSchedule, flow.WfProbe, flow.WfScript, flow.WfWork, flow.WfAgent, flow.WfProposal, flow.WfUpkeep} {
+	for _, n := range []string{flow.WfSchedule, flow.WfProbe, flow.WfScript, flow.WfWork, flow.WfCitizen, flow.WfAgent, flow.WfProposal, flow.WfUpkeep} {
 		e.Workflows = append(e.Workflows, client.WorkflowRow{Name: n})
 	}
 	for i := range e.Workflows {

@@ -208,7 +208,7 @@ func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, fin
 		}
 		id, started, err := c.StartWork(ctx, WorkIn{Key: f.Key, Title: f.Summary, Source: SourceWatch, Watch: name, Goal: f.Summary, Nodes: nodes,
 			Finding: fmt.Sprintf("key: %s\nsummary: %s\ndetails: %s", f.Key, f.Summary, runes.Cut(string(f.Details), 2500, "…")),
-			Notify:  cmp.Or(f.Notify, ""), Quiet: f.Respond != nil && !*f.Respond, Hash: f.Hash()})
+			Notify:  cmp.Or(f.Notify, ""), Quiet: f.Respond != nil && !*f.Respond, Hash: f.Hash(), Citizen: s.Citizen})
 		if err != nil {
 			return out, err
 		}

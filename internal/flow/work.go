@@ -71,6 +71,9 @@ type WorkIn struct {
 	Again *Again `json:"again,omitempty"`
 	// Hash: a finding's details as the watch printed them (watch.Finding.Hash), which settle it.
 	Hash string `json:"hash,omitempty"`
+	// Citizen: the Work runs as a citizen, one agent woken from its ledger (docs/design/citizens.md),
+	// not as a planned Work.
+	Citizen bool `json:"citizen,omitempty"`
 }
 
 // Again is what sends a finished Work's key round again: the finished Work's readable id, whose
@@ -114,6 +117,17 @@ type StepOut struct {
 	Question string   `json:"question,omitempty"`
 	Options  []string `json:"options,omitempty"`
 	Leave    string   `json:"leave,omitempty"`
+	// Wait: what a parked citizen waits for (pw wait).
+	Wait *WaitFor `json:"wait,omitempty"`
+}
+
+// WaitFor is what a citizen waits for before a fresh agent goes on (pw wait): a pull request the
+// Work opened to merge or close, its finding to go, or a time (a Go duration, also the most a wait
+// for the finding lasts).
+type WaitFor struct {
+	PullRequest *plan.PullRequest `json:"pull_request,omitempty"`
+	Gone        bool              `json:"gone,omitempty"`
+	After       string            `json:"after,omitempty"`
 }
 
 // workSettings are the settings of town.yaml that steer a Work, as they were when it started:
@@ -173,15 +187,20 @@ func (c *Core) StartWork(ctx context.Context, in WorkIn) (string, bool, error) {
 			return err
 		}
 		_, err = tx.Exec(ctx, `insert into town.work (id, key, title, theme, source, watch, state, nodes)
-			values ($1, $2, $3, $4, $5, nullif($6, ''), jsonb_strip_nulls(jsonb_build_object('phase', $7::text, 'goal', $8::text, 'came_back', nullif($10, ''))), $9)`,
-			id, in.Key, runes.Cut(in.Title, 120, ""), theme, in.Source, in.Watch, PhaseStarting, runes.Cut(in.Goal, 4000, ""), nodes, back)
+			values ($1, $2, $3, $4, $5, nullif($6, ''), jsonb_strip_nulls(jsonb_build_object('phase', $7::text, 'goal', $8::text, 'came_back', nullif($10, ''),
+				'citizen', case when $11 then 'yes' end)), $9)`,
+			id, in.Key, runes.Cut(in.Title, 120, ""), theme, in.Source, in.Watch, PhaseStarting, runes.Cut(in.Goal, 4000, ""), nodes, back, in.Citizen)
 		return err
 	})
 	if err != nil {
 		return "", false, err
 	}
-	_, err = dbos.RunWorkflow(c.F.Ctx, c.work, in, dbos.WithWorkflowID(id), dbos.WithQueue(c.F.Queues[QueueCore]),
-		dbos.WithWorkflowAttributes(attrs(WfWork, id, map[string]any{"source": in.Source, "watch": in.Watch})))
+	wf, name := c.work, WfWork
+	if in.Citizen {
+		wf, name = c.citizen, WfCitizen
+	}
+	_, err = dbos.RunWorkflow(c.F.Ctx, wf, in, dbos.WithWorkflowID(id), dbos.WithQueue(c.F.Queues[QueueCore]),
+		dbos.WithWorkflowAttributes(attrs(name, id, map[string]any{"source": in.Source, "watch": in.Watch})))
 	return id, started, err
 }
 
@@ -213,18 +232,29 @@ type works struct {
 	note    string
 	news    News // the last news of its finding
 	waits   int  // waits opened: names their steps
+	wakes   int  // a citizen's wakes (docs/design/citizens.md)
 }
 
 func (c *Core) work(ctx dbos.Context, in WorkIn) (WorkOut, error) {
-	id, err := dbos.GetWorkflowID(ctx)
+	w, _, err := c.begin(ctx, in, WfWork)
 	if err != nil {
 		return WorkOut{}, err
 	}
-	w := &works{run: run{c: c, ctx: ctx, wf: WfWork, work: id, watch: in.Watch}, in: in, results: map[string]any{}, status: map[string]string{},
+	return w.live()
+}
+
+// begin is the first step of a Work, planned or citizen: its knowledge, its playbook and level, its
+// settings and the ledger's first line.
+func (c *Core) begin(ctx dbos.Context, in WorkIn, wf string) (*works, workStart, error) {
+	var st workStart
+	id, err := dbos.GetWorkflowID(ctx)
+	if err != nil {
+		return nil, st, err
+	}
+	w := &works{run: run{c: c, ctx: ctx, wf: wf, work: id, watch: in.Watch}, in: in, results: map[string]any{}, status: map[string]string{},
 		fails: map[string]string{}, attempt: map[string]int{}, cont: map[string]string{}, prompts: map[string]string{},
 		parks: map[string]plan.Park{}, ks: map[string]int{}, killed: map[string]int{}}
 	w.run.hold = w.hold
-	var st workStart
 	if err := w.unit(Unit{Name: UnitKnow}, func(rec *Rec) error {
 		var err error
 		st, err = dbos.RunAsStep(ctx, func(sctx context.Context) (workStart, error) { return c.startWork(sctx, id, in) }, dbos.WithStepName("start"))
@@ -233,14 +263,14 @@ func (c *Core) work(ctx dbos.Context, in WorkIn) (WorkOut, error) {
 		rec.Labels["level"] = st.Level.Level
 		return err
 	}); err != nil {
-		return WorkOut{}, err
+		return nil, st, err
 	}
 	w.short, w.brief, w.set, w.doc = st.Short, st.Brief, st.Settings, st.Plan
 	if in.Again != nil {
 		w.said = []string{in.Again.Words}
 		w.brief.Said = w.said
 	}
-	return w.live()
+	return w, st, nil
 }
 
 // startWork is the Work's first step: its knowledge (the nodes it concerns and their describe text,
@@ -332,12 +362,9 @@ func (w *works) live() (WorkOut, error) {
 			return WorkOut{}, err
 		}
 	}
-	if w.doc == nil && w.in.Source == SourceWatch && w.in.Again == nil && (!w.levels || w.in.Quiet) {
-		// a finding the watch said needs no worker is the overseer's: they pick it up or let it go
-		q := cmp.Or(w.in.Notify, w.in.Title) + "\n\nReply investigate for the Mayor to look into it, or done."
-		r, timedOut, err := w.ask("finding", q, []string{"investigate", "done"}, 30*24*time.Hour)
-		if err != nil || r.From == FromNews || timedOut || r.Text != "investigate" {
-			return w.end("unanswered", cmp.Or(map[bool]string{true: "gone"}[r.From == FromNews], map[bool]string{true: "no-reply"}[timedOut], "done"), "", err)
+	if w.doc == nil {
+		if end, out, err := w.quiet(); end {
+			return out, err
 		}
 	}
 	if w.doc == nil {
@@ -431,6 +458,22 @@ func (w *works) live() (WorkOut, error) {
 			w.qa = append(w.qa, plan.Exchange{Question: t.Question, Reply: r.Text})
 		}
 	}
+}
+
+// quiet asks the overseer about a finding the watch said needs no worker (before the patch
+// "levels", any finding no responder worked on): they pick it up or let it go. True when the Work
+// ended there.
+func (w *works) quiet() (bool, WorkOut, error) {
+	if w.in.Source != SourceWatch || w.in.Again != nil || w.levels && !w.in.Quiet {
+		return false, WorkOut{}, nil
+	}
+	q := cmp.Or(w.in.Notify, w.in.Title) + "\n\nReply investigate for the town to look into it, or done."
+	r, timedOut, err := w.ask("finding", q, []string{"investigate", "done"}, 30*24*time.Hour)
+	if err != nil || r.From == FromNews || timedOut || r.Text != "investigate" {
+		out, err := w.end("unanswered", cmp.Or(map[bool]string{true: "gone"}[r.From == FromNews], map[bool]string{true: "no-reply"}[timedOut], "done"), "", err)
+		return true, out, err
+	}
+	return false, WorkOut{}, nil
 }
 
 // more adds a judge's next steps; limits.max_rounds and limits.work_usd bound them. A Work
@@ -600,6 +643,9 @@ func (w *works) end(outcome, reason, answer string, err error) (WorkOut, error) 
 	err = w.unit(Unit{Name: UnitAnswer}, func(rec *Rec) error {
 		rec.Labels["outcome"], rec.Labels["reason"], rec.Labels["by"] = outcome, reason, w.in.Source
 		rec.Measures["round"], rec.Measures["turns"] = float64(w.round), float64(w.turns)
+		if w.wakes > 0 {
+			rec.Measures["wakes"] = float64(w.wakes)
+		}
 		_, err := dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
 			return true, w.c.finish(ctx, w.work, w.short, w.in, w.brief.Nodes, out, answer, w.round)
 		}, dbos.WithStepName("finish"))
@@ -766,7 +812,7 @@ func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []
 			select $1, $2, $3, jsonb_strip_nulls(jsonb_build_object('outcome', $4::text, 'reason', nullif($5, ''), 'source', $6::text,
 				'watch', nullif($7, ''), 'playbook', w.state->'playbook'->>'id', 'version', w.state->'playbook'->>'version',
 				'closed', nullif($9, ''), 'match', coalesce(w.state->'playbook'->>'score', w.state#>>'{playbook,help,score}'), 'help', w.state->'playbook'->>'why', 'pull_request', w.state->'follow'->>'pull_request',
-				'came_back', w.state->>'came_back', 'hash', nullif($10, ''), 'changed', case when exists (`+strings.Replace(changed, "$1", "w.id", 1)+`) then 'yes' end)),
+				'came_back', w.state->>'came_back', 'citizen', w.state->>'citizen', 'hash', nullif($10, ''), 'changed', case when exists (`+strings.Replace(changed, "$1", "w.id", 1)+`) then 'yes' end)),
 				jsonb_build_object('rounds', $8::int, 'cost_usd', `+Spent(`work = $3`)+`, 'asks', (select count(*) from town.record a
 					where a.kind = 'unit' and a.name = 'ask' and a.work = $3))
 			from town.work w where w.id = $3`, RecordWork, in.Key, id, out.Outcome, out.Reason, in.Source, in.Watch, rounds, out.Closed, in.Hash)

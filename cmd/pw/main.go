@@ -46,7 +46,7 @@ func newRoot() *cobra.Command {
 		root.AddCommand(c)
 	}
 	// what agents and the town's own processes run: working, not shown
-	for _, c := range []*cobra.Command{newResult(), newQuestion(), newGuardBash(), newCore(), newRunner()} {
+	for _, c := range []*cobra.Command{newResult(), newQuestion(), newWait(), newGuardBash(), newCore(), newRunner()} {
 		c.Hidden = true
 		root.AddCommand(c)
 	}

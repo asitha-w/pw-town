@@ -37,8 +37,9 @@ func (s *Server) workRef(ctx context.Context, id string) (string, bool) {
 // the same question while its Work runs is that Work.
 func (s *Server) workStart(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Ask   string   `json:"ask"`
-		Nodes []string `json:"nodes"`
+		Ask     string   `json:"ask"`
+		Nodes   []string `json:"nodes"`
+		Citizen bool     `json:"citizen"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in) != nil || strings.TrimSpace(in.Ask) == "" || len(in.Ask) > 4000 {
 		fail(w, http.StatusBadRequest, `body: {"ask": 1-4000 chars, "nodes"?: ["system/..."]}`)
@@ -52,7 +53,7 @@ func (s *Server) workStart(w http.ResponseWriter, r *http.Request) {
 	}
 	ask := strings.Join(strings.Fields(in.Ask), " ")
 	id, _, err := s.Core.StartWork(r.Context(), flow.WorkIn{Key: "ask/" + runes.Cut(ask, 200, ""), Title: runes.Cut(ask, 120, "…"),
-		Source: flow.SourceAsk, Goal: ask, Nodes: in.Nodes})
+		Source: flow.SourceAsk, Goal: ask, Nodes: in.Nodes, Citizen: in.Citizen})
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return

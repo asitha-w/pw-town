@@ -56,11 +56,19 @@ func (w *works) followOf() (following, error) {
 		}
 		err := w.c.Pool.QueryRow(ctx, `select exists (`+changed+`)`, w.work).Scan(&f.Changed)
 		if err == nil && f.PR != nil {
-			err = w.c.Pool.QueryRow(ctx, `select coalesce((select labels->>'connection' from town.record where kind = 'call' and work = $1
-				and labels->>'change' = 'yes' and body->>'stdout' like '%' || $2 || '%' order by id limit 1), '')`, w.work, f.PR.URL()).Scan(&f.GH)
+			f.GH, err = w.c.prConnection(ctx, w.work, *f.PR)
 		}
 		return f, err
 	}, dbos.WithStepName(fmt.Sprintf("follow:%d", w.units)))
+}
+
+// prConnection is the connection whose change of the Work printed the pull request's URL: the
+// record, not the agent, says the Work opened it, and it is read through that connection.
+func (c *Core) prConnection(ctx context.Context, work string, pr plan.PullRequest) (string, error) {
+	var gh string
+	err := c.Pool.QueryRow(ctx, `select coalesce((select labels->>'connection' from town.record where kind = 'call' and work = $1
+		and labels->>'change' = 'yes' and body->>'stdout' like '%' || $2 || '%' order by id limit 1), '')`, work, pr.URL()).Scan(&gh)
+	return gh, err
 }
 
 // changed is the SQL for a change of the Work $1 that the broker carried and that exited 0.

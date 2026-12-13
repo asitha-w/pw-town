@@ -5,6 +5,8 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -44,5 +46,45 @@ func newQuestion() *cobra.Command {
 	cmd.Flags().StringVar(&notes, "notes", "", "what you have established so far (required)")
 	cmd.Flags().StringArrayVar(&options, "option", nil, "a possible answer; repeat for each")
 	cmd.Flags().StringVar(&leave, "leave", "", "ask leave for the change the broker refused in this call (its id)")
+	return cmd
+}
+
+func newWait() *cobra.Command {
+	var notes, pr, after string
+	var gone bool
+	cmd := &cobra.Command{
+		Use:   `wait (--pull-request <owner>/<repo>#<n> | --gone [--after 6h] | --after 30m) --notes "<what you have established>"`,
+		Short: "A citizen waits: its run ends, the Work waits durably, and a fresh agent goes on from the ledger when it happened (a citizen's token)",
+		Long: "--pull-request: a pull request this Work opened (pw x printed its URL), until it merges or closes; its merge\n" +
+			"item is the overseer's meanwhile. --gone: until the watch no longer prints this Work's finding, at most\n" +
+			"--after (follow.tell_after by default). --after alone: a time, 1m to 7d. --notes: what you concluded, ruled\n" +
+			"out and would do next, and why: the next agent reads it on the ledger. After it is recorded, stop.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			body := map[string]any{"notes": notes, "gone": gone, "after": after}
+			if pr != "" {
+				repo, num, ok := strings.Cut(pr, "#")
+				n, err := strconv.Atoi(num)
+				if !ok || err != nil {
+					return fmt.Errorf("--pull-request %q: use <owner>/<repo>#<number>", pr)
+				}
+				body["pull_request"] = map[string]any{"repo": repo, "number": n}
+			}
+			var out map[string]string
+			err := do(cmd, http.MethodPost, "/v1/runs/self/wait", body, &out)
+			if e, ok := err.(*client.Error); ok && e.Status == http.StatusConflict {
+				return exitErr(ExitStopped, "%s", e.Msg)
+			}
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), out["say"])
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&notes, "notes", "", "what you concluded, ruled out and would do next, and why (required)")
+	cmd.Flags().StringVar(&pr, "pull-request", "", "a pull request this Work opened, <owner>/<repo>#<number>")
+	cmd.Flags().BoolVar(&gone, "gone", false, "until the watch no longer prints this Work's finding")
+	cmd.Flags().StringVar(&after, "after", "", "a time to wait (30m, 6h, 2d), or the bound of --gone")
 	return cmd
 }

@@ -75,7 +75,7 @@ func (s *Steps) step(ctx dbos.Context, in flow.StepIn) (flow.StepOut, error) {
 func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 	set := in.Settings
 	tools, allowed, work := "Bash", "Bash(pw *)", ""
-	if in.Kind == "worker" {
+	if in.Kind == "worker" || in.Kind == "citizen" { // a citizen works as a worker does, the whole job
 		tools, allowed = "Bash,Read,Edit,Write,Glob,Grep", "Bash(pw *),Bash(git *),Read,Edit,Write,Glob,Grep"
 		root := s.Work
 		if root == "" {

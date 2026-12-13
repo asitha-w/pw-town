@@ -121,7 +121,7 @@ func (c *Core) call(ctx dbos.Context, in CallIn) (CallOut, error) {
 	}
 	timeout := time.Duration(in.TimeoutS)*time.Second + CallQueued
 	folder := "" // only a worker has a work folder
-	if in.By == "worker" {
+	if in.By == "worker" || in.By == "citizen" {
 		folder = in.Run
 	}
 	h, err := dbos.Enqueue[CallOut](ctx, QueueCalls, WfCommand, CommandIn{ID: in.ID, Run: folder, Connection: in.Connection, Argv: in.Argv,

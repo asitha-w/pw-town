@@ -175,32 +175,39 @@ func (c *Core) readLeave(ctx context.Context, work, call string) (leaveAsk, erro
 }
 
 // askLeave puts a worker's refused change to the overseer (pw question --leave), without a Mayor
-// turn. Yes goes onto the Work's state (leave), where the broker finds it for that one command
-// through that one connection; no, silence or the finding going leave it refused, whatever
-// hitl.on_question_timeout says. The step goes on either way, told which.
+// turn, and the step goes on either way, told which.
 func (w *works) askLeave(step, call string) error {
+	from, told, err := w.leave(call, w.parks[step].Question)
+	if err != nil {
+		return err
+	}
+	return w.resume(step, from, told)
+}
+
+// leave asks the overseer leave for a refused change of the Work. Yes goes onto the Work's state
+// (leave), where the broker finds it for that one command through that one connection; no, silence
+// or the finding going leave it refused, whatever hitl.on_question_timeout says. It returns who
+// answered and what the agent that goes on is told.
+func (w *works) leave(call, why string) (string, string, error) {
 	a, err := dbos.RunAsStep(w.ctx, func(ctx context.Context) (leaveAsk, error) { return w.c.readLeave(ctx, w.work, call) },
 		dbos.WithStepName("leave:"+call))
-	if err != nil {
-		return err
+	if err != nil || a.Err != "" {
+		return "town", a.Err, err
 	}
-	if a.Err != "" {
-		return w.resume(step, "town", a.Err)
-	}
-	q := fmt.Sprintf("A worker of this Work asks leave for one change it may not make on its own record:\n\n  %s\n\n"+
-		"through %s, where a change counts as %s. This Work is at %s: %s.\nWhy, in the worker's words: %s\n\n"+
+	q := fmt.Sprintf("An agent of this Work asks leave for one change it may not make on its own record:\n\n  %s\n\n"+
+		"through %s, where a change counts as %s. This Work is at %s: %s.\nWhy, in the agent's words: %s\n\n"+
 		"Reply yes to let this Work run exactly this command, or no. No reply is no.",
-		strings.TrimSpace(a.Command), a.Connection, a.Needs, a.Level, a.Why, w.parks[step].Question)
+		strings.TrimSpace(a.Command), a.Connection, a.Needs, a.Level, a.Why, why)
 	r, timedOut, err := w.ask("leave", q, []string{"yes", "no"}, w.set.QuestionTimeout)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if timedOut || r.From != FromOverseer || r.Text != "yes" {
 		why := map[bool]string{true: "no reply in time, which is no", false: "the overseer said no"}[timedOut]
 		if r.From == FromNews {
 			why = "the finding went"
 		}
-		return w.resume(step, "town", "No leave ("+why+"): do not make this change. Say in your result what you would have changed and why, so the overseer can make it.")
+		return "town", "No leave (" + why + "): do not make this change. Say in your result what you would have changed and why, so the overseer can make it.", nil
 	}
 	if _, err := dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
 		_, err := w.c.Pool.Exec(ctx, `update town.work w set state = jsonb_set(w.state, '{leave}', coalesce(w.state->'leave', '[]') ||
@@ -209,8 +216,8 @@ func (w *works) askLeave(step, call string) error {
 			from town.record r where w.id = $1 and r.kind = $4 and r.labels->>'call' = $2`, w.work, call, r.Item, RecordCall)
 		return true, err
 	}, dbos.WithStepName("leave-given:"+call)); err != nil {
-		return err
+		return "", "", err
 	}
-	return w.resume(step, "overseer", "Leave given ("+r.Item+"): run exactly the same command again; the broker carries it for this Work only. "+
-		"Do not change it, not even an option: another command needs leave of its own.")
+	return "overseer", "Leave given (" + r.Item + "): run exactly the same command again; the broker carries it for this Work only. " +
+		"Do not change it, not even an option: another command needs leave of its own.", nil
 }

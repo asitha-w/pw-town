@@ -106,6 +106,9 @@ func (c *Core) ledger(ctx context.Context, id, short string, ns ...note) error {
 		var conn, tool string
 		var argv []string
 		if _, err := pgx.ForEachRow(rows, []any{&rec, &conn, &tool, &argv}, func() error {
+			if slices.ContainsFunc(ns, func(n note) bool { return n.key == fmt.Sprintf("call:%d", rec) }) {
+				return nil // a citizen's own line for the call goes in its place
+			}
 			calls = append(calls, note{key: fmt.Sprintf("call:%d", rec), text: runes.Cut(fmt.Sprintf("carried a change through %s: %s %s (record-%d)",
 				conn, tool, strings.Join(argv, " "), rec), 500, "…")})
 			return nil

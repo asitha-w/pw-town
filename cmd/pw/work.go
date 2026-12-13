@@ -24,7 +24,7 @@ func runnerWork(ctx dbos.Context, env *runner.Env) {
 	pw, _ := os.Executable()
 	settings, _ := assets.FS.ReadFile("agent-settings.json")
 	skills := map[string]string{} // a kind's skill is skills/<kind>/SKILL.md
-	for _, k := range []string{"worker", "mayor"} {
+	for _, k := range []string{"worker", "mayor", "citizen"} {
 		if b, err := assets.FS.ReadFile("skills/" + k + "/SKILL.md"); err == nil {
 			skills[k] = string(b)
 		}

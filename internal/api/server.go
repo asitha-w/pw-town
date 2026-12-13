@@ -87,6 +87,7 @@ var routes = []route{
 	{"GET /v1/records/{id}", []string{Session, Page}, (*Server).recordGet},
 	{"POST /v1/runs/self/result", []string{Run}, (*Server).result},
 	{"POST /v1/runs/self/question", []string{Run}, (*Server).question},
+	{"POST /v1/runs/self/wait", []string{Run}, (*Server).wait},
 	{"POST /v1/calls", []string{Session, Run}, (*Server).callStart},
 	{"GET /v1/calls/{id}", []string{Session, Run}, (*Server).callGet},
 	{"GET /v1/roles", []string{Session, Page, Run}, (*Server).roleList},

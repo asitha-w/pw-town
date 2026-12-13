@@ -17,13 +17,16 @@ func ago(t time.Time) string { return time.Since(t).Round(time.Second).String() 
 
 func newAsk() *cobra.Command {
 	var nodes string
+	var citizen bool
 	cmd := &cobra.Command{
-		Use:   `ask "<question>" [--nodes a,b]`,
+		Use:   `ask "<question>" [--nodes a,b] [--citizen]`,
 		Short: "Start a Work on a question; prints its id (the same question while its Work runs is that Work)",
-		Long:  "A worker's question to the overseer is pw question, not this. --nodes names the knowledge nodes it concerns.",
-		Args:  cobra.ExactArgs(1),
+		Long: "A worker's question to the overseer is pw question, not this. --nodes names the knowledge nodes it concerns.\n" +
+			"--citizen runs the Work as a citizen: one agent that decides its next move from what it sees, waits, and is woken\n" +
+			"fresh from the Work's ledger (docs/design/citizens.md), instead of the Mayor's plan and its workers.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			body := map[string]any{"ask": args[0]}
+			body := map[string]any{"ask": args[0], "citizen": citizen}
 			if nodes != "" {
 				body["nodes"] = strings.Split(nodes, ",")
 			}
@@ -36,6 +39,7 @@ func newAsk() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&nodes, "nodes", "", "knowledge node ids, comma-separated")
+	cmd.Flags().BoolVar(&citizen, "citizen", false, "run it as a citizen, not a planned Work")
 	return cmd
 }
 

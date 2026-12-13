@@ -7,6 +7,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/plan"
@@ -30,6 +32,9 @@ import (
 
 // Parked is what pw question prints: the worker must stop.
 const Parked = "Recorded. Stop now. Do not call pw result. This step will be restarted with the reply."
+
+// Waits is what pw wait prints: the citizen must stop.
+const Waits = "Recorded. Stop now. A fresh agent goes on from the ledger when it has happened."
 
 var (
 	errRunEnded = errors.New("this run has ended")
@@ -78,8 +83,8 @@ func (s *Server) ended(ctx context.Context, run, work string, out flow.StepOut, 
 // verdict. It is checked, then the run is done and the outcome sent to its agent workflow.
 func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 	p, ctx := Who(r), r.Context()
-	if p.Kind != "worker" && p.Kind != "mayor" {
-		fail(w, http.StatusForbidden, "only a worker or the Mayor submits a result")
+	if p.Kind != "worker" && p.Kind != "mayor" && p.Kind != "citizen" {
+		fail(w, http.StatusForbidden, "only a worker, a citizen or the Mayor submits a result")
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
@@ -119,13 +124,7 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 	} else if res, cerr := plan.CheckResult(raw, cited); cerr != nil {
 		err = cerr
 	} else if pr := res.PullRequest; pr != nil { // the record, not the worker, says it opened it
-		var made bool
-		s.Pool.QueryRow(ctx, `select exists (select 1 from town.record where kind = 'call' and work = $1
-			and (run = $2 or run like $2 || '.c%') and labels->>'change' = 'yes' and body->>'stdout' like '%' || $3 || '%')`,
-			p.Work, args[1], pr.URL()).Scan(&made)
-		if !made {
-			err = fmt.Errorf("pull_request: no change of this step printed %s; name the pull request your own gh pr create opened", pr.URL())
-		}
+		err = s.opened(ctx, p, args[1].(string), *pr)
 	}
 	if err != nil {
 		fail(w, http.StatusBadRequest, "result refused: "+err.Error()+"; fix it and run pw result again")
@@ -142,6 +141,69 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 			s.Core.Hook("result-committed")
 		}
 		s.reply(w, r, http.StatusOK, map[string]string{"run": p.Run, "state": "done"})
+	}
+}
+
+// opened says whether a change of this step (base: its runs; a citizen's: all its wakes) printed
+// the pull request's URL. A citizen's names no after_merge: it waits for the merge itself.
+func (s *Server) opened(ctx context.Context, p client.Principal, base string, pr plan.PullRequest) error {
+	if p.Kind == "citizen" && pr.AfterMerge != "" {
+		return errors.New("pull_request: a citizen names no after_merge; wait for the merge (pw wait --pull-request) and go on yourself")
+	}
+	var made bool
+	s.Pool.QueryRow(ctx, `select exists (select 1 from town.record where kind = 'call' and work = $1
+		and (run = $2 or run like $2 || '.c%') and labels->>'change' = 'yes' and body->>'stdout' like '%' || $3 || '%')`,
+		p.Work, base, pr.URL()).Scan(&made)
+	if !made {
+		return fmt.Errorf("pull_request: no change of this Work's agent printed %s; name the pull request your own gh pr create opened", pr.URL())
+	}
+	return nil
+}
+
+// wait is POST /v1/runs/self/wait (a citizen's token), body {pull_request, gone, after, notes}: the
+// run ends parked and its Work waits for a pull request it opened to merge or close, for its
+// finding to go (a watch's Work; after bounds it), or for a time; then a fresh agent goes on.
+func (s *Server) wait(w http.ResponseWriter, r *http.Request) {
+	p, ctx := Who(r), r.Context()
+	var in struct {
+		flow.WaitFor
+		Notes string `json:"notes"`
+	}
+	if p.Kind != "citizen" {
+		fail(w, http.StatusForbidden, "only a citizen waits with pw wait")
+		return
+	}
+	if json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in) != nil || strings.TrimSpace(in.Notes) == "" || len(in.Notes) > 4000 {
+		fail(w, http.StatusBadRequest, `body: {"pull_request": {"repo", "number"} | "gone": true | "after": "30m", "notes": 1-4000 chars (what you have established)}`)
+		return
+	}
+	var err error
+	switch n := map[bool]int{true: 1}[in.PullRequest != nil] + map[bool]int{true: 1}[in.Gone] + map[bool]int{true: 1}[in.After != "" && !in.Gone]; {
+	case n != 1:
+		err = errors.New("wait for one thing: --pull-request, --gone (with --after as its bound) or --after")
+	case in.PullRequest != nil:
+		err = s.opened(ctx, p, p.Work+".citizen", *in.PullRequest)
+	case in.Gone:
+		var watch string
+		s.Pool.QueryRow(ctx, `select coalesce(watch, '') from town.work where id = $1`, p.Work).Scan(&watch)
+		if watch == "" {
+			err = errors.New("--gone: only a watch's Work has a finding to go")
+		}
+	}
+	if err == nil && in.After != "" {
+		_, err = plan.LaterAfter(in.After)
+	}
+	if err != nil {
+		fail(w, http.StatusBadRequest, "wait refused: "+err.Error())
+		return
+	}
+	switch err := s.ended(ctx, p.Run, p.Work, flow.StepOut{Outcome: "parked", Notes: in.Notes, Wait: &in.WaitFor}, nil); {
+	case errors.Is(err, errRunEnded):
+		fail(w, http.StatusConflict, err.Error())
+	case err != nil:
+		fail(w, http.StatusInternalServerError, err.Error())
+	default:
+		s.reply(w, r, http.StatusOK, map[string]string{"run": p.Run, "state": "parked", "say": Waits})
 	}
 }
 
@@ -180,8 +242,8 @@ func (s *Server) question(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, `body: {"text": 1-1000 chars, "notes": 1-4000 chars (what you have established), "options": at most 8}`)
 		return
 	}
-	if p.Kind != "worker" {
-		fail(w, http.StatusForbidden, "only a worker asks with pw question; the Mayor asks with pw result --verdict ask")
+	if p.Kind != "worker" && p.Kind != "citizen" {
+		fail(w, http.StatusForbidden, "only a worker or a citizen asks with pw question; the Mayor asks with pw result --verdict ask")
 		return
 	}
 	if in.Leave != "" {
@@ -283,7 +345,7 @@ func (s *Server) runUsage(w http.ResponseWriter, r *http.Request) {
 	_, err := s.Pool.Exec(r.Context(), `insert into town.record (kind, name, work, run, labels, measures)
 		select $5, $6, nullif($2, ''), $1, jsonb_strip_nulls(jsonb_build_object('model', $3::text, 'watch', $4::text)), $7::jsonb
 		where not exists (select 1 from town.record where kind = $5 and run = $1)`, id, p.Work, u.Model, watch, flow.RecordCost,
-		map[bool]string{true: "mayor", false: "worker"}[p.Kind == "mayor"], mj)
+		cmp.Or(map[string]string{"mayor": "mayor", "citizen": "citizen"}[p.Kind], "worker"), mj)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return

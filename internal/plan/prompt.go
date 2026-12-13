@@ -203,12 +203,17 @@ func JudgePrompt(br Brief, d *Doc, results map[string]any, status map[string]str
 	if note != "" {
 		fmt.Fprintf(&b, "\nNote: %s\n", note)
 	}
+	learnLine(&b, br)
+	return b.String()
+}
+
+// learnLine is what a judge's answer reports about a playbook.
+func learnLine(b *strings.Builder, br Brief) {
 	if br.Playbook != "" {
 		b.WriteString("\nAn answer reports on the playbook above (--playbook: id, worked, note, and the fields to correct).\n")
 	} else {
 		b.WriteString("\nNo playbook matched this job. An answer says what the town learned: write the playbook for it from what worked (--playbook), report on one of the listed playbooks if it is that job after all, or say why the job will not come again (--playbook 'none: <why>').\n")
 	}
-	return b.String()
 }
 
 func (br Brief) write(b *strings.Builder) {

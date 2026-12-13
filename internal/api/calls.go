@@ -33,7 +33,7 @@ func (s *Server) callStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.Caller == Run {
 		ci.By, ci.Run, ci.Work, ci.Uses = p.Kind, p.Run, p.Work, p.Uses
-		if p.Kind == "worker" {
+		if p.Kind == "worker" || p.Kind == "citizen" {
 			ci.Folder = path.Clean("/" + in.Folder)[1:]
 		}
 	}
