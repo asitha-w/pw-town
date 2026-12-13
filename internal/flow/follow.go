@@ -346,8 +346,9 @@ func (w *works) now(name string) time.Time {
 
 // cameBack is what a watch's finding brings from its key's last Work, in the transaction that
 // starts the next: that Work's knowledge node is read first, and when it ended verified less than
-// follow.came_back ago the new Work came back (its readable id is returned) and a miss counts
-// against that Work's playbook version.
+// follow.came_back ago on the same details (the finding's hash on its record) the new Work came
+// back (its readable id is returned) and a miss counts against that Work's playbook version. The
+// same key with other details is a new breakage, not the fix failing: no miss.
 func (c *Core) cameBack(ctx context.Context, tx pgx.Tx, id string, in *WorkIn) (string, error) {
 	if in.Source != SourceWatch || in.Again != nil {
 		return "", nil
@@ -355,7 +356,8 @@ func (c *Core) cameBack(ctx context.Context, tx pgx.Tx, id string, in *WorkIn) (
 	var prev, short, outcome string
 	var recent bool
 	err := tx.QueryRow(ctx, `select work, coalesce(town.id_of('work', work), ''), labels->>'outcome', at > now() - make_interval(secs => $3)
-		from town.record where kind = $1 and name = $2 order by at desc limit 1`, RecordWork, in.Key, c.Town.Follow.CameBack.D().Seconds()).Scan(&prev, &short, &outcome, &recent)
+		and coalesce(labels->>'hash' = $4, false) from town.record where kind = $1 and name = $2 order by at desc limit 1`,
+		RecordWork, in.Key, c.Town.Follow.CameBack.D().Seconds(), in.Hash).Scan(&prev, &short, &outcome, &recent)
 	if err == pgx.ErrNoRows {
 		return "", nil
 	} else if err != nil {

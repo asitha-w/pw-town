@@ -759,10 +759,10 @@ func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []
 			select $1, $2, $3, jsonb_strip_nulls(jsonb_build_object('outcome', $4::text, 'reason', nullif($5, ''), 'source', $6::text,
 				'watch', nullif($7, ''), 'playbook', w.state->'playbook'->>'id', 'version', w.state->'playbook'->>'version',
 				'closed', nullif($9, ''), 'match', w.state->'playbook'->>'score', 'pull_request', w.state->'follow'->>'pull_request',
-				'came_back', w.state->>'came_back', 'changed', case when exists (`+strings.Replace(changed, "$1", "w.id", 1)+`) then 'yes' end)),
+				'came_back', w.state->>'came_back', 'hash', nullif($10, ''), 'changed', case when exists (`+strings.Replace(changed, "$1", "w.id", 1)+`) then 'yes' end)),
 				jsonb_build_object('rounds', $8::int, 'cost_usd', `+Spent(`work = $3`)+`, 'asks', (select count(*) from town.record a
 					where a.kind = 'unit' and a.name = 'ask' and a.work = $3))
-			from town.work w where w.id = $3`, RecordWork, in.Key, id, out.Outcome, out.Reason, in.Source, in.Watch, rounds, out.Closed)
+			from town.work w where w.id = $3`, RecordWork, in.Key, id, out.Outcome, out.Reason, in.Source, in.Watch, rounds, out.Closed, in.Hash)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // ended already (pw end)
 		}

@@ -69,8 +69,11 @@ exception is a pull request closed unmerged: the overseer said no to that change
 settles and is not proposed again until its details change.
 
 A finding that starts a Work after an earlier Work of its key ended gives the new Work that Work's
-knowledge node first. When the earlier Work ended verified less than `follow.came_back` ago, the
-new Work is marked `came_back` and a miss `came-back` is written for the earlier Work's version.
+knowledge node first. When the earlier Work ended verified less than `follow.came_back` ago and
+the finding is back with the same details it fixed (the hash above, which a watch's Work keeps on
+its record as the label `hash`), the new Work is marked `came_back` and a miss `came-back` is
+written for the earlier Work's version. The same key with other details is a new breakage, not the
+fix failing: it starts a Work like any other and writes no miss.
 
 ## Timers
 
@@ -78,7 +81,7 @@ new Work is marked `came_back` and a miss `came-back` is written for the earlier
 |---|---|---|
 | `follow.every` | 10m | how often the Work reads its pull request or its verify read |
 | `follow.tell_after` | 24h | an open pull request, or a landed change without proof, is told to the operator once after it |
-| `follow.came_back` | 7d | a finding back within it after a verified end is a miss |
+| `follow.came_back` | 7d | a finding back within it after a verified end, with the same details, is a miss |
 
 Waiting for the finding to go is DBOS `Recv` on the Work's news, with no model and no read. The
 pull request and verify checks are a brokered read on a DBOS timer inside the wait.
@@ -89,9 +92,11 @@ pull request and verify checks are a brokered read on a DBOS timer inside the wa
 version that was not sent back before it ended and either ended `verified`, or ended `answered` closed `done`
 having carried no change (a person said a hand-over was done). A **miss** is `pw again` (its
 control record) or a record of kind `miss`: `unmerged` (a pull request closed unmerged), `stuck`
-(landed, no proof after `follow.tell_after`), `came-back`. A Work that carried a change and was not
+(landed, no proof after `follow.tell_after`), `came-back` (the same details back). A Work that carried a change and was not
 verified, and a Work that changed nothing, count neither way. The work record keeps `outcome`,
-`closed`, `pull_request` (`owner/repo#n`), `changed`, `came_back` and the measure `asks`.
+`closed`, `pull_request` (`owner/repo#n`), `changed`, `came_back`, a watch's finding's `hash` and the
+measure `asks`. A Work recorded before `hash` was kept has none, so its finding coming back writes
+no miss.
 
 ## A known job needs no planning turn
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
@@ -65,4 +66,33 @@ func schema(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	return pool
+}
+
+// TestCameBackNeedsTheSameDetails: a watch's finding back after its Work ended verified is a
+// came-back miss only when it is back with the details that Work fixed; the same key with other
+// details is a new breakage, a Work of its own and no miss.
+func TestCameBackNeedsTheSameDetails(t *testing.T) {
+	pool, ctx := schema(t), context.Background()
+	cfg := town.Defaults()
+	c := &Core{Pool: pool, Town: &cfg}
+	if _, err := pool.Exec(ctx, `insert into town.record (kind, name, work, labels) values ($1, 'deploy/web', 'w1',
+		'{"outcome": "verified", "playbook": "playbook/p", "version": "v1", "hash": "aaaa"}')`, RecordWork); err != nil {
+		t.Fatal(err)
+	}
+	misses := func(hash string) int {
+		t.Helper()
+		in := WorkIn{Key: "deploy/web", Source: SourceWatch, Hash: hash}
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { _, err := c.cameBack(ctx, tx, "w-"+hash, &in); return err }); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		pool.QueryRow(ctx, `select count(*) from town.record where kind = $1 and name = 'came-back' and labels->>'version' = 'v1'`, RecordMiss).Scan(&n)
+		return n
+	}
+	if n := misses("bbbb"); n != 0 {
+		t.Fatalf("the same key with other details counted %d came-back misses", n)
+	}
+	if n := misses("aaaa"); n != 1 {
+		t.Fatalf("the same details back after a verified end: %d came-back misses, want 1", n)
+	}
 }

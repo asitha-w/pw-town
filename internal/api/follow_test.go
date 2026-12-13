@@ -289,7 +289,7 @@ esac
 	})
 
 	t.Run("a finding back after a verified end is a miss", func(t *testing.T) {
-		watchOf("drift")(`{"key": "drift/a", "summary": "shop config drift a"}`)
+		watchOf("drift")(`{"key": "drift/a", "summary": "shop config drift a [pr:12]"}`) // the details its Work fixed
 		back := liveOf("drift/a")
 		if back == "" || fmt.Sprint(workState(t, l, back)["came_back"]) == "<nil>" {
 			t.Fatalf("no Work came back: %q %v", back, workState(t, l, back))

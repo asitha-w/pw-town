@@ -56,7 +56,8 @@ run of "nothing to do" says nothing about that.
 A miss is `pw again` on a Work of the version (a live one waiting, or a finished one: its control
 record), or a `miss` record the town writes by itself when following through: `unmerged` (the pull
 request closed unmerged), `stuck` (landed, but no proof by `follow.tell_after`), `came-back` (a
-verified finding back within `follow.came_back`). Each names the Work, the playbook and the version.
+verified finding back within `follow.came_back` with the same details; the same key with other
+details is a new job). Each names the Work, the playbook and the version.
 A miss counts at its time: `pw again` on a Work that ended well leaves the good outcome it counted
 when it ended, so one miss drops one level, never two.
 
