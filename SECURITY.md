@@ -38,7 +38,12 @@ its logins: revoke the runner and the logins themselves.
 
 The core serves the town's page, read-only, at the address `pw up` and `pw now` print:
 
-- It is bound to `127.0.0.1`, and has no login.
+- It is bound to `127.0.0.1`. It has no login step, but it has a key: the link `pw up` and `pw now`
+  print carries it (`?key=…`), made from the session token's hash, which only the core and your
+  session have (never a runner, a container or the database). The page turns it into a cookie
+  (HttpOnly, SameSite=Strict) and drops it from the address. A request without the key is not the
+  page, whatever Host name it gives: a container on the town's network (the workers runner reaches
+  the core at `http://core:8080`) can name `localhost`, and so the Host proves nothing.
 - It answers only to this machine's names (`127.0.0.1`, `localhost`, `::1`) by the request's Host
   name, so a site cannot reach it by DNS rebinding. Its data and live updates are refused to a
   browser request from another origin.
@@ -48,7 +53,7 @@ The core serves the town's page, read-only, at the address `pw up` and `pw now` 
 The page shows each agent's prompt, which carries the results of earlier steps. No secret goes into
 a prompt by design; as a second line, text shaped like a token is masked where a prompt is shown.
 
-A runner container on the same machine can reach the core and read the page. That is accepted.
+A runner container on the same machine can reach the core, but not read the page: it holds no key.
 
 ## Workers
 

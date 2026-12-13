@@ -319,6 +319,7 @@ func workPage(t *testing.T, l *liveTown, short, ref string) {
 		t.Fatal("an unknown Work was found")
 	}
 	req := httptest.NewRequest("GET", "http://127.0.0.1/work/"+short, nil)
+	req.AddCookie(&http.Cookie{Name: "pw_page_" + l.srv.View.Key[:8], Value: l.srv.View.Key}) // what the page's link leaves
 	rec := httptest.NewRecorder()
 	l.srv.Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "What it was given") || !strings.Contains(rec.Body.String(), "How it ended") {

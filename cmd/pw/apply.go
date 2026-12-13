@@ -133,7 +133,7 @@ func newUp() *cobra.Command {
 					return exitErr(ExitError, "the core did not answer %s/health in 2 minutes: pw doctor", url)
 				}
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Town %s is up. The town's page: %s/\n", c.Name, url)
+			fmt.Fprintf(cmd.OutOrStdout(), "Town %s is up. The town's page: %s\n", c.Name, pageLink(url))
 			return nil
 		},
 	}

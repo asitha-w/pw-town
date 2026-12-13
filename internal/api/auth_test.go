@@ -16,6 +16,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/store"
 	"github.com/asitha-w/pw-town/internal/store/storetest"
+	"github.com/asitha-w/pw-town/internal/town"
 	"github.com/asitha-w/pw-town/internal/view"
 )
 
@@ -126,36 +127,57 @@ func TestLoadTokens(t *testing.T) {
 	}
 }
 
-// TestPageReadsTokenless: with the page on, a GET from this machine reads the page's routes with no
-// token; another host name, another origin, a writeare refused,
-// and with no page nothing is read tokenless.
+// TestPageReadsTokenless: with the page on, a GET that holds the page's key (the link pw up and
+// pw now print, then its cookie) reads the page and its data with no token; a request without it is
+// refused whatever Host it names (a container on the town's network reaches the core and can name
+// localhost); another host name, another origin, a write are refused; with no page nothing is read
+// tokenless.
 func TestPageReadsTokenless(t *testing.T) {
 	s, _ := hallServer(t)
-	h := s.mux(routes)
-	try := func(method, host, path, origin string) int {
+	s.Tokens = Tokens{Session: HashToken("pws_x")}
+	h := s.Handler()
+	key := town.PageKey(HashToken("pws_x"))
+	try := func(method, host, path, origin, cookie string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://"+host+path, strings.NewReader("{}"))
 		if origin != "" {
 			r.Header.Set("Origin", origin)
 		}
+		if cookie != "" {
+			r.AddCookie(&http.Cookie{Name: "pw_page_" + key[:8], Value: cookie})
+		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		return w.Code
+		return w
 	}
-	if c := try("GET", "127.0.0.1:7700", "/v1/defs", ""); c != http.StatusUnauthorized {
+	if c := try("GET", "127.0.0.1:7700", "/v1/defs", "", key).Code; c != http.StatusUnauthorized {
 		t.Fatalf("no page, tokenless: %d", c)
 	}
 	s.View = view.New(s, "t")
+	s.View.Key = key
+	h = s.Handler()
+	link := try("GET", "127.0.0.1:7700", "/?key="+key, "", "")
+	if c := link.Result().Cookies(); link.Code != http.StatusSeeOther || link.Header().Get("Location") != "/" || len(c) != 1 || c[0].Value != key ||
+		!c[0].HttpOnly || c[0].SameSite != http.SameSiteStrictMode {
+		t.Fatalf("the link: %d %v %v", link.Code, link.Header(), c)
+	}
 	for _, c := range []struct {
-		method, host, path, origin string
-		ok                         bool
+		method, host, path, origin, cookie string
+		ok                                 bool
 	}{
-		{"GET", "127.0.0.1:7700", "/v1/defs", "", true},
-		{"GET", "localhost:7700", "/v1/defs", "http://localhost:7700", true},
-		{"GET", "evil.example:7700", "/v1/defs", "", false},
-		{"GET", "127.0.0.1:7700", "/v1/defs", "http://evil.example", false},
-		{"POST", "127.0.0.1:7700", "/v1/defs", "", false},
+		{"GET", "127.0.0.1:7700", "/v1/defs", "", key, true},
+		{"GET", "localhost:7700", "/v1/defs", "http://localhost:7700", key, true},
+		{"GET", "127.0.0.1:7700", "/static/townhall.js", "", key, true},
+		{"GET", "localhost:8080", "/static/townhall.js", "", "", false},
+		{"GET", "localhost:8080", "/v1/defs", "", "", false}, // from the compose network: http://core:8080 with a forged Host
+		{"GET", "localhost:8080", "/v1/records/1", "", "", false},
+		{"GET", "localhost:8080", "/", "", "", false},
+		{"GET", "localhost:8080", "/?key=wrong", "", "", false},
+		{"GET", "127.0.0.1:7700", "/v1/defs", "", "wrong", false},
+		{"GET", "evil.example:7700", "/v1/defs", "", key, false},
+		{"GET", "127.0.0.1:7700", "/v1/defs", "http://evil.example", key, false},
+		{"POST", "127.0.0.1:7700", "/v1/defs", "", key, false},
 	} {
-		if got := try(c.method, c.host, c.path, c.origin); (got == http.StatusOK) != c.ok {
+		if got := try(c.method, c.host, c.path, c.origin, c.cookie).Code; (got == http.StatusOK) != c.ok {
 			t.Errorf("%+v: %d", c, got)
 		}
 	}

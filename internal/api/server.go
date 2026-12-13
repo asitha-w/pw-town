@@ -316,6 +316,7 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 	s := &Server{Pool: pool, Tokens: tokens, Log: c.Log, Version: c.Version, Core: core, Town: cfg, Dir: c.Dir, Started: time.Now(),
 		DBOS: func() string { return "launched" }}
 	s.View = view.New(s, cfg.Name)
+	s.View.Key = town.PageKey(tokens[Session])
 	core.Decide = s.decide
 	core.Waits.Changed = func() { pool.Exec(context.Background(), `select pg_notify('town_changed', 'waits')`) }
 	if err := core.RebuildWaits(ctx); err != nil {

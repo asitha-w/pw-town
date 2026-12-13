@@ -104,7 +104,7 @@ func checkPage(t *testing.T, name, body string) {
 
 // TestNoLogin: the page opens with no login; it carries its security headers.
 func TestNoLogin(t *testing.T) {
-	v := New(hostileSource(), hostiles[0])
+	v := newView(hostileSource(), hostiles[0])
 	res, body := get(t, v.Handler(), "/")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("the page: %d\n%s", res.StatusCode, body)
@@ -121,17 +121,17 @@ func TestNoLogin(t *testing.T) {
 }
 
 func TestOnlyGetFromThisMachine(t *testing.T) {
-	v := New(hostileSource(), "home")
+	v := newView(hostileSource(), "home")
 	h := v.Handler()
 	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
-		req := httptest.NewRequest(m, "http://127.0.0.1:7700/", strings.NewReader("{}"))
+		req := keyed(httptest.NewRequest(m, "http://127.0.0.1:7700/", strings.NewReader("{}")))
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s: %d", m, rec.Code)
 		}
 	}
-	req := httptest.NewRequest(http.MethodGet, "http://attacker.example:7700/", nil)
+	req := keyed(httptest.NewRequest(http.MethodGet, "http://attacker.example:7700/", nil))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusMisdirectedRequest {
@@ -238,7 +238,7 @@ func hostileSource() fakeSource {
 
 // TestTownHallPage: the page and every fragment render a snapshot whose every string is hostile.
 func TestTownHallPage(t *testing.T) {
-	h := New(hostileSource(), "home").Handler()
+	h := newView(hostileSource(), "home").Handler()
 	res, body := get(t, h, "/")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("page: %d\n%s", res.StatusCode, body)
@@ -276,7 +276,7 @@ func TestInboxAndHeader(t *testing.T) {
 	f.h.Town.Stop = &client.Stopped{By: "session", Since: at}
 	f.h.Inbox = []client.Item{{Wait: client.Wait{Item: "item-4", Work: "work_a1", Question: "Restart the pods? see acme/shop#12 and https://example.com/x " + hostiles[0],
 		Options: []string{"yes", "no"}, Since: at}, WorkID: "work-7", Title: "The shop is slow", Replies: []string{"pw reply item-4 yes", "pw reply item-4 no"}}}
-	h := New(f, "home").Handler()
+	h := newView(f, "home").Handler()
 	_, header := get(t, h, "/townhall/part/header")
 	_, inbox := get(t, h, "/townhall/part/inbox")
 	if !strings.Contains(header, `id="town-stopped"`) || !strings.Contains(header, "<code>pw start</code>") {
@@ -302,7 +302,7 @@ func TestActivity(t *testing.T) {
 		Said: []client.Said{{Text: "look at the cache first", At: at}}, Runs: []client.RunRow{{ID: "run-12", Step: "logs", Profile: "deep", Status: "running", Turns: 5, Last: "kubectl get pods", Started: at}}}}
 	f.h.Schedules = []client.Schedule{{ID: "watch-3", Name: "pods", Kind: "watch", Every: "5m", State: "active", Next: at, LiveWorks: 1,
 		Controls: []client.Control{client.DefControl("pause", "watch-3", "watch", "pods")}}, {Name: "nightly", Kind: "job", State: "paused"}}
-	_, b := get(t, New(f, "home").Handler(), "/townhall/part/activity")
+	_, b := get(t, newView(f, "home").Handler(), "/townhall/part/activity")
 	for _, want := range []string{`<td><b>the Doctor</b></td><td>health checks, no AI</td><td><span class="wstate active">● yes</span>`, `<span class="wstate paused">❚❚ no</span>`,
 		`<b class="sid">work-7</b> The shop is slow`, "round 2 · $0.42", `<b class="sid">run-12</b>`, "<code>kubectl get pods</code>", "look at the cache first",
 		`<code>pw pause watch-3</code>`, `nightly <span class="muted">job</span>`, "not while paused", `<a href="/work/work_a1">Open work-7</a>`} {
@@ -319,7 +319,7 @@ func TestActivity(t *testing.T) {
 // finished Work found by its record shows how it ended and its knowledge node; an unknown Work is
 // a 404 with its id escaped.
 func TestWorkPage(t *testing.T) {
-	h := New(hostileSource(), "home").Handler()
+	h := newView(hostileSource(), "home").Handler()
 	res, body := get(t, h, "/work/work-7")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("work: %d\n%s", res.StatusCode, body)
@@ -332,7 +332,7 @@ func TestWorkPage(t *testing.T) {
 			Given: &client.Given{Run: "run-12", Prompt: "token ****", Model: "sonnet", Uses: []string{"kube-sample"}},
 			Steps: []client.RunStep{{ID: 0, Name: "claim", Start: at, Ms: 12}, {ID: 1, Name: "agent", Start: at, Ms: 60000}}}},
 		Story: []client.StoryLine{{At: at, What: "start", Text: "ask: The shop is slow"}}}
-	_, b := get(t, New(f, "home").Handler(), "/work/work-7")
+	_, b := get(t, newView(f, "home").Handler(), "/work/work-7")
 	for _, want := range []string{"What it was given", `<pre class="quote raw">token ****</pre>`, "kube-sample", "Its steps (2)", "<td>claim</td>", "the cache is cold", "<b>start</b>"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the Work page lacks %q", want)
@@ -340,7 +340,7 @@ func TestWorkPage(t *testing.T) {
 	}
 	f.wp = client.WorkPage{Work: client.WorkRow{ID: "work-7", Ref: "work_a1", Title: "The shop is slow"}, Pruned: true, Node: "work/work-7", NodeText: "the cache was cold",
 		Record: &client.Finished{Record: "record-812", Outcome: "answered", Rounds: 2, CostUSD: 1.5, At: at}}
-	_, b = get(t, New(f, "home").Handler(), "/work/work-7")
+	_, b = get(t, newView(f, "home").Handler(), "/work/work-7")
 	for _, want := range []string{"How it ended", "<b>answered</b>", "record-812", `<a href="/?node=work%2fwork-7#knowledge">work/work-7</a>`, "Its runs are no longer kept",
 		`<code>pw again work-7 "what was wrong"</code>`, `<code>pw show work-7</code>`} {
 		if !strings.Contains(b, want) {
@@ -357,7 +357,7 @@ func TestWorkPage(t *testing.T) {
 // Every page of the manual renders, has a title in the tree and speaks v2; the Documentation tab
 // is the last tab.
 func TestDocs(t *testing.T) {
-	v := New(hostileSource(), "t")
+	v := newView(hostileSource(), "t")
 	for page, title := range docTitles {
 		if v.pages.Lookup("doc-"+page) == nil {
 			t.Errorf("%s (%s) has a title and no page", page, title)
@@ -381,7 +381,7 @@ func TestDocs(t *testing.T) {
 // is read by its own part, which does not read the snapshot.
 func TestShownTabsReadWhenShown(t *testing.T) {
 	f := fakeSource{calls: map[string]int{}}
-	h := New(f, "test").Handler()
+	h := newView(f, "test").Handler()
 	if _, b := get(t, h, "/"); f.calls["health"]+f.calls["trends"] != 0 || !strings.Contains(b, `href="/townhall/part/trends"`) {
 		t.Fatalf("the whole page read %v", f.calls)
 	}
@@ -401,7 +401,7 @@ func TestShownTabsReadWhenShown(t *testing.T) {
 }
 func get(t *testing.T, h http.Handler, path string) (*http.Response, string) {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7700"+path, nil)
+	req := keyed(httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7700"+path, nil))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	b, _ := io.ReadAll(rec.Result().Body)
@@ -424,7 +424,7 @@ func TestStorageShapeNamesTheSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, page := get(t, New(fakeSource{}, "t").Handler(), "/townhall/part/docs?doc=storage")
+	_, page := get(t, newView(fakeSource{}, "t").Handler(), "/townhall/part/docs?doc=storage")
 	tables := regexp.MustCompile(`(?i)create table (\w+)\.(\w+)`).FindAllStringSubmatch(schema.String(), -1)
 	if len(tables) != 13 {
 		t.Errorf("%d tables in the schema files; the page draws thirteen: check it", len(tables))
@@ -484,7 +484,7 @@ func TestTheModelOnThePage(t *testing.T) {
 	f.cs = []client.Connection{{ID: "connection-4", Name: "kube", Tool: "kubectl", Changes: "finish", Namespaces: []string{"shop"}, Runner: "local", State: "active", Agreement: "fix the shop"},
 		{ID: "connection-5", Name: "prod-kube", Tool: "kubectl", Changes: "none", Runner: "far", State: "active"}}
 	f.wp = client.WorkPage{Work: f.h.Works[0], Live: true, Calls: f.cr[:2]}
-	h := New(f, "home").Handler()
+	h := newView(f, "home").Handler()
 	for part, wants := range map[string][]string{
 		"activity": {`<b class="sid">work-21</b> <span class="muted">citizen</span>`, "propose · round 0", `<span class="badge b-read">propose</span>`, `on <a href="/?node=playbook%2fdeploy-bad-image-tag#knowledge">playbook/deploy-bad-image-tag</a> version e42ac83e284b, reviewed · 2 of 3 good runs`,
 			"<b>following:</b> changed, waiting for kubectl rollout status", "successfully rolled out</pre>", `its ledger <a href="/?node=work/work-21#knowledge">work/work-21</a>`,
@@ -515,4 +515,17 @@ func TestTheModelOnThePage(t *testing.T) {
 			t.Errorf("the Work page lacks %q", want)
 		}
 	}
+}
+
+// newView is the page with a key, and keyed a request that holds it, as the page's own requests do
+// once the link pw now prints was opened.
+func newView(src Source, name string) *View {
+	v := New(src, name)
+	v.Key = "k"
+	return v
+}
+
+func keyed(r *http.Request) *http.Request {
+	r.AddCookie(&http.Cookie{Name: "pw_page_k", Value: "k"})
+	return r
 }

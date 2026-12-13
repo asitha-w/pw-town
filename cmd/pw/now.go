@@ -82,7 +82,7 @@ func newNow() *cobra.Command {
 					client.Ago(time.Since(st.SeenAt)), line(st.Answer))
 			}
 			if c, err := coreClient(); err == nil {
-				fmt.Fprintf(out, "\nThe town's page: %s/\n", strings.TrimSuffix(c.URL, "/"))
+				fmt.Fprintf(out, "\nThe town's page: %s\n", pageLink(c.URL))
 			}
 			return nil
 		},

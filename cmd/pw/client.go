@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -56,4 +57,16 @@ func post(cmd *cobra.Command, path string, in any, ok string) error {
 	}
 	fmt.Fprintln(cmd.OutOrStdout(), ok)
 	return nil
+}
+
+// pageLink is the link to the town's page, with the key that lets the browser read it, made from
+// the session token; with no token in the town folder, the bare address.
+func pageLink(base string) string {
+	base = strings.TrimSuffix(base, "/") + "/"
+	if dir, err := town.Find("."); err == nil {
+		if tok, err := town.ReadSecret(dir, town.TokenFile("session")); err == nil && tok != "" {
+			return base + "?key=" + town.PageKey(town.HashToken(tok))
+		}
+	}
+	return base
 }

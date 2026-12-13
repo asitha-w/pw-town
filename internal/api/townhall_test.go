@@ -93,7 +93,9 @@ func TestTownHallReadsTheModel(t *testing.T) {
 		t.Fatalf("runners: %+v %v", rs, err)
 	}
 
-	h := view.New(s, "test").Handler()
+	v := view.New(s, "test")
+	v.Key = "k"
+	h := v.Handler()
 	for page, wants := range map[string][]string{
 		"/townhall/part/calls":    {"carried <b>under leave item-14</b>", "waiting for runner far, never seen", "<h3>Refused (1)</h3>"},
 		"/townhall/part/activity": {"<b>far</b>", "never seen", `<span class="muted">citizen</span>`, help, "rolled out"},
@@ -102,6 +104,7 @@ func TestTownHallReadsTheModel(t *testing.T) {
 		"/":                       {`data-tab="calls"`},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7700"+page, nil)
+		req.AddCookie(&http.Cookie{Name: "pw_page_k", Value: "k"})
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		b, _ := io.ReadAll(rec.Result().Body)

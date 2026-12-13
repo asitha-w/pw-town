@@ -1,6 +1,7 @@
 package town
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -219,6 +220,18 @@ func Find(dir string) (string, error) {
 func HashToken(tok string) string {
 	h := sha256.Sum256([]byte(tok))
 	return hex.EncodeToString(h[:])
+}
+
+// PageKey is the key in the link to the town's page, made from the session token's hash: only the
+// core (tokens.json) and the overseer's pw (the session token) can make it, never a runner, a
+// container or the database. "" for no hash.
+func PageKey(sessionHash string) string {
+	if sessionHash == "" {
+		return ""
+	}
+	m := hmac.New(sha256.New, []byte(sessionHash))
+	m.Write([]byte("pw-page"))
+	return hex.EncodeToString(m.Sum(nil))[:32]
 }
 
 // ConnectionDir is where a connection's login lives, relative to the town: kubectl

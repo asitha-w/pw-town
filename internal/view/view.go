@@ -1,11 +1,13 @@
 package view
 
-// The page's server side: read-only, served on 127.0.0.1 with no login. Every page is a GET
-// rendered with html/template under a strict CSP; nothing on a page submits; a request under
-// another host name or from another origin is refused.
+// The page's server side: read-only, served on 127.0.0.1 to the link pw up and pw now print (its
+// key becomes a cookie; no login step). Every page is a GET rendered with html/template under a
+// strict CSP; nothing on a page submits; a request with no key, under another host name or from
+// another origin is refused.
 
 import (
 	"context"
+	"crypto/subtle"
 	"embed"
 	"html/template"
 	"io/fs"
@@ -42,6 +44,7 @@ type Source interface {
 type View struct {
 	Src   Source
 	Name  string // the town's name, for titles
+	Key   string // the page's key (town.PageKey): only a request holding it reads the page
 	pages *template.Template
 }
 
@@ -57,8 +60,18 @@ func New(src Source, name string) *View {
 	return &View{Src: src, Name: name, pages: t}
 }
 
-// Local reports whether r may read as the page: a GET from this machine, under one of its names,
-// with no Origin or this page's own (the page has no login; the port is bound to 127.0.0.1).
+// Admits reports whether r reads as the page: Local, and holding the page's key (Key, the link pw up
+// and pw now print) in its cookie. The Host name alone proves nothing: a container on the town's
+// network reaches the core and can send any.
+func (v *View) Admits(r *http.Request) bool {
+	c, err := r.Cookie(v.cookie())
+	return Local(r) && v.Key != "" && err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(v.Key)) == 1
+}
+
+func (v *View) cookie() string { return "pw_page_" + v.Key[:min(8, len(v.Key))] }
+
+// Local reports whether r may read as the page: a GET under one of this machine's names, with no
+// Origin or this page's own (the port is bound to 127.0.0.1).
 func Local(r *http.Request) bool {
 	if !LocalHost(r) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		return false
@@ -101,11 +114,20 @@ func (v *View) Handler() http.Handler {
 	m.HandleFunc("GET /work/{id}", v.page(v.getWork))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		secure(w)
+		key := r.URL.Query().Get("key")
 		switch {
 		case !LocalHost(r):
 			http.Error(w, "the page answers on 127.0.0.1 only", http.StatusMisdirectedRequest)
 		case r.Method != http.MethodGet && r.Method != http.MethodHead:
 			http.Error(w, "the page is read-only", http.StatusMethodNotAllowed)
+		case key != "" && v.Key != "" && subtle.ConstantTimeCompare([]byte(key), []byte(v.Key)) == 1:
+			// the link: its key becomes a cookie the page's own requests carry, and leaves the address
+			http.SetCookie(w, &http.Cookie{Name: v.cookie(), Value: v.Key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			q := r.URL.Query()
+			q.Del("key")
+			http.Redirect(w, r, (&url.URL{Path: r.URL.Path, RawQuery: q.Encode()}).String(), http.StatusSeeOther)
+		case !v.Admits(r):
+			http.Error(w, "open the town's page from the link pw now prints: it holds the page's key", http.StatusUnauthorized)
 		default:
 			m.ServeHTTP(w, r)
 		}

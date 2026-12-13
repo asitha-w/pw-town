@@ -19,13 +19,13 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/town"
-	"github.com/asitha-w/pw-town/internal/view"
 )
 
 // Callers of the API. Session and Runner hold tokens whose hashes sit in tokens.json; a runner's
 // credential (pwc_, runners.go) is a Runner too, named, and reaches only its own routes; a Run token
 // belongs to one agent or script run and works while DBOS has that run pending (runToken); Page is
-// a tokenless GET from this machine. Anyone marks the one route without auth (/health).
+// a tokenless GET that holds the page's key, which only the overseer's link carries (view.Admits);
+// no Host name makes one. Anyone marks the one route without auth (/health).
 const (
 	Session = "session"
 	Runner  = "runner"
@@ -77,8 +77,8 @@ func NewToken(prefix string) string {
 func (s *Server) authenticate(r *http.Request) (client.Principal, bool) {
 	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || tok == "" {
-		// the page: no token, a GET from this machine and the page's own origin
-		return client.Principal{Caller: Page}, s.View != nil && view.Local(r)
+		// the page: no token, the page's key in its cookie (view.Admits), a GET from its own origin
+		return client.Principal{Caller: Page}, s.View != nil && s.View.Admits(r)
 	}
 	h := HashToken(tok)
 	for _, caller := range []string{Session, Runner} {
