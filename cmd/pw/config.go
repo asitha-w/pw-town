@@ -109,7 +109,7 @@ func saveAndReport(cmd *cobra.Command, dir string, c *town.Config) error {
 func newAddRunner() *cobra.Command {
 	var r town.Runner
 	cmd := &cobra.Command{
-		Use: "add-runner <name> --where docker|local --serves q1,q2 [--count n]", Short: "Add a runner to town.yaml",
+		Use: "add-runner <name> --where docker|local|remote --serves q1,q2 [--count n]", Short: "Add a runner to town.yaml",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, c, err := loadTown()

@@ -26,8 +26,7 @@ type Finding struct {
 	Summary string          `json:"summary"`
 	Details json.RawMessage `json:"details,omitempty"`
 	Nodes   []string        `json:"nodes,omitempty"` // replaces the header's nodes for this finding
-	// State is where the thing found stands now ("needs-work", "waiting", "mergeable"). When it
-	// changes between runs the watch's responder runs again, up to the header's passes.
+	// State is where the thing found stands now ("needs-work", "waiting", "mergeable").
 	State string `json:"state,omitempty"`
 	// Respond false: this state needs no worker (it waits, or it is done).
 	Respond *bool `json:"respond,omitempty"`

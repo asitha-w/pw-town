@@ -1,7 +1,6 @@
 package town
 
 import (
-	"errors"
 	"strings"
 	"testing"
 )
@@ -34,11 +33,4 @@ func TestEdit(t *testing.T) {
 	if b2, _ := n2.Marshal(); !strings.Contains(string(b2), "# the runner on this machine: watch scripts and brokered commands, with the town's logins") {
 		t.Fatal("comment lost")
 	}
-}
-
-type brokenKeychain struct{}
-
-func (brokenKeychain) Delete(string, string) error { return errors.New("locked") }
-func (brokenKeychain) Load(string, string) (string, error) {
-	return "", errors.New("keychain lookup: locked")
 }

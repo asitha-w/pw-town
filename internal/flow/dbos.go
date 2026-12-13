@@ -96,7 +96,7 @@ func QueueOptions(q string, c *town.Config) []dbos.QueueOption {
 	case q == QueueAgents || strings.HasPrefix(q, AgentsPrefix):
 		opts = append(opts, dbos.WithWorkerConcurrency(1))
 	case q == QueueWatches:
-		opts = append(opts, dbos.WithPartitionConcurrency(1), dbos.WithPriorityEnabled())
+		opts = append(opts, dbos.WithPartitionConcurrency(1))
 	}
 	return append(opts, dbos.WithQueueBasePollingInterval(time.Second))
 }

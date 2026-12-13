@@ -27,7 +27,7 @@ var (
 	ErrInvalid = errors.New("invalid")
 )
 
-// Human is the writer of everything that comes through the Mayor's token.
+// Human is the writer of everything that comes through the session's token: the overseer.
 const Human = "human"
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)

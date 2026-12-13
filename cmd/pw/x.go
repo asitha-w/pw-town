@@ -21,9 +21,9 @@ func newX() *cobra.Command {
 		Use:   "x [--connection name] [--reason \"...\"] [--timeout 60s] <tool> <args...> | x --wait <call>",
 		Short: "Ask the town's broker to run one command as a connection, and record it",
 		Long: "Ask the town's broker to run one command (kubectl, az, gh, gcx; git through a gh connection) as a connection: the\n" +
-			"core checks it (a worker may use only the connections its step holds), records it and has the local runner run\n" +
-			"it with that connection's login, no shell. A command a connection's never list names is not run. Prints the\n" +
-			"command's output and the call id, and exits with its code: 4 when it was refused, 5 when it still runs after\n" +
+			"core checks it (a worker may use only the connections its step holds), records it and has the runner that holds\n" +
+			"the connection run it with that login, no shell. A command a connection's never list names is not run. Prints\n" +
+			"the command's output and the call id, and exits with its code: 4 when it was refused, 5 when it still runs after\n" +
 			"25 s (pick it up with pw x --wait <call>). A worker runs it from inside its work folder; files it names must be there.",
 		Example: "  pw x kubectl get pods -A\n  pw x --connection kube-dev --reason \"why web restarts\" kubectl logs deploy/web -n shop --since 1h\n" +
 			"  pw x --connection gh git push origin fix-probe\n  pw x --wait call-01jf3k2m9x",

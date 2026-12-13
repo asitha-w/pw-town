@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -159,9 +158,10 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 }
 
 var (
-	pwOnce sync.Once
-	pwPath string
-	pwErr  error
+	pwOnce    sync.Once
+	pwPath    string
+	pwErr     error
+	goTool, _ = exec.LookPath("go") // at start: tests put their fake tools first on PATH
 )
 
 // pwBinary builds pw once per test run, for the tool shims of watch scripts.
@@ -174,7 +174,7 @@ func pwBinary(t *testing.T) string {
 			return
 		}
 		pwPath = filepath.Join(dir, "pw")
-		if out, err := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", pwPath, "../../cmd/pw").CombinedOutput(); err != nil {
+		if out, err := exec.Command(goTool, "build", "-o", pwPath, "../../cmd/pw").CombinedOutput(); err != nil {
 			pwErr = fmt.Errorf("go build pw: %v: %s", err, out)
 		}
 	})

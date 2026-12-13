@@ -199,7 +199,7 @@ func shown(s string) string {
 }
 
 var knowVerbs = []knowVerb{
-	{use: "find <words>...", short: "Find nodes by words: full text, fuzzy titles and aliases, and meaning when embed runs",
+	{use: "find <words>...", short: "Find nodes by words: full text, and fuzzy titles and aliases",
 		long: "Ranks nodes by their title, aliases, state and entries, a misspelt word still finding its title,\n" +
 			"fused into one ranking; the best first. --type, --stage and --priority narrow it; --since keeps\n" +
 			"only what was active in a window (24h, then 7d, then 30d: look near before you look far).",

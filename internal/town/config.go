@@ -451,7 +451,6 @@ func (p ConfigError) String() string {
 var (
 	reName   = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 	reClass  = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-	reHHMM   = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 	dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`) // a namespace name
 	tools    = []string{"kubectl", "az", "gh", "gcx"}
 )

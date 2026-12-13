@@ -126,7 +126,6 @@ connection, which claims the command over the API. The rows of the remote ring
 | An answer must say what the town learned (a playbook, or none with why) | `internal/plan/result.go:181` | fits |
 | A stopped Work (`pw end`, `pw clear`) | `internal/flow/knowledge.go:135` | fits (its node keeps its milestones and ends `stopped`; what its runs found in detail is in the record) |
 | `later`: the Work sleeps 1 min to 7 days, then judges again | `internal/flow/work.go:430`, `internal/plan/result.go:236` | fits |
-| A watch header's `passes:` | `internal/watch/watch.go:111`, `internal/watch/output.go:30` | gap: parsed and validated, read by nothing; the responder never runs again as a finding changes. |
 | The Doctor repairs a connection; a watch waits on a broken connection instead of failing | `internal/doctor/health.go:134`, `internal/runner/watch.go:44` | fits |
 | A step whose runner is missing asks the overseer to start it | `internal/flow/runs.go:398` | fits |
 | A runner's machine asleep | `internal/flow/handoff.go:43`, `internal/flow/call.go:71` | gap: a call waits for its runner at most `CallQueued` (2 minutes), then is lost on the record. |
@@ -183,6 +182,3 @@ Places where the code contradicts the docs, `CONSTITUTION.md` or its own comment
 |---|---|---|
 | "Every brokered command is recorded by the town" | `SECURITY.md:74` | A watch script's own tool commands and Doctor repairs are not brokered and leave no call record (`internal/runner/watch.go:72`, `internal/doctor/health.go:191`). |
 | A connection is "the town's own login" | `internal/town/config.go:89`, `cmd/pw/connection.go:15` | kubectl and gcx logins are copies of the overseer's contexts (`internal/town/connection.go:24`, `internal/town/connection.go:39`); `CONSTITUTION.md` says the town has no identity of its own yet. |
-| The responder "runs again, up to the header's passes" | `internal/watch/output.go:30` | Nothing reads `passes` (`internal/watch/watch.go:111`). |
-| "Human is the writer of everything that comes through the Mayor's token" | `internal/know/nodes.go:30` | Knowledge writes take the session's token only (`internal/api/server.go:110`, `internal/api/know.go:90`). |
-| A Work's id is `work:<key>:<n>` | `internal/store/migrations/0001_town.sql:169` | It is `work_<hash>_<n>` (`internal/flow/work.go:176`). |

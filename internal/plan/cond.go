@@ -16,16 +16,6 @@ var (
 		cel.Variable("results", cel.MapType(cel.StringType, cel.DynType)),
 		cel.Variable("status", cel.MapType(cel.StringType, cel.StringType)),
 	)
-	// matchEnv is exactly what a playbook's match rule sees; nothing else is in scope.
-	matchEnv, _ = cel.NewEnv(
-		cel.Variable("source", cel.StringType),
-		cel.Variable("watch", cel.StringType),
-		cel.Variable("key", cel.StringType),
-		cel.Variable("summary", cel.StringType),
-		cel.Variable("labels", cel.MapType(cel.StringType, cel.StringType)),
-		cel.Variable("nodes", cel.ListType(cel.StringType)),
-		cel.Variable("goal", cel.StringType),
-	)
 )
 
 // Rule is a compiled boolean condition.

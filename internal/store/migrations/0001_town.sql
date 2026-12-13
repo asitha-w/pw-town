@@ -166,7 +166,7 @@ create trigger defs_held before insert or update on town.defs for each row
 -- (what it learned is then knowledge, what happened town.record). Nothing here waits: a Work's
 -- wait is DBOS's (an event, an attribute and a message), read through the core's cache.
 create table town.work (
-  id         text primary key,             -- the Work's DBOS workflow id: work:<key>:<n>, from what started it
+  id         text primary key,             -- the Work's DBOS workflow id: work_<hash of the town id and key>_<n>
   key        text not null unique,         -- the finding's key ('disk/node-1'), 'ask/<words>' or 'job/<name>'
   title      text not null,                -- capped 120 chars
   theme      text not null default '',     -- what it belongs with: the watch's or the job's name, or 'ask'

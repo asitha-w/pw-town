@@ -41,20 +41,21 @@ func TestParse(t *testing.T) {
 // TestParseGuards holds the cases that must stay refused.
 func TestParseGuards(t *testing.T) {
 	for name, tc := range map[string]struct{ from, to string }{
-		"too often":        {"# every: 1m ", "# every: 10s "},
-		"too rare":         {"# every: 1m ", "# every: 25h "},
-		"timeout too long": {"# timeout: 20s", "# timeout: 10m"},
-		"timeout >= every": {"# timeout: 20s", "# timeout: 1m"},
-		"no shebang":       {"#!/usr/bin/env python3\n", ""},
-		"bash":             {"#!/usr/bin/env python3", "#!/bin/bash"},
-		"unknown key":      {"# output: works", "# output: works\n# evry: 2m"},
-		"bad output":       {"# output: works", "# output: events"},
-		"bad name":         {"# pw-watch: crashloops", "# pw-watch: Crash Loops"},
-		"no every":         {"# every: 1m          # guard: minimum 1m\n", ""},
-		"bad node":         {"system/shop", "System Shop"},
-		"output cap":       {"# max_output: 64kb", "# max_output: 2mb"},
-		"twice":            {"# output: works", "# output: works\n# output: works"},
-		"long respond":     {"Find why the pod", strings.Repeat("x", 600)},
+		"too often":          {"# every: 1m ", "# every: 10s "},
+		"too rare":           {"# every: 1m ", "# every: 25h "},
+		"timeout too long":   {"# timeout: 20s", "# timeout: 10m"},
+		"timeout >= every":   {"# timeout: 20s", "# timeout: 1m"},
+		"no shebang":         {"#!/usr/bin/env python3\n", ""},
+		"bash":               {"#!/usr/bin/env python3", "#!/bin/bash"},
+		"unknown key":        {"# output: works", "# output: works\n# evry: 2m"},
+		"bad output":         {"# output: works", "# output: events"},
+		"bad name":           {"# pw-watch: crashloops", "# pw-watch: Crash Loops"},
+		"no every":           {"# every: 1m          # guard: minimum 1m\n", ""},
+		"bad node":           {"system/shop", "System Shop"},
+		"output cap":         {"# max_output: 64kb", "# max_output: 2mb"},
+		"twice":              {"# output: works", "# output: works\n# output: works"},
+		"long respond":       {"Find why the pod", strings.Repeat("x", 600)},
+		"passes, never read": {"# output: works", "# output: works\n# passes: 2"},
 	} {
 		if _, err := Parse(strings.Replace(script, tc.from, tc.to, 1)); err == nil {
 			t.Errorf("%s: accepted", name)

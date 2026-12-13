@@ -42,7 +42,6 @@ type Spec struct {
 	Nodes       []string      `json:"nodes,omitempty"`
 	Respond     string        `json:"respond,omitempty"`
 	Role        string        `json:"role,omitempty"`        // the town's role the responder works as
-	Passes      int           `json:"passes,omitempty"`      // how often the responder may run on one finding as its state changes; 0 is once
 	Connections []string      `json:"connections,omitempty"` // empty: every connection of the town
 	Citizen     bool          `json:"citizen,omitempty"`     // its findings' Works run as citizens (docs/design/citizens.md)
 	Lang        string        `json:"lang"`                  // python3 | sh
@@ -108,10 +107,6 @@ func Parse(script string) (*Spec, error) {
 			s.Connections = list(v)
 		case "role":
 			s.Role = v
-		case "passes":
-			if s.Passes, _ = strconv.Atoi(v); s.Passes < 1 || s.Passes > 10 {
-				bad("passes: 1 to 10")
-			}
 		case "citizen":
 			if s.Citizen = v == "yes"; v != "yes" && v != "no" {
 				bad("citizen: yes or no")
@@ -122,7 +117,7 @@ func Parse(script string) (*Spec, error) {
 			}
 			s.Respond = v
 		default:
-			bad("%s: not a header key (pw-watch, every, timeout, output, max_output, nodes, respond, role, passes, connections, citizen)", k)
+			bad("%s: not a header key (pw-watch, every, timeout, output, max_output, nodes, respond, role, connections, citizen)", k)
 		}
 	}
 	if !ValidName(s.Name) {
