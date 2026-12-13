@@ -3,12 +3,16 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -75,24 +79,63 @@ func TestStepKilled(t *testing.T) {
 	}
 }
 
-// TestStepSettingsUnwritable: when the guard hook's settings file cannot be written the
-// step fails and claude never starts (it would run with a --settings path that does not exist).
-func TestStepSettingsUnwritable(t *testing.T) {
+// TestStepFolderMadeFresh: a run's folder and a worker's work folder are made new for the run; one
+// found there already (another run could have prepared it) fails the step before claude starts.
+func TestStepFolderMadeFresh(t *testing.T) {
+	for _, use := range []string{"run", "work"} {
+		t.Run(use, func(t *testing.T) {
+			dir := t.TempDir()
+			claude, ran := filepath.Join(dir, "claude"), filepath.Join(dir, "ran")
+			os.WriteFile(claude, []byte("#!/bin/sh\ntouch "+ran+"\n"), 0o755)
+			os.MkdirAll(filepath.Join(dir, use, town.RunFolder("work_a1.A.2", "pwt_x", use)), 0o777)
+			var st atomic.Value
+			st.Store("running")
+			env := &Env{Dir: dir, Town: &town.Config{}, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
+			s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "run"), Work: filepath.Join(dir, "work")}
+			got := s.run(context.Background(), flow.StepIn{Run: "work_a1.A.2", Kind: "worker", Prompt: "p",
+				Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
+			if !strings.Contains(got, "must not exist") {
+				t.Errorf("reason %q, want the folder refused", got)
+			}
+			if _, err := os.Stat(ran); err == nil {
+				t.Error("claude ran in a folder it found")
+			}
+		})
+	}
+}
+
+// TestOneRunAtATime: a docker runner runs one step at a time, whatever queues it serves, so no
+// run (all uid agent) is beside another that could read its token.
+func TestOneRunAtATime(t *testing.T) {
 	dir := t.TempDir()
-	claude, ran := filepath.Join(dir, "claude"), filepath.Join(dir, "ran")
-	os.WriteFile(claude, []byte("#!/bin/sh\ntouch "+ran+"\n"), 0o755)
-	os.MkdirAll(filepath.Join(dir, "runs", "work_a1.A.2", "settings.json"), 0o755) // a folder where the file goes
+	claude, lock, overlap := filepath.Join(dir, "claude"), filepath.Join(dir, "lock"), filepath.Join(dir, "overlap")
+	os.WriteFile(claude, []byte("#!/bin/sh\nmkdir "+lock+" || touch "+overlap+"\nsleep 0.3\nrmdir "+lock+"\n"), 0o755)
 	var st atomic.Value
 	st.Store("running")
-	env := &Env{Dir: dir, Town: &town.Config{}, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
+	env := &Env{Dir: dir, Town: &town.Config{}, Runner: town.Runner{Name: "workers", Where: "docker"}, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
 	s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "runs")}
-	got := s.run(context.Background(), flow.StepIn{Run: "work_a1.A.2", Kind: "worker", Prompt: "p",
-		Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
-	if !strings.Contains(got, "settings") {
-		t.Errorf("reason %q, want the settings failure", got)
+	var wg sync.WaitGroup
+	for _, kind := range []string{"mayor", "mayor", "mayor"} {
+		wg.Add(1)
+		go func(run string) {
+			defer wg.Done()
+			s.run(context.Background(), flow.StepIn{Run: run, Kind: kind, Prompt: "p", Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
+		}("work_a1." + kind + fmt.Sprint(time.Now().UnixNano()))
 	}
-	if _, err := os.Stat(ran); err == nil {
-		t.Error("claude ran without its guard hook's settings")
+	wg.Wait()
+	if _, err := os.Stat(overlap); err == nil {
+		t.Error("two runs of one docker runner ran at once")
+	}
+}
+
+// TestTokenNotInArgv: a process started as another uid gets its environment as its environment;
+// its arguments, which any uid reads in /proc/<pid>/cmdline, hold no token.
+func TestTokenNotInArgv(t *testing.T) {
+	c := exec.Command("sh", "-c", "true")
+	c.Env = []string{"PATH=/usr/bin:/bin", "PW_TOKEN=pwt_secret"}
+	AsAgent(c)
+	if strings.Contains(strings.Join(c.Args, " "), "pwt_secret") || !slices.Contains(c.Env, "PW_TOKEN=pwt_secret") {
+		t.Fatalf("args %q, env %q", c.Args, c.Env)
 	}
 }
 
@@ -118,8 +161,8 @@ func TestStepHoldsNothing(t *testing.T) {
 		s.run(context.Background(), flow.StepIn{Run: "work_a1." + kind, Kind: kind, Prompt: "p", Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
 	}
 	w, _ := os.ReadFile(argsF + ".worker")
-	for _, want := range []string{"--allowedTools Bash(pw *),Bash(git *),Read,Edit,Write,Glob,Grep", "PW_WORK=" + filepath.Join(work, "work_a1.worker"),
-		"\n" + filepath.Join(work, "work_a1.worker") + "\n", "PW_TOKEN=pwt_x", "CLAUDE_CODE_OAUTH_TOKEN=secret-" + filepath.Base(town.SecretClaude)} {
+	wf := filepath.Join(work, town.RunFolder("work_a1.worker", "pwt_x", "work"))
+	for _, want := range []string{"--allowedTools Bash(pw *),Bash(git *),Read,Edit,Write,Glob,Grep", "PW_WORK=" + wf, "\n" + wf + "\n", "PW_TOKEN=pwt_x", "CLAUDE_CODE_OAUTH_TOKEN=secret-" + filepath.Base(town.SecretClaude)} {
 		if !strings.Contains(string(w), want) {
 			t.Errorf("worker: no %s in\n%s", want, w)
 		}
@@ -136,7 +179,7 @@ func TestStepHoldsNothing(t *testing.T) {
 			}
 		}
 	}
-	if _, err := os.Stat(filepath.Join(work, "work_a1.worker")); err == nil {
+	if _, err := os.Stat(wf); err == nil {
 		t.Error("the work folder outlived its step")
 	}
 }

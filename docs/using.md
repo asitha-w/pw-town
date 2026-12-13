@@ -63,6 +63,11 @@ Ids are a word and a number: `work-7` a Work, `item-4` a wait in your inbox, `ru
 `record-812` a record. `pw show <id>` shows what any id names; `pw show playbook/<slug>` a
 playbook's level and its evidence.
 
+A docker runner (the `workers` runner) runs one agent run at a time, the Mayor's turns and the
+workers' steps alike: the steps of one round run one after another. For runs side by side, give
+the runner more instances, `count: 3` in its entry of `runners:` in town.yaml; each is a container
+of its own.
+
 The town's page (its address is at the end of `pw now`) is read-only and bound to `127.0.0.1`. Its
 Documentation tab is the manual, written against the live town.
 

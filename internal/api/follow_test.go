@@ -79,7 +79,7 @@ func followRunner(t *testing.T, l *liveTown) func(work, kind string) int {
 		if _, err := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": dbos.GetExecutorID(ctx)}, &claim); err != nil {
 			return flow.StepOut{Outcome: "failed", Reason: "claim: " + err.Error()}, nil
 		}
-		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, run), 0o777)
+		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, town.RunFolder(run, claim.Token, "work")), 0o777)
 		w := client.New(l.url, claim.Token)
 		call := func(conn string, argv ...string) client.Call {
 			var c client.Call

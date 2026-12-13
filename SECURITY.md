@@ -61,15 +61,24 @@ A runner container on the same machine can reach the core, but not read the page
   your files. The workers runner's container mounts the Claude token, the work folders
   (`.pw/work`), and also the shared runner token and the DBOS database password, which the agent's
   uid cannot read.
-- **Open: the workers runner still holds a database role.** With the DBOS password (role
-  `pw_dbos`, the `dbos` schema) a process that took over the runner's uid could enqueue a
-  workflow the core never checked or recorded, such as a `command` hand-off, and with the shared
-  runner token claim the token of a run it was not given. The core narrows the second (a run's
-  token goes once per attempt to the executor DBOS gave the run; after a core restart, a run's
-  next claim is its first again) but cannot close it while the token is shared. The plan
-  ([`docs/design/rings.md`](docs/design/rings.md)): a credential per docker runner like a remote
-  runner's (`pwc_`), agent runs handed over the API as calls are, and no database role in the
-  container.
+- Every agent run (the Mayor's turns, workers' steps) is the one uid `agent`. A workers container
+  runs one at a time, so no other run is beside it to read its token (`/proc/<pid>/environ`; the
+  token is never in a command line). Before and after each run, every process of uid `agent` is
+  killed and its temporary files removed. Its run folder and work folder are made new under a
+  0711 parent and named by a digest of its token; one found there already fails the step.
+  `count:` instances run side by side, each its own container, and share `.pw/work`: their runs
+  cannot see each other's processes, but a work folder's name is a secret only as far as no
+  command line shows it, so folder secrecy is not a boundary between instances.
+- **Open: one container per run, and no database role in it.** The workers container holds the
+  DBOS password (role `pw_dbos`, the `dbos` schema): a process that took over the runner's uid
+  could enqueue a workflow the core never checked or recorded, such as a `command` hand-off, and
+  with the shared runner token claim the token of a run it was not given. The core narrows the
+  second (a run's token goes once per attempt to the executor DBOS gave the run; after a core
+  restart, a run's next claim is its first again) but cannot close it while the token is
+  shared. Instances share `.pw/work`. The plan: one container per run,
+  started by the core or the local runner, holding only its own work folder and token; runs
+  handed over the API as calls are, with a credential per docker runner like a remote runner's
+  (`pwc_`); no database role in any container.
 - It reaches a system only through the broker (`pw x`): the core checks that its step holds the
   connection, that the first word is the connection's tool (no shell), that the tool's floor allows
   it (nothing that prints a login, sends it elsewhere or runs a program the worker wrote) and that

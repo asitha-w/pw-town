@@ -66,7 +66,7 @@ func levelsRunner(t *testing.T, l *liveTown) *sync.Map {
 		_, again := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": dbos.GetExecutorID(ctx)}, nil)
 		_, other := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": "elsewhere"}, nil)
 		seen.Store("claim:"+run, again != nil && other != nil)
-		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, run), 0o777)
+		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, town.RunFolder(run, claim.Token, "work")), 0o777)
 		w := client.New(l.url, claim.Token)
 		st, _ := w.Do(ctx, "PATCH", "/v1/know/nodes/playbook/stuck-pod", client.KnowPatch{Fields: map[string]any{"reviewed": true}}, nil)
 		seen.Store("patch:"+run, st)
@@ -90,7 +90,7 @@ func levelsRunner(t *testing.T, l *liveTown) *sync.Map {
 			if strings.Contains(in.Prompt, "Leave given") && strings.Contains(in.Prompt, "apply-step swap") {
 				fix += "data: {other: yes}\n"
 			}
-			os.WriteFile(filepath.Join(l.dir, town.WorkDir, run, "fix.yaml"), []byte(fix), 0o666)
+			os.WriteFile(filepath.Join(l.dir, town.WorkDir, town.RunFolder(run, claim.Token, "work"), "fix.yaml"), []byte(fix), 0o666)
 			c := ask("kube", []string{"apply", "-n", "shop", "-f", "fix.yaml"})
 			if strings.Contains(in.Prompt, "Leave given") {
 				again := ask("kube", []string{"apply", "-n", "shop", "-f", "fix.yaml"})

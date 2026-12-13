@@ -319,8 +319,8 @@ func TestRemoteCallSeesNoWorkFolder(t *testing.T) {
 	l := farTown(t)
 	dir, _ := joinFar(t, l)
 	runFar(t, l, dir)
-	run, worker := brokerRun(t, l, "kube", "farkube")
-	file := filepath.Join(l.dir, town.WorkDir, run, "pod.yaml")
+	_, worker, work := brokerRun(t, l, "kube", "farkube")
+	file := filepath.Join(work, "pod.yaml")
 	os.WriteFile(file, []byte("kind: Pod\n"), 0o644)
 	if out := brokerAsk(t, worker, client.Call{Connection: "kube", Tool: "kubectl", Argv: []string{"get", "-f", file}}); out.State != "done" {
 		t.Fatalf("a file of the work folder through the local runner: %+v", out)

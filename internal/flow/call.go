@@ -5,6 +5,7 @@ package flow
 // it (the command workflow, queue calls, handoff.go) and completes the record. The agent never records its own calls.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -36,6 +37,7 @@ type CallIn struct {
 	Reason     string   `json:"reason,omitempty"` // the caller's words, recorded
 	Folder     string   `json:"folder,omitempty"` // a worker's folder, relative to its work folder
 	TimeoutS   int      `json:"timeout_s"`
+	WorkFolder string   `json:"work_folder,omitempty"` // the name of a worker's work folder (town.RunFolder)
 }
 
 // CommandIn is what a local runner runs: the argv as one connection, in a worker run's work folder
@@ -133,7 +135,7 @@ func (c *Core) call(ctx dbos.Context, in CallIn) (CallOut, error) {
 	}
 	folder := "" // only a worker has a work folder
 	if in.By == "worker" || in.By == "citizen" {
-		folder = in.Run
+		folder = cmp.Or(in.WorkFolder, in.Run) // a call started before work folders had their own names: the run
 	}
 	cmd := CommandIn{ID: in.ID, Run: folder, Connection: in.Connection, Argv: in.Argv, Folder: in.Folder, TimeoutS: in.TimeoutS, Covers: out.Covers}
 	if out.State == "refused" {

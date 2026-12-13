@@ -97,11 +97,11 @@ func (w *Watches) exec(ctx context.Context, run string, in flow.WatchRunIn) flow
 // watch, so neither can read the other's environment, which for a step holds the Claude token.
 func AsAgent(c *exec.Cmd) { AsUser(c, "agent") }
 
-// AsUser runs c as user: no capabilities, no new privileges, the given env only.
+// AsUser runs c as user: no capabilities, no new privileges, the given env only. The env is the
+// process's own (c.Env), never its arguments: any uid reads /proc/<pid>/cmdline.
 func AsUser(c *exec.Cmd, user string) {
 	argv := append([]string{"setpriv", "--reuid=" + user, "--regid=" + user, "--clear-groups", "--no-new-privs",
-		"--inh-caps=-all", "--ambient-caps=-all", "--bounding-set=-all", "env", "-i"}, c.Env...)
-	argv = append(argv, c.Args...)
+		"--inh-caps=-all", "--ambient-caps=-all", "--bounding-set=-all"}, c.Args...)
 	path, _ := exec.LookPath("setpriv")
-	c.Path, c.Args, c.Env = path, argv, nil
+	c.Path, c.Args = path, argv
 }

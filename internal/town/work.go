@@ -4,6 +4,8 @@ package town
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"os"
@@ -166,4 +168,11 @@ func OpenUp(root string) {
 		}
 		return nil
 	})
+}
+
+// RunFolder is the name of a run's folder for use (its work folder, its run folder): the run, then
+// a digest of its token, so only the run, its runner and the core can name it.
+func RunFolder(run, token, use string) string {
+	sum := sha256.Sum256([]byte("pw-folder\x00" + use + "\x00" + token))
+	return run + "." + hex.EncodeToString(sum[:16])
 }

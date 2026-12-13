@@ -57,7 +57,7 @@ func lifeRunner(t *testing.T, l *liveTown, judge func(goal string, n int) map[st
 		if _, err := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", map[string]string{"executor": dbos.GetExecutorID(ctx)}, &claim); err != nil {
 			return flow.StepOut{Outcome: "failed", Reason: "claim: " + err.Error()}, nil
 		}
-		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, run), 0o777)
+		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, town.RunFolder(run, claim.Token, "work")), 0o777)
 		var call client.Call
 		if _, err := client.New(l.url, claim.Token).Do(ctx, "POST", "/v1/calls", client.Call{Tool: "kubectl", Argv: []string{"get", "nodes"}}, &call); err != nil || call.State != "done" {
 			return flow.StepOut{Outcome: "failed", Reason: fmt.Sprintf("call: %v %+v", err, call)}, nil

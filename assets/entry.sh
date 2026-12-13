@@ -12,8 +12,9 @@ for d in /town-rw/*/; do
   owner=$(stat -c %u "$d")
   if [ "$owner" != "0" ] && [ "$owner" != "$(id -u runner)" ]; then usermod -o -u "$owner" runner >/dev/null; break; fi
 done
-# run folders of steps: the runner writes them, the agent reads them
-install -d -m 755 -o runner -g runner /var/lib/pw /var/lib/pw/runs
+# run folders of steps: the runner writes them, the agent reaches its own by its name only
+install -d -m 755 -o runner -g runner /var/lib/pw
+install -d -m 711 -o runner -g runner /var/lib/pw/runs
 dst=/run/pw/town
 install -d -m 700 -o runner -g runner /run/pw "$dst"
 cp -a /pw-src/town/. "$dst/"

@@ -18,8 +18,8 @@ import (
 )
 
 // brokerRun starts one worker run of a Work whose step holds uses, as a runner would, and returns
-// its id and a client with its run token. The run stays pending until the test ends.
-func brokerRun(t *testing.T, l *liveTown, uses ...string) (string, *client.Client) {
+// its id, a client with its run token and its work folder. The run stays pending until the test ends.
+func brokerRun(t *testing.T, l *liveTown, uses ...string) (string, *client.Client, string) {
 	t.Helper()
 	cfg, err := town.Load(l.dir)
 	if err != nil {
@@ -52,12 +52,13 @@ func brokerRun(t *testing.T, l *liveTown, uses ...string) (string, *client.Clien
 	}
 	select {
 	case tok := <-toks:
-		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, run), 0o777)
-		return run, client.New(l.url, tok)
+		work := filepath.Join(l.dir, town.WorkDir, town.RunFolder(run, tok, "work"))
+		os.MkdirAll(work, 0o777)
+		return run, client.New(l.url, tok), work
 	case <-time.After(60 * time.Second):
 		t.Fatal("the run never started")
 	}
-	return "", nil
+	return "", nil, ""
 }
 
 func brokerAsk(t *testing.T, c *client.Client, in client.Call) client.Call {
@@ -82,7 +83,7 @@ func TestCallWaitFitsTheClient(t *testing.T) {
 
 func TestBroker(t *testing.T) {
 	l := startLiveTown(t)
-	run, worker := brokerRun(t, l, "kube")
+	run, worker, _ := brokerRun(t, l, "kube")
 	// the fake kubectl writes each argv it runs; get events waits for the gate
 	ran, gate := filepath.Join(t.TempDir(), "ran"), filepath.Join(t.TempDir(), "gate")
 	os.WriteFile(filepath.Join(filepath.Dir(l.count), "kubectl"), []byte("#!/bin/sh\ncase \"$*\" in *events*) while [ ! -e "+gate+

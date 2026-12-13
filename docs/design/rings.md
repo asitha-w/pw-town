@@ -10,7 +10,7 @@ The town has no identity of its own yet: a runner carries the logins the operato
 | Ring | Where | Reaches the core by | Holds | Never holds |
 |---|---|---|---|---|
 | core | Docker, beside Postgres | — | the database, DBOS, the hashes of every token and credential | any connection's login |
-| workers runner (the Mayor and every worker, as uid `agent`) | Docker | the database (agent steps) | the Claude token, the runner token, the DBOS database password, a run's token, `.pw/work` | any connection's login, the session token, the overseer's other files |
+| workers runner (the Mayor and every worker, as uid `agent`, one run at a time per container) | Docker | the database (agent steps) | the Claude token, the runner token, the DBOS database password, a run's token, `.pw/work` | any connection's login, the session token, the overseer's other files |
 | local runner (brokered commands, watch scripts, the Doctor; no model) | the overseer's machine | the API (calls) and the database (watch scripts) | the logins of the connections it holds (`.pw/secrets/connection/`), its runner credential | — |
 | remote runner | any machine | the API only, HTTPS | the logins of the connections it holds, its runner credential | the database address and password, DBOS, the session token, `.pw/work` |
 
@@ -75,6 +75,16 @@ machine is refused. So brokered `git clone`/`push`, `gh pr create --body-file` a
 --body` and `kubectl rollout restart` work anywhere. A worker is told in its brief which of its
 connections are held on another machine and cannot see its files. Files that travel with the call
 are not built (below).
+
+Every agent run is uid `agent`, which could read another run's token in `/proc`, so a docker
+runner runs one at a time, whatever queues it serves; `count:` instances give runs side by side,
+each in a container (its own processes) of its own. Before and after each run everything of uid
+`agent` is killed and its temporary files removed. A run's folder (`/var/lib/pw/runs`) and a
+worker's work folder are made new for the run, under a 0711 parent, named by the run and a digest
+of its token (`town.RunFolder`); one found there already fails the step. The work folders of all
+instances share `.pw/work`: another instance's run reaches one only by its name, and a name is a
+secret only as far as no command line shows it, so this is not a boundary. One container per run
+is the plan ([`../../SECURITY.md`](../../SECURITY.md#workers)).
 
 ## What must be exposed
 

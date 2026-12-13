@@ -38,6 +38,7 @@ type Steps struct {
 	// Settings is the --settings file's content: the pw guard-bash PreToolUse hook.
 	Settings []byte
 	ExtraEnv []string // tests: fakeclaude's switches
+	one      sync.Mutex
 }
 
 // MaxRun bounds one claude process; a step past it is killed and fails.
@@ -72,7 +73,27 @@ func (s *Steps) step(ctx dbos.Context, in flow.StepIn) (flow.StepOut, error) {
 // pw only; a worker also has git for local work and the file tools in its work folder, the run's
 // own folder of .pw/work, which the local runner sees too. Everything that reaches a system goes
 // through pw x, the broker. It returns the failure reason to use when no result came.
+//
+// A docker runner runs one at a time, whatever queues it serves: every run is uid agent, which could
+// read another's token in /proc (count: instances run side by side, each its own container). Before
+// and after, every process and temporary file of uid agent goes; a run that waited gets what is
+// left of its deadline (flow.StepDeadline).
 func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
+	limit := MaxRun
+	if s.Env.Runner.Where == "docker" {
+		queued := time.Now()
+		s.one.Lock()
+		defer s.one.Unlock()
+		sweep()
+		defer sweep()
+		if limit = min(MaxRun, flow.StepDeadline-time.Since(queued)-10*time.Minute); limit < time.Minute {
+			return "deadline: it waited for the run before it on its runner"
+		}
+	}
+	token, err := s.Env.Claim(ctx, in.Run)
+	if err != nil {
+		return "claim: " + err.Error()
+	}
 	set := in.Settings
 	tools, allowed, work := "Bash", "Bash(pw *)", ""
 	if in.Kind == "worker" || in.Kind == "citizen" { // a citizen works as a worker does, the whole job
@@ -84,14 +105,13 @@ func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 				root = "/town-rw/work"
 			}
 		}
-		work = filepath.Join(root, in.Run)
-		if err := os.MkdirAll(work, 0o777); err != nil {
+		if work, err = fresh(root, town.RunFolder(in.Run, token, "work")); err != nil {
 			return "work folder: " + err.Error()
 		}
 		os.Chmod(work, 0o777) // the agent (uid agent) writes here, the local runner (the overseer) too
 		defer os.RemoveAll(work)
 	}
-	reason, _ := s.claude(ctx, in.Run, in.Prompt, set.Model, set.MaxUSD, work, func(dir string) []string {
+	reason, _ := s.claude(ctx, in.Run, token, limit, in.Prompt, set.Model, set.MaxUSD, work, func(dir string) []string {
 		settings := filepath.Join(dir, "settings.json")
 		if os.WriteFile(settings, s.Settings, 0o644) != nil {
 			return nil // claude never starts without its guard hook
@@ -109,12 +129,8 @@ func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 // claude claims the run's token, runs claude in a run folder with the flags given (in work, a
 // worker's work folder, when given), posts progress and usage, uploads the transcript and removes
 // the folder. It returns the failure reason to use when no result came, and the run's last result line.
-func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD float64, work string, flags func(dir string) []string) (string, runResult) {
+func (s *Steps) claude(ctx context.Context, wf, token string, limit time.Duration, prompt, model string, maxUSD float64, work string, flags func(dir string) []string) (string, runResult) {
 	core := s.Env.Core
-	token, err := s.Env.Claim(ctx, wf)
-	if err != nil {
-		return "claim: " + err.Error(), runResult{}
-	}
 	root := s.Scratch
 	if root == "" {
 		root = filepath.Join(os.TempDir(), "pw-runs")
@@ -122,13 +138,15 @@ func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD flo
 			root = "/var/lib/pw/runs"
 		}
 	}
-	dir := filepath.Join(root, wf)
-	defer os.RemoveAll(dir)
-	home := filepath.Join(dir, "home")
-	if err := os.MkdirAll(home, 0o755); err != nil {
+	dir, err := fresh(root, town.RunFolder(wf, token, "run"))
+	if err != nil {
 		return "run folder: " + err.Error(), runResult{}
 	}
-	os.Chmod(dir, 0o755)
+	defer os.RemoveAll(dir)
+	home := filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0o777); err != nil {
+		return "run folder: " + err.Error(), runResult{}
+	}
 	os.Chmod(home, 0o777) // claude (uid agent) writes its state here; nothing else is writable to it
 	args := append(slices.Clone(s.Claude), "-p", "--output-format", "stream-json", "--verbose")
 	fl := flags(dir)
@@ -138,10 +156,10 @@ func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD flo
 	args = append(append(args, fl...), "--model", model, "--max-budget-usd", fmt.Sprintf("%.2f", maxUSD), "--", prompt)
 
 	tok, _ := town.ReadSecret(s.Env.Dir, town.SecretClaude)
-	cctx, cancel := context.WithTimeout(ctx, MaxRun+10*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, limit+10*time.Second)
 	defer cancel()
 	stopFile := filepath.Join(dir, "stop")
-	wrapped := append([]string{"-c", agentWrap, "pw-agent", stopFile, fmt.Sprint(int(MaxRun.Seconds()))}, args...)
+	wrapped := append([]string{"-c", agentWrap, "pw-agent", stopFile, fmt.Sprint(int(limit.Seconds()))}, args...)
 	cmd := exec.CommandContext(cctx, "sh", wrapped...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // on the host the runner may kill the group itself
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -154,8 +172,8 @@ func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD flo
 		cmd.Dir, cmd.Env = work, append(cmd.Env, "PW_WORK="+work, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*")
 	}
 	cmd.Env = append(cmd.Env, s.ExtraEnv...)
-	streamF, err1 := os.Create(filepath.Join(dir, "stream.jsonl"))
-	stderrF, err2 := os.Create(filepath.Join(dir, "stderr"))
+	streamF, err1 := os.OpenFile(filepath.Join(dir, "stream.jsonl"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	stderrF, err2 := os.OpenFile(filepath.Join(dir, "stderr"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err := errors.Join(err1, err2); err != nil {
 		return "run folder: " + err.Error(), runResult{}
 	}
@@ -172,7 +190,7 @@ func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD flo
 	runErr := cmd.Run()
 	close(done)
 	killed := <-why
-	if killed == "" && time.Since(started) >= MaxRun {
+	if killed == "" && time.Since(started) >= limit {
 		killed = "timed-out"
 	}
 	streamF.Close()
@@ -207,6 +225,32 @@ w=$!
 wait $pid; rc=$?
 kill $w 2>/dev/null
 exit $rc`
+
+// fresh makes the folder name under root, new for its run: one found there is refused. Root is 0711:
+// another uid reaches a folder in it only by its name (town.RunFolder).
+func fresh(root, name string) (string, error) {
+	if err := os.MkdirAll(root, 0o711); err != nil {
+		return "", err
+	}
+	os.Chmod(root, 0o711)
+	d := filepath.Join(root, name)
+	if err := os.Mkdir(d, 0o711); err != nil {
+		return "", fmt.Errorf("%s: it must not exist before its run: %w", d, err)
+	}
+	return d, nil
+}
+
+// sweep kills every process of uid agent and removes its temporary files, in a container (as uid
+// agent: the runner may not signal it). kill -1 signals all the caller may, but itself.
+func sweep() {
+	if !InContainer() {
+		return
+	}
+	c := exec.Command("sh", "-c", "kill -9 -1; find /tmp /var/tmp /dev/shm -mindepth 1 -user agent -delete; exit 0")
+	c.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
+	AsAgent(c)
+	c.Run()
+}
 
 // failReason is the reason a run failed that ended without a result.
 func failReason(r runResult, runErr, timeout error) string {
