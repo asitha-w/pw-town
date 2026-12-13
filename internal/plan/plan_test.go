@@ -299,6 +299,9 @@ func TestLookStillPlansTheChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(skill), "when it held, change nothing") {
+		t.Error("the Mayor skill does not say that a change to a playbook that held costs its review and level")
+	}
 	for _, l := range strings.Split(string(skill), "\n") {
 		if strings.Contains(l, "limits:") && (strings.Contains(l, "never apply") || strings.Contains(l, "read only")) {
 			t.Errorf("the Mayor skill shows a playbook limited by a level: %s", strings.TrimSpace(l))

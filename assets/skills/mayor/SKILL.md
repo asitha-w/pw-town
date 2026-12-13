@@ -172,7 +172,10 @@ the playbook, every later one reports on it.
   worked: true
   note: <one line: what held, what did not>'`. When a step, a model or a decision in it was wrong
   or missing, give the corrected fields in the same YAML (`steps`, `limits`, `when`, `goal`): they
-  replace the old ones.
+  replace the old ones. Any change to them is a new version: the overseer's review and the level
+  it earned are gone until they review it again. So when it held, change nothing and put what
+  could be better in the note; correct a field only when the job went wrong without it. When it
+  did not fit this Work at all, say so in the note and leave its fields alone.
 - There was none and the job will come again (a blocker resolved, a routine request done): write
   it, from what worked, not from what you planned:
 
