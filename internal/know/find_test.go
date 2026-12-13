@@ -137,3 +137,38 @@ func TestFindFiltersAndOddWords(t *testing.T) {
 		t.Errorf("no words: %v", err)
 	}
 }
+
+// Carried Works and systems as a town holds them: a question that shares only common words (the,
+// is, on, what) with a node's title finds nothing above the threshold, and an identifier still
+// finds its node first (kube-dev2, a pull request number).
+func TestFindIgnoresCommonWords(t *testing.T) {
+	t.Parallel()
+	pool, ctx := db(t), context.Background()
+	for _, n := range []client.KnowNew{
+		{Type: "work", Slug: "tp-6nh9z8", Title: "What is the state of the deployments on the other cluster?", Fields: map[string]any{"stage": "done"}},
+		{Type: "work", Slug: "work-1", Title: "Is the sample run done", Fields: map[string]any{"stage": "done"}},
+		{Type: "work", Slug: "infra-41", Title: "Bump the chart in example/infra#41", Fields: map[string]any{"stage": "active"}},
+		{Type: "system", Slug: "kube-dev2", Title: "kube-dev2"},
+		{Type: "system", Slug: "edge", Title: "edge"},
+	} {
+		if _, err := Create(ctx, pool, Human, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for q, want := range map[string]string{"why are the pods in namespace shop not ready": "", "what is it doing": "",
+		"is kube-dev2 up": "system/kube-dev2", "where is 41 at": "work/infra-41"} {
+		hits, err := Find(ctx, pool, client.KnowFind{Q: q})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var above []string
+		for _, h := range hits {
+			if h.Score > FindThreshold {
+				above = append(above, h.ID)
+			}
+		}
+		if want == "" && len(above) > 0 || want != "" && (len(above) == 0 || above[0] != want) {
+			t.Errorf("find %q: above the threshold %v; want %q first", q, above, want)
+		}
+	}
+}

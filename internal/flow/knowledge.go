@@ -164,8 +164,8 @@ func (c *Core) ended(ctx context.Context, id, short string, in WorkIn, nodes []s
 	}
 	return c.Know.Write(ctx, c.Pool, know.Who{Writer: Producer, Work: short}, short+": its answer onto the nodes it concerns", func(tx pgx.Tx) error {
 		own, _ := WorkNode(ctx, tx, id, short)
-		for _, n := range nodes {
-			if n == own {
+		for _, n := range nodes { // reading a node is not concerning it: a system, or what the Work was started with, never what a search found
+			if n == own || !strings.HasPrefix(n, "system/") && !slices.Contains(in.Nodes, n) && (in.Again == nil || n != in.Again.Node) {
 				continue
 			}
 			e := client.KnowEntryIn{Section: "log", Text: body, Key: fmt.Sprintf("work:%s:%s:%s", id, n, h)}

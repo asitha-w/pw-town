@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -67,5 +68,43 @@ func TestWorkNodeIsItsOwn(t *testing.T) {
 	}
 	if p, err := l.srv.WorkPage(ctx, short); err != nil || p.Node != node || p.Record == nil || p.Record.Node != node {
 		t.Fatalf("the Work's page shows node %q: %+v %v", p.Node, p.Record, err)
+	}
+}
+
+// Reading a node is not concerning it: a carried Work that the new Work's goal finds (it shares
+// real words) is read first and stays byte for byte as it was; a system it finds gets the answer.
+func TestWorkAnswersOnlyWhatItConcerns(t *testing.T) {
+	l := startLiveTown(t)
+	ctx, pool := context.Background(), l.srv.Pool
+	fakeAgents(t, l, map[string]*scene{"read": {}})
+	if err := l.srv.Core.Know.Write(ctx, pool, know.Who{Writer: know.Human}, "carried", func(tx pgx.Tx) error {
+		return know.Apply(ctx, tx, flow.Producer, "carried", []client.KnowLine{
+			{Node: "work/tp-6nh9z8", Type: "work", Title: "shop checkout pods restarting on another cluster"},
+			{Node: "system/checkout", Type: "system", Title: "checkout"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(l.dir, "knowledge", "work", "tp-6nh9z8.md")
+	was, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, short := ask(t, l, "[s:read] are the checkout pods ready")
+	if o := awaitWork(t, l, ref); o.Outcome != "answered" {
+		t.Fatalf("the Work: %+v", o)
+	}
+	node, _ := flow.WorkNode(ctx, pool, ref, short)
+	var read string
+	pool.QueryRow(ctx, `select text from knowledge.entries where node_id = $1 and text like 'read first:%'`, node).Scan(&read)
+	if !strings.Contains(read, "work/tp-6nh9z8") {
+		t.Fatalf("the carried Work was not read first: %q", read)
+	}
+	if b, _ := os.ReadFile(file); !bytes.Equal(b, was) {
+		t.Fatalf("the carried Work changed:\n%s\nwas:\n%s", b, was)
+	}
+	var answered int
+	pool.QueryRow(ctx, `select count(*) from knowledge.entries where node_id = 'system/checkout' and key like 'work:' || $1 || ':%'`, ref).Scan(&answered)
+	if answered != 1 {
+		t.Fatalf("the system it concerns has %d answer lines", answered)
 	}
 }

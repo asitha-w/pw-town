@@ -2,12 +2,17 @@
 -- $1 words, $2 type ('!x': any but x), $3 stage, $4 priority ('' or 0: any), $5 limit, $6 seconds:
 -- only nodes active within them (0: any). A node's last activity is its newest entry, or its last
 -- change when it has none. $7: also nodes folded into a digest.
-WITH q AS (
+WITH w AS (
+  -- the words as typed (kube-dev2, 41), without those 'english' drops (the, is, of): a common word
+  -- alone would rank any title, in the words list and the fuzzy one alike
+  SELECT array_agg(l) AS ws FROM unnest(tsvector_to_array(to_tsvector('simple', $1))) l WHERE to_tsvector('english', l) <> ''),
+q AS (
   -- any word may match (| instead of &): ranking, not the query, rewards matching more of them; plain
   -- words, so no -word negation, which ORed would match every node without the word;
   -- 'simple' for titles and aliases as stored, 'english' for state and entries
   SELECT replace(plainto_tsquery('english', $1)::text, ' & ', ' | ')::tsquery AS en,
-         replace(plainto_tsquery('simple', $1)::text, ' & ', ' | ')::tsquery AS si),
+         coalesce((SELECT string_agg(quote_literal(l), ' | ') FROM unnest(ws) l), '')::tsquery AS si,
+         coalesce(array_to_string(ws, ' '), '') AS words FROM w),
 act AS (
   SELECT n.id, coalesce((SELECT max(e.at) FROM knowledge.entries e WHERE e.node_id = n.id), n.updated_at) AS last
   FROM knowledge.nodes n),
@@ -29,9 +34,9 @@ words AS (
 fuzzy AS (
   -- a misspelt word still finds the title, alias or slug that holds it
   SELECT id, rank() OVER (ORDER BY sim DESC) AS r, 0 AS w FROM (
-    SELECT n.id, greatest(word_similarity($1, n.title), word_similarity($1, coalesce(n.fields->>'aliases', '')),
-                          word_similarity($1, split_part(n.id, '/', 2))) AS sim
-      FROM knowledge.nodes n JOIN cand USING (id)) s
+    SELECT n.id, greatest(word_similarity(q.words, n.title), word_similarity(q.words, coalesce(n.fields->>'aliases', '')),
+                          word_similarity(q.words, split_part(n.id, '/', 2))) AS sim
+      FROM knowledge.nodes n JOIN cand USING (id), q) s
   WHERE sim >= 0.4),
 fused AS (
   -- equal scores share a rank; a tie in the fusion goes to the better words score

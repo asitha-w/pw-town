@@ -152,7 +152,10 @@ One milestone is one commit. The lines are written inside steps the Work already
 replay writes nothing twice: no step is added to any Work's sequence, and a Work recorded before the
 ledger existed gets its node at its next milestone. A Work stopped by the operator keeps the lines
 it had and gets a last one. A Work started for a finding whose earlier Work ended (not `pw again`)
-is given that Work's node first, as `pw again` is. `town.work` stays the live cache the page reads.
+is given that Work's node first, as `pw again` is. A Work's answer also goes onto each system node
+it concerns and onto the nodes it was started with (`pw ask --nodes`, its finding's, its earlier
+Work's), never onto another node a search found: reading a node is not concerning it. `town.work`
+stays the live cache the page reads.
 
 ## Watches write files too
 
