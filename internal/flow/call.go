@@ -39,7 +39,7 @@ type CallIn struct {
 }
 
 // CommandIn is what a local runner runs: the argv as one connection, in a worker run's work folder
-// (Run "": none).
+// (Run "": none). Measure: only read what it acts on (runner.Covers).
 type CommandIn struct {
 	ID         string   `json:"id"`
 	Run        string   `json:"run,omitempty"`
@@ -47,6 +47,16 @@ type CommandIn struct {
 	Argv       []string `json:"argv"`
 	Folder     string   `json:"folder,omitempty"`
 	TimeoutS   int      `json:"timeout_s"`
+	Measure    bool     `json:"measure,omitempty"`
+	Covers     []Cover  `json:"covers"` // a leave's (the runner refuses when they differ); null: no leave
+}
+
+// Cover is one thing a command acts on, by content (runner.Covers): a file in the work folder, or
+// the commits git pushes.
+type Cover struct {
+	Name string `json:"name"`
+	Sha  string `json:"sha256"`
+	Text string `json:"text,omitempty"` // a short text file's content, for the overseer to read
 }
 
 // CallOut is how a call went. State: running (in the record until it ends), done, refused (Rule
@@ -61,6 +71,7 @@ type CallOut struct {
 	Needs      string        `json:"needs,omitempty"`
 	Level      *client.Level `json:"level,omitempty"`
 	Leave      string        `json:"leave,omitempty"`
+	Covers     []Cover       `json:"covers,omitempty"` // a measure's, or the leave's that carried it
 	Runner     string        `json:"runner,omitempty"` // the runner that carried it, or did not in time
 	ExitCode   *int          `json:"exit_code,omitempty"`
 	Stdout     string        `json:"stdout,omitempty"`
@@ -117,32 +128,64 @@ func (c *Core) call(ctx dbos.Context, in CallIn) (CallOut, error) {
 	}
 	in.Connection = out.Connection
 	if _, err := dbos.RunAsStep(ctx, func(sctx context.Context) (bool, error) { return true, c.recordCall(sctx, in, out) },
-		dbos.WithStepName("record")); err != nil || out.State == "refused" {
+		dbos.WithStepName("record")); err != nil {
 		return out, err
 	}
-	timeout := time.Duration(in.TimeoutS)*time.Second + CallQueued
 	folder := "" // only a worker has a work folder
 	if in.By == "worker" || in.By == "citizen" {
 		folder = in.Run
 	}
-	h, err := dbos.Enqueue[CallOut](ctx, QueueCalls, WfCommand, CommandIn{ID: in.ID, Run: folder, Connection: in.Connection, Argv: in.Argv,
-		Folder: in.Folder, TimeoutS: in.TimeoutS}, dbos.WithEnqueueWorkflowID(in.ID+".command"), dbos.WithEnqueueTimeout(timeout),
-		dbos.WithEnqueueAttributes(attrs(WfCommand, in.Work, map[string]any{"run": in.Run, "connection": in.Connection})))
-	if err == nil {
-		out, err = h.GetResult(dbos.WithHandleTimeout(timeout + time.Minute))
-	}
-	if err != nil {
-		if _, cerr := dbos.RunAsStep(ctx, func(context.Context) (string, error) {
-			return "", dbos.CancelWorkflow(c.F.Ctx, in.ID+".command")
-		}, dbos.WithStepName("cancel")); cerr != nil {
-			return out, cerr
+	cmd := CommandIn{ID: in.ID, Run: folder, Connection: in.Connection, Argv: in.Argv, Folder: in.Folder, TimeoutS: in.TimeoutS, Covers: out.Covers}
+	if out.State == "refused" {
+		// a change refused for the Work's level may be put to the overseer: the runner reads now, while
+		// the worker's folder exists, what a leave for it would cover
+		if measure, err := dbos.Patch(ctx, "leave-covers"); err != nil || !measure || out.Level == nil || folder == "" {
+			return out, err
 		}
-		out = CallOut{State: "lost", Rule: "no runner finished it: " + err.Error()}
+		cmd.ID, cmd.Measure, cmd.TimeoutS = in.ID+".measure", true, 10
+	}
+	out, err = c.carried(ctx, in, cmd, out)
+	if err != nil || cmd.Measure {
+		return out, err
 	}
 	out.Connection = in.Connection
 	_, err = dbos.RunAsStep(ctx, func(sctx context.Context) (bool, error) { return true, c.completeCall(sctx, in.ID, out) },
 		dbos.WithStepName("complete"))
 	return out, err
+}
+
+// carried is a command handed to the runner that holds its connection and its outcome; one no
+// runner finished is lost. A measure's outcome goes into the refused call's record (covers), and
+// the call stays refused.
+func (c *Core) carried(ctx dbos.Context, in CallIn, cmd CommandIn, refused CallOut) (CallOut, error) {
+	timeout := time.Duration(cmd.TimeoutS)*time.Second + CallQueued
+	h, err := dbos.Enqueue[CallOut](ctx, QueueCalls, WfCommand, cmd, dbos.WithEnqueueWorkflowID(cmd.ID+".command"), dbos.WithEnqueueTimeout(timeout),
+		dbos.WithEnqueueAttributes(attrs(WfCommand, in.Work, map[string]any{"run": in.Run, "connection": in.Connection})))
+	var out CallOut
+	if err == nil {
+		out, err = h.GetResult(dbos.WithHandleTimeout(timeout + time.Minute))
+	}
+	if err != nil {
+		if _, cerr := dbos.RunAsStep(ctx, func(context.Context) (string, error) {
+			return "", dbos.CancelWorkflow(c.F.Ctx, cmd.ID+".command")
+		}, dbos.WithStepName("cancel")); cerr != nil {
+			return out, cerr
+		}
+		out = CallOut{State: "lost", Rule: "no runner finished it: " + err.Error()}
+	}
+	if !cmd.Measure {
+		return out, nil
+	}
+	_, err = dbos.RunAsStep(ctx, func(sctx context.Context) (bool, error) {
+		covers := []byte("null") // nothing measured: no leave can be given for it
+		if out.State == "done" {
+			covers, _ = json.Marshal(append([]Cover{}, out.Covers...))
+		}
+		_, err := c.Pool.Exec(sctx, `update town.record set body = body || jsonb_build_object('covers', $2::jsonb) where kind = $3 and labels->>'call' = $1`,
+			in.ID, covers, RecordCall)
+		return true, err
+	}, dbos.WithStepName("covers"))
+	return refused, err
 }
 
 // checkCall is what the core decides before anything runs, in order: the kill switch, the
@@ -215,9 +258,12 @@ func (c *Core) checkCall(ctx context.Context, in CallIn) (CallOut, error) {
 		out.Level = &client.Level{Level: "operator", Why: "the overseer's own pw x"}
 		return out, nil
 	}
-	lv, leave, err := c.workLevel(ctx, in.Work, name, in.Argv)
-	out.Level, out.Leave = &lv, leave
-	if err != nil || leave != "" || Rank(lv.Level) >= Rank(out.Needs) {
+	lv, err := c.workLevel(ctx, in.Work)
+	out.Level = &lv
+	if err == nil && Rank(lv.Level) < Rank(out.Needs) {
+		out.Leave, out.Covers, err = c.useLeave(ctx, in, name)
+	}
+	if err != nil || out.Leave != "" || Rank(lv.Level) >= Rank(out.Needs) {
 		return out, err
 	}
 	out.State, out.Rule = "refused", fmt.Sprintf("a change through %s counts as %s; this Work is at %s (%s). Put it to the overseer: "+

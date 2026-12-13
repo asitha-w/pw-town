@@ -94,6 +94,13 @@ func (c *Carrier) run(ctx context.Context, h flow.Handoff) flow.CallOut {
 		}
 		defer town.OpenUp(at.Root)
 	}
+	if h.Measure {
+		return flow.CallOut{State: "done", Covers: Covers(at, h.Argv)}
+	} else if h.Covers != nil { // carried under the overseer's leave: only on what it covers
+		if diff := differ(h.Covers, Covers(at, h.Argv)); diff != "" {
+			return flow.CallOut{State: "refused", Rule: "not what the overseer gave leave for: " + diff + " changed since. The leave is used up: ask again"}
+		}
+	}
 	cfg := &town.Config{Connections: map[string]town.Connection{h.Connection: {Tool: h.Tool, Context: h.Context}}}
 	call := client.Call{Connection: h.Connection, Tool: h.Argv[0], Argv: h.Argv[1:]}
 	Local(ctx, c.Dir, cfg, &call, at, time.Duration(h.TimeoutS)*time.Second)

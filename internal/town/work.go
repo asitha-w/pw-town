@@ -29,24 +29,11 @@ func Workspace(root, folder string, argv []string) (Place, string) {
 		return Place{}, fmt.Sprintf("folder %q is not inside your work folder", folder)
 	}
 	for _, a := range argv[1:] {
-		names := []string{a}
-		for i, r := range a {
-			if r == '=' {
-				names = append(names, a[i+1:])
-			}
-		}
-		if len(a) > 2 && a[0] == '-' && a[1] != '-' {
-			names = append(names, a[2:])
-		}
-		for _, n := range names {
-			n = strings.TrimPrefix(n, "@")
+		for _, n := range Names(a) {
 			if strings.HasPrefix(n, "~") {
 				return Place{}, fmt.Sprintf("%q: name files inside your work folder", a)
 			}
-			if !filepath.IsAbs(n) {
-				n = dir + "/" + n // not cleaned: link/.. is the link's parent, as the system reads it
-			}
-			if !within(real, n) {
+			if !within(real, Path(dir, n)) {
 				return Place{}, fmt.Sprintf("%q names a file outside your work folder", a)
 			}
 		}
@@ -62,6 +49,29 @@ func Workspace(root, folder string, argv []string) (Place, string) {
 		}
 	}
 	return at, ""
+}
+
+// Names are the files an argument may name: itself, the part after each =, the value of a short
+// option -fVALUE, each without a leading @.
+func Names(a string) []string {
+	names := []string{strings.TrimPrefix(a, "@")}
+	for i, r := range a {
+		if r == '=' {
+			names = append(names, strings.TrimPrefix(a[i+1:], "@"))
+		}
+	}
+	if len(a) > 2 && a[0] == '-' && a[1] != '-' {
+		names = append(names, strings.TrimPrefix(a[2:], "@"))
+	}
+	return names
+}
+
+// Path is a name in folder dir, not cleaned: link/.. is the link's parent, as the system reads it.
+func Path(dir, n string) string {
+	if filepath.IsAbs(n) {
+		return n
+	}
+	return dir + "/" + n
 }
 
 // Place is where the broker runs a worker's command: the folder, the run's work folder (Root), and

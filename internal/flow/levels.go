@@ -129,39 +129,58 @@ func (c *Core) RanOn(ctx context.Context, work string) (string, string) {
 	return ranOn(ctx, c.Pool, work)
 }
 
-// workLevel is a Work's level for one change, and the item of the overseer's leave when the Work
-// holds leave for exactly this command through this connection.
-func (c *Core) workLevel(ctx context.Context, work, connection string, argv []string) (client.Level, string, error) {
+// workLevel is a Work's level for a change.
+func (c *Core) workLevel(ctx context.Context, work string) (client.Level, error) {
 	pb, v := ranOn(ctx, c.Pool, work)
 	lv, err := Standing(ctx, c.Pool, c.Town, pb, v)
-	if err != nil {
-		return lv, "", err
-	}
-	if pb == "" { // a playbook that is only help says why its level is not used
+	if err == nil && pb == "" { // a playbook that is only help says why its level is not used
 		c.Pool.QueryRow(ctx, `select coalesce(state->'playbook'->>'why', $2) from town.work where id = $1`, work, lv.Why).Scan(&lv.Why)
 	}
+	return lv, err
+}
+
+// useLeave takes the overseer's leave for exactly this command, through this connection, in this
+// folder, and uses it up: a leave carries one call. It returns the leave's item and what it covers,
+// which the runner checks before it runs (none: no leave). One statement, rechecked on the row, so
+// two calls never share a leave. A leave given before leave covered files is not used.
+func (c *Core) useLeave(ctx context.Context, in CallIn, connection string) (string, []Cover, error) {
+	argv, _ := json.Marshal(in.Argv)
 	var item string
-	want, _ := json.Marshal(argv)
-	err = c.Pool.QueryRow(ctx, `select coalesce((select l->>'item' from town.work w, jsonb_array_elements(coalesce(w.state->'leave', '[]')) l
-		where w.id = $1 and l->>'connection' = $2 and l->'argv' = $3::jsonb limit 1), '')`, work, connection, want).Scan(&item)
-	return lv, item, err
+	var covers []Cover
+	err := c.Pool.QueryRow(ctx, `with l as (select e.l, e.i - 1 as at from town.work w, jsonb_array_elements(coalesce(w.state->'leave', '[]'))
+			with ordinality e(l, i) where w.id = $1 and e.l->>'connection' = $2 and e.l->'argv' = $3::jsonb
+			and coalesce(e.l->>'folder', '') = $4 and jsonb_typeof(e.l->'covers') = 'array' limit 1)
+		update town.work w set state = jsonb_set(w.state, '{leave}', (w.state->'leave') - l.at::int) from l
+		where w.id = $1 and w.state->'leave'->(l.at::int) = l.l returning l.l->>'item', l.l->'covers'`,
+		in.Work, connection, argv, in.Folder).Scan(&item, &covers)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, nil
+	}
+	return item, append([]Cover{}, covers...), err
 }
 
 // leaveAsk is a refused change as the overseer is asked about it; Err when the call is not one
 // this Work may ask leave for.
 type leaveAsk struct {
 	Command, Connection, Needs, Level, Why, Reason, Err string
+	Covers                                              []Cover
 }
 
 func (c *Core) readLeave(ctx context.Context, work, call string) (leaveAsk, error) {
 	var a leaveAsk
 	var argv []string
 	var lv client.Level
+	var measured bool
 	err := c.Pool.QueryRow(ctx, `select labels->>'connection', labels->>'needs', body->>'tool', body->'argv', coalesce(body->>'reason', ''),
-		coalesce(body->'level', '{}') from town.record where kind = $1 and labels->>'call' = $2 and work = $3 and labels->>'refused' = 'yes'
-		and labels->>'needs' in ('propose', 'finish')`, RecordCall, call, work).Scan(&a.Connection, &a.Needs, &a.Command, &argv, &a.Reason, &lv)
-	if errors.Is(err, pgx.ErrNoRows) {
+		coalesce(body->'level', '{}'), coalesce(body->'covers', '[]'), jsonb_typeof(body->'covers') = 'array' from town.record
+		where kind = $1 and labels->>'call' = $2 and work = $3 and labels->>'refused' = 'yes'
+		and labels->>'needs' in ('propose', 'finish')`, RecordCall, call, work).Scan(&a.Connection, &a.Needs, &a.Command, &argv, &a.Reason, &lv, &a.Covers, &measured)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
 		a.Err = call + " is not a change of this Work refused for its level: ask leave only for such a call, by its id"
+		return a, nil
+	case err == nil && !measured:
+		a.Err = "the runner could not read what " + call + " acts on, so no leave can cover it: run the command again, and ask leave for the new call"
 		return a, nil
 	}
 	for _, w := range argv {
@@ -194,10 +213,20 @@ func (w *works) leave(call, why string) (string, string, error) {
 	if err != nil || a.Err != "" {
 		return "town", a.Err, err
 	}
-	q := fmt.Sprintf("An agent of this Work asks leave for one change it may not make on its own record:\n\n  %s\n\n"+
+	covers := "It names no file in the agent's folder."
+	if len(a.Covers) > 0 {
+		covers = "It runs on exactly these, as they were when it was refused (a file by its sha256):"
+	}
+	for _, cv := range a.Covers {
+		covers += fmt.Sprintf("\n  %s  %.16s", cv.Name, cv.Sha)
+		if cv.Text != "" {
+			covers += "\n    | " + strings.ReplaceAll(strings.TrimRight(cv.Text, "\n"), "\n", "\n    | ")
+		}
+	}
+	q := fmt.Sprintf("An agent of this Work asks leave for one change it may not make on its own record:\n\n  %s\n\n%s\n\n"+
 		"through %s, where a change counts as %s. This Work is at %s: %s.\nWhy, in the agent's words: %s\n\n"+
-		"Reply yes to let this Work run exactly this command, or no. No reply is no.",
-		strings.TrimSpace(a.Command), a.Connection, a.Needs, a.Level, a.Why, why)
+		"Reply yes to let this Work run exactly this command once, on exactly these, or no. No reply is no.",
+		strings.TrimSpace(a.Command), covers, a.Connection, a.Needs, a.Level, a.Why, why)
 	r, timedOut, err := w.ask("leave", q, []string{"yes", "no"}, w.set.QuestionTimeout)
 	if err != nil {
 		return "", "", err
@@ -212,12 +241,13 @@ func (w *works) leave(call, why string) (string, string, error) {
 	if _, err := dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
 		_, err := w.c.Pool.Exec(ctx, `update town.work w set state = jsonb_set(w.state, '{leave}', coalesce(w.state->'leave', '[]') ||
 			jsonb_build_array(jsonb_build_object('call', $2::text, 'item', $3::text, 'connection', r.labels->>'connection',
-			'argv', jsonb_build_array(r.body->>'tool') || (r.body->'argv'), 'at', now())))
+			'argv', jsonb_build_array(r.body->>'tool') || (r.body->'argv'), 'folder', coalesce(r.body->>'folder', ''),
+			'covers', r.body->'covers', 'at', now())))
 			from town.record r where w.id = $1 and r.kind = $4 and r.labels->>'call' = $2`, w.work, call, r.Item, RecordCall)
 		return true, err
 	}, dbos.WithStepName("leave-given:"+call)); err != nil {
 		return "", "", err
 	}
-	return "overseer", "Leave given (" + r.Item + "): run exactly the same command again; the broker carries it for this Work only. " +
-		"Do not change it, not even an option: another command needs leave of its own.", nil
+	return "overseer", "Leave given (" + r.Item + "): run exactly the same command again, once, in the same folder, with the same files and " +
+		"commits; the broker carries it for this Work only. Do not change it, not even an option or a file: anything else needs leave of its own.", nil
 }

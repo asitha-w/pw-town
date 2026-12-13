@@ -152,3 +152,45 @@ func TestSessionGitRunsInAnEmptyFolder(t *testing.T) {
 		t.Fatal("a session's git ran a repository left in the temporary folder")
 	}
 }
+
+// TestCoversByContent: what a leave covers is read by content, so the same work made again in a
+// later step's folder (the folder of the step that asked is gone) is the same, commits made again
+// with new ids included, and any change to a file or a commit is named.
+func TestCoversByContent(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	folder := func(fix, date string) town.Place {
+		w := t.TempDir()
+		os.WriteFile(filepath.Join(w, "fix.yaml"), []byte(fix), 0o644)
+		os.MkdirAll(filepath.Join(w, "manifests"), 0o755)
+		os.WriteFile(filepath.Join(w, "manifests", "a.yaml"), []byte("a"), 0o644)
+		for _, args := range [][]string{{"init", "-q", "-b", "fix"}, {"add", "fix.yaml"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "fix"}} {
+			cmd := exec.Command("git", args...)
+			cmd.Dir, cmd.Env = w, append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_COMMITTER_DATE="+date, "GIT_AUTHOR_DATE="+date)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %s", args, out)
+			}
+		}
+		return town.Place{Dir: w, Root: w, Git: filepath.Join(w, ".git")}
+	}
+	argv := []string{"kubectl", "apply", "-f", "fix.yaml", "-f", "manifests"}
+	push := []string{"git", "push", "origin", "fix"}
+	a, b, c := folder("x: 1\n", "2026-01-01T00:00:00Z"), folder("x: 1\n", "2026-02-02T00:00:00Z"), folder("x: 2\n", "2026-01-01T00:00:00Z")
+	was := Covers(a, argv)
+	if len(was) != 2 || was[0].Name != "fix.yaml" || was[0].Text != "x: 1\n" || was[1].Name != "manifests/a.yaml" {
+		t.Fatalf("covers: %+v", was)
+	}
+	if d := differ(was, Covers(b, argv)); d != "" {
+		t.Errorf("the same files in another folder differ: %s", d)
+	}
+	if d := differ(was, Covers(c, argv)); d != "fix.yaml" {
+		t.Errorf("a changed file: %q", d)
+	}
+	if d := differ(Covers(a, push), Covers(b, push)); d != "" {
+		t.Errorf("the same commit made again differs: %s", d)
+	}
+	if d := differ(Covers(a, push), Covers(c, push)); d != "commits pushed from fix" {
+		t.Errorf("a commit with other content: %q", d)
+	}
+}

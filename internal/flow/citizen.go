@@ -230,7 +230,7 @@ func (z *citizens) wake(happened string) (StepOut, woke, error) {
 // wakePrompt writes the wake's first ledger lines (what the overseer said since the last wake, the
 // wake and the level in force) and builds its prompt from the ledger as it stands.
 func (c *Core) wakePrompt(ctx context.Context, id, short string, br plan.Brief, s plan.Step, n int, happened string, said []string) (string, error) {
-	lv, _, err := c.workLevel(ctx, id, "", nil)
+	lv, err := c.workLevel(ctx, id)
 	if err != nil {
 		return "", err
 	}

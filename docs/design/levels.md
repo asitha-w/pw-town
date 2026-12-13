@@ -111,8 +111,10 @@ The last check of `call`, step `check` (`internal/flow/call.go`), after the ones
 3. a change asked by a Work itself while it follows through (caller `work`) is refused: it reads
    only;
 4. the operator's own `pw x` is carried (the session is the delegator: level `operator`);
-5. a change the Work has the operator's leave for (the same connection, the same argv) is carried,
-   and its record names the leave;
+5. a change the Work has the operator's leave for (the same connection, argv and folder) is carried
+   once: the check uses the leave up, and the runner, before it runs the command, reads again what
+   it acts on and refuses it if that is not what the leave covers (below); its record names the
+   leave;
 6. a change is carried when the Work's level is at least the connection's `changes`;
 7. else it is refused, with the rule: what it counts as, the level, why (reviewed when, good runs
    of how many, last miss), and how to ask.
@@ -134,9 +136,15 @@ merge, stuck), so what silence did is countable per kind.
 - A worker refused a change asks for leave: `pw question --leave <call> "<why>" --notes …`. The
   step parks and the Work, without a Mayor turn, asks the operator (`flow.WaitForPerson`, options
   yes and no): the command, the connection, what it counts as, the level and why, the worker's
-  reason. Yes is kept on the Work (`state.leave`) and the step continues with it: the same command
-  is then carried, for that Work only, and each call record it covers names the item. It never
-  raises the playbook's level.
+  reason, and what the command acts on. Yes is kept on the Work (`state.leave`) and the step
+  continues with it: the same command is then carried once, for that Work only, and the call
+  record names the item. It never raises the playbook's level.
+- What a leave covers is read by the runner when the change is refused, while the worker's folder
+  exists (it is gone once the step parks), and kept on the refused call's record (`covers`): each
+  file an argument names, or in a folder it names (but `.git`), by its path in the work folder
+  and sha256, its text in the question when it is short; for `git push`, the trees of the commits
+  it pushes that no remote has. Content, not ids: the continuation makes the same files and
+  commits again in a new folder. A call the runner could not read gets no leave.
 - Silence is no. A leave question that times out (`hitl.question_timeout`) is no, whatever
   `hitl.on_question_timeout` says. Other questions keep that setting: `assume` lets a worker or the
   Mayor go on with a stated assumption, which can no longer become a change, because the door
@@ -155,6 +163,10 @@ score are new fields of recorded outputs, empty in old ones. The two steps of a 
 (`leave:<call>`, `leave-given:<call>`) run only after a park that asked leave, which no old Work
 recorded. The done wait records whether it timed out already, so an old Work waiting on done ends
 with the right `closed` label.
+
+A refused change measures what a leave would cover behind `dbos.Patch(ctx, "leave-covers")` in
+`call`: a call recorded before it ends as it did. A leave given before it holds no covers and is
+not used: the worker asks again.
 
 ## What this does not stop
 
@@ -176,4 +188,6 @@ with the right `closed` label.
   it. The search score stays on the record (`labels.match`).
 - The hash binds the count to the text, not to what the text does: a playbook whose steps say
   "use the playbook's judgement" keeps its record as the systems it touches change.
-- Leave covers an exact argv for the rest of the Work, as many times as it is asked.
+- Leave covers one call of an exact argv, in one folder, on the files and commits the argv names,
+  by content. It does not cover what the command reaches beyond them: the cluster's or the
+  repository's state when it runs, or a file a named file refers to.

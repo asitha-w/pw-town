@@ -42,6 +42,9 @@ func levelsRunner(t *testing.T, l *liveTown) *sync.Map {
 		case in.Kind == "mayor" && strings.HasPrefix(in.Prompt, "Write the plan"):
 			goal := map[bool]string{true: "only-report: look at it", false: "restart it"}[key("why is the queue slow") || key("decide on")]
 			do := map[bool]string{true: "label-step: label the stuck pod", false: "restart the stuck pod"}[key("label")]
+			if key("apply") {
+				do = map[bool]string{true: "apply-step swap: apply the fix", false: "apply-step: apply the fix"}[key("apply swapped")]
+			}
 			return result(map[string]any{"plan": map[string]any{"goal": goal,
 				"steps": []map[string]any{{"id": "A", "do": "agent", "prompt": do, "uses": []string{"kube", "ro", "pr"}}}}}), nil
 		case in.Kind == "mayor" && key("unfit"):
@@ -78,6 +81,22 @@ func levelsRunner(t *testing.T, l *liveTown) *sync.Map {
 		}
 		if strings.Contains(in.Prompt, "label-step:") {
 			return finding("label: "+ask("pr", []string{"label", "pod", "web", "stuck=yes"}).State, 0.9), nil
+		}
+		if strings.Contains(in.Prompt, "apply-step") { // a change that names a file: given leave, it may run once, on that file
+			fix := "kind: ConfigMap\nmetadata: {name: fix}\n"
+			if strings.Contains(in.Prompt, "Leave given") && strings.Contains(in.Prompt, "apply-step swap") {
+				fix += "data: {other: yes}\n"
+			}
+			os.WriteFile(filepath.Join(l.dir, town.WorkDir, run, "fix.yaml"), []byte(fix), 0o666)
+			c := ask("kube", []string{"apply", "-n", "shop", "-f", "fix.yaml"})
+			if strings.Contains(in.Prompt, "Leave given") {
+				again := ask("kube", []string{"apply", "-n", "shop", "-f", "fix.yaml"})
+				return finding("apply: "+c.State+"; again: "+again.State, 0.9), nil
+			} else if c.State == "refused" {
+				w.Do(ctx, "POST", "/v1/runs/self/question", map[string]any{"text": "apply the fix", "notes": "n", "leave": c.ID}, nil)
+				return flow.StepOut{Outcome: "parked", Question: "apply the fix", Notes: "n", Leave: c.ID}, nil
+			}
+			return finding("apply: "+c.State, 0.9), nil
 		}
 		c := ask("kube", restart)
 		if strings.Contains(in.Prompt, "at level finish") || strings.Contains(in.Prompt, "Leave given") {
@@ -381,6 +400,28 @@ func TestLevels(t *testing.T) {
 		}
 		if after := level(); after.Good != before.Good || after.Misses != before.Misses {
 			t.Fatalf("a weakly matched Work counted: %+v, before %+v", after, before)
+		}
+	})
+
+	t.Run("leave covers the files the change names, as the runner read them, for one call", func(t *testing.T) {
+		apply := `["apply", "-n", "shop", "-f", "fix.yaml"]`
+		for _, swap := range []bool{false, true} {
+			id := start(map[bool]string{false: "apply the fix to the stuck pod", true: "apply swapped files to the stuck pod"}[swap])
+			wt := awaitWait(t, l, id, "asks leave")
+			if !strings.Contains(wt.Question, "fix.yaml") || !strings.Contains(wt.Question, "| kind: ConfigMap") || !strings.Contains(wt.Question, "once") {
+				t.Fatalf("the leave question does not show what it covers: %s", wt.Question)
+			}
+			if err := reply(l, wt.Item, "yes"); err != nil {
+				t.Fatal(err)
+			}
+			awaitWork(t, l, id)
+			carried := records(t, l, `kind = 'call' and work = $1 and body->>'argv' = $2 and labels->>'leave' is not null and labels->>'state' = 'done'`, id, apply)
+			changed := records(t, l, `kind = 'call' and work = $1 and body->>'argv' = $2 and labels->>'state' = 'refused'
+				and body->>'rule' like 'not what the overseer gave leave for: fix.yaml changed%'`, id, apply)
+			again := records(t, l, `kind = 'call' and work = $1 and body->>'argv' = $2 and labels->>'state' = 'refused' and labels->>'leave' is null`, id, apply)
+			if !swap && (carried != 1 || again != 2) || swap && (carried != 0 || changed != 1) {
+				t.Fatalf("swapped %v: %d carried, %d refused as changed, %d refused with no leave", swap, carried, changed, again)
+			}
 		}
 	})
 
