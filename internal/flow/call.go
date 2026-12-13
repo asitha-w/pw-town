@@ -260,12 +260,13 @@ func changeLabel(out CallOut) string {
 	return "no"
 }
 
-// completeCall writes how the call went into its record.
+// completeCall writes how the call went into its record; its exit code also as a label, which no
+// upkeep clears (a level reads it: changed).
 func (c *Core) completeCall(ctx context.Context, id string, out CallOut) error {
 	body, _ := json.Marshal(map[string]any{"exit_code": out.ExitCode, "rule": out.Rule,
 		"stdout": runes.Cut(out.Stdout, 64<<10, "…"), "stderr": runes.Cut(out.Stderr, 16<<10, "…")})
 	_, err := c.Pool.Exec(ctx, `update town.record set labels = labels || jsonb_strip_nulls(jsonb_build_object('state', $2::text, 'refused', $3::text,
-		'runner', nullif($6, ''))), body = coalesce(body, '{}') || $4 where kind = $5 and labels->>'call' = $1`,
+		'runner', nullif($6, ''), 'exit', $4::jsonb->>'exit_code')), body = coalesce(body, '{}') || $4 where kind = $5 and labels->>'call' = $1`,
 		id, out.State, map[bool]string{true: "yes", false: "no"}[out.State == "refused"], body, RecordCall, out.Runner)
 	return err
 }

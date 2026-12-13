@@ -74,7 +74,7 @@ func (c *Core) prConnection(ctx context.Context, work string, pr plan.PullReques
 
 // changed is the SQL for a change of the Work $1 that the broker carried and that exited 0.
 const changed = `select 1 from town.record c where c.kind = 'call' and c.work = $1 and c.labels->>'change' = 'yes'
-	and c.labels->>'refused' = 'no' and c.body->>'exit_code' = '0'`
+	and c.labels->>'refused' = 'no' and coalesce(c.labels->>'exit', c.body->>'exit_code') = '0'`
 
 // follow is the new answer path: what the Work proposed or changed, to its end. It returns how
 // the follow-through closed, whether the Work ended verified, and true when the overseer sent it

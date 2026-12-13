@@ -57,6 +57,53 @@ func TestOneMissOneLevel(t *testing.T) {
 	level("look", 0)
 }
 
+// TestStandingOutlivesUpkeep: what a level is counted from stays when upkeep clears bodies and
+// deletes old records, so no level rises because its history aged out: a miss long ago still holds
+// the playbook down, and a Work that changed something long ago still does not count as good.
+func TestStandingOutlivesUpkeep(t *testing.T) {
+	pool, ctx := schema(t), context.Background()
+	const pb = "playbook/stuck"
+	fields := map[string]any{"goal": "it runs", "steps": []any{map[string]any{"id": "A", "task": "restart it"}}}
+	if _, err := know.Create(ctx, pool, know.Human, client.KnowNew{Type: "playbook", Slug: "stuck", Title: "A stuck pod", State: "Restart it.",
+		Fields: fields}); err != nil {
+		t.Fatal(err)
+	}
+	if err := know.Review(ctx, pool, pb, true); err != nil {
+		t.Fatal(err)
+	}
+	cfg := town.Defaults()
+	cfg.Levels.FinishAfter = 1
+	v := know.PlaybookVersion("A stuck pod", "Restart it.", fields)
+	old := time.Now().AddDate(0, 0, -200)
+	for _, r := range []struct{ kind, name, work, labels, body string }{
+		{RecordMiss, "came-back", "w0", `{}`, `{}`},
+		{RecordCall, "worker", "w1", `{"change": "yes", "refused": "no", "exit": "0"}`, `{"exit_code": 0}`},
+		{RecordWork, "k1", "w1", `{"outcome": "answered", "closed": "done"}`, `{}`},
+	} {
+		old = old.Add(time.Minute)
+		if _, err := pool.Exec(ctx, `insert into town.record (at, kind, name, work, labels, body) values ($1, $2, $3, $4,
+			$5::jsonb || jsonb_build_object('playbook', $6::text, 'version', $7::text), $8)`, old, r.kind, r.name, r.work, r.labels, pb, v, r.body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := Standing(ctx, pool, &cfg, pb, "")
+	if err != nil || before.Level != "look" || before.Good != 0 {
+		t.Fatalf("before upkeep: %+v %v", before, err)
+	}
+	var n [3]int64
+	if err := pool.QueryRow(ctx, RollUpSQL, 90, "upkeep").Scan(&n[0], &n[1], &n[2]); err != nil {
+		t.Fatal(err)
+	}
+	var bodies int
+	pool.QueryRow(ctx, `select count(*) from town.record where kind = $1 and body is not null`, RecordCall).Scan(&bodies)
+	if bodies != 0 {
+		t.Fatal("a kept call's body was not cleared")
+	}
+	if after, err := Standing(ctx, pool, &cfg, pb, ""); err != nil || after.Level != before.Level || after.Good != before.Good || after.Misses != before.Misses {
+		t.Fatalf("after upkeep %+v, before %+v: %v", after, before, err)
+	}
+}
+
 func schema(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool, _ := storetest.New(t)

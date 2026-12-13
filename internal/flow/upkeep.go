@@ -68,17 +68,22 @@ func RecordFacts(since string) string {
 }
 
 // RollUpSQL clears the body of every record older than its kind's body_days (town.enums), deletes
-// the records older than $1 days (from the start of that day, UTC) and leaves a day record per day,
+// the records older than $1 days (from the start of that day, UTC) but those a level is counted from
+// (Standing: Works, misses, pw again, calls that changed something) and leaves a day record per day,
 // name and kept labels with the sums of factsOf's measures; run is $2. It returns the records
 // deleted, the day records written and the bodies cleared.
 var RollUpSQL = `with old as (select date_trunc('day', now() - make_interval(days => $1), 'UTC') as before),
 cleared as (update town.record r set body = null from town.enums e, old where e.set = 'record' and e.value = r.kind and r.body is not null
-	and r.at >= old.before and r.at < now() - make_interval(days => coalesce((e.doc->>'body_days')::int, 0)) returning 1),
-gone as (delete from town.record using old where kind <> '` + RecordDay + `' and at < old.before returning town.record.*),
+	and (r.at >= old.before or ` + levelKept + `) and r.at < now() - make_interval(days => coalesce((e.doc->>'body_days')::int, 0)) returning 1),
+gone as (delete from town.record using old where kind <> '` + RecordDay + `' and at < old.before and not ` + levelKept + ` returning town.record.*),
 put as (insert into town.record (kind, at, name, run, labels, measures)
 	select '` + RecordDay + `', day, name, $2, labels, jsonb_object_agg(k, v) from (select f.day, f.name, f.labels, m.key as k, sum(m.value::float8) as v
 	from (` + factsOf("gone") + `) f, jsonb_each_text(f.measures) m group by 1, 2, 3, 4) t group by day, name, labels returning 1)
 select (select count(*) from gone), (select count(*) from put), (select count(*) from cleared)`
+
+// levelKept is a record upkeep keeps (its body still cleared): one Standing counts a level from.
+const levelKept = `(kind in ('` + RecordWork + `', '` + RecordMiss + `') or kind = '` + RecordControl + `' and name = 'again'
+	or kind = '` + RecordCall + `' and labels @> '{"change": "yes"}')`
 
 // Prune deletes finished top-level workflows that completed before t, each with its children, and
 // returns how many top-level workflows it deleted: a Work with its runs, waits and messages, a

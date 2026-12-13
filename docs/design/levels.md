@@ -73,6 +73,12 @@ one: [`following-through.md`](following-through.md).
 A miss counts at its time: `pw again` on a Work that ended well leaves the good outcome it counted
 when it ended, so one miss drops one level, never two.
 
+Standing does not age. A version's level is counted from its whole history: upkeep folds
+records older than `limits.record_days` into day totals, but keeps the ones a level is counted from
+(each Work's end, each miss, each `pw again`, each call that changed something, its exit code a
+label no upkeep clears), so no level rises because a miss or a change went out of the record. A
+version starts over only when its playbook changes: a new version.
+
 ## Delegation sets the ceiling, per connection
 
 Each connection says what a change made through it counts as: `changes: none | propose | finish`
