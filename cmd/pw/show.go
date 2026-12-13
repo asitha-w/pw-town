@@ -111,7 +111,7 @@ func showWork(out io.Writer, p client.WorkPage, given bool) {
 	if p.Live {
 		fmt.Fprintf(out, "live · %s · round %d\n", w.Phase, w.Round)
 	} else if r := p.Record; r != nil {
-		fmt.Fprintf(out, "finished %s · %s %s · %d rounds · %s\n", day(r.At), r.Outcome, r.Reason, r.Rounds, r.Record)
+		fmt.Fprintf(out, "finished %s · %s %s%s · %d rounds · %s\n", day(r.At), r.Outcome, r.Reason, map[bool]string{true: " · closed " + r.Closed}[r.Closed != ""], r.Rounds, r.Record)
 	}
 	para(out, "title", w.Title)
 	para(out, "goal", w.Goal)
@@ -121,6 +121,12 @@ func showWork(out io.Writer, p client.WorkPage, given bool) {
 	para(out, "answer so far, by "+w.By, w.Answer)
 	if n := w.News; n != nil {
 		fmt.Fprintf(out, "news: seen %d more · %s · %s\n", n.Seen, n.State, line(n.Summary))
+	}
+	if f := w.Follow; f != nil {
+		fmt.Fprintf(out, "following: %s%s\n", f.Words(time.Now()), map[bool]string{true: " · " + f.URL}[f.URL != ""])
+	}
+	if w.CameBack != "" {
+		fmt.Fprintf(out, "came back: its finding returned after %s ended verified (a miss for that Work's playbook)\n", w.CameBack)
 	}
 	for _, s := range w.Said {
 		fmt.Fprintf(out, "you said %s: %s\n", day(s.At), line(s.Text))

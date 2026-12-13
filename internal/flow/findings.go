@@ -36,10 +36,12 @@ func newID() string {
 	return string(b)
 }
 
-// worksOf is what a tick does to Works: the ones it starts and the news it sends.
+// worksOf is what a tick does to Works: the ones it starts, the news it sends, and the findings it
+// found settled.
 type worksOf struct {
 	Started []string
 	News    map[string]News // Work id → news
+	Settled int
 }
 
 // apply turns a run's output into records, Works and news, as the unit findings.
@@ -93,7 +95,7 @@ func (c *Core) apply(w *run, in ApplyIn) error {
 				dbos.WithStepName("works")); err != nil {
 				return err
 			}
-			res.Works, res.New = ws.Started, len(ws.Started)
+			res.Works, res.New, res.Settled = ws.Started, len(ws.Started), ws.Settled
 			for id, n := range ws.News {
 				n.Run = in.Run
 				if err := SendNews(ctx, id, n); err != nil {
@@ -119,7 +121,7 @@ func (c *Core) apply(w *run, in ApplyIn) error {
 			}, dbos.WithStepName("propose"))
 		}
 		rec.Labels["run"], rec.Labels["outcome"] = in.Kind, outcome(res.OK, in.Out.Waiting)
-		for k, v := range map[string]int{"findings": res.Findings, "new": res.New, "refreshed": res.Refreshed, "resolved": res.Resolved} {
+		for k, v := range map[string]int{"findings": res.Findings, "new": res.New, "refreshed": res.Refreshed, "resolved": res.Resolved, "settled": res.Settled} {
 			rec.Measures[k] = float64(v)
 		}
 		return err
@@ -172,6 +174,10 @@ func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, fin
 	}); err != nil {
 		return out, err
 	}
+	findings, out.Settled, err = c.settled(ctx, name, open, findings)
+	if err != nil {
+		return out, err
+	}
 	ch := watch.Plan(open, findings, true, c.Town.Findings.Flood)
 	for id, f := range ch.Feed {
 		out.News[id] = News{State: NewsStill, Summary: runes.Cut(f.Summary, 300, "")}
@@ -199,7 +205,7 @@ func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, fin
 		}
 		id, started, err := c.StartWork(ctx, WorkIn{Key: f.Key, Title: f.Summary, Source: SourceWatch, Watch: name, Goal: f.Summary, Nodes: nodes,
 			Finding: fmt.Sprintf("key: %s\nsummary: %s\ndetails: %s", f.Key, f.Summary, runes.Cut(string(f.Details), 2500, "…")),
-			Notify:  cmp.Or(f.Notify, ""), Quiet: f.Respond != nil && !*f.Respond})
+			Notify:  cmp.Or(f.Notify, ""), Quiet: f.Respond != nil && !*f.Respond, Hash: f.Hash()})
 		if err != nil {
 			return out, err
 		}
@@ -214,4 +220,38 @@ func (c *Core) findingWorks(ctx context.Context, name string, s *watch.Spec, fin
 func approvalBody(name string, s *watch.Spec, res ApplyOut, output string) string {
 	return fmt.Sprintf("Approve the watch %s? It runs every %s (%.0f runs an hour), timeout %s, output %s. Trial: %d findings.\n%s",
 		name, town.Every(s.Every), s.CallsPerHour(), s.Timeout, s.Output, res.Findings, runes.Cut(output, 2000, ""))
+}
+
+// settled takes out of a run's findings those that are settled (docs/design/following-through.md):
+// printed again, with no live Work, with the details their last Work answered. Their rows count the
+// run; the rows of the watch's other keys (not printed, or printed with other details) are
+// deleted, so those start a Work again when they are printed.
+func (c *Core) settled(ctx context.Context, name string, open []watch.Work, findings []watch.Finding) ([]watch.Finding, int, error) {
+	rows, err := c.Pool.Query(ctx, `select key, hash from town.settled where watch = $1`, name)
+	if err != nil {
+		return nil, 0, err
+	}
+	hashes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) ([2]string, error) {
+		var kh [2]string
+		return kh, r.Scan(&kh[0], &kh[1])
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	keep := []string{}
+	var rest []watch.Finding
+	for _, f := range findings {
+		live := slices.ContainsFunc(open, func(w watch.Work) bool { return w.Key == f.Key })
+		if !live && slices.Contains(hashes, [2]string{f.Key, f.Hash()}) && !slices.Contains(keep, f.Key) {
+			keep = append(keep, f.Key)
+			continue
+		}
+		rest = append(rest, f)
+	}
+	if len(hashes) == 0 {
+		return rest, 0, nil
+	}
+	_, err = c.Pool.Exec(ctx, `with gone as (delete from town.settled where watch = $1 and not key = any($2))
+		update town.settled set seen = seen + 1, seen_at = now() where watch = $1 and key = any($2)`, name, keep)
+	return rest, len(keep), err
 }

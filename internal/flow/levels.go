@@ -28,10 +28,12 @@ func Rank(level string) int { return slices.Index(town.Levels, level) }
 // Unreviewed, or a version that is no longer current, is look. Else the outcomes on the version
 // are walked in time order from propose: finish after cfg.Levels.FinishAfter good ones in a row,
 // a miss one level down, and from look one good outcome back to propose; each move starts the
-// count over. A good outcome is a Work on the version that ended answered, was never sent back,
-// and either carried a change through the door (a call record of it with change yes that ran and
-// exited 0) or was closed by the overseer's done; one whose ask nobody answered counts neither
-// way. A miss is pw again on one (its control record names the playbook and version).
+// count over. A good outcome is a Work on the version that was never sent back and ended verified
+// (its change landed and was proven), or ended answered closed by the overseer's done having
+// changed nothing. A Work that changed something and was not verified, and one that changed
+// nothing, count neither way. A miss is pw again on one (its control record names the playbook
+// and version) or a record of kind miss: a pull request closed unmerged, a landed change with no
+// proof, a finding back after a verified end (docs/design/following-through.md).
 func Standing(ctx context.Context, q know.DB, cfg *town.Config, playbook, version string) (client.Level, error) {
 	lv := client.Level{Playbook: playbook, Level: "look", Need: cfg.Levels.FinishAfter}
 	if playbook == "" {
@@ -55,13 +57,12 @@ func Standing(ctx context.Context, q know.DB, cfg *town.Config, playbook, versio
 		return lv, err
 	}
 	rows, err := q.Query(ctx, `select at, false from town.record w where kind = $1 and labels->>'playbook' = $2 and labels->>'version' = $3
-			and labels->>'outcome' = 'answered' and not exists (select 1 from town.record m where m.kind = $4 and m.name = 'again'
-			and m.work = w.work and m.labels->>'outcome' = 'done') and labels->>'closed' is distinct from 'unanswered'
-			and (labels->>'closed' = 'done' or exists (select 1 from town.record c where c.kind = $5 and c.work = w.work
-				and c.labels->>'change' = 'yes' and c.labels->>'refused' = 'no' and c.body->>'exit_code' = '0'))
-		union all select at, true from town.record where kind = $4 and name = 'again' and labels->>'outcome' = 'done'
+			and not exists (select 1 from town.record m where m.kind = $4 and m.name = 'again' and m.work = w.work and m.labels->>'outcome' = 'done')
+			and (labels->>'outcome' = 'verified' or labels->>'outcome' = 'answered' and labels->>'closed' = 'done'
+				and not exists (`+strings.Replace(changed, "$1", "w.work", 1)+`))
+		union all select at, true from town.record where (kind = $4 and name = 'again' and labels->>'outcome' = 'done' or kind = $5)
 			and labels->>'playbook' = $2 and labels->>'version' = $3
-		order by 1`, RecordWork, playbook, lv.Version, RecordControl, RecordCall)
+		order by 1`, RecordWork, playbook, lv.Version, RecordControl, RecordMiss)
 	if err != nil {
 		return lv, err
 	}

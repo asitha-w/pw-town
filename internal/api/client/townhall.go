@@ -19,6 +19,7 @@ type Hall struct {
 	Residents []Resident `json:"residents"`
 	Works     []WorkRow  `json:"works"`
 	Schedules []Schedule `json:"schedules"`
+	Settled   []Settled  `json:"settled"`   // findings answered and printed again unchanged: no Work
 	Finished  []Finished `json:"finished"`  // the last Works that ended, newest first
 	Kept      int        `json:"kept_days"` // limits.history_days: how long DBOS keeps a finished Work's runs
 }
@@ -112,11 +113,79 @@ type WorkRow struct {
 	By        string     `json:"by,omitempty"`
 	Later     string     `json:"later,omitempty"`
 	News      *WorkNews  `json:"news,omitempty"`
+	Follow    *Follow    `json:"follow,omitempty"`    // what it waits on after its answer
+	CameBack  string     `json:"came_back,omitempty"` // the Work of its key that ended verified before it
 	Said      []Said     `json:"said,omitempty"`
 	Plan      []PlanStep `json:"plan,omitempty"`
 	Waits     []Item     `json:"waits,omitempty"`
 	Runs      []RunRow   `json:"runs,omitempty"`
 	StartedAt time.Time  `json:"started_at"`
+}
+
+// Follow is what a Work follows after its answer (docs/design/following-through.md): What is
+// pull-request (State OPEN, MERGED or CLOSED), after-merge, finding or verify (Landed merged or
+// changed).
+type Follow struct {
+	What        string     `json:"what"`
+	PullRequest string     `json:"pull_request,omitempty"` // owner/name#n
+	Repo        string     `json:"repo,omitempty"`
+	Number      int        `json:"number,omitempty"`
+	URL         string     `json:"url,omitempty"`
+	State       string     `json:"state,omitempty"`
+	Landed      string     `json:"landed,omitempty"`
+	Command     string     `json:"command,omitempty"` // the verify read and what it should show
+	Since       *time.Time `json:"since,omitempty"`
+	CheckedAt   *time.Time `json:"checked_at,omitempty"`
+}
+
+// Words is what the Work waits on, in plain words: "waiting for pull request 12 on o/shop to merge,
+// checked 4 minutes ago".
+func (f Follow) Words(now time.Time) string {
+	checked := ""
+	if f.CheckedAt != nil {
+		checked = ", checked " + Ago(now.Sub(*f.CheckedAt))
+	}
+	switch f.What {
+	case "pull-request":
+		return fmt.Sprintf("waiting for pull request %d on %s to merge%s", f.Number, f.Repo, checked)
+	case "after-merge":
+		return "merged, running the step that comes after the merge"
+	case "finding":
+		return f.Landed + ", waiting for the finding to clear"
+	case "verify":
+		return fmt.Sprintf("%s, waiting for %s%s", f.Landed, f.Command, checked)
+	}
+	return ""
+}
+
+// Ago is a past duration in plain words: "just now", "4 minutes ago", "3 hours ago", "2 days ago".
+func Ago(d time.Duration) string {
+	n, unit := int(d/time.Minute), "minute"
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d >= 48*time.Hour:
+		n, unit = int(d/(24*time.Hour)), "day"
+	case d >= 2*time.Hour:
+		n, unit = int(d/time.Hour), "hour"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s ago", n, unit)
+}
+
+// Settled is a watch's finding whose last Work answered it while it was still there: while the
+// watch prints it with the same details it starts no Work. pw again on the Work starts one.
+type Settled struct {
+	Key    string    `json:"key"`
+	Watch  string    `json:"watch"`
+	Work   string    `json:"work"` // work-7
+	Ref    string    `json:"ref"`  // its workflow id
+	Answer string    `json:"answer"`
+	At     time.Time `json:"at"`
+	SeenAt time.Time `json:"seen_at"` // the last run that printed it
+	Seen   int       `json:"seen"`    // runs that printed it since
 }
 
 // WorkNews is what the Work's watch last said of its finding.
@@ -196,8 +265,9 @@ type Finished struct {
 	Key     string    `json:"key"`
 	Title   string    `json:"title,omitempty"`
 	At      time.Time `json:"at"`
-	Outcome string    `json:"outcome"` // answered | unanswered | stopped
+	Outcome string    `json:"outcome"` // answered | verified | unanswered | stopped
 	Reason  string    `json:"reason,omitempty"`
+	Closed  string    `json:"closed,omitempty"` // how what followed the answer ended: done, gone, shown, unmerged, unverified, no-reply
 	Source  string    `json:"source"`
 	Watch   string    `json:"watch,omitempty"`
 	Rounds  int       `json:"rounds"`

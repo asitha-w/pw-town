@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -15,7 +16,7 @@ import (
 )
 
 func newResult() *cobra.Command {
-	var finding, raw, planArg, verdict, answer, action, steps, question, why, forStep, playbook, after string
+	var finding, raw, planArg, verdict, answer, action, steps, question, why, forStep, playbook, after, pr, afterMerge, verify string
 	var evidence, replies []string
 	var confidence float64
 	cmd := &cobra.Command{
@@ -30,6 +31,13 @@ func newResult() *cobra.Command {
 Each --evidence is <id>=<note>: a call id (call-...) of this step, printed by pw x after the
 command's output, or a knowledge node id. At least one is needed. --json '<object>' gives the
 whole result instead.
+
+A step that changed something says how the town follows it, with reads only:
+
+  --pull-request o/shop#12 [--after-merge "<what to do once it merged>"]
+      the pull request it opened (pw x printed its URL); the Work waits for it to merge
+  --verify '{connection: kube, command: [kubectl, get, deploy/web], shows: "1/1"}'
+      a read that shows the change worked; a watch's Work needs none: its finding going is the proof
 
 A Mayor turn submits a plan or a verdict:
 
@@ -61,6 +69,9 @@ longer works.`,
 				body, err = json.Marshal(map[string]string{"verdict": verdict, "after": after, "why": why})
 			default:
 				body, err = resultBody(finding, evidence, confidence, raw, planArg, verdict, cmd.Flags().Changed("confidence"))
+				if err == nil && (pr != "" || verify != "") {
+					body, err = following(body, pr, afterMerge, verify)
+				}
 			}
 			if err != nil {
 				return err
@@ -80,6 +91,9 @@ longer works.`,
 	f.StringArrayVar(&evidence, "evidence", nil, "<call id or node id>=<note>; repeat for each")
 	f.Float64Var(&confidence, "confidence", 0, "0 to 1")
 	f.StringVar(&raw, "json", "", "the whole result as a JSON object")
+	f.StringVar(&pr, "pull-request", "", "the pull request this step opened, <owner>/<repo>#<number>")
+	f.StringVar(&afterMerge, "after-merge", "", "with --pull-request: what to do once it merged")
+	f.StringVar(&verify, "verify", "", "a read that shows the change worked, as YAML: connection, command, shows")
 	f.StringVar(&planArg, "plan", "", "a Mayor turn: the plan (YAML or JSON), or a file holding it")
 	f.StringVar(&verdict, "verdict", "", "a Mayor turn: answer, more, ask or later (or the whole verdict as JSON, or a file)")
 	f.StringVar(&answer, "answer", "", "with --verdict answer: the answer")
@@ -155,6 +169,30 @@ func verdictBody(verdict, answer, action, steps, question, why, forStep, playboo
 		}
 	}
 	return json.Marshal(v)
+}
+
+// following adds the pull request and the verify read to a worker's result.
+func following(body json.RawMessage, pr, afterMerge, verify string) (json.RawMessage, error) {
+	var r map[string]any
+	if err := json.Unmarshal(body, &r); err != nil {
+		return nil, err
+	}
+	if pr != "" {
+		repo, num, ok := strings.Cut(pr, "#")
+		n, err := strconv.Atoi(num)
+		if !ok || err != nil {
+			return nil, fmt.Errorf("--pull-request %q: use <owner>/<repo>#<number>", pr)
+		}
+		r["pull_request"] = map[string]any{"repo": repo, "number": n, "after_merge": afterMerge}
+	}
+	if verify != "" {
+		var v any
+		if err := yaml.Unmarshal([]byte(verify), &v); err != nil {
+			return nil, fmt.Errorf("--verify: %w", err)
+		}
+		r["verify"] = v
+	}
+	return json.Marshal(r)
 }
 
 // resultBody builds the JSON body of POST /v1/runs/self/result from the flags.

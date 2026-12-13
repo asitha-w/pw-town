@@ -7,18 +7,46 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// Result is what a worker submits with `pw result`.
+// Result is what a worker submits with `pw result`. A step that opened a pull request names it,
+// and a step that changed something may name the read that proves it worked: the Work follows
+// both with code after its answer (docs/design/following-through.md).
 type Result struct {
-	Finding    string     `json:"finding"`
-	Evidence   []Evidence `json:"evidence"`
-	Confidence float64    `json:"confidence"`
+	Finding     string       `json:"finding"`
+	Evidence    []Evidence   `json:"evidence"`
+	Confidence  float64      `json:"confidence"`
+	PullRequest *PullRequest `json:"pull_request,omitempty"`
+	Verify      *Verify      `json:"verify,omitempty"`
 }
+
+// PullRequest is a pull request a step opened: its repository (owner/name) and number, and what
+// to do once it merges (the playbook's next step), if anything.
+type PullRequest struct {
+	Repo       string `json:"repo"`
+	Number     int    `json:"number"`
+	AfterMerge string `json:"after_merge,omitempty"`
+}
+
+// URL is the pull request's address, as gh pr create prints it.
+func (p PullRequest) URL() string {
+	return fmt.Sprintf("https://github.com/%s/pull/%d", p.Repo, p.Number)
+}
+
+// Verify is a read that proves a change worked: a command through one of the step's connections
+// (the tool first) whose output contains Shows.
+type Verify struct {
+	Connection string   `json:"connection"`
+	Command    []string `json:"command"`
+	Shows      string   `json:"shows"`
+}
+
+var repoRe = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 
 // Evidence cites one tool call of this step or one knowledge node.
 type Evidence struct {
@@ -54,6 +82,12 @@ func CheckResult(raw []byte, c Cited) (*Result, error) {
 	}
 	if err := c.check(r.Evidence); err != nil {
 		return nil, err
+	}
+	if p := r.PullRequest; p != nil && (!repoRe.MatchString(p.Repo) || p.Number < 1 || len(p.AfterMerge) > maxFinding) {
+		return nil, errors.New(`pull_request is {"repo": "owner/name", "number": 12, "after_merge": "what to do once it merges, or empty"}`)
+	}
+	if v := r.Verify; v != nil && (v.Connection == "" || len(v.Command) < 2 || strings.TrimSpace(v.Shows) == "" || len(v.Shows) > maxNote) {
+		return nil, errors.New(`verify is {"connection": "<one your step holds>", "command": ["<tool>", "<args>"...], "shows": "<text its output contains when the change worked>"}: a read`)
 	}
 	return &r, nil
 }

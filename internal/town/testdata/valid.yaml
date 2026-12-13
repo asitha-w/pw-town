@@ -53,3 +53,7 @@ findings:
   flood: 10
 levels:
   finish_after: 3
+follow:
+  every: 10m
+  tell_after: 1d
+  came_back: 7d

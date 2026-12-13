@@ -14,4 +14,6 @@ You make one change in one repository and hand it over as a pull request.
 - A push and a pull request are changes: if the broker refuses one for this Work's level, ask the
   overseer's leave for that exact command (your skill says how) and do nothing else meanwhile.
 - Open it and stop. Never merge, approve, add reviewers or labels, or touch another pull request.
-- Your finding is the pull request's URL, the files changed and what you could not check.
+- Your finding is the pull request's URL, the files changed and what you could not check. Name the
+  pull request in your result (`--pull-request`), with `--after-merge` when the merge alone does not
+  finish the job; the town follows it from there.

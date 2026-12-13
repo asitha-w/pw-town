@@ -36,6 +36,10 @@ type Ask struct {
 	// News, when set, is called when news may have come; true ends the wait (the thing waited about
 	// is gone).
 	News func() (bool, error)
+	// Check, when set, is called every Every while the wait is open (a durable timer, no model);
+	// true ends the wait as News does (the thing waited about happened: a pull request merged).
+	Check func() (bool, error)
+	Every time.Duration
 }
 
 // Who sent a Reply.
@@ -114,8 +118,14 @@ func WaitForPerson(ctx dbos.Context, c *Core, a Ask) (Reply, bool, error) {
 			dbos.WithStepName(fmt.Sprintf("wait-left:%d", n))); err != nil {
 			break
 		}
-		r, err = dbos.Recv[Reply](ctx, w.Message, max(left, time.Millisecond))
+		slice := left
+		if a.Check != nil && a.Every < left {
+			slice = a.Every
+		}
+		r, err = dbos.Recv[Reply](ctx, w.Message, max(slice, time.Millisecond))
 		switch {
+		case errors.Is(err, dbos.ErrTimeout) && slice < left:
+			stop, err = a.Check()
 		case errors.Is(err, dbos.ErrTimeout):
 			timedOut, err = true, nil
 		case err == nil && r.From == FromNews && a.News != nil:
@@ -140,6 +150,16 @@ func WaitForPerson(ctx dbos.Context, c *Core, a Ask) (Reply, bool, error) {
 	err = dbos.SetWorkflowAttributes(ctx, wf, map[string]any{"waiting": false}, dbos.WithMergeAttributes())
 	r.Text = strings.TrimSpace(r.Text)
 	return r, timedOut, err
+}
+
+// recvNews waits up to d for one news message, as a following Work waits for its finding to go;
+// false when none came.
+func recvNews(ctx dbos.Context, d time.Duration) (News, bool, error) {
+	n, err := dbos.Recv[News](ctx, MsgNews, d)
+	if errors.Is(err, dbos.ErrTimeout) {
+		return n, false, nil
+	}
+	return n, err == nil, err
 }
 
 // readNews takes every news message waiting for the workflow, oldest first.

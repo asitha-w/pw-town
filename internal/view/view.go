@@ -177,6 +177,7 @@ var funcs = template.FuncMap{
 	"join":       strings.Join,
 	"day":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
 	"ago":        func(t time.Time) string { return time.Since(t).Round(time.Second).String() },
+	"follow":     func(f client.Follow) string { return f.Words(time.Now()) },
 	"iso":        func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
 	"clock":      func(t time.Time) string { return t.Local().Format("15:04:05") },
 	"rawq":       func(s string) template.URL { return template.URL(s) }, // a query the server encoded

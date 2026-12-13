@@ -33,6 +33,20 @@ func TestResultMayorFlags(t *testing.T) {
 	}
 }
 
+// TestResultFollowingFlags: a worker names the pull request it opened and the read that proves
+// its change by flags.
+func TestResultFollowingFlags(t *testing.T) {
+	b, _ := resultBody("opened it", []string{"call-1=gh pr create"}, 0.9, "", "", "", true)
+	b, err := following(b, "o/shop#12", "restart web", "{connection: kube, command: [kubectl, get, deploy/web], shows: 1/1}")
+	if err != nil || string(b) != `{"confidence":0.9,"evidence":[{"call":"call-1","note":"gh pr create"}],"finding":"opened it",`+
+		`"pull_request":{"after_merge":"restart web","number":12,"repo":"o/shop"},"verify":{"command":["kubectl","get","deploy/web"],"connection":"kube","shows":"1/1"}}` {
+		t.Fatalf("%s %v", b, err)
+	}
+	if _, err := following(b, "o/shop", "", ""); err == nil {
+		t.Fatal("a pull request with no number was taken")
+	}
+}
+
 // TestQuestionLimitExits3: the core's 429 (the step's questions are used up) is exit code 3.
 func TestQuestionLimitExits3(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

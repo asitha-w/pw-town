@@ -29,7 +29,7 @@ func WorkerPrompt(goal string, s Step, inputs map[string]any, known, work, level
 		fmt.Fprintf(&b, "\nYour role: %s (version %d). The overseer wrote how this kind of work is done; follow it:\n%s\n", role.Name, role.Version, role.Body)
 	}
 	if rb, ok := cfg.Playbooks[s.Playbook]; ok {
-		fmt.Fprintf(&b, "\nYour step is part of the town's playbook %s (%s). The Mayor put what you need from it in your step; say in your finding whether it went as the step expected.\n", rb.ID, rb.Title)
+		fmt.Fprintf(&b, "\nYour step is part of the town's playbook %s (%s). Your step holds what you need from it; say in your finding whether it went as the step expected.\n", rb.ID, rb.Title)
 	}
 	if len(s.Uses) > 0 {
 		b.WriteString("\nConnections your step holds (pw x --connection <name>), and what the overseer agreed each may do. Keep to it:\n")

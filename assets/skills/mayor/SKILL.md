@@ -123,7 +123,16 @@ Read each step's result (finding, evidence, confidence) and failure, and submit 
   **none** when it is for reading: it goes into the Work's knowledge node. Most answers are none;
   never ask for an action that is not theirs to take now. An answer with an action waits until the
   overseer says it is done, or sends it back with what is wrong: then you judge another round, with
-  their words in your prompt.
+  their words in your prompt. Silence is not done: an action nobody answers in 30 days ends the
+  Work unanswered.
+  After your answer the town follows through by itself, with reads only and no model: a pull
+  request a step named (its `pull_request`) is read until it merges or closes, and its merge item
+  closes by itself; once merged, what the step said to do after the merge runs as one more step;
+  then the Work waits for its proof (a watch's finding going, or the step's `verify` read showing
+  what it should) and ends **verified**. A pull request closed unmerged, or a change that never
+  shows its proof, is a miss on the playbook. A watch finding you answer with nothing to do (no
+  change, no action) is settled: the town does not bring it back while the watch prints it
+  unchanged, so say plainly in the answer why nothing needs doing.
 - **more** when a next step would settle it:
   `pw result --verdict more --why "<what is missing>" --steps '<steps as YAML>'`
   The new steps follow the same rules; their ids must be new, and `after` may name earlier steps.

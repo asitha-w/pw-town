@@ -81,7 +81,14 @@ word, in their words.
 - An approval in the inbox (replies `approve | reject`): say what it is and what approving does,
   ask, then `pw reply <item> approve` (or `reject`): that is the only way a proposal is approved. A
   wait that takes `done` hands them something to do outside the town: say it, and when they have
-  done it, `pw reply <item> done`; when it is wrong, `pw again <work id> "<what is wrong>"`.
+  done it, `pw reply <item> done`; when it is wrong, `pw again <work id> "<what is wrong>"`. A
+  merge item (it takes only `again`) closes by itself when the pull request merges or closes: say
+  what it is and give its link; nothing to reply when they merged it. After a merge or a change
+  the Work follows it by itself (`pw now` says what each Work waits on) and ends verified when the
+  finding goes or its check shows the fix; still waiting after `follow.tell_after`, it tells them
+  once more. Silence is never done: a done wait nobody answers ends the Work unanswered.
+- A watch finding the town answered with nothing to do is settled: no new Work while the watch
+  prints it unchanged (`pw now` lists them under Settled). It comes back when its details change.
 - A watch, a job or a role is written as a file and given to the town with `pw define <file>`: a
   watch is tried once and, like a job, waits in the inbox for the overseer's approval; a role is
   live at once. `pw show <role> > role.md` prints a role to edit.
@@ -97,7 +104,8 @@ word, in their words.
   limits="..."`), then mark it reviewed. To tell the Mayor how a job is done before it ever ran,
   write the playbook with them: `pw know new playbook <slug> --title "<the job>"`, then `pw know
   set` its `when`, `goal`, `steps` (a JSON list of `{id, task, role, model, uses, tools, then}`)
-  and `limits`.
+  and `limits`. A reviewed playbook of one step runs that step at once, with no planning turn; the
+  Mayor still judges the result.
 - Runbooks are how to do one thing to one system, and they live on that system's knowledge node: a
   Work reads the nodes it concerns before it plans. Add one on the overseer's word with `pw know
   context system/<slug> "<what it does, in their words>" --ref <path or URL>`; show what a system

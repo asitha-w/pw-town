@@ -63,7 +63,7 @@ const (
 const (
 	RecordUnit, RecordControl, RecordCall, RecordCost = "unit", "control", "call", "cost"
 	RecordCheck, RecordHealth, RecordWatch, RecordDay = "check", "health", "watch", "day"
-	RecordWork                                        = "work"
+	RecordWork, RecordMiss                            = "work", "miss"
 )
 
 // Stopped is the SQL that says the kill switch is on (pw stop): the setting stopped exists.

@@ -86,6 +86,20 @@ It adds the connections' `changes` and `reads`, unmarks every reviewed playbook 
 is then read only: give each that may change something its ceiling, `pw config set
 connections.<name>.changes propose` (or `finish`), and `pw config apply`.
 
+A town made before following through needs one table, with its Postgres up and before the new
+core starts:
+
+```sh
+sh scripts/move-follow.sh <town folder>           # what would change
+sh scripts/move-follow.sh <town folder> --apply
+```
+
+It makes `town.settled` and lists the playbooks that counted a change nobody verified as good:
+from now on only a verified change counts, so such a playbook may fall back from finish to
+propose. town.yaml needs nothing: `follow:` (`every` 10m, `tell_after` 24h, `came_back` 7d) has
+defaults. Works already running keep their old path; a done wait nobody answers now ends them
+unanswered.
+
 Workers no longer read your checkouts: a worker clones what it needs into its own work folder. If
 the town's `environment` points workers at folders on your machine, say instead which repositories
 to clone.

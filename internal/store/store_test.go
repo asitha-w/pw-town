@@ -46,8 +46,8 @@ func TestMigrateTwiceIsANoOp(t *testing.T) {
 		t.Fatalf("second migrate changed the database:\nbefore %s\nafter  %s", before, after)
 	}
 	var tables int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = 'town'").Scan(&tables); err != nil || tables != 5 {
-		t.Fatalf("town tables: %d, err %v; want the 5 of 0001_town.sql", tables, err)
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_tables WHERE schemaname = 'town'").Scan(&tables); err != nil || tables != 6 {
+		t.Fatalf("town tables: %d, err %v; want the 6 of 0001_town.sql", tables, err)
 	}
 }
 

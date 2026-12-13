@@ -46,6 +46,9 @@ const (
 	PhaseWaiting  = "waiting"
 	PhaseLater    = "later"
 	PhaseHeld     = "held" // the town is stopped (pw stop): it goes on after pw start
+	// PhaseFollowing: after its answer it follows its change: a pull request to merge, then its
+	// proof (docs/design/following-through.md)
+	PhaseFollowing = "following"
 )
 
 // WorkIn is what starts a Work.
@@ -65,6 +68,8 @@ type WorkIn struct {
 	Quiet bool `json:"quiet,omitempty"`
 	// Again: the overseer sent a finished Work of this key back (pw again).
 	Again *Again `json:"again,omitempty"`
+	// Hash: a finding's details as the watch printed them (watch.Finding.Hash), which settle it.
+	Hash string `json:"hash,omitempty"`
 }
 
 // Again is what sends a finished Work's key round again: the finished Work's readable id, whose
@@ -76,11 +81,12 @@ type Again struct {
 
 // WorkOut is how a Work ended.
 type WorkOut struct {
-	Outcome string `json:"outcome"` // answered | unanswered | stopped
+	Outcome string `json:"outcome"` // answered | verified | unanswered | stopped
 	Reason  string `json:"reason,omitempty"`
-	// Closed is how an answer that asked something of the overseer ended: done (they replied
-	// done), unanswered (nobody replied), gone (its finding went first). Empty for an answer that
-	// asked nothing.
+	// Closed is how what followed the answer ended: done (the overseer replied done), no-reply
+	// (nobody did), gone (its finding went), shown (its verify read showed it), unmerged (its pull
+	// request closed unmerged), unverified (a change with nothing to prove it). Empty for an answer
+	// that asked and changed nothing. Records before following through also hold unanswered.
 	Closed string `json:"closed,omitempty"`
 }
 
@@ -132,7 +138,7 @@ type workStart struct {
 }
 
 // StartWork starts a Work unless one of its key is live, and returns its workflow id and whether
-// it started it. Its id is work_<hash of the key>_<n>, n one more than the Works of the key that
+// it started it; the key is no longer settled. Its id is work_<hash of the key>_<n>, n one more than the Works of the key that
 // ended, so two starts of one finding are one workflow to DBOS, a finding that comes back after its
 // Work ended starts a new one, and the id is safe in a URL path and a folder name. It writes the row first: the key is unique, so a live Work keeps it.
 // Inside a workflow it runs in a step (its starts are not children: a Work outlives what
@@ -153,14 +159,21 @@ func (c *Core) StartWork(ctx context.Context, in WorkIn) (string, bool, error) {
 		}
 		sum := sha256.Sum256([]byte(in.Key))
 		id, started = fmt.Sprintf("work_%x_%d", sum[:6], n+1), true
+		back, err := c.cameBack(ctx, tx, id, &in)
+		if err != nil {
+			return err
+		}
 		nodes := in.Nodes
 		if nodes == nil {
 			nodes = []string{}
 		}
 		theme := cmp.Or(in.Watch, in.Job, SourceAsk)
-		_, err := tx.Exec(ctx, `insert into town.work (id, key, title, theme, source, watch, state, nodes) values ($1, $2, $3, $4, $5, nullif($6, ''),
-			jsonb_build_object('phase', $7::text, 'goal', $8::text), $9)`, id, in.Key, runes.Cut(in.Title, 120, ""), theme, in.Source, in.Watch,
-			PhaseStarting, runes.Cut(in.Goal, 4000, ""), nodes)
+		if _, err := tx.Exec(ctx, `delete from town.settled where key = $1`, in.Key); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `insert into town.work (id, key, title, theme, source, watch, state, nodes)
+			values ($1, $2, $3, $4, $5, nullif($6, ''), jsonb_strip_nulls(jsonb_build_object('phase', $7::text, 'goal', $8::text, 'came_back', nullif($10, ''))), $9)`,
+			id, in.Key, runes.Cut(in.Title, 120, ""), theme, in.Source, in.Watch, PhaseStarting, runes.Cut(in.Goal, 4000, ""), nodes, back)
 		return err
 	})
 	if err != nil {
@@ -178,7 +191,8 @@ type works struct {
 	short   string // work-<n>
 	brief   plan.Brief
 	set     workSettings
-	levels  bool // past the patch "levels": no gate, no question before a round (docs/design/levels.md)
+	levels  bool   // past the patch "levels": no gate, no question before a round (docs/design/levels.md)
+	follows bool   // past the patch "follow": the answer is followed to its end (docs/design/following-through.md)
 	closed  string // how the answer's ask ended, for WorkOut.Closed
 	doc     *plan.Doc
 	round   int
@@ -269,7 +283,11 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 			s.Respond, s.Role, s.Uses = spec.Respond, spec.Role, c.watchConnections(*spec)
 		}
 	}
-	if pb == "" && !in.Quiet && in.Again == nil { // a known job, or one sent back: the Mayor plans it, not the one responder step
+	switch {
+	case in.Quiet || in.Again != nil: // sent back: the Mayor plans it
+	case pb != "" && st.Level.Reviewed && len(book.Steps) == 1: // a known job: its one step at once, no planning turn
+		st.Plan = plan.Known(s, book.ID, pb, book.Steps[0], c.Town)
+	case pb == "":
 		st.Plan, _ = plan.Route(s, c.Town)
 	}
 	ran, _ := json.Marshal(map[string]any{"playbook": book})
@@ -280,6 +298,10 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	return st, err
 }
 
+// PatchFollow is false only in a test that records a Work as the code before the patch "follow"
+// did, to prove such a Work replays its old path after an upgrade.
+var PatchFollow = true
+
 // live is the Work from its plan to its end. Past the patch "levels" a watch's finding starts at
 // once (its playbook's level, or look, holds what it may change); before it, a finding no
 // responder worked on asked the overseer first, and a Work recorded before the patch replays that.
@@ -287,6 +309,11 @@ func (w *works) live() (WorkOut, error) {
 	var err error
 	if w.levels, err = dbos.Patch(w.ctx, "levels"); err != nil {
 		return WorkOut{}, err
+	}
+	if PatchFollow {
+		if w.follows, err = dbos.Patch(w.ctx, "follow"); err != nil {
+			return WorkOut{}, err
+		}
 	}
 	if w.doc == nil && w.in.Source == SourceWatch && w.in.Again == nil && (!w.levels || w.in.Quiet) {
 		// a finding the watch said needs no worker is the overseer's: they pick it up or let it go
@@ -306,7 +333,7 @@ func (w *works) live() (WorkOut, error) {
 	}
 	limit := w.set.MaxRounds
 	for round := 0; ; {
-		if gone, err := w.readNews(); err != nil || gone {
+		if gone, err := w.goneNow(); err != nil || gone {
 			return w.end("unanswered", "gone", "", err)
 		}
 		if stopped, err := w.runSteps(); err != nil || stopped != "" {
@@ -327,7 +354,7 @@ func (w *works) live() (WorkOut, error) {
 			}
 			limit = round + w.set.MaxRounds
 		}
-		if gone, err := w.readNews(); err != nil || gone { // what came while the steps ran, before the judge reads it
+		if gone, err := w.goneNow(); err != nil || gone { // what came while the steps ran, before the judge reads it
 			return w.end("unanswered", "gone", "", err)
 		}
 		round++
@@ -464,40 +491,54 @@ func (w *works) ruleAnswer() string {
 	return runes.Cut(strings.Join(parts, "\n"), 4000, "")
 }
 
-// DoneTimeout is how long an answer that asks something of the overseer waits for done or again.
+// DoneTimeout is how long an answer that asks the overseer to act (approval, direction) waits for
+// done or again. Silence is not done: past it the Work ends unanswered.
 var DoneTimeout = 30 * 24 * time.Hour
 
-// answer ends the Work with its answer. One that asks the overseer to act (approval, merge or
-// direction) waits for them to say it is done, or for its finding to go, first; or for them to send
-// it back (again, pw again): then it returns true and the Work works another round, with what
-// they said and without its done rule. How the wait ended is the record's closed label: a
-// Work nobody answered counts neither way toward its playbook's level (docs/design/levels.md).
+// answer ends the Work with its answer. Past the patch "follow" the Work first follows what it
+// proposed or changed (follow): a pull request to its merge, then the proof, and ends verified
+// only on that. A Work recorded before it asks the overseer to say done, as it did, except that
+// silence now ends it unanswered. Either way the overseer may send it back (again, pw again):
+// then it returns true and the Work works another round, with what they said and without its done
+// rule. How it closed is the record's closed label (docs/design/levels.md).
 func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, bool, error) {
 	w.setState("", map[string]any{"answer": runes.Cut(text, 4000, ""), "by": by})
-	if action != "" && action != "none" {
+	outcome := "answered"
+	if w.follows {
+		closed, verified, again, err := w.follow(text, action)
+		if err != nil || again || w.halt != "" {
+			if err == nil && w.halt != "" {
+				out, err := w.end("stopped", w.halt, "", nil)
+				return out, false, err
+			}
+			return WorkOut{}, again, err
+		}
+		w.closed = closed
+		outcome = map[bool]string{true: "verified", false: outcome}[verified]
+	} else if action != "" && action != "none" {
 		r, timedOut, err := w.ask("done", text+"\n\nReply done when it is done, or again with what is wrong (pw again).", []string{"done", "again"}, DoneTimeout)
 		if err != nil {
 			return WorkOut{}, false, err
 		}
 		switch {
 		case timedOut:
-			w.closed = "unanswered"
+			w.closed = "no-reply"
 		case r.From == FromOverseer && r.Text == "done":
 			w.closed = "done"
 		case r.From == FromNews:
 			w.closed = "gone"
 		}
 		if r.From == FromOverseer && r.Text == "again" {
-			if _, err := w.readNews(); err != nil { // the words came before the reply
-				return WorkOut{}, false, err
-			}
-			w.doc.Done = ""
-			w.note = "the overseer sent your answer back (" + runes.Cut(text, 300, "…") + "): what they said is above; work another round"
-			w.setState(PhaseRunning, map[string]any{"answer": nil, "by": nil})
-			return WorkOut{}, true, nil
+			return WorkOut{}, true, w.sentBack(text)
 		}
 	}
+	if w.closed == "no-reply" {
+		outcome = "unanswered"
+	}
 	reason := map[bool]string{true: "gone"}[w.news.State == NewsGone]
+	if outcome == "unanswered" {
+		reason = "no-reply"
+	}
 	if learn != nil && learn.None == "" {
 		if err := w.unit(Unit{Name: UnitLearn}, func(rec *Rec) error {
 			_, err := dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
@@ -508,8 +549,24 @@ func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, boo
 			return WorkOut{}, false, err
 		}
 	}
-	out, err := w.end("answered", reason, text, nil)
+	out, err := w.end(outcome, reason, text, nil)
 	return out, false, err
+}
+
+// goneNow reads the Work's news and says whether its finding going ends it now. Past the patch
+// "follow" a Work that changed something goes on: the judge looks at it, and the finding gone is
+// then its proof.
+func (w *works) goneNow() (bool, error) {
+	gone, err := w.readNews()
+	if err != nil || !gone || !w.follows {
+		return gone, err
+	}
+	w.units++
+	ch, err := dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
+		var ok bool
+		return ok, w.c.Pool.QueryRow(ctx, `select exists (`+changed+`)`, w.work).Scan(&ok)
+	}, dbos.WithStepName(fmt.Sprintf("changed:%d", w.units)))
+	return !ch, err
 }
 
 // end finishes the Work: what it learned into its knowledge node, a record of how it ended, its
@@ -550,13 +607,18 @@ func (w *works) setState(phase string, more map[string]any) {
 // its phase is waiting meanwhile, and its finding's news may end the wait (FromNews) when the
 // finding is gone.
 func (w *works) ask(kind, question string, options []string, timeout time.Duration) (Reply, bool, error) {
+	return w.wait(kind, Ask{Question: question, Options: options, Timeout: timeout, News: w.readNews})
+}
+
+// wait is ask for any Ask: a following Work's merge and stuck items check their event on a timer.
+func (w *works) wait(kind string, a Ask) (Reply, bool, error) {
 	var r Reply
 	var timedOut bool
 	w.setState(PhaseWaiting, nil)
 	err := w.unit(Unit{Name: UnitAsk}, func(rec *Rec) error {
 		var err error
 		w.waits++
-		r, timedOut, err = WaitForPerson(w.ctx, w.c, Ask{Question: question, Options: options, Timeout: timeout, News: w.readNews})
+		r, timedOut, err = WaitForPerson(w.ctx, w.c, a)
 		rec.Labels["outcome"] = map[bool]string{true: "timed-out", false: cmp.Or(map[bool]string{true: "gone"}[r.From == FromNews], "replied")}[timedOut]
 		rec.Labels["ask"] = kind
 		return err
@@ -573,6 +635,11 @@ func (w *works) readNews() (bool, error) {
 	if err != nil || len(ns) == 0 {
 		return false, err
 	}
+	return w.takeNews(ns)
+}
+
+// takeNews is readNews for messages already received.
+func (w *works) takeNews(ns []News) (bool, error) {
 	var finding []News
 	for _, n := range ns {
 		if n.State == NewsSaid {
@@ -588,9 +655,6 @@ func (w *works) readNews() (bool, error) {
 	}
 	if ns = finding; len(ns) == 0 {
 		return false, nil
-	}
-	if err != nil || len(ns) == 0 {
-		return false, err
 	}
 	seen := 0
 	if v, ok := w.state("news"); ok {
@@ -649,7 +713,8 @@ func (c *Core) StopWork(ctx context.Context, id string) error {
 }
 
 // finish is a Work's end in the database: what it learned onto its knowledge node (not for a
-// stopped one), then in one transaction its record and the row's delete.
+// stopped one), then in one transaction its record, the row's delete and, for a watch's finding
+// that is still there and was answered (or let go), its settled row.
 func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []string, out WorkOut, answer string, rounds int) error {
 	if out.Outcome != "stopped" {
 		if err := c.toKnowledge(ctx, id, short, in, nodes, out, answer); err != nil {
@@ -660,11 +725,23 @@ func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []
 		tag, err := tx.Exec(ctx, `insert into town.record (kind, name, work, labels, measures)
 			select $1, $2, $3, jsonb_strip_nulls(jsonb_build_object('outcome', $4::text, 'reason', nullif($5, ''), 'source', $6::text,
 				'watch', nullif($7, ''), 'playbook', w.state->'playbook'->>'id', 'version', w.state->'playbook'->>'version',
-				'closed', nullif($9, ''), 'match', w.state->'playbook'->>'score')),
-				jsonb_build_object('rounds', $8::int, 'cost_usd', `+Spent(`work = $3`)+`)
+				'closed', nullif($9, ''), 'match', w.state->'playbook'->>'score', 'pull_request', w.state->'follow'->>'pull_request',
+				'came_back', w.state->>'came_back', 'changed', case when exists (`+strings.Replace(changed, "$1", "w.id", 1)+`) then 'yes' end)),
+				jsonb_build_object('rounds', $8::int, 'cost_usd', `+Spent(`work = $3`)+`, 'asks', (select count(*) from town.record a
+					where a.kind = 'unit' and a.name = 'ask' and a.work = $3))
 			from town.work w where w.id = $3`, RecordWork, in.Key, id, out.Outcome, out.Reason, in.Source, in.Watch, rounds, out.Closed)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // ended already (pw end)
+		}
+		if in.Source == SourceWatch && in.Hash != "" && !strings.HasSuffix(in.Key, "/flood") && out.Reason != "gone" && out.Closed != "gone" &&
+			(out.Outcome == "answered" || out.Outcome == "unanswered" && out.Reason == "done") {
+			// A Work that carried a change follows it instead, unless its pull request closed unmerged.
+			if _, err := tx.Exec(ctx, `insert into town.settled (key, watch, hash, work, answer) select $1, $2, $3, $4, $5
+				where $6 = 'unmerged' or not exists (`+strings.Replace(changed, "$1", "$4", 1)+`)
+				on conflict (key) do update set watch = $2, hash = $3, work = $4, answer = $5, at = now(), seen_at = now(), seen = 0`,
+				in.Key, in.Watch, in.Hash, id, runes.Cut(cmp.Or(answer, "let go: "+out.Reason), 2000, "…"), out.Closed); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, `delete from town.work where id = $1`, id)
 		return err

@@ -37,22 +37,25 @@ playbook (`pw result --playbook`) can no longer name `reviewed`: it is refused a
    level and the count starts over.
 
 So a miss at finish leaves propose until `finish_after` more good outcomes; a miss at propose
-leaves look until one good outcome. A good outcome is a Work on the version that ended
-`answered`, was never sent back, and either
+leaves look until one good outcome. A good outcome is a Work on the version that was never sent
+back and either
 
-- carried a change through the door: a call record of the Work with `change: yes` that ran and
-  exited 0 (under the level or under leave), or
-- asked the overseer to act and was closed by their `done`.
+- ended `verified`: it changed something (a pull request that merged, or a change through the door)
+  and its proof showed, with no one asked: the watch's finding went, or the step's `verify` read
+  showed what it should (docs/design/following-through.md), or
+- ended `answered`, carried no change, and asked the overseer to act and was closed by their `done`.
 
-A Work whose answer waited on the overseer and got no reply (its record says `closed:
-unanswered`) counts neither way, even if it carried a change: nobody looked at the result. A Work
-that changed nothing and asked nothing counts nothing either. The reason is that finish lets the
-town change things directly, and only a change that happened and was not sent back, or one a
-person said was done, is evidence that the playbook's changes are safe to make; a run of "nothing to
-do" says nothing about that. A miss today is `pw again` on a Work of the version (a live
-one waiting on done, or a finished one): its control record names the Work, the playbook and the
-version. Later steps add "the finding came back" and "the pull request was closed unmerged" as
-misses; they need only write the same record.
+A change with no proof counts neither way: a Work that changed something and had nothing to wait
+on ends `answered`, closed `unverified`, and a Work whose done wait got no reply ends `unanswered`
+(closed `no-reply`). A Work that changed nothing and asked nothing counts nothing either. The
+reason is that finish lets the town change things directly, and only a change that was shown to
+work, or one a person said was done, is evidence that the playbook's changes are safe to make; a
+run of "nothing to do" says nothing about that.
+
+A miss is `pw again` on a Work of the version (a live one waiting, or a finished one: its control
+record), or a `miss` record the town writes by itself when following through: `unmerged` (the pull
+request closed unmerged), `stuck` (landed, but no proof by `follow.tell_after`), `came-back` (a
+verified finding back within `follow.came_back`). Each names the Work, the playbook and the version.
 
 ## Delegation sets the ceiling, per connection
 
@@ -136,9 +139,10 @@ with the right `closed` label.
 - The login is still the only hard limit. A level never adds reach a login lacks; a login that can
   do more than `changes` says is held back by this list only.
 - Earned is only as good as the operator's judgement: one who marks every playbook reviewed and
-  never sends a Work back gives the town finish on a record that means nothing. A Work that carried
-  a change and ended `answered` with nothing asked is counted good although no one checked the
-  result (following through, step 3).
+  never sends a Work back gives the town finish on a record that means nothing. Verified is only as
+  good as the proof: a watch that stops printing a finding for another reason (it broke, its scope
+  changed) makes a Work verified, and a `verify` read the worker wrote can show something weaker
+  than the fix.
 - Which playbook a Work runs on is a text match of its goal against the playbooks (Town knowledge's
   search, `internal/flow/playbooks.go`), so a goal worded like another job lands on that job's
   playbook and inherits its level. What bounds it: the match is made once, by code, when the Work

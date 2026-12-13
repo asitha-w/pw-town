@@ -49,8 +49,14 @@ the overseer: what you open or write where others read it says that the town's a
   that no open pull request already does it. Push through the broker (`pw x --connection <gh> git
   push origin <branch>` from inside `./<repo>`), write the body to a file and open it (`pw x
   --connection <gh> gh pr create --title "..." --body-file body.md`); the body says it was opened by
-  the town's agent. Put the pull request's URL in your finding and stop: reviewing and merging are
-  the overseer's.
+  the town's agent. Put the pull request's URL in your finding, name it in your result with
+  `--pull-request <owner>/<repo>#<n>` (and `--after-merge "<what>"` when something must be done
+  once it merged, such as a sync the merge does not trigger) and stop: reviewing and merging are
+  the overseer's. The town reads the pull request until it merges and closes its merge item.
+- A step that changed something directly (not by a pull request) names in its result the read that
+  shows the change worked: `--verify '{connection: <read connection>, command: [kubectl, get,
+  deploy/web], shows: "<text its output holds when it worked>"}'`. A Work started by a watch needs
+  none: its finding going is the proof.
 - After each `pw x` you are given its call id, `(call-...)`: keep it, your evidence cites it. The
   broker records every call; you never record one yourself.
 - `pw` commands talk to the town:

@@ -10,10 +10,11 @@ insert into town.enums (set, value, doc) values
   ('record', 'watch', '{"body_days": 14}'),
   ('record', 'day', '{"body_days": 0}'),
   ('record', 'work', '{"body_days": 0}'),
+  ('record', 'miss', '{"body_days": 0}'),
   ('work-source', 'watch', '{}'), ('work-source', 'ask', '{}'), ('work-source', 'job', '{}'),
   ('work-phase', 'starting', '{}'), ('work-phase', 'planning', '{}'), ('work-phase', 'running', '{}'),
   ('work-phase', 'judging', '{}'), ('work-phase', 'waiting', '{}'), ('work-phase', 'later', '{}'),
-  ('work-phase', 'held', '{}'),
+  ('work-phase', 'held', '{}'), ('work-phase', 'following', '{}'),
   ('def', 'watch', '{}'), ('def', 'role', '{}'), ('def', 'job', '{}'), ('def', 'setting', '{}'), ('def', 'runner', '{}'),
   ('def-state', 'proposed', '{}'), ('def-state', 'active', '{}'), ('def-state', 'paused', '{}'),
   ('def-state', 'retired', '{}'), ('def-state', 'rejected', '{}')

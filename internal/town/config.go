@@ -33,6 +33,15 @@ type Config struct {
 	Levels struct {
 		FinishAfter int `yaml:"finish_after"`
 	} `yaml:"levels"`
+	// Follow: how a Work follows its change after its answer (docs/design/following-through.md):
+	// a pull request or a verify read is read every Every; an open pull request, or a landed change
+	// with no proof, is told to the overseer once after TellAfter; a finding back within CameBack of
+	// a verified end is a miss
+	Follow struct {
+		Every     Duration `yaml:"every"`
+		TellAfter Duration `yaml:"tell_after"`
+		CameBack  Duration `yaml:"came_back"`
+	} `yaml:"follow"`
 	// Findings: a watch run printing more new findings than Flood starts one flood Work for them all
 	Findings struct {
 		Flood int `yaml:"flood"`
@@ -255,6 +264,7 @@ func Defaults() Config {
 	}
 	c.Findings.Flood = 10
 	c.Levels.FinishAfter = 3
+	c.Follow.Every, c.Follow.TellAfter, c.Follow.CameBack = Duration(10*time.Minute), Duration(24*time.Hour), Duration(7*24*time.Hour)
 	return c
 }
 
@@ -541,6 +551,9 @@ func (c *Config) Validate() []ConfigError {
 	}
 	if c.Levels.FinishAfter < 1 {
 		bad("levels.finish_after", "must be at least 1")
+	}
+	if f := c.Follow; f.Every < Duration(time.Minute) || f.TellAfter <= f.Every || f.CameBack <= 0 {
+		bad("follow", "every must be at least 1m, tell_after longer than every, came_back positive")
 	}
 	return ps
 }

@@ -18,7 +18,7 @@ func newNow() *cobra.Command {
 	var asJSON, oneLine bool
 	cmd := &cobra.Command{
 		Use:   "now [--line] [--json]",
-		Short: "What needs you, what is wrong, what is running, the live Works, and the link to the town's page",
+		Short: "What needs you, what is wrong, what is running, the live Works and what they wait on, the settled findings, and the link to the town's page",
 		Long: "--line prints the town in one line: what needs you, the Works live, today's spend and the stop; a town\n" +
 			"whose core does not answer is down.",
 		Args: cobra.NoArgs,
@@ -77,6 +77,14 @@ func newNow() *cobra.Command {
 			fmt.Fprintf(out, "\nLive Works (%d)\n", len(h.Works))
 			for _, w := range h.Works {
 				fmt.Fprintf(out, "  %s · %s · round %d · $%.2f · %d waits · %s\n    %s\n", w.ID, w.Phase, w.Round, w.SpentUSD, len(w.Waits), w.Theme, line(w.Title))
+				if w.Follow != nil {
+					fmt.Fprintln(out, "    "+w.Follow.Words(time.Now()))
+				}
+			}
+			fmt.Fprintf(out, "\nSettled (%d): answered, printed again unchanged, no Work (pw again <work> to look again)\n", len(h.Settled))
+			for _, st := range h.Settled {
+				fmt.Fprintf(out, "  %s · %s · %s · settled %s, seen %s\n    %s\n", st.Key, st.Watch, st.Work, client.Ago(time.Since(st.At)),
+					client.Ago(time.Since(st.SeenAt)), line(st.Answer))
 			}
 			if c, err := coreClient(); err == nil {
 				fmt.Fprintf(out, "\nThe town's page: %s/\n", strings.TrimSuffix(c.URL, "/"))

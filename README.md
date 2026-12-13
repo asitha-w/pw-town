@@ -40,7 +40,7 @@ Cheap when it's quiet, careful when it's not.
 
 ## How it works
 
-Five steps. You only show up for the last one.
+Six steps. You show up for one of them, and only when the town needs you.
 
 ```
   1 something looks off       2 a Work starts            3 the Mayor plans
@@ -57,7 +57,11 @@ Five steps. You only show up for the last one.
                                                             ▼
                                                   ┌──────────────────┐
                                                   │ answer, in inbox │ ──▶ [ you decide ]  5
-                                                  └──────────────────┘
+                                                  └────────┬─────────┘
+                                                           ▼  reads only, no model
+                                        ┌─────────────────────────────────────┐
+                                     6  │ follow: merged? the finding gone?   │ ──▶ verified
+                                        └─────────────────────────────────────┘
 ```
 
 - **Watches** are plain scripts you approve. They run on a schedule and print findings. No model.
@@ -67,6 +71,11 @@ Five steps. You only show up for the last one.
   real tools: `kubectl`, `az`, `gh`, `gcx`, `git`.
 - When a Work needs you it waits: an item in your **inbox**, with the exact reply. Nothing that gives
   the town more reach happens without your yes.
+- After the answer the Work **follows through** by itself, with reads and no model: a pull request
+  until it merges (its inbox item closes by itself), then what comes after the merge, then the
+  proof: the finding gone, or a check showing the fix. Only then does it end **verified**, and only
+  verified changes earn a playbook more reach. A finding answered with nothing to do is **settled**
+  and starts no new Work until it changes.
 
 Built in Go on Postgres and DBOS. Runs on Linux and macOS.
 

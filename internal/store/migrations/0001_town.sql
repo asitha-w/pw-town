@@ -58,7 +58,9 @@ $$ select e.value from town.enums e where e.set = 'id' and e.ref = r and e.value
 -- own number, record-812. Kinds: unit (a piece of a workflow's work), control (a command that
 -- steered one), call (a command run with a connection, or refused), cost (what one agent run cost),
 -- check (one check of the Doctor), health (one round of the Doctor), watch (one run of a watch: its
--- outcome, findings, error and output), work (a Work that ended: its outcome, rounds and cost), day.
+-- outcome, findings, error and output), work (a Work that ended: its outcome, rounds and cost), miss
+-- (what counts against a playbook version: a pull request closed unmerged, a landed change with no
+-- proof, a finding back after a verified end), day.
 create table town.record (
   id       bigint generated always as identity primary key,
   at       timestamptz not null default now(),
@@ -136,12 +138,27 @@ create table town.work (
   theme      text not null default '',     -- what it belongs with: the watch's or the job's name, or 'ask'
   source     text not null,                -- watch | ask | job
   watch      text,                         -- the watch whose finding it is
-  state      jsonb not null default '{}',  -- {phase, goal, plan, answer, round, spent, news, asked}: what a person reads
+  state      jsonb not null default '{}',  -- {phase, goal, plan, answer, round, spent, news, follow, came_back}: what a person reads
   progress   jsonb not null default '{}',  -- per running agent, by its workflow id: {run, name, turns, cost_usd, last, at}
   nodes      text[] not null default '{}', -- the knowledge nodes it concerns
   started_at timestamptz not null default now());
 create trigger work_held before insert or update on town.work for each row
   execute function town.held('source', 'work-source', 'state.phase', 'work-phase');
+
+-- settled: a watch's finding whose last Work ended with an answer while the finding was still
+-- there (docs/design/following-through.md). While the watch prints it with the same details (hash)
+-- it starts no Work; a tick that does not print it, or prints other details, deletes the row, and so
+-- does any start of a Work of the key (pw again).
+create table town.settled (
+  key     text primary key,             -- the finding's key
+  watch   text not null,
+  hash    text not null,                -- sha256 of the finding's summary and details as the watch printed them
+  work    text not null,                -- the Work that settled it (its workflow id)
+  answer  text not null default '',     -- what it answered, capped 2000 chars
+  at      timestamptz not null default now(), -- when it settled
+  seen_at timestamptz not null default now(), -- the last run that printed it
+  seen    int not null default 0);      -- runs that printed it since
+create index settled_watch on town.settled (watch);
 
 -- issue_id gives each thing a person names out loud its id, once: work-<n> a Work, and watch-<n>,
 -- role-<n>, job-<n> a definition (one id for all its versions). A run (run-<n>) and a wait (item-<n>)
@@ -173,5 +190,7 @@ create trigger defs_changed after insert or delete on town.defs
 create trigger defs_updated after update on town.defs for each row
   when ((old.state, old.doc, old.body, old.live - 'seen') is distinct from (new.state, new.doc, new.body, new.live - 'seen'))
   execute function town.changed();
+create trigger settled_changed after insert or delete on town.settled
+  for each statement execute function town.changed();
 create trigger record_changed after insert on town.record for each row
   when (new.kind in ('check', 'health')) execute function town.changed();

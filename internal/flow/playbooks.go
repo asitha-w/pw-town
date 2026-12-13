@@ -42,6 +42,7 @@ type RanOnBook struct {
 	ID      string  `json:"id,omitempty"`
 	Version string  `json:"version,omitempty"`
 	Score   float64 `json:"score,omitempty"`
+	Steps   []any   `json:"-"` // its steps, for a known job's one step (plan.Known)
 }
 
 // bestPlaybook is the playbook that matches a Work's goal best, in full, as the Mayor
@@ -63,7 +64,7 @@ func (c *Core) bestPlaybook(ctx context.Context, goal string) (string, RanOnBook
 		return "", RanOnBook{}, err
 	}
 	return know.PlaybookText(n), RanOnBook{ID: n.ID, Version: know.PlaybookVersion(n.Title, n.State, n.Fields),
-		Score: hits[0].Score}, nil
+		Score: hits[0].Score, Steps: steps(n.Fields)}, nil
 }
 
 // Learned is a Mayor's playbook report as Town knowledge takes it.
@@ -90,4 +91,9 @@ func (c *Core) learn(ctx context.Context, work, short string, nodes []string, l 
 		}
 	}
 	return err
+}
+
+func steps(fields map[string]any) []any {
+	s, _ := fields["steps"].([]any)
+	return s
 }

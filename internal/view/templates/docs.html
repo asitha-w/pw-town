@@ -43,12 +43,13 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>limits.record_days</code></td><td>How long <code>town.record</code> keeps each record before upkeep keeps only its day's totals.</td></tr>
 <tr><td><code>findings.flood</code></td><td>The new findings one watch run may print before they start one flood Work instead of one Work each.</td></tr>
 <tr><td><code>hitl.question_timeout</code>, <code>hitl.on_question_timeout</code></td><td>How long a wait waits for you, and what a Work does when nobody replies. A question asking leave for a change is a no when nobody replies.</td></tr>
-<tr><td><code>levels.finish_after</code></td><td>How many Works on a reviewed playbook's version must end well, with no <code>pw again</code> since, before it is at finish.</td></tr></table>
+<tr><td><code>levels.finish_after</code></td><td>How many Works on a reviewed playbook's version must end verified (or closed by your done, having changed nothing), with no miss since, before it is at finish.</td></tr>
+<tr><td><code>follow.every</code>, <code>follow.tell_after</code>, <code>follow.came_back</code></td><td>How often a following Work reads its pull request or its verify read (10m); after how long an open pull request, or a landed change without proof, is told to you once (24h); within how long a finding back after a verified end is a miss (7d).</td></tr></table>
 {{end}}
 
 {{define "doc-storage"}}
 <p>One Postgres database: schema <code>town</code> (five tables: what the town is told, what it does now, what happened), schema <code>knowledge</code> (four tables: what it learned), and DBOS's own schema, which holds every workflow. Read from the schema files, <code>internal/store/migrations/</code> and <code>internal/store/enums.sql</code>. Solid lines are foreign keys; dashed lines are references by id that no key holds.</p>
-<div class="erd"><svg viewBox="0 0 784 700" role="img" aria-label="The town&#x27;s database as built: five tables in schema town, four in schema knowledge, and what DBOS holds; foreign keys as solid lines, references by id as dashed lines." xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="100%" height="100%" rx="6" fill="#f3f2ee"/>
+<div class="erd"><svg viewBox="0 0 784 700" role="img" aria-label="The town&#x27;s database as built: six tables in schema town, four in schema knowledge, and what DBOS holds; foreign keys as solid lines, references by id as dashed lines." xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="100%" height="100%" rx="6" fill="#f3f2ee"/>
 <defs><marker id="erd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a1a1a"/></marker><marker id="erda" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a3400f"/></marker></defs>
 <text x="16" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">VALUES, DEFINITIONS, REACH</text>
 <text x="266" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">WORK, RECORD, DBOS</text>
@@ -106,6 +107,20 @@ knowledge types, its watches and its connections), as data. */}}
 <text x="25" y="494" font-size="11" font-weight="400" fill="#1a1a1a">state</text>
 <text x="218" y="494" font-size="9.5" text-anchor="end" fill="#5b5b5b">active | revoked</text>
 <text x="25" y="511" font-size="11" font-weight="400" fill="#1a1a1a">agreed_at, revoked_at</text>
+<rect x="16" y="548" width="210" height="119" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M16 574V553a5 5 0 0 1 5 -5H221a5 5 0 0 1 5 5V574z" fill="#2c4a6b"/>
+<text x="25" y="565.5" font-size="12.5" font-weight="700" fill="#ffffff">town.settled</text>
+<text x="218" y="565.5" font-size="10" font-weight="700" text-anchor="end" fill="#ffd9c2">answered findings</text>
+<text x="25" y="588" font-size="11" font-weight="700" fill="#1a1a1a">key</text>
+<text x="218" y="588" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK · the finding&#x27;s key</text>
+<text x="25" y="605" font-size="11" font-weight="400" fill="#1a1a1a">watch, hash</text>
+<text x="218" y="605" font-size="9.5" text-anchor="end" fill="#5b5b5b">its details as printed</text>
+<text x="25" y="622" font-size="11" font-weight="400" fill="#1a1a1a">work</text>
+<text x="218" y="622" font-size="9.5" text-anchor="end" fill="#5b5b5b">the Work that settled it</text>
+<text x="25" y="639" font-size="11" font-weight="400" fill="#1a1a1a">answer, at</text>
+<text x="218" y="639" font-size="9.5" text-anchor="end" fill="#5b5b5b">what it answered, when</text>
+<text x="25" y="656" font-size="11" font-weight="400" fill="#1a1a1a">seen_at, seen</text>
+<text x="218" y="656" font-size="9.5" text-anchor="end" fill="#5b5b5b">printed again since</text>
 <rect x="266" y="62" width="210" height="187" rx="5" fill="#fbfaf7" stroke="#a3400f" stroke-width="2"/>
 <path d="M266 88V67a5 5 0 0 1 5 -5H471a5 5 0 0 1 5 5V88z" fill="#2c4a6b"/>
 <text x="275" y="79.5" font-size="12.5" font-weight="700" fill="#ffffff">town.work</text>
@@ -235,21 +250,22 @@ knowledge types, its watches and its connections), as data. */}}
 <table><tr><th>Kind</th><th><code>name</code></th><th><code>labels</code></th><th><code>measures</code></th><th><code>body</code>, kept</th></tr>
 <tr><td>unit</td><td>which unit: judge, rounds, agent, ask, know, answer, learn, findings, script, fire, prune</td><td>workflow, outcome, reason, step, profile, role, model, watch, job, target</td><td>cost_usd, waited_ms, ran_ms, round, steps, findings, new, refreshed, resolved</td><td>none</td></tr>
 <tr><td>control</td><td>the command: stop, start, pause, resume, approve, reject, fire, say, again</td><td>target, outcome, note</td><td>none</td><td>none</td></tr>
-<tr><td>call</td><td>who asked: session, a step, a watch</td><td>call, connection, agreement, tool, refused</td><td>none</td><td>tool, argv, stdout, stderr, exit_code, reason, rule; 14 days</td></tr>
+<tr><td>call</td><td>who asked: session, a step, a watch, work (a Work following its change: reads only)</td><td>call, connection, agreement, tool, refused</td><td>none</td><td>tool, argv, stdout, stderr, exit_code, reason, rule; 14 days</td></tr>
 <tr><td>cost</td><td>mayor or worker</td><td>model, watch</td><td>cost_usd, tokens_in, tokens_out, tool:&lt;name&gt;</td><td>none</td></tr>
 <tr><td>check</td><td>the check</td><td>section, ok, severity, cause</td><td>none</td><td>detail, fix, repair; 7 days</td></tr>
 <tr><td>health</td><td>its cause: start, hourly, asked, watch:&lt;name&gt;</td><td>state</td><td>checks, failing, repaired</td><td>lines; 30 days</td></tr>
-<tr><td>watch</td><td>the watch</td><td>run (tick, trial), version, outcome (ok, failed, waiting)</td><td>findings, opened, resolved</td><td>error, output; 14 days</td></tr>
-<tr><td>work</td><td>the Work's key</td><td>outcome, reason, source, watch</td><td>rounds, cost_usd</td><td>none</td></tr>
+<tr><td>watch</td><td>the watch</td><td>run (tick, trial), version, outcome (ok, failed, waiting)</td><td>findings, opened, resolved, settled</td><td>error, output; 14 days</td></tr>
+<tr><td>work</td><td>the Work's key</td><td>outcome (answered, verified, unanswered, stopped), reason, closed, source, watch, playbook, version, pull_request, changed, came_back</td><td>rounds, cost_usd, asks</td><td>none</td></tr>
+<tr><td>miss</td><td>unmerged, stuck, came-back</td><td>playbook, version</td><td>none</td><td>none</td></tr>
 <tr><td>day</td><td>as the records it folds</td><td>kind and the labels the Trends group by</td><td>n and the sums</td><td>none</td></tr></table>
 
 <h3>The sets in enums</h3>
 <table><tr><th>Set</th><th>Allowed values</th><th>Holds</th></tr>
-<tr><td><code>record</code></td><td>unit, control, call, cost, check, health, watch, work, day</td><td><code>record.kind</code>; its doc says body_days</td></tr>
+<tr><td><code>record</code></td><td>unit, control, call, cost, check, health, watch, work, miss, day</td><td><code>record.kind</code>; its doc says body_days</td></tr>
 <tr><td><code>def</code></td><td>watch, role, job, setting, runner</td><td><code>defs.kind</code></td></tr>
 <tr><td><code>def-state</code></td><td>proposed, active, paused, retired, rejected</td><td><code>defs.state</code></td></tr>
 <tr><td><code>work-source</code></td><td>watch, ask, job</td><td><code>work.source</code></td></tr>
-<tr><td><code>work-phase</code></td><td>starting, planning, running, judging, waiting, later, held</td><td><code>work.state.phase</code></td></tr>
+<tr><td><code>work-phase</code></td><td>starting, planning, running, judging, waiting, later, held, following</td><td><code>work.state.phase</code></td></tr>
 <tr><td><code>id</code></td><td>watch, role, job, connection, item, run, work</td><td>the kinds of id, each with its last number, and each id issued with what it names</td></tr></table>
 <table><tr><th>Id kind</th><th>Example</th><th>Names</th></tr>
 <tr><td>work</td><td><code>work-7</code></td><td>a Work (its workflow id)</td></tr>
@@ -262,7 +278,7 @@ knowledge types, its watches and its connections), as data. */}}
 <h3>States</h3>
 <table><tr><th>Entity</th><th>How it moves</th></tr>
 <tr><td>a definition (watch, role, job)</td><td><b>proposed</b> → <b>active</b> on your approval (the active one it replaces is <b>retired</b>), or <b>rejected</b>; active ⇄ <b>paused</b>; a retired role stays on record. One version per name is active or paused at a time.</td></tr>
-<tr><td>a Work (<code>state.phase</code>)</td><td><b>starting</b> → <b>planning</b> (the Mayor plans) → <b>running</b> (a round of runs) → <b>judging</b> (the Mayor judges) → running again, or <b>waiting</b> (a wait open on you), or <b>later</b> (asleep until it judges again); <b>held</b> while the town is stopped. It ends answered, unanswered or stopped: the row is deleted and a record of kind work stays.</td></tr>
+<tr><td>a Work (<code>state.phase</code>)</td><td><b>starting</b> → <b>planning</b> (the Mayor plans) → <b>running</b> (a round of runs) → <b>judging</b> (the Mayor judges) → running again, or <b>waiting</b> (a wait open on you), or <b>later</b> (asleep until it judges again); <b>held</b> while the town is stopped. After its answer it is <b>following</b> while it waits on what it proposed or changed (a pull request to merge, then the finding to clear). It ends answered, verified (its change landed and was proven), unanswered or stopped: the row is deleted and a record of kind work stays.</td></tr>
 <tr><td>a connection</td><td><b>active</b> → <b>revoked</b> when its tool, target, agreement, never list, changes or reads change; a new row under a new id takes its place.</td></tr>
 <tr><td>a wait</td><td><b>opened</b>: the Work's step <code>wait-open</code> issues its item, sets the event <code>wait</code> and the attribute <code>waiting</code>, and waits on a message name of its own; <b>cached</b>: the core adds it to its cache of open waits (and rebuilds the cache from DBOS at start); <b>replied</b>: <code>pw reply</code> takes it out of the cache and sends the message, so a second reply is refused; <b>cleared</b>: the step <code>wait-close</code> clears the event, after a reply or a timeout.</td></tr></table>
 
@@ -278,13 +294,14 @@ knowledge types, its watches and its connections), as data. */}}
 {{end}}
 
 {{define "doc-tables"}}
-<p>The town keeps five tables. Nothing in them copies what DBOS holds: there is no table of runs, waits or schedules.</p>
+<p>The town keeps six tables. Nothing in them copies what DBOS holds: there is no table of runs, waits or schedules.</p>
 <table><tr><th>Table</th><th>Holds</th></tr>
 <tr><td><code>town.enums</code></td><td>Every allowed value of a kind, state or source column, and every id the town issued (<code>work-7</code>) with what it names. One trigger holds the other tables to it.</td></tr>
 <tr><td><code>town.defs</code></td><td>What you define: watches, roles, jobs, settings and runners, each by kind, name and version, with its state.</td></tr>
 <tr><td><code>town.connections</code></td><td>Each login, its agreement, its never list, what a change through it counts as and its own reads. An agreement changes only on your word, under a new id.</td></tr>
-<tr><td><code>town.work</code></td><td>One row per live Work: its key, title, theme, source, its state (phase, goal, plan, answer so far, news, what you said) and the progress of the runs it has going. The row goes when the Work ends.</td></tr>
-<tr><td><code>town.record</code></td><td>Everything that happened: units of work, costs, tool calls, controls, health checks and reports, watch runs, and one record per finished Work.</td></tr></table>
+<tr><td><code>town.work</code></td><td>One row per live Work: its key, title, theme, source, its state (phase, goal, plan, answer so far, news, what it follows, what you said) and the progress of the runs it has going. The row goes when the Work ends.</td></tr>
+<tr><td><code>town.settled</code></td><td>One row per watch finding whose last Work answered it while it was still there: the hash of its details, the Work, its answer and when. While the watch prints it unchanged it starts no Work.</td></tr>
+<tr><td><code>town.record</code></td><td>Everything that happened: units of work, costs, tool calls, controls, health checks and reports, watch runs, misses, and one record per finished Work.</td></tr></table>
 <p>As Postgres has them now:</p>
 {{range .Ref.Tables}}{{if hasprefix .Name "town."}}{{template "reftable" .}}{{end}}{{end}}
 {{end}}
@@ -313,7 +330,8 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td>control</td><td>command of yours that steers the town: stop, start, pause, resume, approve, reject, say, again</td></tr>
 <tr><td>check, health</td><td>check of the Doctor, and each round's report</td></tr>
 <tr><td>watch</td><td>watch run: its outcome, findings, error and output</td></tr>
-<tr><td>work</td><td>finished Work: its outcome, rounds and cost</td></tr>
+<tr><td>work</td><td>finished Work: its outcome, how what followed its answer closed, rounds and cost</td></tr>
+<tr><td>miss</td><td>miss against a playbook version: a pull request closed unmerged, a landed change with no proof, a finding back after a verified end</td></tr>
 <tr><td>day</td><td>day of older records, folded into totals by upkeep</td></tr></table>
 <p>The Trends tab reads only this table; each figure shows its one statement.</p>
 {{end}}
@@ -321,9 +339,10 @@ knowledge types, its watches and its connections), as data. */}}
 {{define "doc-work"}}
 <ol><li><b>Start.</b> A watch's finding, your question (<code>pw ask</code>) or a job's schedule starts the Work workflow. Its id comes from the finding's key, so the same finding cannot start two; it writes its row in <code>town.work</code>.</li>
 <li><b>Knowledge.</b> It reads the nodes it concerns and the playbook that matches its goal.</li>
-<li><b>Plan.</b> A watch's <code>respond:</code> or a job's goal is a one-step plan; otherwise the Mayor plans it.</li>
+<li><b>Plan.</b> A reviewed playbook with one step is that step at once; else a watch's <code>respond:</code> or a job's goal is a one-step plan when no playbook matches; otherwise the Mayor plans it.</li>
 <li><b>Rounds.</b> The plan's ready steps run together as runs, child workflows of the Work. The Mayor judges each round: an answer, another round, a question for you, or later (the Work sleeps and judges again).</li>
 <li><b>Waits.</b> When it needs you it opens a wait: an item in your inbox (next page).</li>
+<li><b>Follow.</b> An answer that opened a pull request waits for it to merge (a <code>merge</code> item in your inbox that closes by itself), runs the step the playbook has after the merge, then waits for the proof: the finding gone, or the read the worker named. It ends <b>verified</b> only on that. A finding answered with nothing to do is <b>settled</b>: printed again unchanged, it starts no Work.</li>
 <li><b>Finish.</b> What it learned goes into its knowledge node <code>work/work-7</code>, linked to the systems it concerned. Its row is deleted; its record of kind work stays, and DBOS keeps its runs for <code>limits.history_days</code>.</li></ol>
 <p><code>pw show work-7</code> shows a Work's state and its story. You steer a live Work with <code>pw say work-7 "…"</code> (it reads your words before its next round) and end it for good with <code>pw end work-7</code>. A mistake in its work is never fixed by hand: tell it with <code>pw again work-7 "what was wrong"</code>, and a new Work on the same key reads the old one's knowledge and your words first.</p>
 <p><code>pw stop</code> holds every Work where it is and kills the runs going; <code>pw start</code> lets them go on.</p>
@@ -357,7 +376,7 @@ knowledge types, its watches and its connections), as data. */}}
 
 {{define "doc-connections"}}
 <p>A connection is how the town reaches one system: a tool, the town's own login for it, where it points, and what you agreed a worker may do with it. Logins stay on this machine and never enter a container: a worker asks the broker (<code>pw x</code>), which runs only a connection its step holds and refuses what the never list names. The broker records every call under the agreement in force, before it runs and after.</p>
-<p>A command the broker does not know to be a read is a change. <b>Changes</b> is what a change through the connection counts as: <code>none</code> (read only, the default), <code>propose</code> or <code>finish</code>. The broker carries a change only when the Work's playbook has earned that level: <b>look</b> (no playbook, or not reviewed), <b>propose</b> (you reviewed this version), <b>finish</b> (propose and <code>levels.finish_after</code> Works on it that ended well, no <code>pw again</code> since). Above it, the worker asks you for that one command (<code>yes | no</code>); your yes is for that Work and that command, and raises no level. Through <code>none</code> nothing changes anything. <code>pw list playbook</code> shows each playbook's level and why.</p>
+<p>A command the broker does not know to be a read is a change. <b>Changes</b> is what a change through the connection counts as: <code>none</code> (read only, the default), <code>propose</code> or <code>finish</code>. The broker carries a change only when the Work's playbook has earned that level: <b>look</b> (no playbook, or not reviewed), <b>propose</b> (you reviewed this version), <b>finish</b> (propose and <code>levels.finish_after</code> Works on it that ended verified, or closed by your <code>done</code> with no change, and no miss since: <code>pw again</code>, a pull request closed unmerged, a change never proven, a verified finding back). Above it, the worker asks you for that one command (<code>yes | no</code>); your yes is for that Work and that command, and raises no level. Through <code>none</code> nothing changes anything. <code>pw list playbook</code> shows each playbook's level and why.</p>
 <table><tr><th>Id</th><th>Connection</th><th>Name</th><th>Tool</th><th>Changes</th><th>Agreement</th><th>State</th><th>Calls, 7 days</th></tr>
 {{range .Connections}}<tr><td><b class="sid">{{.ID}}</b></td><td>{{or .Label .Target .Name}}</td><td>{{.Name}}</td><td>{{.Tool}}</td><td>{{or .Changes "none"}}</td><td>{{.Agreement}}</td><td>{{.State}}</td><td>{{.Calls7d}} ({{.Refused7d}} refused)</td></tr>
 {{else}}<tr><td colspan="8" class="muted">The town has no connection.</td></tr>{{end}}</table>

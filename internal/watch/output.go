@@ -2,6 +2,8 @@ package watch
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +14,13 @@ import (
 )
 
 // Finding is one line of a watch's stdout.
+// Hash is what tells a finding's details apart from one run to the next: a hash of its summary,
+// state and details as the watch printed them. A settled finding stays settled while it holds.
+func (f Finding) Hash() string {
+	sum := sha256.Sum256([]byte(f.Summary + "\x00" + f.State + "\x00" + string(f.Details)))
+	return hex.EncodeToString(sum[:8])
+}
+
 type Finding struct {
 	Key     string          `json:"key"`
 	Summary string          `json:"summary"`

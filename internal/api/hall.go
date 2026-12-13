@@ -79,6 +79,14 @@ func (s *Server) buildHall(ctx context.Context) (h client.Hall, err error) {
 	q("works", func() (e error) { h.Works, e = s.works(ctx, "", h.Inbox); return })
 	q("schedules", func() (e error) { h.Schedules, e = s.schedules(ctx); return })
 	q("finished", func() (e error) { h.Finished, e = s.finished(ctx, "", 20); return })
+	q("settled", func() (e error) {
+		h.Settled, e = collect[client.Settled](ctx, s, `select key, watch, coalesce(town.id_of('work', work), ''), work, answer, at, seen_at, seen
+			from town.settled order by at desc limit 200`)
+		for i := range h.Settled {
+			h.Settled[i].Answer = masked(h.Settled[i].Answer)
+		}
+		return
+	})
 	q("town", func() (e error) { h.Town, e = s.townLine(ctx, h); return })
 	q("residents", func() (e error) { h.Residents, e = s.residents(ctx, h); return })
 	return h, err
@@ -121,6 +129,8 @@ type rowState struct {
 	By     string           `json:"by"`
 	Later  string           `json:"later"`
 	News   *client.WorkNews `json:"news"`
+	Follow *client.Follow   `json:"follow"`
+	Back   string           `json:"came_back"`
 	Said   []client.Said    `json:"said"`
 }
 
@@ -162,6 +172,7 @@ func (s *Server) works(ctx context.Context, ref string, items []client.Item) ([]
 		json.Unmarshal(stj, &st)
 		json.Unmarshal(pj, &prog)
 		x.Phase, x.Round, x.Goal, x.Answer, x.By, x.Later, x.News, x.Said = st.Phase, st.Round, st.Goal, masked(st.Answer), st.By, st.Later, st.News, st.Said
+		x.Follow, x.CameBack = st.Follow, st.Back
 		if st.Plan != nil {
 			for _, p := range st.Plan.Steps {
 				x.Plan = append(x.Plan, client.PlanStep{ID: p.ID, Name: p.Name, Do: p.Do, Role: p.Role, Text: masked(cmp.Or(p.Prompt, p.Question))})
@@ -298,7 +309,7 @@ func deref(p *string) string {
 // first, from their records of kind work, each with its knowledge node when it exists.
 func (s *Server) finished(ctx context.Context, ref string, limit int) ([]client.Finished, error) {
 	return collect[client.Finished](ctx, s, `select coalesce(town.id_of('work', r.work), ''), r.work, 'record-' || r.id, r.name,
-		coalesce(n.title, ''), r.at, coalesce(r.labels->>'outcome', ''), coalesce(r.labels->>'reason', ''), coalesce(r.labels->>'source', ''),
+		coalesce(n.title, ''), r.at, coalesce(r.labels->>'outcome', ''), coalesce(r.labels->>'reason', ''), coalesce(r.labels->>'closed', ''), coalesce(r.labels->>'source', ''),
 		coalesce(r.labels->>'watch', ''), coalesce((r.measures->>'rounds')::int, 0), coalesce((r.measures->>'cost_usd')::float8, 0), coalesce(n.id, '')
 		from town.record r left join knowledge.nodes n on n.id = 'work/' || town.id_of('work', r.work)
 		where r.kind = $1 and ($2 = '' or r.work = $2) order by r.at desc limit $3`, flow.RecordWork, ref, limit)

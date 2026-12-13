@@ -71,10 +71,10 @@ func outcome(ok bool, waiting string) string {
 func recordRun(ctx context.Context, tx dbos.Tx, in ApplyIn, out ApplyOut) error {
 	_, err := tx.Exec(ctx, `insert into town.record (kind, name, run, labels, measures, body)
 		select $1, $2, $3, jsonb_build_object('run', $4::text, 'version', $5::int, 'outcome', $6::text),
-			jsonb_build_object('findings', $7::int, 'opened', $8::int, 'resolved', $9::int),
+			jsonb_build_object('findings', $7::int, 'opened', $8::int, 'resolved', $9::int, 'settled', $12::int),
 			jsonb_strip_nulls(jsonb_build_object('error', nullif($10, ''), 'output', $11::text))
 		where not exists (select 1 from town.record where kind = $1 and run = $3)`, RecordWatch, in.Name, in.Run, in.Kind, in.Version,
-		outcome(out.OK, in.Out.Waiting), out.Findings, out.New, out.Resolved, out.Error, runes.Cut(in.Out.Output, 4000, "\n… (cut)"))
+		outcome(out.OK, in.Out.Waiting), out.Findings, out.New, out.Resolved, out.Error, runes.Cut(in.Out.Output, 4000, "\n… (cut)"), out.Settled)
 	return err
 }
 
@@ -86,6 +86,7 @@ type ApplyOut struct {
 	New       int      `json:"new"`       // Works it started
 	Refreshed int      `json:"refreshed"` // Works it told the finding is still there
 	Resolved  int      `json:"resolved"`  // Works it told the finding is gone
+	Settled   int      `json:"settled"`   // findings printed again unchanged after an answer: no Work
 	Works     []string `json:"works,omitempty"`
 }
 

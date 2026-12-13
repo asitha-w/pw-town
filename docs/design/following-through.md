@@ -64,7 +64,9 @@ there. Each tick reads the watch's rows (one query, by an index): a printed find
 matches is counted (`settled` on the run's record) and starts nothing; a row whose finding was not
 printed, or printed with other details, is deleted, and a changed finding starts a Work as any new
 one. Starting any Work of the key deletes its row, so `pw again` on the settled Work starts one.
-A Work that carried a change never settles: it follows until verified, closed or ended.
+A Work that carried a change never settles: it follows until verified, closed or ended. The one
+exception is a pull request closed unmerged: the overseer said no to that change, so the finding
+settles and is not proposed again until its details change.
 
 A finding that starts a Work after an earlier Work of its key ended gives the new Work that Work's
 knowledge node first. When the earlier Work ended verified less than `follow.came_back` ago, the
@@ -102,9 +104,11 @@ planned by the Mayor as before.
 
 ## In-flight Works
 
-`flow.VersionTown` stays. `dbos.Patch(ctx, "follow")` at the top of `answer()`: a Work recorded past
-that point (one parked in the old "reply done" wait) replays the old path, which now ends
-`unanswered` (reason `no-reply`) when nobody replies instead of `answered`; its steps are the same.
+`flow.VersionTown` stays. `dbos.Patch(ctx, "follow")` at the top of `live()`, after the levels
+patch: everything new (following, the wait checks, a finding going before the answer) runs only in
+Works that started after the upgrade. A Work recorded before it (one parked in the old "reply done"
+wait) replays the old path, which now ends `unanswered` (reason `no-reply`) when nobody replies
+instead of `answered`; its steps are the same.
 The direct playbook plan is an output of the recorded first step, the settled check and the miss
 of a tick are inside the recorded `works` step, and the wait's timer runs only in Works past the
 patch, so no other recorded sequence changes.

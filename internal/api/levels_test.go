@@ -88,7 +88,11 @@ func levelsRunner(t *testing.T, l *liveTown) *sync.Map {
 			}
 			return flow.StepOut{Outcome: "parked", Question: "the pod is stuck; a restart clears it", Notes: "read the pods", Leave: c.ID}, nil
 		}
-		return finding("restart: "+c.State, 0.9), nil
+		if c.State != "done" {
+			return finding("restart: "+c.State, 0.9), nil
+		}
+		return result(map[string]any{"finding": "restart: done", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}}, "confidence": 0.9,
+			"verify": map[string]any{"connection": "kube", "command": []string{"kubectl", "get", "deploy/web"}, "shows": "get deploy/web"}}), nil
 	}
 	f, err := flow.Launch(context.Background(), flow.Options{ExecutorID: "levels-steps", DatabaseURL: l.dbURL,
 		Listen: slices.DeleteFunc(flow.QueuesOf(cfg), func(q string) bool { return !strings.HasPrefix(q, "agents") }), Town: cfg,
@@ -122,7 +126,8 @@ func TestLevels(t *testing.T) {
 	pool.Exec(ctx, `insert into knowledge.nodes (id, type, title, updated_by) values ('system/shop', 'system', 'shop', 'test')`)
 	const pb = "playbook/stuck-pod"
 	if _, err := know.Create(ctx, pool, know.Human, client.KnowNew{Type: "playbook", Slug: "stuck-pod", Title: "A stuck pod in shop",
-		State: "Restart the stuck pod in shop.", Fields: map[string]any{"goal": "the pod runs", "steps": []any{map[string]any{"id": "A", "task": "restart it"}}}}); err != nil {
+		State: "Restart the stuck pod in shop.", Fields: map[string]any{"goal": "the pod runs", "steps": []any{map[string]any{"id": "A", "task": "restart it"},
+			map[string]any{"id": "B", "task": "check it runs"}}}}); err != nil {
 		t.Fatal(err)
 	}
 	seen := levelsRunner(t, l)
@@ -179,7 +184,7 @@ func TestLevels(t *testing.T) {
 		if err := reply(l, wt.Item, "yes"); err != nil {
 			t.Fatal(err)
 		}
-		if o := awaitWork(t, l, first); o.Outcome != "answered" {
+		if o := awaitWork(t, l, first); o.Outcome != "verified" || o.Closed != "shown" {
 			t.Fatalf("%+v", o)
 		}
 		carried := callOf(first, restart, false)
@@ -236,15 +241,15 @@ func TestLevels(t *testing.T) {
 
 	t.Run("an answer nobody closed counts neither way, even with a change carried", func(t *testing.T) {
 		id := start("label the stuck pod in shop")
-		awaitWait(t, l, id, "Decide whether") // no reply: DoneTimeout
-		if o := awaitWork(t, l, id); o.Outcome != "answered" || o.Closed != "unanswered" {
+		awaitWait(t, l, id, "Decide whether") // no reply: DoneTimeout, and silence never ends a Work as answered
+		if o := awaitWork(t, l, id); o.Outcome != "unanswered" || o.Reason != "no-reply" || o.Closed != "no-reply" {
 			t.Fatalf("%+v", o)
 		}
 		if r := callOf(id, `["label", "pod", "web", "stuck=yes"]`, false); r["change"] != "yes" || r["level"] != "propose" || r["needs"] != "propose" {
 			t.Fatalf("the change at propose: %v", r)
 		}
 		if lv := level(); lv.Level != "propose" || lv.Good != 1 || lv.Misses != 0 ||
-			records(t, l, `kind = 'work' and work = $1 and labels->>'closed' = 'unanswered'`, id) != 1 {
+			records(t, l, `kind = 'work' and work = $1 and labels->>'closed' = 'no-reply' and labels->>'changed' = 'yes'`, id) != 1 {
 			t.Fatalf("after an unanswered Work: %+v", lv)
 		}
 	})
@@ -266,7 +271,7 @@ func TestLevels(t *testing.T) {
 			t.Fatalf("after two good Works: %+v", lv)
 		}
 		third = start("restart the stuck pod in shop, a third time")
-		if o := awaitWork(t, l, third); o.Outcome != "answered" {
+		if o := awaitWork(t, l, third); o.Outcome != "verified" {
 			t.Fatalf("%+v", o)
 		}
 		if r := callOf(third, restart, false); r["level"] != "finish" || r["leave"] != nil || r["connection"] != "kube" {

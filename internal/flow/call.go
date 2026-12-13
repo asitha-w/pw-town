@@ -23,7 +23,7 @@ import (
 )
 
 // CallIn is a brokered command as the core received it. Who asked comes from the caller's token,
-// never from the request: By (session, worker, mayor or watch), its run and Work, and the
+// never from the request: By (session, worker, mayor, watch, or work: a Work following its change), its run and Work, and the
 // connections its step holds (the session holds every one).
 type CallIn struct {
 	ID         string   `json:"id"`
@@ -202,6 +202,9 @@ func (c *Core) checkCall(ctx context.Context, in CallIn) (CallOut, error) {
 		return out, nil
 	case out.Needs == town.ChangesNone:
 		out.State, out.Rule = "refused", "this is a change, and "+name+" is read only (changes: none): no level and no leave changes anything through it"
+		return out, nil
+	case in.By == "work":
+		out.State, out.Rule = "refused", "a Work follows its change with reads only"
 		return out, nil
 	case in.By == "session":
 		out.Level = &client.Level{Level: "operator", Why: "the overseer's own pw x"}

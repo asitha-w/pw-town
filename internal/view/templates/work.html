@@ -13,8 +13,10 @@ the core. */}}
   {{with $w.Plan}}<h2>Plan</h2><ol class="plan">{{range .}}<li class="step"><b>{{.ID}}</b> <span class="muted">{{.Do}}{{with .Role}} · role {{.}}{{end}}{{with .Name}} · {{.}}{{end}}</span>{{with .Text}}<pre class="quote">{{links .}}</pre>{{end}}</li>{{end}}</ol>{{end}}
   {{with $w.Answer}}<h2>Answer so far</h2><div class="label">as {{$w.By}} wrote it:</div>{{template "answer" .}}{{end}}
   {{with $w.News}}<h2>News</h2><p class="asked">its watch saw the finding {{.Seen}} times more · {{.State}}{{with .Summary}}: {{links .}}{{end}}</p>{{end}}
+  {{with $w.Follow}}<h2>Following</h2><p class="asked"><b>{{follow .}}</b>{{with .URL}} · {{links .}}{{end}}</p>{{end}}
+  {{with $w.CameBack}}<p class="asked">Its finding came back after {{.}} ended verified: a miss for that Work's playbook.</p>{{end}}
   {{with $w.Said}}<h2>What you said to it</h2><ul class="lane">{{range .}}<li><span class="muted">{{day .At}}</span> {{links .Text}}</li>{{end}}</ul>{{end}}
-  {{with .Record}}<h2>How it ended</h2><p class="asked"><b>{{.Outcome}}</b>{{with .Reason}} ({{.}}){{end}} · {{day .At}} · {{.Rounds}} rounds · ${{printf "%.2f" .CostUSD}} · {{.Record}}</p>{{end}}
+  {{with .Record}}<h2>How it ended</h2><p class="asked"><b>{{.Outcome}}</b>{{with .Reason}} ({{.}}){{end}}{{with .Closed}} · closed {{.}}{{end}} · {{day .At}} · {{.Rounds}} rounds · ${{printf "%.2f" .CostUSD}} · {{.Record}}</p>{{end}}
   {{with .Node}}<h2>What it learned</h2><p class="asked">Its knowledge node: <a href="/?node={{.}}#knowledge">{{.}}</a></p>{{with $.P.NodeText}}<pre class="quote raw">{{links .}}</pre>{{end}}{{end}}
   <p class="label">In your session: <code>pw show {{or $w.ID $w.Ref}}</code>{{if .Live}} · <code>pw say {{$w.ID}} "…"</code> · <code>pw end {{$w.ID}}</code>{{else}} · <code>pw again {{or $w.ID $w.Ref}} "what was wrong"</code>{{end}}</p>
 </section>

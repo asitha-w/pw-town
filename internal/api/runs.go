@@ -116,8 +116,16 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 		if err == nil && t.Learn != nil && t.Learn.None == "" {
 			err = know.CheckLearned(ctx, s.Pool, flow.Learned(t.Learn))
 		}
-	} else {
-		_, err = plan.CheckResult(raw, cited)
+	} else if res, cerr := plan.CheckResult(raw, cited); cerr != nil {
+		err = cerr
+	} else if pr := res.PullRequest; pr != nil { // the record, not the worker, says it opened it
+		var made bool
+		s.Pool.QueryRow(ctx, `select exists (select 1 from town.record where kind = 'call' and work = $1
+			and (run = $2 or run like $2 || '.c%') and labels->>'change' = 'yes' and body->>'stdout' like '%' || $3 || '%')`,
+			p.Work, args[1], pr.URL()).Scan(&made)
+		if !made {
+			err = fmt.Errorf("pull_request: no change of this step printed %s; name the pull request your own gh pr create opened", pr.URL())
+		}
 	}
 	if err != nil {
 		fail(w, http.StatusBadRequest, "result refused: "+err.Error()+"; fix it and run pw result again")
