@@ -180,13 +180,13 @@ func trial(cmd *cobra.Command, name, file string) error {
 	return nil
 }
 
-var listKinds = []string{"watch", "job", "role", "work", "connection", "playbook"}
+var listKinds = []string{"watch", "job", "role", "work", "connection", "playbook", "runner"}
 
 func newList() *cobra.Command {
 	var all, asJSON bool
 	cmd := &cobra.Command{
-		Use:       "list [watch|job|role|work|connection|playbook]",
-		Short:     "The watches, jobs, roles, live Works, connections and playbooks; one kind, or all of them grouped",
+		Use:       "list [watch|job|role|work|connection|playbook|runner]",
+		Short:     "The watches, jobs, roles, live Works, connections, playbooks and runners; one kind, or all of them grouped",
 		Args:      cobra.MatchAll(cobra.MaximumNArgs(1), cobra.OnlyValidArgs),
 		ValidArgs: listKinds,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -215,8 +215,20 @@ func newList() *cobra.Command {
 					for _, c := range cs {
 						if c.State == "active" || all {
 							lines[k] = append(lines[k], fmt.Sprintf("%-14s %-8s %s · %s · %s · changes %s · %d commands, %d stopped in 7 days", c.ID, c.State,
-								cmp.Or(c.Label, c.Target, c.Name), c.Name, c.Tool, c.Changes, c.Calls7d, c.Refused7d))
+								cmp.Or(c.Label, c.Target, c.Name), c.Name, c.Tool, c.Changes, c.Calls7d, c.Refused7d)+" · held by "+c.Runner)
 						}
+					}
+				case "runner":
+					var rs []client.Runner
+					err, got[k] = do(cmd, http.MethodGet, "/v1/runners", nil, &rs), &rs
+					for _, r := range rs {
+						seen := "never seen"
+						if r.Seen != nil {
+							seen = "seen " + ago(*r.Seen) + " ago"
+						}
+						lines[k] = append(lines[k], fmt.Sprintf("%-14s %-7s %s%s · serves %s · holds %s%s", r.Name, r.Where, seen,
+							map[bool]string{true: " · " + r.State}[r.State != "" && r.State != "active"], strings.Join(r.Serves, ", "),
+							cmp.Or(strings.Join(r.Holds, ", "), "nothing"), map[bool]string{true: fmt.Sprintf(" · %d calls waiting for it", r.Waiting)}[r.Waiting > 0]))
 					}
 				case "playbook":
 					var ls []client.Level
@@ -247,7 +259,7 @@ func newList() *cobra.Command {
 			for i, k := range kinds {
 				if len(args) == 0 {
 					fmt.Fprintf(out, "%s%s\n", map[bool]string{true: "\n"}[i > 0], map[string]string{"watch": "Watches", "job": "Jobs", "role": "Roles",
-						"work": "Live Works", "connection": "Connections", "playbook": "Playbooks, at the level each has earned"}[k])
+						"work": "Live Works", "connection": "Connections", "playbook": "Playbooks, at the level each has earned", "runner": "Runners"}[k])
 				}
 				fmt.Fprintln(out, cmp.Or(strings.Join(lines[k], "\n"), "none"))
 			}

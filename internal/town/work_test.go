@@ -133,8 +133,7 @@ func TestGhLoginHoldsItsToken(t *testing.T) {
 	}
 	// pw up asks the same before it starts a local runner, which would refuse and leave calls waiting
 	os.WriteFile(login, []byte("github.com:\n    git_protocol: https\n"), 0o600)
-	c := &Config{Connections: map[string]Connection{"gh": {Tool: "gh"}}}
-	if err := c.ConnectionsReady(dir); err == nil || !strings.Contains(err.Error(), "connection gh") {
+	if err := ConnectionsReady(dir, map[string]Connection{"gh": {Tool: "gh"}}); err == nil || !strings.Contains(err.Error(), "connection gh") {
 		t.Errorf("a gh login with no token is ready: %v", err)
 	}
 }

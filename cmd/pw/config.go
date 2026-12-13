@@ -2,12 +2,14 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -87,7 +89,7 @@ func newConfig() *cobra.Command {
 			}
 			return nil
 		},
-	}, newApply(), newRestartRunner())
+	}, newApply(), newRestartRunner(), newRunnerToken(), newRevokeRunner())
 	return cfg
 }
 
@@ -122,8 +124,40 @@ func newAddRunner() *cobra.Command {
 			return saveAndReport(cmd, dir, n)
 		},
 	}
-	cmd.Flags().StringVar(&r.Where, "where", "docker", "local or docker")
-	cmd.Flags().StringSliceVar(&r.Serves, "serves", []string{"agents"}, "queues: agents, agents:<class> (docker), watches, calls (local)")
-	cmd.Flags().IntVar(&r.Count, "count", 1, "instances (1 for local)")
+	cmd.Flags().StringVar(&r.Where, "where", "docker", "docker, local, or remote (another machine; then pw config runner-token)")
+	cmd.Flags().StringSliceVar(&r.Serves, "serves", []string{"agents"}, "queues: agents, agents:<class> (docker), watches (local, docker), calls (local, remote)")
+	cmd.Flags().IntVar(&r.Count, "count", 1, "instances (1 for local and remote)")
 	return cmd
+}
+
+// newRunnerToken is pw config runner-token: a registration token for a runner on another machine
+// (docs/design/rings.md), shown once.
+func newRunnerToken() *cobra.Command {
+	return &cobra.Command{
+		Use: "runner-token <name>", Short: "Issue a registration token for a runner of town.yaml: shown once, single use, for one hour",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var inv client.Invite
+			if err := do(cmd, http.MethodPost, "/v1/runners/"+args[0]+"/invite", nil, &inv); err != nil {
+				return err
+			}
+			c, _ := coreClient()
+			fmt.Fprintf(cmd.OutOrStdout(), "On the runner's machine, in an empty folder, before %s:\n  pw runner join --url <the town's https URL> --token %s\n"+
+				"(the core here is %s: another machine reaches it only through your reverse proxy or tunnel; INSTALL.md)\n",
+				inv.Until.Local().Format("15:04"), inv.Token, c.URL)
+			return nil
+		},
+	}
+}
+
+// newRevokeRunner is pw config revoke-runner: a runner's credential stops working now and the calls
+// it had claimed are lost.
+func newRevokeRunner() *cobra.Command {
+	return &cobra.Command{
+		Use: "revoke-runner <name>", Short: "Revoke a runner's credential: it gets nothing more, and the calls it had claimed are lost",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return post(cmd, "/v1/runners/"+args[0]+"/revoke", nil, "revoked runner "+args[0]+"; pw config runner-token "+args[0]+" admits it again")
+		},
+	}
 }

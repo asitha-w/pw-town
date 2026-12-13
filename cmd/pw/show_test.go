@@ -77,7 +77,9 @@ func fakeTown() *townAPI {
 		"/v1/id/item-4":       ref("item-4", "item", "work_a1"),
 		"/v1/id/connection-3": ref("connection-3", "connection", "kube"),
 		"/v1/connections": []client.Connection{{ID: "connection-1", Name: "kube", State: "revoked", Agreement: "old"},
-			{ID: "connection-3", Name: "kube", Tool: "kubectl", Target: "kind-x", State: "active", Agreement: "read only", Never: []string{"kubectl delete"}, Changes: "none", Calls7d: 12, Refused7d: 1}},
+			{ID: "connection-3", Name: "kube", Tool: "kubectl", Target: "kind-x", State: "active", Agreement: "read only", Never: []string{"kubectl delete"}, Changes: "none", Calls7d: 12, Refused7d: 1, Runner: "local"}},
+		"/v1/runners": []client.Runner{{Name: "local", Where: "local", Serves: []string{"watches", "calls"}, Holds: []string{"kube"}, State: "active", Seen: &at},
+			{Name: "ops", Where: "remote", Serves: []string{"calls"}, Holds: []string{"prod"}, State: "active", Waiting: 2}},
 		"/v1/levels": []client.Level{{Playbook: "playbook/disk-full", Title: "A disk fills", Version: "0a1b2c3d4e5f", Level: "propose", Reviewed: true,
 			Good: 1, Need: 3, Why: "reviewed 2026-03-01 10:00Z; 1 good of 3 needed for finish since the version began (no miss)"}},
 		"/v1/records/record-812": client.Record{ID: "record-812", At: at, Kind: "call", Name: "session", Run: "run-12", Labels: json.RawMessage(`{"tool": "kubectl"}`),
@@ -149,13 +151,14 @@ func TestList(t *testing.T) {
 	}
 	for _, w := range []string{"Watches\nwatch-3        disk                     v1   active\nwatch-5        budget                   v1   paused\n",
 		"\nJobs\njob-1          budget                   v1   active\n", "\nRoles\nrole-2         investigator             v3   active · looks into a problem\n",
-		"\nLive Works\nwork-7         ask · ", "               The shop is slow\n", "\nConnections\nconnection-3   active   kind-x · kube · kubectl · changes none · 12 commands, 1 stopped in 7 days\n",
+		"\nLive Works\nwork-7         ask · ", "               The shop is slow\n", "\nConnections\nconnection-3   active   kind-x · kube · kubectl · changes none · 12 commands, 1 stopped in 7 days · held by local\n",
+		"\nRunners\nlocal          local   seen ", " · serves watches, calls · holds kube\nops            remote  never seen · serves calls · holds prod · 2 calls waiting for it\n",
 		"\nPlaybooks, at the level each has earned\nplaybook/disk-full             propose  A disk fills\n"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("pw list lacks %q:\n%s", w, out)
 		}
 	}
-	if strings.Contains(out, "connection-1") || strings.Join(api.asked, ",") != "GET /v1/defs,GET /v1/work,GET /v1/connections,GET /v1/levels" {
+	if strings.Contains(out, "connection-1") || strings.Join(api.asked, ",") != "GET /v1/defs,GET /v1/work,GET /v1/connections,GET /v1/levels,GET /v1/runners" {
 		t.Errorf("pw list: a revoked connection, or asked %v", api.asked)
 	}
 	api = fakeTown()

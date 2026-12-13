@@ -63,8 +63,11 @@ func (s *Server) awaitCall(w http.ResponseWriter, r *http.Request, id string) {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if out.State == "running" {
+		out.Rule = s.waitingFor(r.Context(), id)
+	}
 	s.reply(w, r, http.StatusOK, client.Call{ID: id, Connection: out.Connection, State: out.State, Rule: out.Rule, ExitCode: out.ExitCode,
-		Stdout: out.Stdout, Stderr: out.Stderr})
+		Stdout: out.Stdout, Stderr: out.Stderr, Runner: out.Runner})
 }
 
 // stopSetting is the kill switch (the setting stopped): who set it, since when, and whether it stops
@@ -79,14 +82,26 @@ func (s *Server) stopSetting(ctx context.Context) *client.Stopped {
 }
 
 // heartbeat is POST /v1/runners/heartbeat: the runner's defs row, named by its executor id. A beat that
-// declares nothing new (doc) changes live only: no new version, no change notice.
+// declares nothing new (doc) changes live only: no new version, no change notice. A runner's
+// credential beats as its own runner of town.yaml, whatever its body says.
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 	var hb client.Heartbeat
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&hb); err != nil || hb.ID == "" || hb.Name == "" {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&hb)
+	if Who(r).Runner != "" {
+		tr, ok := s.selfRunner(w, r)
+		if !ok {
+			return
+		}
+		hb.ID, hb.Name, hb.Where, hb.Serves = tr.Name, tr.Name, tr.Where, tr.Serves
+		if len(tr.ExecutorIDs) > 0 {
+			hb.ID = tr.ExecutorIDs[0]
+		}
+	}
+	if err != nil || hb.ID == "" || hb.Name == "" {
 		fail(w, http.StatusBadRequest, "a heartbeat needs id and name")
 		return
 	}
-	_, err := s.Pool.Exec(r.Context(), `insert into town.defs (kind, name, version, doc, live, by)
+	_, err = s.Pool.Exec(r.Context(), `insert into town.defs (kind, name, version, doc, live, by)
 		values ('runner', $1, 1, jsonb_build_object('name', $2::text, 'place', $3::text, 'serves', $4::text[]),
 			jsonb_build_object('version', $5::text, 'started_at', $6::timestamptz, 'seen', now()), $2)
 		on conflict (kind, name, version) do update set doc = excluded.doc, live = excluded.live`,

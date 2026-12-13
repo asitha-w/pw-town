@@ -10,10 +10,11 @@ still does not stop.
 |---|---|---|---|
 | core (Docker) | the API, the workflows, the record | the database, the hashes of the session and runner tokens | any connection's login |
 | workers runner (Docker) | the Mayor's turns and every worker step, as uid `agent` | the Claude token, the run's own token, the run's work folder | any connection's login, the session token, the overseer's files |
-| local runner (your machine) | brokered commands, watch scripts, the Doctor. No model. | the connections' logins (`.pw/secrets/connection/`) | — |
+| local runner (your machine) | brokered commands, watch scripts, the Doctor. No model. | the logins of the connections it holds (`.pw/secrets/connection/`), its runner credential | — |
 
 A local runner serves `watches` and `calls`; it may not serve an agents queue. A worker step goes
-to an agents queue, so to a container.
+to an agents queue, so to a container. A fourth ring, the remote runner, carries calls from
+another machine over the core's API: [`rings.md`](rings.md).
 
 ## A brokered command, end to end
 
@@ -36,8 +37,11 @@ to an agents queue, so to a container.
    6. a kubectl connection's namespaces, when town.yaml names them (below).
 4. Step `record`: one call record (kind `call`) with the argv, the reason and the agreement in
    force, label `state` `running`, or `refused` with the rule. A refused call ends here.
-5. The core enqueues the `command` workflow on queue `calls`; a local runner takes it. Its
-   step `run` (the work folder checks are `town.Workspace`):
+5. The core enqueues the `command` workflow on queue `calls`, which the core serves itself: it
+   hands the command to the runner that holds the connection (`runner:`, the local runner by
+   default), which claims it over the API with its own credential ([`rings.md`](rings.md)). The
+   runner (the work folder checks are `town.Workspace`; a remote runner runs every call in an
+   empty folder of its own):
    1. leaves a marker in `.pw/state/calls/`; finding its own marker means a runner died while
       the command ran: it does not run it again and reports it lost;
    2. the folder: a run's is `.pw/work/<run>/<folder>`, and must resolve (links followed) inside
@@ -60,7 +64,7 @@ to an agents queue, so to a container.
    25 s (`pw x --wait <call>` picks it up, again for at most 25 s), 1 lost.
 
 The core records; the agent never does. `POST /v1/calls/record` is gone: no token can write a
-call record. A queued call outlives a runner restart and runs when a local runner is back; one a
+call record. A queued call outlives a runner restart and runs when its runner is back (within `CallQueued`); one a
 runner was running when it died is recorded `lost`, never run twice. `pw stop` cancels the calls
 still queued.
 

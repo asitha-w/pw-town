@@ -111,9 +111,68 @@ sh scripts/move-namespaces.sh <town folder> --apply
 Every connection stays unheld until you name its namespaces: `pw config set
 connections.<name>.namespaces "[<namespace>]"`, then `pw config apply`.
 
+A town made before runners carried calls over the API needs one column and two tables, with its
+Postgres up and before the new core starts:
+
+```sh
+sh scripts/move-rings.sh <town folder>           # what would change
+sh scripts/move-rings.sh <town folder> --apply
+```
+
+Every connection is held by the town's local runner, as before, so no agreement changes. A
+brokered command the old local runner had taken and not finished is recorded lost when its wait
+ends, never run again (the dry run counts them; `pw stop` first, and let running calls end, to have
+none). At its first start the local runner gets its own credential
+(`.pw/secrets/runners/<name>`), the same way a runner on another machine does. town.yaml needs
+nothing.
+
 Workers no longer read your checkouts: a worker clones what it needs into its own work folder. If
 the town's `environment` points workers at folders on your machine, say instead which repositories
 to clone.
+
+## A runner on another machine
+
+A remote runner carries the calls of the connections it holds, from any machine, and never opens
+the town's database: it dials out to the core over https with a credential of its own
+([`docs/design/rings.md`](docs/design/rings.md)). Use it for logins that are the town's own and
+should stay reachable while your machine sleeps (the town's follow-through reads), or for a system
+only that machine reaches. It carries no agent steps and no watch scripts, and it does not see the
+workers' files: a command that reads a file a worker wrote (`git push`, `gh pr create
+--body-file`, `kubectl apply -f`) needs a connection held by the local runner.
+
+1. **Reach the core over https.** The core listens on `127.0.0.1` only and does not terminate TLS.
+   Put your own reverse proxy or tunnel in front of its port (`ports.core` in town.yaml) and
+   expose only these paths: `POST /v1/runners/join`, `POST /v1/runners/heartbeat`, `GET
+   /v1/whoami` and everything under `/v1/runners/self/`. Never the page (`/`), any other `/v1/`
+   route, or Postgres. A claim holds its request up to 20 seconds; any proxy timeout above that
+   works. A runner refuses a plain `http://` URL unless it is this machine.
+2. **Add the runner** in the town folder, give it the connection, and apply:
+
+   ```sh
+   pw config add-runner ops --where remote --serves calls
+   pw config set connections.prod "{tool: kubectl, context: prod-ro, runner: ops}"
+   pw config apply
+   pw config runner-token ops        # shown once; one use; one hour
+   ```
+
+3. **On the other machine**, with `pw` and the connection's tool installed, in an empty folder:
+
+   ```sh
+   pw runner join --url https://town.example.org --token pwi_…
+   pw connection add kube --context prod-ro --name prod   # or: pw connection login az|gh --name <name>
+   pw runner --dir .
+   ```
+
+   Keep `pw runner --dir <folder>` running (a systemd user unit or a launchd agent, as `pw up`
+   makes for the local runner). The folder holds the town's URL, the runner's credential and the
+   logins it holds, mode 600; nothing of the town's database.
+4. `pw list runner` shows each runner, where it is, what it holds and when it was last seen; a
+   call for a runner that is away waits up to two minutes, then is recorded lost, and `pw now`
+   names the runner. `pw config revoke-runner ops` stops its credential at once; the calls it had
+   claimed are recorded lost. A new `pw config runner-token ops` admits it again.
+
+To move a connection's login from your machine to a remote runner, set its `runner:` and log it
+in on that machine; the connection's agreement is recorded again under a new id.
 
 ## Moving knowledge to a new town
 

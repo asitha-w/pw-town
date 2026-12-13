@@ -25,7 +25,7 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td>Postgres</td><td>The town's tables (schema <code>town</code>), the index of its knowledge and the reviews of playbooks (schema <code>knowledge</code>) and DBOS's own tables.</td></tr>
 <tr><td><code>knowledge/</code></td><td>The town's knowledge: one Markdown file per node, in a git repository the core commits each write to.</td></tr>
 <tr><td>DBOS</td><td>The durable workflow engine: every Work, run, watch run and proposal is a DBOS workflow that survives a restart.</td></tr>
-<tr><td>runners</td><td>Processes that take runs off their queues: an agent run (one Claude run, in a container), a watch's script or a brokered command (on this machine). A local runner also does the Doctor's rounds.</td></tr>
+<tr><td>runners</td><td>Processes that take work: an agent run (one Claude run, in a container, <code>where: docker</code>) or a watch's script off their queues in Postgres, and brokered commands over the API with a credential of their own: the local runner on this machine (<code>where: local</code>, which also does the Doctor's rounds) and a remote runner on any machine (<code>where: remote</code>, over https, no database). Each connection is held by one runner, and only that runner carries its calls. <code>pw list runner</code> shows each one.</td></tr>
 <tr><td>the Mayor</td><td>The agent that plans a Work and judges each round.</td></tr>
 <tr><td>workers</td><td>The agents that run a plan's steps, each shaped by a role, a playbook or both.</td></tr>
 <tr><td>the Doctor</td><td>The health check, no AI: this machine, the town, each connection.</td></tr>
@@ -49,8 +49,8 @@ knowledge types, its watches and its connections), as data. */}}
 {{end}}
 
 {{define "doc-storage"}}
-<p>One Postgres database: schema <code>town</code> (five tables: what the town is told, what it does now, what happened), schema <code>knowledge</code> (five tables: the index of the knowledge folder, which is the truth, and the reviews of playbooks), and DBOS's own schema, which holds every workflow. Read from the schema files, <code>internal/store/migrations/</code> and <code>internal/store/enums.sql</code>. Solid lines are foreign keys; dashed lines are references by id that no key holds.</p>
-<div class="erd"><svg viewBox="0 0 784 784" role="img" aria-label="The town&#x27;s database as built: six tables in schema town, five in schema knowledge, and what DBOS holds; foreign keys as solid lines, references by id as dashed lines." xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="100%" height="100%" rx="6" fill="#f3f2ee"/>
+<p>One Postgres database: schema <code>town</code> (eight tables: what the town is told, what it does now, what happened, and the runners that carry calls), schema <code>knowledge</code> (five tables: the index of the knowledge folder, which is the truth, and the reviews of playbooks), and DBOS's own schema, which holds every workflow. Read from the schema files, <code>internal/store/migrations/</code> and <code>internal/store/enums.sql</code>. Solid lines are foreign keys; dashed lines are references by id that no key holds.</p>
+<div class="erd"><svg viewBox="0 0 784 784" role="img" aria-label="The town&#x27;s database as built: eight tables in schema town, five in schema knowledge, and what DBOS holds; foreign keys as solid lines, references by id as dashed lines." xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="100%" height="100%" rx="6" fill="#f3f2ee"/>
 <defs><marker id="erd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a1a1a"/></marker><marker id="erda" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a3400f"/></marker></defs>
 <text x="16" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">VALUES, DEFINITIONS, REACH</text>
 <text x="266" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">WORK, RECORD, DBOS</text>
@@ -235,6 +235,16 @@ knowledge types, its watches and its connections), as data. */}}
 <text x="539" y="734" font-size="11" font-weight="700" fill="#1a1a1a">playbook, version</text>
 <text x="732" y="734" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK · not in a file</text>
 <text x="539" y="751" font-size="11" font-weight="400" fill="#1a1a1a">at</text>
+<rect x="16" y="680" width="210" height="44" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M16 706V685a5 5 0 0 1 5 -5H221a5 5 0 0 1 5 5V706z" fill="#2c4a6b"/>
+<text x="25" y="697.5" font-size="12.5" font-weight="700" fill="#ffffff">town.runners</text>
+<text x="218" y="697.5" font-size="10" font-weight="700" text-anchor="end" fill="#ffd9c2">runner identities</text>
+<text x="25" y="719" font-size="9.5" fill="#5b5b5b">hashes of a registration token and a credential</text>
+<rect x="16" y="732" width="210" height="44" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M16 758V737a5 5 0 0 1 5 -5H221a5 5 0 0 1 5 5V758z" fill="#2c4a6b"/>
+<text x="25" y="749.5" font-size="12.5" font-weight="700" fill="#ffffff">town.handoffs</text>
+<text x="218" y="749.5" font-size="10" font-weight="700" text-anchor="end" fill="#ffd9c2">calls handed to runners</text>
+<text x="25" y="771" font-size="9.5" fill="#5b5b5b">queued … claimed … done | lost, once</text>
 <text x="530" y="40" font-size="11" font-weight="700" fill="#a3400f">when a Work finishes: what it learned</text><text x="530" y="53" font-size="11" font-weight="700" fill="#a3400f">is merged into a knowledge node,</text><text x="530" y="66" font-size="11" font-weight="700" fill="#a3400f">and its row is deleted</text></svg></div>
 <h3>Soft references</h3>
 <table><tr><th>From</th><th>To</th><th>What it says</th></tr>
@@ -308,6 +318,8 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>town.defs</code></td><td>What you define: watches, roles, jobs, settings and runners, each by kind, name and version, with its state.</td></tr>
 <tr><td><code>town.connections</code></td><td>Each login, its agreement, its never list, what a change through it counts as and its own reads. An agreement changes only on your word, under a new id.</td></tr>
 <tr><td><code>town.work</code></td><td>One row per live Work: its key, title, theme, source, its state (phase, goal, plan, answer so far, news, what it follows, what you said) and the progress of the runs it has going. The row goes when the Work ends.</td></tr>
+<tr><td><code>town.runners</code></td><td>One row per runner that carries calls over the API: the hashes of its registration token and credential (never the tokens), its state (invited, active, revoked) and when it was last seen.</td></tr>
+<tr><td><code>town.handoffs</code></td><td>One row per call the core handed to the runner that holds its connection: the command, its state (queued, claimed, done, lost), its outcome and its deadlines. A runner claims a queued one once; a late outcome never lands.</td></tr>
 <tr><td><code>town.settled</code></td><td>One row per watch finding whose last Work answered it while it was still there: the hash of its details, the Work, its answer and when. While the watch prints it unchanged it starts no Work.</td></tr>
 <tr><td><code>town.record</code></td><td>Everything that happened: units of work, costs, tool calls, controls, health checks and reports, watch runs, misses, and one record per finished Work.</td></tr></table>
 <p>As Postgres has them now:</p>
@@ -384,11 +396,11 @@ knowledge types, its watches and its connections), as data. */}}
 {{end}}
 
 {{define "doc-connections"}}
-<p>A connection is how the town reaches one system: a tool, the town's own login for it, where it points, and what you agreed a worker may do with it. Logins stay on this machine and never enter a container: a worker asks the broker (<code>pw x</code>), which runs only a connection its step holds and refuses what the never list names. The broker records every call under the agreement in force, before it runs and after.</p>
+<p>A connection is how the town reaches one system: a tool, the town's own login for it, where it points, and what you agreed a worker may do with it. Logins stay with the runner that holds them (<code>runner:</code>, the local runner by default; a remote runner on another machine) and never enter a container. A call through a connection held on another machine runs in an empty folder there: it sees none of the worker's files. Logins never enter a container: a worker asks the broker (<code>pw x</code>), which runs only a connection its step holds and refuses what the never list names. The broker records every call under the agreement in force, before it runs and after.</p>
 <p>A command the broker does not know to be a read is a change. <b>Changes</b> is what a change through the connection counts as: <code>none</code> (read only, the default), <code>propose</code> or <code>finish</code>. The broker carries a change only when the Work's playbook has earned that level: <b>look</b> (no playbook, or not reviewed), <b>propose</b> (you reviewed this version), <b>finish</b> (propose and <code>levels.finish_after</code> Works on it that ended verified, or closed by your <code>done</code> with no change, and no miss since: <code>pw again</code>, a pull request closed unmerged, a change never proven, a verified finding back). Above it, the worker asks you for that one command (<code>yes | no</code>); your yes is for that Work and that command, and raises no level. Through <code>none</code> nothing changes anything. <code>pw list playbook</code> shows each playbook's level and why.</p>
-<table><tr><th>Id</th><th>Connection</th><th>Name</th><th>Tool</th><th>Changes</th><th>Agreement</th><th>State</th><th>Calls, 7 days</th></tr>
-{{range .Connections}}<tr><td><b class="sid">{{.ID}}</b></td><td>{{or .Label .Target .Name}}</td><td>{{.Name}}</td><td>{{.Tool}}</td><td>{{or .Changes "none"}}</td><td>{{.Agreement}}</td><td>{{.State}}</td><td>{{.Calls7d}} ({{.Refused7d}} refused)</td></tr>
-{{else}}<tr><td colspan="8" class="muted">The town has no connection.</td></tr>{{end}}</table>
+<table><tr><th>Id</th><th>Connection</th><th>Name</th><th>Tool</th><th>Held by</th><th>Changes</th><th>Agreement</th><th>State</th><th>Calls, 7 days</th></tr>
+{{range .Connections}}<tr><td><b class="sid">{{.ID}}</b></td><td>{{or .Label .Target .Name}}</td><td>{{.Name}}</td><td>{{.Tool}}</td><td>{{.Runner}}</td><td>{{or .Changes "none"}}</td><td>{{.Agreement}}</td><td>{{.State}}</td><td>{{.Calls7d}} ({{.Refused7d}} refused)</td></tr>
+{{else}}<tr><td colspan="9" class="muted">The town has no connection.</td></tr>{{end}}</table>
 {{end}}
 
 {{define "doc-health"}}
@@ -438,6 +450,7 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>pw doctor</code></td><td>The health check: this machine, the town, each connection.</td></tr>
 <tr><td><code>pw config get</code>, <code>pw config set</code>, <code>pw config validate</code>, <code>pw config diff</code>, <code>pw config apply</code></td><td>Read, change, check and apply <code>town.yaml</code>.</td></tr>
 <tr><td><code>pw config add-runner</code>, <code>pw config restart-runner</code></td><td>Add a runner; restart a local one.</td></tr>
+<tr><td><code>pw config runner-token</code>, <code>pw config revoke-runner</code></td><td>Issue a registration token for a runner on another machine (shown once, one use, one hour); revoke a runner's credential. On that machine: <code>pw runner join</code>, then <code>pw runner --dir</code>.</td></tr>
 <tr><td><code>pw connection add</code>, <code>pw connection login</code>, <code>pw connection check</code></td><td>Give the town a login (kube, gcx; az, gh) and check them. <code>pw list connection</code> lists them.</td></tr>
 <tr><td><code>pw secret claude</code></td><td>Store the Claude token the town's agents use.</td></tr>
 <tr><td><code>pw x kubectl …</code></td><td>Ask the broker to run one command as a connection of the town, recorded.</td></tr>

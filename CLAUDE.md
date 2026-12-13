@@ -21,8 +21,12 @@ DBOS. `README.md` says what it is and how the town reaches a user's systems; rea
 ## Rules that always hold
 
 - The trust line: this machine's user is trusted; containers are not. Connections (the town's
-  logins) stay on the host and never enter a container. Anything that moves that line, or widens
-  what a connection may do without asking, needs the overseer. Ask; do not decide.
+  logins) stay with the runner that holds them, on the host or on a remote runner's machine that
+  the overseer chose, and never enter a container. A remote runner is trusted with the logins it
+  holds and nothing else: no database, no session, no worker's files; its credential only claims
+  and answers its own calls (`docs/design/rings.md`, `SECURITY.md`). Anything that moves that line,
+  or widens what a connection or a runner credential may do without asking, needs the overseer.
+  Ask; do not decide.
 - One word for one thing. A connection is a connection in the CLI, the config, the schema, the
   page and the comments. Do not add a second name, and do not keep an old one for compatibility.
 - The schema is one clean file per schema. Change a table in place and move a town's data with a

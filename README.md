@@ -19,7 +19,9 @@ Cheap when it's quiet, careful when it's not.
    something, and spend limits cap it.
 2. **Agents think where there is nothing to steal.** The Mayor and every worker run in a container
    that holds no login. A local runner on your machine holds the logins and runs watches, the
-   Doctor and the commands workers ask for. No model runs there.
+   Doctor and the commands workers ask for; a remote runner on another machine can hold some
+   logins and carry their commands, dialing out to the town with a credential of its own. No model
+   runs there.
 3. **One broker for every outside command.** A worker asks (`pw x`); the town checks the command
    against the connections its step holds and their never lists, records it, runs it with that one
    login and records how it went. The agent never records its own calls.
@@ -93,13 +95,29 @@ Built in Go on Postgres and DBOS. Runs on Linux and macOS.
 
 ## How the town reaches your systems
 
+The town is rings around one core; only the core opens the database for a call.
+
+```
+   your machine                                         any machine (optional)
+  ┌──────────────────────────────────────────┐         ┌───────────────────────┐
+  │ Docker: core + Postgres ◀──── workers    │  https  │ remote runner         │
+  │          ▲   (record, DBOS)   (no login) │◀────────│ logins it holds,      │
+  │          │ API                           │ dials   │ its own credential    │
+  │ local runner: logins, watches, Doctor    │  out    │ no database, no files │
+  └──────────────────────────────────────────┘         └───────────────────────┘
+```
+
+Each connection is held by one runner (`runner:` in town.yaml, the local runner by default), and
+only that runner carries its calls. [`docs/design/rings.md`](docs/design/rings.md)
+
 A **connection** is a tool, the town's own login for it, and where it points: a kubectl context, an
 az login, a gh login, a Grafana context. Its login stays on your machine, in the town folder, and
 never enters a container.
 
 A worker thinks in a container with no login. It reaches a system only by asking the town's
 broker: `pw x --connection <name> <tool> <args…>`. The core checks the request, records it, and the
-local runner runs it with that connection's login and no other, without a shell, then the core
+runner that holds the connection (your local runner, or a remote one) runs it with that
+connection's login and no other, without a shell, then the core
 records how it went. [`docs/design/door.md`](docs/design/door.md) has the whole path.
 
 | Part | What it is | What holds it |
@@ -130,7 +148,8 @@ Read this before you connect anything that can write:
 | postgres | Docker | The record, the workflows, the reviews and the index of the knowledge. |
 | `knowledge/` | the town folder | The knowledge: Markdown files in git. The core is its one writer; you may edit it by hand. |
 | workers runner | Docker | The Mayor's turns and worker steps. Has no connection; sees only `.pw/work`. |
-| local runner | your machine | Brokered commands, watch scripts and the Doctor, through the town's connections. No model. |
+| local runner | your machine | Brokered commands, watch scripts and the Doctor, through the connections it holds. No model. |
+| remote runner | any machine, optional | Brokered commands of the connections it holds, over https with its own credential; no database, no worker's files. [`docs/design/rings.md`](docs/design/rings.md) |
 | `/pw` skill | your Claude Code session | The front desk: setup, status, questions, approvals on your word. |
 
 ## Install
@@ -159,7 +178,7 @@ takes `--help`.
 |---|---|
 | every day | `now` (`--line`: one line), `inbox`, `reply`, `ask`, `show`, `say`, `again`, `end`, `stop`, `start`, `know` |
 | watches, jobs and roles | `define`, `list`, `pause`, `resume`, `fire`, `retire` |
-| the town itself | `init`, `up`, `down`, `doctor`, `config get\|set\|validate\|diff\|apply\|add-runner\|restart-runner`, `connection add\|login\|check`, `secret claude`, `x`, `clear`, `skill install`, `version` |
+| the town itself | `init`, `up`, `down`, `doctor`, `config get\|set\|validate\|diff\|apply\|add-runner\|restart-runner\|runner-token\|revoke-runner`, `runner join`, `connection add\|login\|check`, `secret claude`, `x`, `clear`, `skill install`, `version` |
 
 Agents and the town's own processes also run `result`, `question`, `core` and `runner`; help does
 not list them.

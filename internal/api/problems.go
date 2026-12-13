@@ -121,9 +121,10 @@ func problemRows(ctx context.Context, s *Server, sql string, row func(pgx.Collec
 
 const seenWithin = 60 * time.Second
 
-// served is the set of queues a live runner serves, plus core (the core serves it itself).
+// served is the set of queues a live runner serves, plus core and calls (the core serves them
+// itself: a call waiting for its runner is that runner's problem, runner-missing).
 func served(rs []seenRunner) map[string]bool {
-	q := map[string]bool{flow.QueueCore: true}
+	q := map[string]bool{flow.QueueCore: true, flow.QueueCalls: true}
 	for _, r := range rs {
 		if time.Since(r.Seen) < seenWithin {
 			for _, x := range r.Serves {
@@ -161,10 +162,12 @@ func checkRunners(ctx context.Context, s *Server) ([]town.Problem, error) {
 			if ok {
 				ev = "last heartbeat " + x.Seen.UTC().Format(time.RFC3339)
 			}
-			fix := ""
-			if r.Where == "local" {
-				fix = "pw config restart-runner " + r.Name
+			var waiting int
+			s.Pool.QueryRow(ctx, `select count(*) from town.handoffs where runner = $1 and state = 'queued'`, r.Name).Scan(&waiting)
+			if waiting > 0 {
+				ev += fmt.Sprintf("; %d calls wait for it", waiting)
 			}
+			fix := map[string]string{"local": "pw config restart-runner " + r.Name, "remote": "start it on its machine: pw runner --dir <its folder>"}[r.Where]
 			out = append(out, town.NewProblem("runner-missing", "runner:"+name, "Runner "+name+" is not seen", ev, fix))
 		}
 	}

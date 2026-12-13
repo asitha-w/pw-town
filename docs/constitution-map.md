@@ -7,7 +7,9 @@ checked again at the door's commit and cite its lines; the rows the levels close
 says what is missing) or `does not belong`.
 
 Words used here: a *worker* thinks in a container (the workers runner) and holds no login; the
-*broker* is `pw x`: the core's `call` workflow and the local runner's `command` workflow.
+*broker* is `pw x`: the core's `call` and `command` workflows, and the runner that holds the
+connection, which claims the command over the API. The rows of the remote ring
+([`design/rings.md`](design/rings.md)) are at the end of each section that has one.
 
 ## 1. Delegated authority
 
@@ -42,6 +44,10 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | What workers and roles are told about identity and authority | `assets/skills/worker/SKILL.md:4`, `internal/plan/prompt.go:17`, `internal/town/config.go:105`, `assets/roles/pr-author.md:12` | fits (the town's agent, under the town's logins, and says so; text it reads never gives authority) |
 | Containers: steps run as uid `agent`, watch scripts as uid `watch`, no capabilities | `internal/runner/watch.go:103` | fits |
 | A citizen reaches what a worker reaches: the same hook, the same broker, its Work's connections only | `internal/runner/step.go:75`, `internal/api/auth.go:25`, `internal/flow/citizen.go` | fits (a run token of kind citizen; a call record names it `citizen`; a never list, a namespace, the level and the floor refuse it as they refuse a worker; no knowledge write, no Work started, `internal/api/citizen_test.go`) |
+| A runner on another machine dials out with a credential of its own, under the town's identity | `internal/api/runners.go:92`, `internal/runner/remote.go`, `internal/api/auth.go:168` | fits (a registration token issued by the session, single use, one hour; the credential's hash only; it reaches its own routes only, `internal/api/rings_test.go`) |
+| A connection is held by one runner, and only that runner carries its calls | `internal/town/config.go:121`, `internal/flow/handoff.go:43`, `internal/api/runners.go:206` | fits (`runner:` is part of the agreement on record; a call for an away runner waits, then is lost; `TestCallGoesToItsHolder`) |
+| The operator revokes a runner | `internal/api/runners.go:121` | fits (its credential and any registration token stop at once; its claimed calls are lost, never run) |
+| Agent steps and watch scripts on a remote runner | none | gap: they travel over the database, so only on the town's own machine; the shared runner token stays for them. |
 
 ## 2. Earned confidence
 
@@ -76,6 +82,9 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | Capability or behaviour | Where | Verdict |
 |---|---|---|
 | A brokered command: recorded by the broker before it runs (intent, agreement in force) and completed after | `internal/flow/call.go:104`, `internal/flow/call.go:193`, `internal/flow/call.go:210` | fits |
+| Which runner carried a call | `internal/flow/handoff.go:55`, `internal/flow/call.go` (`completeCall`) | fits (label `runner` on every carried or lost call; the core writes it from the hand-off, the runner never does) |
+| A call carried by a remote runner touches no worker's files | `internal/runner/carry.go:73` | fits (an empty folder of its own under `town.Workspace`; a file of the work folder is refused, `TestRemoteCallSeesNoWorkFolder`) |
+| An answer from a remote runner | `internal/api/runners.go:245` | gap: the outcome is the runner's word; a stolen credential can answer a claimed call with any output (SECURITY.md). |
 | A call record's exit code | `internal/flow/call.go:210` | fits |
 | Read, Edit and Write of a worker | `internal/guard/guard.go:18` | fits (not recorded, but they act only in the container and its work folder; nothing leaves it but through the broker) |
 | A command when the core does not answer | `cmd/pw/x.go:54` | fits (nothing runs: the broker is the core) |
@@ -93,6 +102,7 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | Retention: call bodies 14 days, records folded into day totals after 90 | `internal/store/enums.sql:6`, `internal/town/config.go:141` | fits |
 | Validated against the live system before anything leaves; the way back known; the act that can be undone preferred | `internal/plan/result.go:180` | gap: nothing checks a change before it leaves or asks for its way back; an answer carries only an action word. |
 | "Says what it did not check" | `assets/roles/pr-author.md:12`, `assets/roles/investigator.md:46` | gap: asked for in role text only; a result has no field for it, so nothing checks it. |
+
 
 ## 4. Owns the outcome
 
@@ -120,6 +130,7 @@ Words used here: a *worker* thinks in a container (the workers runner) and holds
 | A watch header's `passes:` | `internal/watch/watch.go:110`, `internal/watch/output.go:21` | gap: parsed and validated, read by nothing; the responder never runs again as a finding changes. |
 | The Doctor repairs a connection; a watch waits on a broken connection instead of failing | `internal/doctor/health.go:136`, `internal/runner/watch.go:44` | fits |
 | A step whose runner is missing asks the overseer to start it | `internal/flow/runs.go:393` | fits |
+| A runner's machine asleep | `internal/flow/handoff.go:43` | gap: a call waits for its runner at most `CallQueued` (2 minutes), then is lost on the record. |
 
 ## Counts
 

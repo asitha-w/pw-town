@@ -3,8 +3,36 @@
 ## The trust line
 
 The user of the machine the town runs on is trusted; containers are not. Connections (the town's
-logins: a kubeconfig, an az or gh login, a Grafana context) stay on the host and never enter a
-container. The workers runner in a container takes the Mayor's turns and has no connection.
+logins: a kubeconfig, an az or gh login, a Grafana context) stay with the runner that holds them,
+on the host or on a remote runner's machine, and never enter a container. The workers runner in a
+container takes the Mayor's turns and has no connection.
+
+## Remote runners
+
+A remote runner ([`docs/design/rings.md`](docs/design/rings.md)) is a machine the overseer trusts
+with the logins of the connections it holds, and with nothing else of the town:
+
+- It reaches the core over https only (plain http only to this machine), with a credential of its
+  own (`pwc_`), kept on its machine, mode 600. The core keeps only its hash. It is made by
+  exchanging a registration token the session issues (`pw config runner-token`: shown once, one
+  use, one hour, kept as a hash).
+- It holds no database address or password, no DBOS, no session token, no runner token and no
+  worker's files: it carries every call in an empty folder of its own.
+- Its credential can call `GET /v1/whoami`, its heartbeat, and `/v1/runners/self/…`: claim the
+  calls handed to it, post their outcome, read the connections it holds. The guard refuses it on
+  every other route: the record, the inbox, knowledge, the page's data, any session route, the runner
+  token's routes. It cannot claim another runner's call, and it cannot start a call.
+- The core does not terminate TLS. Expose only the runner routes above through your own reverse
+  proxy or tunnel, never the page, any other `/v1/` route or Postgres.
+
+**A stolen runner credential** lets its holder, until you revoke it (`pw config revoke-runner`):
+claim the calls handed to that runner and so see their commands (argv, folder, the connection's
+name, tool and context; never a login, since the logins stay on the runner's machine); answer them
+with any output and exit code it likes, which the town records as that runner's (a forged answer
+can mislead a worker and the record); and keep calls from running, by claiming them and never
+answering (each is recorded lost). It cannot run anything with a login it does not have, read the
+record or knowledge, start work, or reach another runner's calls. A stolen machine is the same plus
+its logins: revoke the runner and the logins themselves.
 
 ## The page
 
@@ -31,7 +59,7 @@ A runner container on the same machine can reach the core and read the page. Tha
   it (nothing that prints a login, sends it elsewhere or runs a program the worker wrote) and that
   the never list does not name the command, and that a change (any command not known to be a
   read) is allowed by the connection's `changes` and the Work's earned level or your leave; it
-  records it, and the local runner runs it with that connection's login only.
+  records it, and the runner that holds the connection runs it with that connection's login only.
   [`docs/design/levels.md`](docs/design/levels.md) has the levels and what they do not stop.
   [`docs/design/door.md`](docs/design/door.md) has the checks and what they do not stop.
 - **Give the town the weakest login that does the job.** A connection is read only by default

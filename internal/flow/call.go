@@ -1,8 +1,8 @@
 package flow
 
 // The broker: every command that reaches a system with a connection's login is a call workflow on
-// the core. It checks the command, writes its record, has a local runner run it (the command
-// workflow, queue calls) and completes the record. The agent never records its own calls.
+// the core. It checks the command, writes its record, has the runner that holds the connection run
+// it (the command workflow, queue calls, handoff.go) and completes the record. The agent never records its own calls.
 
 import (
 	"context"
@@ -61,12 +61,13 @@ type CallOut struct {
 	Needs      string        `json:"needs,omitempty"`
 	Level      *client.Level `json:"level,omitempty"`
 	Leave      string        `json:"leave,omitempty"`
+	Runner     string        `json:"runner,omitempty"` // the runner that carried it, or did not in time
 	ExitCode   *int          `json:"exit_code,omitempty"`
 	Stdout     string        `json:"stdout,omitempty"`
 	Stderr     string        `json:"stderr,omitempty"`
 }
 
-// CallQueued is how long a call may wait in the calls queue for a local runner before it is lost.
+// CallQueued is how long a call may wait for the runner that holds its connection before it is lost.
 var CallQueued = 2 * time.Minute
 
 // NewCallID is call-<ulid-like>: time-ordered, 26 base32 characters.
@@ -263,8 +264,8 @@ func changeLabel(out CallOut) string {
 func (c *Core) completeCall(ctx context.Context, id string, out CallOut) error {
 	body, _ := json.Marshal(map[string]any{"exit_code": out.ExitCode, "rule": out.Rule,
 		"stdout": runes.Cut(out.Stdout, 64<<10, "…"), "stderr": runes.Cut(out.Stderr, 16<<10, "…")})
-	_, err := c.Pool.Exec(ctx, `update town.record set labels = labels || jsonb_build_object('state', $2::text, 'refused', $3::text),
-		body = coalesce(body, '{}') || $4 where kind = $5 and labels->>'call' = $1`,
-		id, out.State, map[bool]string{true: "yes", false: "no"}[out.State == "refused"], body, RecordCall)
+	_, err := c.Pool.Exec(ctx, `update town.record set labels = labels || jsonb_strip_nulls(jsonb_build_object('state', $2::text, 'refused', $3::text,
+		'runner', nullif($6, ''))), body = coalesce(body, '{}') || $4 where kind = $5 and labels->>'call' = $1`,
+		id, out.State, map[bool]string{true: "yes", false: "no"}[out.State == "refused"], body, RecordCall, out.Runner)
 	return err
 }

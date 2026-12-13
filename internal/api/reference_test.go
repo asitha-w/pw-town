@@ -26,7 +26,7 @@ func TestReference(t *testing.T) {
 	for _, tb := range r.Tables {
 		cols[tb.Name] = len(tb.Columns)
 	}
-	if cols["town.connections"] != 13 || cols["knowledge.edges"] != 5 || cols["town.enums"] != 4 || cols["town.record"] != 9 {
+	if cols["town.connections"] != 14 || cols["town.runners"] != 8 || cols["town.handoffs"] != 9 || cols["knowledge.edges"] != 5 || cols["town.enums"] != 4 || cols["town.record"] != 9 {
 		t.Errorf("tables: %v", cols)
 	}
 	if !strings.Contains(r.Settings, "town_day_usd: 1") || !strings.Contains(r.Settings, "finish_after: 3") {

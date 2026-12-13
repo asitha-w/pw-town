@@ -93,10 +93,43 @@ create table town.connections (
   changes    text not null default 'none' check (changes in ('none','propose','finish')), -- what a change through it counts as
   reads      jsonb not null default '[]', -- commands the overseer says only read, by their first words
   namespaces jsonb not null default '[]', -- kubectl: the namespaces it is held to; empty: any
+  runner     text not null default '',    -- the runner that holds its login and carries its calls
   state      text not null default 'active' check (state in ('active','revoked')),
   agreed_at  timestamptz not null default now(),
   revoked_at timestamptz);
 create unique index connections_one_active on town.connections (name) where state = 'active';
+
+-- runners: the identity of each runner that carries calls over the API (docs/design/rings.md). The
+-- session issues a registration token for a runner of town.yaml (invite: its sha256, until
+-- invite_until); the runner exchanges it once for its credential (credential: its sha256). Revoked:
+-- no credential and no invite; the next registration token admits it again. Neither token is ever
+-- stored, only its hash. seen is its last request.
+create table town.runners (
+  name         text primary key,
+  invite       text unique,
+  invite_until timestamptz,
+  credential   text unique,
+  state        text not null default 'invited' check (state in ('invited','active','revoked')),
+  joined_at    timestamptz,
+  revoked_at   timestamptz,
+  seen         timestamptz);
+
+-- handoffs: a call the core hands to the runner that holds its connection (flow.Core.command). The id
+-- is the command workflow's. A runner claims a queued one before claim_by, once; its outcome is taken
+-- only while it is claimed; the workflow settles it at due at the latest, and settling a row still
+-- queued or claimed makes it lost, so a late outcome never lands. body: what the runner needs to run
+-- it (no secret: argv, folder, the connection's tool and context); outcome: flow.CallOut.
+create table town.handoffs (
+  id         text primary key,
+  runner     text not null,
+  body       jsonb not null,
+  state      text not null default 'queued' check (state in ('queued','claimed','done','lost')),
+  outcome    jsonb,
+  at         timestamptz not null default now(),
+  claim_by   timestamptz not null,
+  due        timestamptz not null,
+  claimed_at timestamptz);
+create index handoffs_waiting on town.handoffs (runner, at) where state in ('queued','claimed');
 
 -- defs: what a person defines. kind watch, role, job: one row per version, by whoever proposed it
 -- (by, at); the newest proposal is approved by the overseer, which makes it active and retires the
@@ -110,7 +143,7 @@ create unique index connections_one_active on town.connections (name) where stat
 --   job:   body the job's file; doc the parsed file; live {approved_at}
 --   setting: doc the value, by and at who set it and when; stopped: {"all": false} (all: your
 --          session's own calls are refused too)
---   runner: doc {name (in town.yaml), place (local, docker), serves}; live {version, started_at, seen}
+--   runner: doc {name (in town.yaml), place (local, docker, remote), serves}; live {version, started_at, seen}
 --           (seen: the last heartbeat, every 15 s; 'seen' means under 60 s old)
 -- A watch's runs (its trials too), with their error and output, are town.record, kind watch.
 create table town.defs (

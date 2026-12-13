@@ -55,6 +55,13 @@ var routes = []route{
 	{"GET /health", []string{Anyone}, (*Server).health},
 	{"GET /v1/whoami", all, (*Server).whoami},
 	{"POST /v1/runners/heartbeat", []string{Runner}, (*Server).heartbeat},
+	{"POST /v1/runners/join", []string{Anyone}, (*Server).runnerJoin},
+	{"GET /v1/runners", []string{Session, Page}, (*Server).runnerList},
+	{"POST /v1/runners/{name}/invite", []string{Session}, (*Server).runnerInvite},
+	{"POST /v1/runners/{name}/revoke", []string{Session}, (*Server).runnerRevoke},
+	{"GET /v1/runners/self", []string{Runner}, (*Server).runnerSelf},
+	{"POST /v1/runners/self/claim", []string{Runner}, (*Server).runnerClaim},
+	{"POST /v1/runners/self/handoffs/{id}", []string{Runner}, (*Server).runnerOutcome},
 	{"GET /v1/connections", []string{Session, Page}, (*Server).connections},
 	{"GET /v1/health", []string{Session, Page}, (*Server).healthPage},
 	{"POST /v1/health", []string{Session, Runner}, (*Server).healthReport},
@@ -288,7 +295,7 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 		return nil, nil, err
 	}
 	core := &flow.Core{Pool: pool, Town: cfg, Know: repo}
-	f, err := flow.Launch(ctx, flow.Options{ExecutorID: "core", Pool: pool, Listen: []string{flow.QueueCore},
+	f, err := flow.Launch(ctx, flow.Options{ExecutorID: "core", Pool: pool, Listen: []string{flow.QueueCore, flow.QueueCalls},
 		Town: cfg, Logger: c.Log, Register: func(d dbos.Context) {
 			core.RegisterCore(d)
 			if c.Register != nil {

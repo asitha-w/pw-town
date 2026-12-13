@@ -1,7 +1,8 @@
 package internal
 
 // dbos.Recv appears only where a core workflow waits for a person
-// (flow/wait.go) and where a runner step reads its own outcome (runner/step.go).
+// (flow/wait.go), where a runner step reads its own outcome (runner/step.go) and where the core
+// waits for a runner to carry a call (flow/handoff.go).
 
 import (
 	"io/fs"
@@ -13,8 +14,9 @@ import (
 )
 
 var recvAllowed = map[string]bool{
-	"flow/wait.go":   true,
-	"runner/step.go": true,
+	"flow/wait.go":    true,
+	"flow/handoff.go": true,
+	"runner/step.go":  true,
 }
 
 func TestRecvOnlyInAllowedFiles(t *testing.T) {
@@ -27,7 +29,7 @@ func TestRecvOnlyInAllowedFiles(t *testing.T) {
 			return err
 		}
 		if strings.Contains(string(b), "dbos.Recv") && !recvAllowed[filepath.ToSlash(path)] {
-			t.Errorf("%s calls dbos.Recv: only internal/flow/wait.go and internal/runner/step.go may", path)
+			t.Errorf("%s calls dbos.Recv: only internal/flow/wait.go, internal/flow/handoff.go and internal/runner/step.go may", path)
 		}
 		return nil
 	})

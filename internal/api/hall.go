@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -405,15 +406,28 @@ func (s *Server) residents(ctx context.Context, h client.Hall) ([]client.Residen
 		if r.Version != "" {
 			x.Result = strings.TrimPrefix(x.Result+" · "+r.Version, " · ")
 		}
+		x.What += s.holds(ctx, r.Name)
 		out = append(out, x)
 	}
 	if s.Town != nil { // a runner of town.yaml never heard from
 		for _, r := range s.Town.Runners {
 			if !slices.ContainsFunc(rs, func(x rr) bool { return x.Name == r.Name }) {
-				out = append(out, client.Resident{Name: "runner " + r.Name, What: r.Where + ", serves " + strings.Join(r.Serves, ", "),
+				out = append(out, client.Resident{Name: "runner " + r.Name, What: r.Where + ", serves " + strings.Join(r.Serves, ", ") + s.holds(ctx, r.Name),
 					Schedule: "always on: takes runs off its queues", Result: "never heard from"})
 			}
 		}
 	}
 	return out, cmp.Or(err, e)
+}
+
+// holds is ", holds a, b" for a runner holding connections, with the calls waiting for it.
+func (s *Server) holds(ctx context.Context, runner string) string {
+	if s.Town == nil {
+		return ""
+	}
+	held := slices.Sorted(maps.Keys(s.Town.Held(runner)))
+	var waiting int
+	s.Pool.QueryRow(ctx, `select count(*) from town.handoffs where runner = $1 and state = 'queued'`, runner).Scan(&waiting)
+	out := map[bool]string{true: ", holds " + strings.Join(held, ", ")}[len(held) > 0]
+	return out + map[bool]string{true: fmt.Sprintf(", %d calls waiting for it", waiting)}[waiting > 0]
 }

@@ -20,6 +20,7 @@ type Call struct {
 	ExitCode   *int     `json:"exit_code,omitempty"`
 	Stdout     string   `json:"stdout,omitempty"`
 	Stderr     string   `json:"stderr,omitempty"`
+	Runner     string   `json:"runner,omitempty"` // the runner that carried it
 }
 
 // Level is the level a playbook's version has earned, and the evidence for it, as the town
@@ -62,6 +63,7 @@ type Connection struct {
 	Changes    string     `json:"changes"`    // what a change through it counts as: none, propose, finish
 	Reads      []string   `json:"reads"`      // commands the overseer says only read, by their first words
 	Namespaces []string   `json:"namespaces"` // kubectl: the namespaces it is held to; empty: any
+	Runner     string     `json:"runner"`     // the runner that holds its login
 	State      string     `json:"state"`      // active | revoked
 	AgreedAt   time.Time  `json:"agreed_at"`
 	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
@@ -194,4 +196,47 @@ type RefWatch struct {
 	Respond     string
 	Connections string
 	Short       string
+}
+
+// Runner is one runner as GET /v1/runners lists it: town.yaml's entry, its identity (state: invited,
+// active, revoked; "" for a docker runner, which has none), what it holds, when it was last seen
+// and the calls waiting for it.
+type Runner struct {
+	Name     string     `json:"name"`
+	Where    string     `json:"where"` // local | docker | remote
+	Serves   []string   `json:"serves"`
+	Holds    []string   `json:"holds"` // the connections whose login it holds
+	State    string     `json:"state,omitempty"`
+	JoinedAt *time.Time `json:"joined_at,omitempty"`
+	Seen     *time.Time `json:"seen,omitempty"`
+	Waiting  int        `json:"waiting"` // calls handed to it and not yet claimed
+}
+
+// Invite is a registration token for one runner: shown once, single use, until Until.
+type Invite struct {
+	Runner string    `json:"runner"`
+	Token  string    `json:"token"`
+	Until  time.Time `json:"until"`
+}
+
+// Joined is a runner's credential, the answer to POST /v1/runners/join.
+type Joined struct {
+	Runner     string `json:"runner"`
+	Credential string `json:"credential"`
+}
+
+// Holding is GET /v1/runners/self: what a runner holds, by connection, with each one's tool and
+// context, so its machine knows what to log in to and how to run a call.
+type Holding struct {
+	Runner      string                    `json:"runner"`
+	Where       string                    `json:"where"`
+	Serves      []string                  `json:"serves"`
+	Connections map[string]HeldConnection `json:"connections"`
+}
+
+// HeldConnection is one connection a runner holds.
+type HeldConnection struct {
+	Tool    string `json:"tool"`
+	Context string `json:"context,omitempty"`
+	Check   string `json:"check,omitempty"`
 }

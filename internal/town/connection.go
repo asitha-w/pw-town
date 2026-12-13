@@ -147,11 +147,11 @@ func ConnectionFiles(dir, name string, c Connection) error {
 	return nil
 }
 
-// ConnectionsReady is why a local runner cannot start, or nil: every connection's login files are
-// there, its own and closed (ConnectionFiles).
-func (c *Config) ConnectionsReady(dir string) error {
-	for _, id := range slices.Sorted(maps.Keys(c.Connections)) {
-		if err := ConnectionFiles(dir, id, c.Connections[id]); err != nil {
+// ConnectionsReady is why a runner cannot start, or nil: the login files of every connection it
+// holds (held) are there, its own and closed (ConnectionFiles).
+func ConnectionsReady(dir string, held map[string]Connection) error {
+	for _, id := range slices.Sorted(maps.Keys(held)) {
+		if err := ConnectionFiles(dir, id, held[id]); err != nil {
 			return fmt.Errorf("connection %s: %v (pw connection add or pw connection login)", id, err)
 		}
 	}

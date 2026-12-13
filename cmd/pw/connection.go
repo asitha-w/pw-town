@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/asitha-w/pw-town/internal/runner"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -31,6 +32,17 @@ func newConnection() *cobra.Command {
 		}
 		if name == "" {
 			name = args[0] + "-" + slugify(kctx)
+		}
+		tool := map[string]string{"kube": "kubectl", "gcx": "gcx"}[args[0]]
+		if f, ok := runnerFolder(); ok { // a remote runner's machine: the login lands here, town.yaml is the session's
+			body, _, err := map[string]func(string) ([]byte, string, error){"kubectl": town.KubeconfigFor, "gcx": func(x string) ([]byte, string, error) {
+				b, err := town.GcxConfigFor(x)
+				return b, "", err
+			}}[tool](kctx)
+			if err == nil {
+				err = town.WriteConnection(".", name, tool, body)
+			}
+			return heldHere(cmd, f, name, town.Connection{Tool: tool, Context: kctx}, err)
 		}
 		dir, c, err := loadTown()
 		if err != nil {
@@ -83,12 +95,15 @@ func newConnection() *cobra.Command {
 			if name == "" {
 				name = tool
 			}
-			dir, c, err := loadTown()
-			if err != nil {
-				return err
+			f, remote := runnerFolder()
+			dir, c, err := ".", &town.Config{}, error(nil)
+			if !remote {
+				if dir, c, err = loadTown(); err != nil {
+					return err
+				}
 			}
 			n, err := c.WithConnection(name, town.Connection{Tool: tool})
-			if err != nil {
+			if err != nil && !remote {
 				return err
 			}
 			argv := map[string][]string{"az": {"az", "login"}, "gh": {"gh", "auth", "login", "--insecure-storage"}}[tool]
@@ -99,8 +114,8 @@ func newConnection() *cobra.Command {
 			if err := x.Run(); err != nil {
 				return exitErr(ExitError, "%s login: %v", tool, err)
 			}
-			if err := town.LockConnection(dir, name); err != nil {
-				return err
+			if err := town.LockConnection(dir, name); err != nil || remote {
+				return heldHere(cmd, f, name, town.Connection{Tool: tool}, err)
 			}
 			return saveConnection(cmd, dir, n, name)
 		},
@@ -120,6 +135,27 @@ func saveConnection(cmd *cobra.Command, dir string, c *town.Config, name string)
 		who = "check failed: " + who
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Connection %s added (%s), with the default agreement. Now: pw config apply; pw list connection then shows it by id\n", name, who)
+	return nil
+}
+
+// runnerFolder is the remote runner's folder this command runs in, when it runs in one.
+func runnerFolder() (runner.Folder, bool) {
+	if _, err := town.Find("."); err == nil {
+		return runner.Folder{}, false
+	}
+	f, _, err := runner.LoadFolder(".")
+	return f, err == nil
+}
+
+// heldHere reports a login stored in a remote runner's folder, and what the session sets in town.yaml
+// so that the connection is held by this runner (only the session changes town.yaml).
+func heldHere(cmd *cobra.Command, f runner.Folder, name string, cn town.Connection, err error) error {
+	if err != nil {
+		return err
+	}
+	ctx := map[bool]string{true: ", context: " + cn.Context}[cn.Context != ""]
+	fmt.Fprintf(cmd.OutOrStdout(), "The login of connection %s is in this runner's folder. In the town folder:\n  pw config set connections.%s \"{tool: %s%s, runner: %s}\"\n  pw config apply\nthen restart this runner (pw runner --dir .).\n",
+		name, name, cn.Tool, ctx, f.Runner)
 	return nil
 }
 

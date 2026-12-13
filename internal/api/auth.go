@@ -22,7 +22,8 @@ import (
 	"github.com/asitha-w/pw-town/internal/view"
 )
 
-// Callers of the API. Session and Runner hold tokens whose hashes sit in tokens.json; a Run token
+// Callers of the API. Session and Runner hold tokens whose hashes sit in tokens.json; a runner's
+// credential (pwc_, runners.go) is a Runner too, named, and reaches only its own routes; a Run token
 // belongs to one agent or script run and works while DBOS has that run pending (runToken); Page is
 // a tokenless GET from this machine. Anyone marks the one route without auth (/health).
 const (
@@ -85,6 +86,9 @@ func (s *Server) authenticate(r *http.Request) (client.Principal, bool) {
 		if want != "" && subtle.ConstantTimeCompare([]byte(h), []byte(want)) == 1 {
 			return client.Principal{Caller: caller}, true
 		}
+	}
+	if strings.HasPrefix(tok, "pwc_") { // a runner's credential (runners.go)
+		return s.credentialPrincipal(r.Context(), tok)
 	}
 	return s.runPrincipal(r.Context(), tok)
 }
@@ -149,12 +153,21 @@ func (s *Server) guard(callers []string, h http.HandlerFunc) http.HandlerFunc {
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.authenticate(r)
+		if !ok && p.Caller == unavailable { // not a refusal: a runner keeps its outcome and tries again
+			fail(w, http.StatusServiceUnavailable, "the core cannot check the token now")
+			return
+		}
 		if !ok {
 			fail(w, http.StatusUnauthorized, "missing, unknown or expired token (set PW_TOKEN)")
 			return
 		}
 		if !slices.Contains(callers, p.Caller) {
 			fail(w, http.StatusForbidden, fmt.Sprintf("a %s token cannot do this", p.Caller))
+			return
+		}
+		if p.Caller == Runner && r.URL.Path != "/v1/whoami" && r.URL.Path != "/v1/runners/heartbeat" && (p.Runner != "") != selfRoute(r.URL.Path) {
+			fail(w, http.StatusForbidden, map[bool]string{true: "a runner's credential only carries the calls of the connections it holds",
+				false: "only a runner's own credential does this"}[p.Runner != ""])
 			return
 		}
 		if p.Caller == Page && r.Method != http.MethodGet {

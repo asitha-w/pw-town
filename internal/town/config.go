@@ -111,6 +111,34 @@ type Connection struct {
 	// runs once when the check fails, such as the script that starts a port-forward.
 	Check  string `yaml:"check,omitempty"`
 	Repair string `yaml:"repair,omitempty"`
+	// Runner is the runner that holds its login and carries its calls (docs/design/rings.md);
+	// empty: the town's local runner.
+	Runner string `yaml:"runner,omitempty"`
+}
+
+// Holder is the runner that holds connection name's login: its runner:, else the first local
+// runner; "" when the town has neither.
+func (c *Config) Holder(name string) string {
+	if r := c.Connections[name].Runner; r != "" {
+		return r
+	}
+	for _, r := range c.Runners {
+		if r.Where == "local" {
+			return r.Name
+		}
+	}
+	return ""
+}
+
+// Held is the connections runner holds, by name.
+func (c *Config) Held(runner string) map[string]Connection {
+	out := map[string]Connection{}
+	for n, cn := range c.Connections {
+		if c.Holder(n) == runner {
+			out[n] = cn
+		}
+	}
+	return out
 }
 
 // terms are each tool's default agreement and never list.
@@ -473,11 +501,11 @@ func (c *Config) Validate() []ConfigError {
 			bad(p+".name", "runner %q is defined twice", r.Name)
 		}
 		names[r.Name] = true
-		if r.Where != "local" && r.Where != "docker" {
-			bad(p+".where", "%q must be local or docker", r.Where)
+		if r.Where != "local" && r.Where != "docker" && r.Where != "remote" {
+			bad(p+".where", "%q must be local, docker or remote", r.Where)
 		}
-		if r.Count < 0 || (r.Where == "local" && r.Count > 1) {
-			bad(p+".count", "must be 1 for where: local, at least 1 otherwise")
+		if r.Count < 0 || (r.Where != "docker" && r.Count > 1) {
+			bad(p+".count", "must be 1 for where: local or remote, at least 1 otherwise")
 		}
 		if len(r.Serves) == 0 && r.Where != "local" { // the local runner serves nothing until it holds a login
 			bad(p+".serves", "runner %q serves nothing", r.Name)
@@ -485,10 +513,12 @@ func (c *Config) Validate() []ConfigError {
 		for _, q := range r.Serves {
 			agents := q == "agents" || strings.HasPrefix(q, "agents:") && reClass.MatchString(q[len("agents:"):])
 			switch {
-			case agents && r.Where == "local":
+			case agents && r.Where != "docker":
 				bad(p+".serves", "%q: agents think in a container, with no login; serve it from a docker runner", q)
-			case q == "calls" && r.Where != "local":
-				bad(p+".serves", "calls run with the connections' logins, which stay on this machine: only a local runner serves calls")
+			case q == "calls" && r.Where == "docker":
+				bad(p+".serves", "calls run with the connections' logins, which never enter a container: a local or remote runner serves calls")
+			case q != "calls" && r.Where == "remote":
+				bad(p+".serves", "%q: a remote runner serves calls only (docs/design/rings.md)", q)
 			case agents || q == "watches" || q == "calls":
 			default:
 				bad(p+".serves", "%q is not agents, agents:<class>, watches or calls", q)
@@ -511,6 +541,9 @@ func (c *Config) Validate() []ConfigError {
 		}
 		if !slices.Contains(tools, cn.Tool) {
 			bad(p+".tool", "%q must be kubectl, az, gh or gcx", cn.Tool)
+		}
+		if h := c.Holder(name); !slices.ContainsFunc(c.Runners, func(r Runner) bool { return r.Name == h && r.Where != "docker" && slices.Contains(r.Serves, "calls") }) {
+			bad(p+".runner", "%q must name a local or remote runner that serves calls", h)
 		}
 		if cn.Check != "" && strings.Fields(cn.Check)[0] != cn.Tool {
 			bad(p+".check", "must be a %s command", cn.Tool)

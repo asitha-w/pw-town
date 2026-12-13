@@ -45,7 +45,7 @@ func Check(dir string, c *town.Config, name string, index int) (town.Runner, str
 		return r, "", refuse("runner %s is where: %s in town.yaml but runs %s", name, r.Where,
 			map[bool]string{true: "in a container", false: "on the host"}[InContainer()])
 	}
-	if err := c.ConnectionsReady(dir); err != nil && r.Where == "local" { // its brokered commands and watch scripts use every connection
+	if err := town.ConnectionsReady(dir, c.Held(r.Name)); err != nil && r.Where == "local" { // its brokered commands and watch scripts use the connections it holds
 		return r, "", refuse("%v", err)
 	}
 	return r, r.ExecutorIDs[index], nil

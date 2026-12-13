@@ -69,7 +69,7 @@ func (w *Watches) exec(ctx context.Context, run string, in flow.WatchRunIn) flow
 	defer cancel()
 	c := exec.CommandContext(cctx, argv[0], argv[1:]...)
 	c.Dir = dir
-	c.Env = append(ShellEnv(w.Env.Dir, w.Env.Town), "PYTHONDONTWRITEBYTECODE=1", "PW_CORE_URL="+w.Env.Core.URL, "PW_TOKEN="+claim.Token,
+	c.Env = append(ShellEnv(w.Env.Dir, w.Env.Town.Held(w.Env.Runner.Name)), "PYTHONDONTWRITEBYTECODE=1", "PW_CORE_URL="+w.Env.Core.URL, "PW_TOKEN="+claim.Token,
 		"PW_WATCH_SINCE="+in.Since)
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }

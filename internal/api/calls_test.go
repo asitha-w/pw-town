@@ -67,7 +67,8 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 	}
 	bin := t.TempDir()
 	count := filepath.Join(bin, "count")
-	os.WriteFile(filepath.Join(bin, "kubectl"), []byte("#!/bin/sh\necho run >> "+count+"\necho \"kubectl $*\"\n"), 0o755)
+	// it counts its runs, and takes 4 s for anything that names slowpod
+	os.WriteFile(filepath.Join(bin, "kubectl"), []byte("#!/bin/sh\necho \"run $*\" >> "+count+"\ncase \"$*\" in *slowpod*) sleep 4;; esac\necho \"kubectl $*\"\n"), 0o755)
 	// a fake gh too: the real one, with a login-less hosts.yml, answered the Doctor with the
 	// overseer's own GitHub login from the OS keyring
 	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho \"gh $*\"\n"), 0o755)
@@ -110,6 +111,7 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 	handler.Store(&h)
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*handler.Load()).ServeHTTP(w, r) }))
 	t.Cleanup(ts.Close)
+	t.Cleanup(cancel) // before the server closes: a runner's open claim would hold it up
 
 	// Local runners, and docker runners that serve only watches (a local runner never does),
 	// run in this process: a docker one passes its start-up check as in a container, then runs
@@ -180,6 +182,18 @@ func pwBinary(t *testing.T) string {
 		t.Fatal(pwErr)
 	}
 	return pwPath
+}
+
+// ran is how many times the fake kubectl ran with args that hold sub.
+func (l *liveTown) ran(sub string) int {
+	b, _ := os.ReadFile(l.count)
+	n := 0
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.Contains(line, sub) {
+			n++
+		}
+	}
+	return n
 }
 
 func (l *liveTown) runs() int {

@@ -46,6 +46,9 @@ func WorkerPrompt(goal string, s Step, inputs map[string]any, known, work, level
 			if len(cn.Namespaces) > 0 {
 				how += ", held to the namespaces " + strings.Join(cn.Namespaces, ", ") + ": name one with -n on every command but reads of nodes and namespaces"
 			}
+			if h := cfg.Holder(u); slices.ContainsFunc(cfg.Runners, func(r town.Runner) bool { return r.Name == h && r.Where == "remote" }) {
+				how += ", run on another machine that does not see your work folder: pass it no file"
+			}
 			fmt.Fprintf(&b, "- %s (%s; a change through it counts as %s): %s\n", u, how, cn.Count(), text)
 		}
 		if level != "" {

@@ -59,7 +59,7 @@ func TestChecksLocalAgents(t *testing.T) {
 	c.Runners[0].Serves = append(c.Runners[0].Serves, "calls")
 	InContainer = func() bool { return true }
 	_, _, err = Check(dir, c, "workers", 0)
-	wantRefused(t, err, "only a local runner serves calls")
+	wantRefused(t, err, "a local or remote runner serves calls")
 }
 
 func TestChecksConnectionFiles(t *testing.T) {

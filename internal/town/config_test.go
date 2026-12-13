@@ -55,9 +55,10 @@ func TestRules(t *testing.T) {
 		{"name: home => name: Home!", "name"},
 		{"      - agents:staff => " + "      - agents:Bad", "is not agents"},
 		{"      - watches => " + "      - agents", "agents think in a container"},
-		{"      - agents:staff => " + "      - calls", "only a local runner serves calls"},
+		{"      - agents:staff => " + "      - calls", "a local or remote runner serves calls"},
 		{"  - name: local => " + "  - name: workers", "defined twice"},
-		{"    where: docker => " + "    where: remote", "must be local or docker"},
+		{"    where: docker => " + "    where: remote", "agents think in a container"},
+		{"    where: docker => " + "    where: ship", "must be local, docker or remote"},
 		{"      - runner-x7f3k2 => " + "      - runner-a1b2c3", "used twice"},
 		{"    tool: gh => " + "    tool: helm", "must be kubectl, az, gh or gcx"},
 		{"  run_usd: 1 => " + "  run_usd: 0", "every limit must be positive"},
@@ -65,6 +66,7 @@ func TestRules(t *testing.T) {
 		{"    changes: propose => " + "    changes: always", "none, propose or finish"},
 		{"    changes: propose => " + "    reads: [kubectl get]", "must be a gh command"},
 		{"  finish_after: 3 => " + "  finish_after: 0", "at least 1"},
+		{"    changes: propose => " + "    runner: workers", "must name a local or remote runner that serves calls"},
 		{"  flood: 10 => " + "  flood: 0", "at least 1"},
 	} {
 		c := withValid(t, tc.edit)

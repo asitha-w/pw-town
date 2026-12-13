@@ -102,6 +102,9 @@ func (c *Core) Prune(before time.Time) (int, error) {
 				_, err = c.Pool.Exec(context.Background(), `delete from town.enums e where e.set = 'id' and e.value ~ '^(work|run|item)-'
 					and not exists (select 1 from dbos.workflow_status w where w.workflow_uuid = e.ref)`)
 			}
+			if err == nil { // a settled hand-off: its outcome is in the call's record
+				_, err = c.Pool.Exec(context.Background(), `delete from town.handoffs where state in ('done','lost') and at < $1`, before)
+			}
 			return n, err
 		}
 		var ids []string

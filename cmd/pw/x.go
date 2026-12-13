@@ -59,7 +59,7 @@ func newX() *cobra.Command {
 			case "refused":
 				return exitErr(ExitStopped, "not run: %s (%s)", c.Rule, c.ID)
 			case "running":
-				return exitErr(ExitRunning, "still running: pw x --wait %s", c.ID)
+				return exitErr(ExitRunning, "still running%s: pw x --wait %s", map[bool]string{true: " (" + c.Rule + ")"}[c.Rule != ""], c.ID)
 			case "lost":
 				return exitErr(ExitError, "lost: %s (%s)", c.Rule, c.ID)
 			}

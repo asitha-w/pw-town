@@ -55,8 +55,8 @@ word, in their words.
 
 ## Work
 
-- A quick look: `pw x` (it goes through the town's broker, so the town and its local runner must be
-  up). Anything longer, or that must outlive this session: `pw ask "<question>"`
+- A quick look: `pw x` (it goes through the town's broker, so the town and the runner that holds
+  the connection must be up; a call for a runner that is away says so and waits up to two minutes). Anything longer, or that must outlive this session: `pw ask "<question>"`
   (prints the Work's id), then follow it with `pw now` and report back in a few lines. `pw show
   <work id>` gives a Work's state (goal, plan, answer so far) and its story in order (its rounds,
   runs, questions, the replies, how it ended), live or finished. What a finished Work found is on

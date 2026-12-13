@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -28,6 +29,8 @@ type Principal struct {
 	Work   string   `json:"work,omitempty"` // run tokens of a Work's run: the Work's workflow id
 	Step   string   `json:"step,omitempty"` // a worker's plan step
 	Uses   []string `json:"uses,omitempty"` // the connections the run may use
+	// Runner is the runner whose credential this is (docs/design/rings.md); "" for the runner token
+	Runner string `json:"runner,omitempty"`
 }
 
 // Client is how the CLI and the runners talk to the core. It is safe for use by many
@@ -52,6 +55,21 @@ func (e *Error) Error() string { return fmt.Sprintf("core: %s (HTTP %d)", e.Msg,
 func New(url, token string) *Client {
 	// longer than MaxWait, so a long poll is never cut by the client
 	return &Client{URL: strings.TrimRight(url, "/"), token: token, HTTP: &http.Client{Timeout: MaxWait + 10*time.Second}}
+}
+
+// Reachable is why a runner refuses a town URL, or nil: anything but https is refused unless its
+// host is this machine, so a runner credential never crosses a network in the clear.
+func Reachable(raw string) error {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil || u.Host == "":
+		return fmt.Errorf("%q is not a URL of the town", raw)
+	case u.Scheme == "https":
+		return nil
+	case u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"):
+		return nil
+	}
+	return fmt.Errorf("%s: a runner reaches a town on another machine over https only (put the core behind your reverse proxy or tunnel)", raw)
 }
 
 // FromEnv makes a client from PW_CORE_URL and PW_TOKEN.

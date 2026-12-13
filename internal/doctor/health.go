@@ -120,6 +120,10 @@ func Connections(ctx context.Context, dir string, c *town.Config, only []string,
 	slices.Sort(names)
 	out := make([]client.Health, 0, len(names))
 	for _, name := range names {
+		if h := c.Holder(name); slices.ContainsFunc(c.Runners, func(r town.Runner) bool { return r.Name == h && r.Where == "remote" }) {
+			out = append(out, client.Health{Section: "connection", Name: name, OK: true, Detail: "held by runner " + h + " on another machine: its login is not checked here"})
+			continue
+		}
 		out = append(out, examine(ctx, dir, name, c.Connections[name], deep, run))
 	}
 	return out

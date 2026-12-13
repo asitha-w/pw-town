@@ -84,13 +84,14 @@ func ConnectionEnv(dir, name string, cn town.Connection) []string {
 	return nil
 }
 
-// ShellEnv is a watch script's environment: a bare one with every connection's login where its tool
-// looks for it. Watch scripts are text the overseer approved, run with no model.
-func ShellEnv(dir string, c *town.Config) []string {
+// ShellEnv is a watch script's environment: a bare one with the login of every connection this
+// runner holds where its tool looks for it. Watch scripts are text the overseer approved, run with
+// no model.
+func ShellEnv(dir string, held map[string]town.Connection) []string {
 	env := BaseEnv()
 	var kube []string
-	for _, name := range slices.Sorted(maps.Keys(c.Connections)) {
-		for _, e := range ConnectionEnv(dir, name, c.Connections[name]) {
+	for _, name := range slices.Sorted(maps.Keys(held)) {
+		for _, e := range ConnectionEnv(dir, name, held[name]) {
 			if k, ok := strings.CutPrefix(e, "KUBECONFIG="); ok {
 				kube = append(kube, k)
 			} else {

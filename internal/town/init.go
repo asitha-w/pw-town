@@ -36,6 +36,12 @@ const (
 // TokenFile is the file of a caller's token (session, runner).
 func TokenFile(role string) string { return "tokens/" + role }
 
+// CredentialFile is the file of a runner's credential, on the runner's machine
+// (docs/design/rings.md); RunnerFile, in a remote runner's folder, says which town and runner it is.
+func CredentialFile(runner string) string { return "runners/" + runner }
+
+const RunnerFile = "runner.json"
+
 // DBPasswordFile is the file of a Postgres role's password (postgres, pw_core, pw_dbos).
 func DBPasswordFile(role string) string { return "db/" + role }
 
@@ -174,12 +180,15 @@ func WriteSkill(claudeDir string, keep bool) error {
 }
 
 // SaveClaudeToken stores the Claude long-lived token in the town's secrets.
-func SaveClaudeToken(dir, tok string) error {
-	p := filepath.Join(dir, SecretsDir, SecretClaude)
+func SaveClaudeToken(dir, tok string) error { return WriteSecret(dir, SecretClaude, tok) }
+
+// WriteSecret stores a secret file of the town (or of a runner's folder): mode 600, folders 700.
+func WriteSecret(dir, name, value string) error {
+	p := filepath.Join(dir, SecretsDir, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(strings.TrimSpace(tok)+"\n"), 0o600)
+	return os.WriteFile(p, []byte(strings.TrimSpace(value)+"\n"), 0o600)
 }
 
 // ReadSecret reads a secret file of the town, trimmed.
