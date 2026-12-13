@@ -34,7 +34,7 @@ type TownLine struct {
 	LimitUSD float64  `json:"limit_usd"`    // limits.town_day_usd
 	Runs     int      `json:"runs_today"`   // agent runs that reported their use today
 	Tokens   int64    `json:"tokens_today"` // their tokens, in and out
-	NeedYou  int      `json:"need_you"`     // open items and broken problems
+	NeedYou  int      `json:"need_you"`     // open items: what waits on the overseer's answer (a problem is trouble)
 	Works    int      `json:"works_live"`
 	Stop     *Stopped `json:"stop,omitempty"` // the kill switch, while it is on
 }

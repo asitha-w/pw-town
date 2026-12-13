@@ -61,6 +61,10 @@ func TestProblems(t *testing.T) {
 	if i := got["connection-failing connection:kube"]; i.Class != "overseer" || i.Fix != "! pw connection login kube" {
 		t.Errorf("connection row %+v", i)
 	}
+	// a broken problem is trouble: what needs you is only what waits on your answer, as pw now says
+	if h, err := l.srv.Hall(ctx); err != nil || len(h.Inbox) != 0 || h.Town.NeedYou != 0 {
+		t.Errorf("need you with an empty inbox and broken problems: %d %v", h.Town.NeedYou, err)
+	}
 	// a Work whose workflow DBOS will not resume is named, and pw end ends it
 	if i, ok := got["work-dead work:work-1"]; !ok || i.Fix != "pw end work-1" {
 		t.Errorf("dead Work: %+v %v", i, ok)

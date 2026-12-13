@@ -345,7 +345,6 @@ func (s *Server) townLine(ctx context.Context, h client.Hall) (client.TownLine, 
 	for _, p := range h.Problems {
 		switch {
 		case p.Severity == "broken":
-			t.NeedYou++
 			t.Health = "broken"
 		case p.Severity == "degraded" && t.Health != "broken":
 			t.Health = "degraded"

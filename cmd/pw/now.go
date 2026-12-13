@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,8 +20,8 @@ func newNow() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "now [--line] [--json]",
 		Short: "What needs you, what is wrong, what is running, the live Works and what they wait on, the settled findings, and the link to the town's page",
-		Long: "--line prints the town in one line: what needs you, the Works live, today's spend and the stop; a town\n" +
-			"whose core does not answer is down.",
+		Long: "--line prints the town in one line: what needs you, the trouble if any, the Works live, today's spend and\n" +
+			"the stop; a town whose core does not answer is down.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			out := cmd.OutOrStdout()
@@ -49,14 +50,8 @@ func newNow() *cobra.Command {
 					fmt.Fprintln(out, "    "+r)
 				}
 			}
-			var trouble []client.Problem
-			for _, p := range h.Problems {
-				if p.Severity != "note" {
-					trouble = append(trouble, p)
-				}
-			}
-			fmt.Fprintf(out, "\nTrouble (%d)\n", len(trouble))
-			for _, p := range trouble {
+			fmt.Fprintf(out, "\nTrouble (%d)\n", len(trouble(h)))
+			for _, p := range trouble(h) {
 				fmt.Fprintf(out, "  %s %s %s: %s\n", p.Severity, p.ID, p.Subject, p.Title)
 				if p.Fix != "" {
 					fmt.Fprintln(out, "    "+p.Fix)
@@ -97,8 +92,13 @@ func newNow() *cobra.Command {
 	return cmd
 }
 
-// fetchLine is "<name> · <n> need you · <m> Works live · <today's spend>" from the Town Hall,
-// or "<name> · town down".
+// trouble is the problems that are not notes.
+func trouble(h client.Hall) []client.Problem {
+	return slices.DeleteFunc(slices.Clone(h.Problems), func(p client.Problem) bool { return p.Severity == "note" })
+}
+
+// fetchLine is "<name> · <n> need you[ · <k> trouble] · <m> Works live · <today's spend>" from the
+// Town Hall, in pw now's words, or "<name> · town down".
 func fetchLine(ctx context.Context) string {
 	name := "the town"
 	if _, c, err := loadTown(); err == nil {
@@ -112,11 +112,11 @@ func fetchLine(ctx context.Context) string {
 	if err != nil {
 		return name + " · town down"
 	}
-	stopped := ""
-	if h.Town.Stop != nil {
-		stopped = " · STOPPED"
+	stopped, bad := map[bool]string{true: " · STOPPED"}[h.Town.Stop != nil], ""
+	if n := len(trouble(h)); n > 0 {
+		bad = fmt.Sprintf(" · %d trouble", n)
 	}
-	return fmt.Sprintf("%s · %d need you · %d Works live · %s%s", cmp.Or(h.Town.Name, name), h.Town.NeedYou, h.Town.Works, h.Town.Spend(), stopped)
+	return fmt.Sprintf("%s · %d need you%s · %d Works live · %s%s", cmp.Or(h.Town.Name, name), h.Town.NeedYou, bad, h.Town.Works, h.Town.Spend(), stopped)
 }
 
 func who(r client.RunRow) string {

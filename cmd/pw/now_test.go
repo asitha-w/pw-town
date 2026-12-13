@@ -61,13 +61,22 @@ func TestNow(t *testing.T) {
 	}
 }
 
-// pw now --line: one line with what needs you, the Works live, today's spend and the stop; a town
-// whose core does not answer is down.
+// pw now --line: one line with what needs you, the trouble, the Works live, today's spend and the
+// stop, in pw now's words; a town whose core does not answer is down.
 func TestNowLine(t *testing.T) {
 	var asked []string
 	out, err := runPw(t, serve(&asked, map[string]any{"/v1/townhall": hall()}), "now", "--line")
-	if err != nil || out != "home · 1 need you · 1 Works live · $1.25 of $20.00 today (3 agent runs) · STOPPED\n" {
+	if err != nil || out != "home · 1 need you · 1 trouble · 1 Works live · $1.25 of $20.00 today (3 agent runs) · STOPPED\n" {
 		t.Errorf("pw now --line: %q %v", out, err)
+	}
+	h := hall() // nothing waits on the overseer, one connection fails: trouble, not need you
+	h.Town.NeedYou, h.Town.Stop, h.Inbox = 0, nil, nil
+	h.Problems = []client.Problem{{ID: "connection-failing", Subject: "connection:grafana", Severity: "broken", Title: "Network error"}}
+	if out, err = runPw(t, serve(&asked, map[string]any{"/v1/townhall": h}), "now", "--line"); err != nil || !strings.HasPrefix(out, "home · 0 need you · 1 trouble · 1 Works live") {
+		t.Errorf("pw now --line with a failing connection: %q %v", out, err)
+	}
+	if out, err = runPw(t, serve(&asked, map[string]any{"/v1/townhall": h}), "now"); err != nil || !strings.Contains(out, "Needs you (0)") || !strings.Contains(out, "Trouble (1)") {
+		t.Errorf("pw now with a failing connection: %q %v", out, err)
 	}
 	out, err = runPw(t, answer(http.StatusServiceUnavailable, `{"error": "down"}`), "now", "--line")
 	if err != nil || out != "the town · town down\n" {
