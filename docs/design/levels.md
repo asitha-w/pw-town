@@ -38,8 +38,8 @@ playbook (`pw result --playbook`) can no longer name `reviewed`: it is refused a
    level and the count starts over.
 
 So a miss at finish leaves propose until `finish_after` more good outcomes; a miss at propose
-leaves look until one good outcome. A good outcome is a Work on the version that was never sent
-back and either
+leaves look until one good outcome. A good outcome is a Work on the version that was not sent
+back before it ended and either
 
 - ended `verified`: it changed something (a pull request that merged, or a change through the door)
   and its proof showed, with no one asked: the watch's finding went, or the step's `verify` read
@@ -57,6 +57,8 @@ A miss is `pw again` on a Work of the version (a live one waiting, or a finished
 record), or a `miss` record the town writes by itself when following through: `unmerged` (the pull
 request closed unmerged), `stuck` (landed, but no proof by `follow.tell_after`), `came-back` (a
 verified finding back within `follow.came_back`). Each names the Work, the playbook and the version.
+A miss counts at its time: `pw again` on a Work that ended well leaves the good outcome it counted
+when it ended, so one miss drops one level, never two.
 
 ## Delegation sets the ceiling, per connection
 

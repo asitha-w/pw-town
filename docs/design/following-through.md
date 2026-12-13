@@ -86,7 +86,7 @@ pull request and verify checks are a brokered read on a DBOS timer inside the wa
 ## Outcomes and levels
 
 `flow.Standing` still computes a level from the record only. A **good** outcome is a Work on the
-version that was never sent back and either ended `verified`, or ended `answered` closed `done`
+version that was not sent back before it ended and either ended `verified`, or ended `answered` closed `done`
 having carried no change (a person said a hand-over was done). A **miss** is `pw again` (its
 control record) or a record of kind `miss`: `unmerged` (a pull request closed unmerged), `stuck`
 (landed, no proof after `follow.tell_after`), `came-back`. A Work that carried a change and was not

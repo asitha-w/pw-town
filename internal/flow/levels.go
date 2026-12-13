@@ -28,9 +28,10 @@ func Rank(level string) int { return slices.Index(town.Levels, level) }
 // Unreviewed, or a version that is no longer current, is look. Else the outcomes on the version
 // are walked in time order from propose: finish after cfg.Levels.FinishAfter good ones in a row,
 // a miss one level down, and from look one good outcome back to propose; each move starts the
-// count over. A good outcome is a Work on the version that was never sent back and ended verified
-// (its change landed and was proven), or ended answered closed by the overseer's done having
-// changed nothing. A Work that changed something and was not verified, and one that changed
+// count over. A good outcome is a Work on the version, not sent back before it ended, that ended
+// verified (its change landed and was proven), or ended answered closed by the overseer's done
+// having changed nothing: pw again after its end is a miss at that time, and leaves the good it
+// counted when it ended (one miss, one level). A Work that changed something and was not verified, and one that changed
 // nothing, count neither way. A miss is pw again on one (its control record names the playbook
 // and version) or a record of kind miss: a pull request closed unmerged, a landed change with no
 // proof, a finding back after a verified end (docs/design/following-through.md).
@@ -56,7 +57,7 @@ func Standing(ctx context.Context, q know.DB, cfg *town.Config, playbook, versio
 	}
 	lv.Reviewed = lv.ReviewedAt != nil && lv.Version == cur
 	rows, err := q.Query(ctx, `select at, false from town.record w where kind = $1 and labels->>'playbook' = $2 and labels->>'version' = $3
-			and not exists (select 1 from town.record m where m.kind = $4 and m.name = 'again' and m.work = w.work and m.labels->>'outcome' = 'done')
+			and not exists (select 1 from town.record m where m.kind = $4 and m.name = 'again' and m.work = w.work and m.labels->>'outcome' = 'done' and m.at < w.at)
 			and (labels->>'outcome' = 'verified' or labels->>'outcome' = 'answered' and labels->>'closed' = 'done'
 				and not exists (`+strings.Replace(changed, "$1", "w.work", 1)+`))
 		union all select at, true from town.record where (kind = $4 and name = 'again' and labels->>'outcome' = 'done' or kind = $5)
