@@ -653,6 +653,13 @@ func indexNode(ctx context.Context, tx pgx.Tx, c *checked, h history) error {
 	if h.commits == 0 {
 		h = history{updated: time.Now(), created: time.Now(), by: Human, commits: 1}
 	}
+	var was client.KnowNode
+	if tx.QueryRow(ctx, `select title, coalesce(state, ''), fields from knowledge.nodes where id = $1`, f.ID).Scan(&was.Title, &was.State, &was.Fields) == nil {
+		after := PlaybookVersion(f.Title, f.State, jsonish(f.Fields).(map[string]any))
+		if err := moved(ctx, tx, f.Type, f.ID, PlaybookVersion(was.Title, was.State, was.Fields), after); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(ctx, `insert into knowledge.nodes (id, type, title, state, fields, hash, version, updated_by, created_at, updated_at)
 		values ($1, $2, $3, nullif($4, ''), $5, $6, $7, $8, $9, $10)
 		on conflict (id) do update set type = $2, title = $3, state = nullif($4, ''), fields = $5, hash = $6,

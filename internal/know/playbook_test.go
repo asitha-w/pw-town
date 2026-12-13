@@ -3,6 +3,8 @@ package know
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -147,6 +149,10 @@ func TestReviewedBindsToTheVersion(t *testing.T) {
 		PlaybookVersion(n.Title, n.State, n.Fields) == v1 {
 		t.Fatalf("the overseer's own edit kept the review: %v", n.Fields)
 	}
+	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"goal": "space"}}); reviewed(t, pool, n) ||
+		PlaybookVersion(n.Title, n.State, n.Fields) != v1 {
+		t.Fatalf("the text put back word for word is not its version again, or kept its review: %v", n.Fields)
+	}
 	var logged []string
 	rows, _ := pool.Query(ctx, `select text from knowledge.entries where node_id = $1 and key like 'reviewed:%' order by id`, l.Playbook)
 	for rows.Next() {
@@ -156,5 +162,35 @@ func TestReviewedBindsToTheVersion(t *testing.T) {
 	}
 	if len(logged) != 1 || logged[0] != "reviewed version "+v1 {
 		t.Fatalf("review log: %v", logged)
+	}
+}
+
+// A playbook file put back word for word by hand is its earlier version again, and needs the
+// review again; a rebuild, which reads the same text back, keeps the review.
+func TestRestoredByHandNeedsTheReviewAgain(t *testing.T) {
+	t.Parallel()
+	pool, r := townRepo(t)
+	ctx, rel, id := context.Background(), "playbook/cert-expiry.md", "playbook/cert-expiry"
+	orig, err := os.ReadFile(filepath.Join(r.Dir, rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Review(ctx, pool, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Rebuild(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := Get(ctx, pool, id); !reviewed(t, pool, n) {
+		t.Fatal("a rebuild took the review away")
+	}
+	for i, text := range []string{strings.Replace(string(orig), "never by hand.", "never by hand, ever.", 1), string(orig)} {
+		write(t, r, rel, text)
+		if _, err := r.PickUp(ctx, pool); err != nil || len(r.Problems()) > 0 {
+			t.Fatalf("pick-up %d: %v %v", i, err, r.Problems())
+		}
+		if n, _ := Get(ctx, pool, id); reviewed(t, pool, n) {
+			t.Fatalf("hand edit %d kept the review: %s", i, n.State)
+		}
 	}
 }

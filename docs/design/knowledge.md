@@ -120,7 +120,11 @@ Only the session writes it (`pw know set playbook/<slug> reviewed=true`, which t
 review of the current version, with a log line `reviewed version <v>`). `reviewed` is no longer a
 field of the playbook type: a Mayor's report that names it is refused as undeclared, and a file
 that says `reviewed: true` changes nothing. The version is a hash of the playbook's text, so an
-edit to the text, through the API or in the file, is a new version with no review row. The level
+edit to the text, through the API or in the file, is a new version with no review row. A text put
+back word for word is its earlier version again: it keeps the outcomes recorded for that version
+(they are keyed by it), but the write that puts it back deletes that version's review row
+(`know.moved`), so it needs the operator's review again. A rebuild reads the same text back and
+moves no version, so it keeps every review. The level
 (`flow.Standing`) reads the table, never the file. A table, not `town.record`: the record has
 retention, and a review must outlive it.
 

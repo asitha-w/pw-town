@@ -162,13 +162,16 @@ func Update(ctx context.Context, pool DB, writer, ref string, p client.KnowPatch
 		if p.Fields != nil {
 			p.Fields = maskAll(p.Fields).(map[string]any)
 		}
+		before := PlaybookVersion(cur.Title, cur.State, cur.Fields)
 		if err := change(t, writer, cur.Fields, p.Fields, names); err != nil {
 			return err
 		}
-		n, err = scanNode(tx.QueryRow(ctx, `UPDATE knowledge.nodes SET title = coalesce($2, title), state = coalesce($3, state),
+		if n, err = scanNode(tx.QueryRow(ctx, `UPDATE knowledge.nodes SET title = coalesce($2, title), state = coalesce($3, state),
 			fields = $4, version = version + 1, updated_at = now(), updated_by = $5 WHERE id = $1 RETURNING `+nodeCols,
-			cur.ID, p.Title, p.State, cur.Fields, writer), cur.ID)
-		return err
+			cur.ID, p.Title, p.State, cur.Fields, writer), cur.ID); err != nil {
+			return err
+		}
+		return moved(ctx, tx, n.Type, n.ID, before, PlaybookVersion(n.Title, n.State, n.Fields))
 	})
 	return n, err
 }

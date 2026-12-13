@@ -19,7 +19,8 @@ it ends keeps both with how it ended.
 **The version** is a hash of the playbook as written: title, state and the fields `when goal steps
 limits cause body` (`know.PlaybookVersion`). It is computed, never stored, so no writer can set it.
 Any change to those starts a new version; a playbook put back word for word to an earlier text is
-that version again, with its record (it still needs the review again, below).
+that version again, with the outcomes recorded for it, but it needs the review again: the write
+that puts it back takes that version's review away (`know.moved`).
 
 **Reviewed** is the playbook field `reviewed`, which only the operator may write: its owner is
 `human` alone, and only the session's token writes knowledge as human. The store sets it false

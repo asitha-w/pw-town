@@ -75,6 +75,17 @@ func Review(ctx context.Context, db DB, ref string, on bool) error {
 	return err
 }
 
+// moved takes the review away from the version a write moves a playbook to from another: a text
+// put back word for word is that version again, with the outcomes recorded for it (they are keyed
+// by the version), but it needs the overseer's review again (docs/design/levels.md).
+func moved(ctx context.Context, tx DB, typ, id, before, after string) error {
+	if typ != "playbook" || before == after {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `delete from knowledge.reviews where playbook = $1 and version = $2`, id, after)
+	return err
+}
+
 // Learned is what a Mayor's answer says about a playbook: the one it used and whether it held, or
 // one it writes or changes from what the Work found.
 type Learned struct {
