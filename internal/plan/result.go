@@ -144,6 +144,7 @@ type Learn struct {
 	None    string         `json:"none,omitempty"`
 	ID      string         `json:"id,omitempty"` // playbook/<slug>
 	Worked  *bool          `json:"worked,omitempty"`
+	Fit     *bool          `json:"fit,omitempty"` // false: it was not this Work's job; the Work counts neither way for it
 	Note    string         `json:"note,omitempty"`
 	Title   string         `json:"title,omitempty"`
 	Summary string         `json:"summary,omitempty"`

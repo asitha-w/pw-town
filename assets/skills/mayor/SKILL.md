@@ -175,9 +175,12 @@ the playbook, every later one reports on it.
   replace the old ones. Any change to them is a new version: the overseer's review and the level
   it earned are gone until they review it again. So when it held, change nothing and put what
   could be better in the note; correct a field only when the job went wrong without it. When it
-  did not fit this Work at all, say so in the note and leave its fields alone.
+  did not fit this Work at all (another job that shares its words), give `fit: false` with why in
+  the note and leave its fields alone: the Work then counts neither way for it.
 - There was none and the job will come again (a blocker resolved, a routine request done): write
-  it, from what worked, not from what you planned:
+  it, from what worked, not from what you planned. Its `when` decides which later Works are this
+  job: name the watch that reports it, or the few words every such request has. A Work whose goal
+  does not meet it gets the playbook as help only, at look (your level says so):
 
       --playbook 'id: playbook/shop-crash-loop
       title: A shop workload crash loops

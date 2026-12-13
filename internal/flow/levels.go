@@ -137,6 +137,9 @@ func (c *Core) workLevel(ctx context.Context, work, connection string, argv []st
 	if err != nil {
 		return lv, "", err
 	}
+	if pb == "" { // a playbook that is only help says why its level is not used
+		c.Pool.QueryRow(ctx, `select coalesce(state->'playbook'->>'why', $2) from town.work where id = $1`, work, lv.Why).Scan(&lv.Why)
+	}
 	var item string
 	want, _ := json.Marshal(argv)
 	err = c.Pool.QueryRow(ctx, `select coalesce((select l->>'item' from town.work w, jsonb_array_elements(coalesce(w.state->'leave', '[]')) l

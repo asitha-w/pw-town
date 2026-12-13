@@ -3,6 +3,8 @@ package flow
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -40,7 +42,9 @@ func LoadPlaybooks(ctx context.Context, q know.DB, cfg *town.Config) error {
 }
 
 // RanOnBook is the playbook a Work runs on, as its row keeps it: the id and the version it read,
-// and how well its goal matched (the search score; the record's match label shows a weak one).
+// and its search score (the record's match label). A playbook that is only help (a weak match, or
+// one the Mayor judged did not fit) is kept as help, with why, and gives no id: the Work is at
+// look and counts neither way for it.
 type RanOnBook struct {
 	ID      string  `json:"id,omitempty"`
 	Version string  `json:"version,omitempty"`
@@ -48,27 +52,45 @@ type RanOnBook struct {
 	Steps   []any   `json:"-"` // its steps, for a known job's one step (plan.Known)
 }
 
-// bestPlaybook is the playbook that matches a Work's goal best, in full, as the Mayor
-// reads it before it plans and each time it judges, and its id and version; "" when none is above
-// know.FindThreshold.
-func (c *Core) bestPlaybook(ctx context.Context, goal string) (string, RanOnBook, error) {
+// bestPlaybook is the playbook that matches a Work's goal best, in full, as the Mayor reads it
+// before it plans and each time it judges, and its id and version; "" when none is above
+// know.FindThreshold. The search score only ranks: a goal that shares a word with one playbook
+// tops it. So a match is strong only when the playbook says it is the job: its when names the
+// watch that found the finding, or every word of its when is in the goal (Postgres's English
+// words, so "pods" is "pod"). A weak match is help, not the job: why says so, and the Work runs
+// at look with the text (docs/design/levels.md).
+func (c *Core) bestPlaybook(ctx context.Context, goal, watch string) (text string, book RanOnBook, why string, err error) {
 	if strings.TrimSpace(goal) == "" {
-		return "", RanOnBook{}, nil
+		return "", RanOnBook{}, "", nil
 	}
 	hits, err := know.Find(ctx, c.Pool, client.KnowFind{Q: goal, Type: "playbook", Limit: 1})
 	if err != nil || len(hits) == 0 || hits[0].Score <= know.FindThreshold {
-		return "", RanOnBook{}, err
+		return "", RanOnBook{}, "", err
 	}
 	n, err := know.Get(ctx, c.Pool, hits[0].ID)
 	if errors.Is(err, know.ErrNotFound) {
-		return "", RanOnBook{}, nil
+		return "", RanOnBook{}, "", nil
 	}
 	if err != nil {
-		return "", RanOnBook{}, err
+		return "", RanOnBook{}, "", err
 	}
 	v := know.PlaybookVersion(n.Title, n.State, n.Fields)
 	at, err := know.ReviewedAt(ctx, c.Pool, n.ID, v)
-	return know.PlaybookText(n, at != nil), RanOnBook{ID: n.ID, Version: v, Score: hits[0].Score, Steps: steps(n.Fields)}, err
+	if err != nil {
+		return "", RanOnBook{}, "", err
+	}
+	when, _ := n.Fields["when"].(string)
+	strong := watch != "" && regexp.MustCompile(`(?i)(^|[^\w-])`+regexp.QuoteMeta(watch)+`($|[^\w-])`).MatchString(when)
+	if !strong && strings.TrimSpace(when) != "" {
+		if err := c.Pool.QueryRow(ctx, `select to_tsvector('english', $1) @@ plainto_tsquery('english', $2)`, goal, when).Scan(&strong); err != nil {
+			return "", RanOnBook{}, "", err
+		}
+	}
+	if !strong {
+		why = fmt.Sprintf("matched playbook %s weakly: its level is not used (%s)", n.ID, map[bool]string{true: "it has no when to check the match against",
+			false: "not every word of its when is in the goal" + map[bool]string{true: ", and it does not name the watch " + watch}[watch != ""]}[when == ""])
+	}
+	return know.PlaybookText(n, at != nil), RanOnBook{ID: n.ID, Version: v, Score: hits[0].Score, Steps: steps(n.Fields)}, why, nil
 }
 
 // Learned is a Mayor's playbook report as Town knowledge takes it.

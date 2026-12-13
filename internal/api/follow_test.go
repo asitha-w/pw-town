@@ -156,7 +156,7 @@ esac
 			st = append(st, s)
 		}
 		if _, err := know.Create(ctx, pool, know.Human, client.KnowNew{Type: "playbook", Slug: slug, Title: title, State: title + ".",
-			Fields: map[string]any{"goal": "it is fixed", "steps": st}}); err != nil {
+			Fields: map[string]any{"goal": "it is fixed", "when": strings.ToLower(title), "steps": st}}); err != nil {
 			t.Fatal(err)
 		}
 		if err := know.Review(ctx, pool, "playbook/"+slug, true); err != nil {

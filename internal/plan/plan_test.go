@@ -299,6 +299,9 @@ func TestLookStillPlansTheChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(skill), "give `fit: false`") {
+		t.Error("the Mayor skill does not say how to report a playbook that did not fit")
+	}
 	if !strings.Contains(string(skill), "when it held, change nothing") {
 		t.Error("the Mayor skill does not say that a change to a playbook that held costs its review and level")
 	}

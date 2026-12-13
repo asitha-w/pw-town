@@ -44,6 +44,9 @@ func levelsRunner(t *testing.T, l *liveTown) *sync.Map {
 			do := map[bool]string{true: "label-step: label the stuck pod", false: "restart the stuck pod"}[key("label")]
 			return result(map[string]any{"plan": map[string]any{"goal": goal,
 				"steps": []map[string]any{{"id": "A", "do": "agent", "prompt": do, "uses": []string{"kube", "ro", "pr"}}}}}), nil
+		case in.Kind == "mayor" && key("unfit"):
+			return result(map[string]any{"verdict": "answer", "action": "none", "answer": "restarted", "evidence": []map[string]string{{"node": "system/shop", "note": "n"}},
+				"playbook": map[string]any{"id": "playbook/stuck-pod", "fit": false, "note": "a queue was stuck, not a pod"}}), nil
 		case in.Kind == "mayor" && (key("label") || key("decide on")):
 			return result(map[string]any{"verdict": "answer", "action": "direction", "answer": "Decide whether the pod stays labelled.",
 				"evidence": []map[string]string{{"node": "system/shop", "note": "n"}}, "playbook": map[string]string{"none": "test"}}), nil
@@ -126,7 +129,7 @@ func TestLevels(t *testing.T) {
 	pool.Exec(ctx, `insert into knowledge.nodes (id, type, title, updated_by) values ('system/shop', 'system', 'shop', 'test')`)
 	const pb = "playbook/stuck-pod"
 	if _, err := know.Create(ctx, pool, know.Human, client.KnowNew{Type: "playbook", Slug: "stuck-pod", Title: "A stuck pod in shop",
-		State: "Restart the stuck pod in shop.", Fields: map[string]any{"goal": "the pod runs", "steps": []any{map[string]any{"id": "A", "task": "restart it"},
+		State: "Restart the stuck pod in shop.", Fields: map[string]any{"goal": "the pod runs", "when": "a stuck pod in shop", "steps": []any{map[string]any{"id": "A", "task": "restart it"},
 			map[string]any{"id": "B", "task": "check it runs"}}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -337,5 +340,45 @@ func TestLevels(t *testing.T) {
 		}
 		reply(l, wt.Item, "no")
 		awaitWork(t, l, id)
+	})
+
+	t.Run("a weak match is help: the Work is at look, and says why", func(t *testing.T) {
+		before := level()
+		id := start("weak: restart the stuck queue")
+		wt := awaitWait(t, l, id, "asks leave")
+		if !strings.Contains(wt.Question, "at look") || !strings.Contains(wt.Question, "matched playbook "+pb+" weakly") {
+			t.Fatalf("the leave question of a weakly matched Work: %+v", wt)
+		}
+		reply(l, wt.Item, "no")
+		awaitWork(t, l, id)
+		r := callOf(id, restart, true)
+		body, _ := r["body"].(map[string]any)
+		lv, _ := body["level"].(map[string]any)
+		if r["level"] != "look" || !strings.Contains(fmt.Sprint(lv["why"]), "weakly: its level is not used") {
+			t.Fatalf("the refused change of a weakly matched Work: %v", r)
+		}
+		if records(t, l, `kind = 'work' and work = $1 and labels->>'playbook' is null and labels->>'help' like '%weakly%'`, id) != 1 {
+			t.Fatal("the record of a weakly matched Work does not say so, or names the playbook")
+		}
+		if after := level(); after.Good != before.Good || after.Misses != before.Misses {
+			t.Fatalf("a weakly matched Work counted: %+v, before %+v", after, before)
+		}
+	})
+
+	t.Run("a playbook the Mayor judged did not fit counts neither way", func(t *testing.T) {
+		before := level()
+		id := start("unfit: restart the stuck pod in shop")
+		if err := reply(l, awaitWait(t, l, id, "asks leave").Item, "yes"); err != nil {
+			t.Fatal(err)
+		}
+		if o := awaitWork(t, l, id); o.Outcome != "verified" {
+			t.Fatalf("%+v", o)
+		}
+		if records(t, l, `kind = 'work' and work = $1 and labels->>'playbook' is null and labels->>'help' like '%did not fit%'`, id) != 1 {
+			t.Fatal("the record of a Work its playbook did not fit names the playbook, or does not say why")
+		}
+		if after := level(); after.Good != before.Good || after.Misses != before.Misses {
+			t.Fatalf("a Work its playbook did not fit counted: %+v, before %+v", after, before)
+		}
 	})
 }

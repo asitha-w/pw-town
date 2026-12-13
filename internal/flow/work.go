@@ -255,13 +255,14 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	if err := LoadPlaybooks(ctx, c.Pool, c.Town); err != nil {
 		return st, err
 	}
-	pb, book, err := c.bestPlaybook(ctx, in.Goal)
+	pb, book, help, err := c.bestPlaybook(ctx, in.Goal, in.Watch)
 	if err != nil {
 		return st, err
 	}
-	if st.Level, err = Standing(ctx, c.Pool, c.Town, book.ID, book.Version); err != nil {
+	if st.Level, err = Standing(ctx, c.Pool, c.Town, map[bool]string{true: book.ID}[help == ""], book.Version); err != nil {
 		return st, err
 	}
+	st.Level.Why = cmp.Or(help, st.Level.Why)
 	nodes := in.Nodes
 	if in.Again != nil { // the Work sent back is read first
 		nodes = append([]string{"work/" + in.Again.Of}, nodes...)
@@ -291,7 +292,7 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	case pb == "":
 		st.Plan, _ = plan.Route(s, c.Town)
 	}
-	ran, _ := json.Marshal(map[string]any{"playbook": book})
+	ran, _ := json.Marshal(map[string]any{"playbook": map[bool]any{true: book, false: map[string]any{"help": book, "why": help}}[help == ""]})
 	if book.ID == "" {
 		ran = []byte(`{}`)
 	}
@@ -301,7 +302,7 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	// the ledger starts with the Work: in this step, so no step is added to any Work's sequence
 	book.Version = cmp.Or(book.Version, "-")
 	ns := []note{{key: "started", text: fmt.Sprintf("started from %s %s: %s. Playbook %s (version %s), level %s",
-		in.Source, in.Key, runes.Cut(in.Goal, 300, "…"), cmp.Or(book.ID, "none"), book.Version, st.Level.Level)}}
+		in.Source, in.Key, runes.Cut(in.Goal, 300, "…"), cmp.Or(book.ID, "none"), book.Version, st.Level.Level+map[bool]string{true: ": " + help}[help != ""])}}
 	var first []string
 	for _, n := range k.Nodes {
 		if strings.HasPrefix(n, "work/") {
@@ -518,7 +519,11 @@ var DoneTimeout = 30 * 24 * time.Hour
 // then it returns true and the Work works another round, with what they said and without its done
 // rule. How it closed is the record's closed label (docs/design/levels.md).
 func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, bool, error) {
-	w.mark("", map[string]any{"answer": runes.Cut(text, 4000, ""), "by": by}, note{key: "answer:" + hashOf(text), text: "answered (by " + by + "): " + text})
+	more := map[string]any{"answer": runes.Cut(text, 4000, ""), "by": by}
+	if learn != nil && learn.Fit != nil && !*learn.Fit { // it counts neither way for a playbook that did not fit it
+		more["unfit"] = map[string]string{"id": learn.ID, "why": "playbook " + learn.ID + " did not fit this Work, the Mayor judged: its level is not used and the Work counts neither way for it"}
+	}
+	w.mark("", more, note{key: "answer:" + hashOf(text), text: "answered (by " + by + "): " + text})
 	outcome := "answered"
 	if w.follows {
 		closed, verified, again, err := w.follow(text, action)
@@ -619,7 +624,9 @@ func (w *works) mark(phase string, more map[string]any, n note) {
 	b, _ := json.Marshal(more)
 	w.units++ // names the step; the unit counter is the workflow's own
 	dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
-		_, err := w.c.Pool.Exec(ctx, `update town.work set state = state || $2 where id = $1`, w.work, b)
+		// unfit: the Mayor judged the Work's playbook did not fit it; from then on it is help only
+		_, err := w.c.Pool.Exec(ctx, `update town.work set state = (state || $2) - 'unfit' || case when state->'playbook'->>'id' = $2#>>'{unfit,id}'
+			then jsonb_build_object('playbook', jsonb_build_object('help', state->'playbook', 'why', $2#>>'{unfit,why}')) else '{}' end where id = $1`, w.work, b)
 		if err == nil && n.key != "" {
 			if lerr := w.c.ledger(ctx, w.work, w.short, n); lerr != nil && w.c.F != nil {
 				w.c.F.Log.Warn("ledger", "work", w.short, "err", lerr)
@@ -758,7 +765,7 @@ func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []
 		tag, err := tx.Exec(ctx, `insert into town.record (kind, name, work, labels, measures)
 			select $1, $2, $3, jsonb_strip_nulls(jsonb_build_object('outcome', $4::text, 'reason', nullif($5, ''), 'source', $6::text,
 				'watch', nullif($7, ''), 'playbook', w.state->'playbook'->>'id', 'version', w.state->'playbook'->>'version',
-				'closed', nullif($9, ''), 'match', w.state->'playbook'->>'score', 'pull_request', w.state->'follow'->>'pull_request',
+				'closed', nullif($9, ''), 'match', coalesce(w.state->'playbook'->>'score', w.state#>>'{playbook,help,score}'), 'help', w.state->'playbook'->>'why', 'pull_request', w.state->'follow'->>'pull_request',
 				'came_back', w.state->>'came_back', 'hash', nullif($10, ''), 'changed', case when exists (`+strings.Replace(changed, "$1", "w.id", 1)+`) then 'yes' end)),
 				jsonb_build_object('rounds', $8::int, 'cost_usd', `+Spent(`work = $3`)+`, 'asks', (select count(*) from town.record a
 					where a.kind = 'unit' and a.name = 'ask' and a.work = $3))

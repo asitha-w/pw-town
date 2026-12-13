@@ -8,13 +8,26 @@ does not stop. It replaces the town-wide `autonomy` switch.
 
 | Level | The town may | A Work is at it when |
 |---|---|---|
-| look | read and report | always; a Work with no playbook is at look |
+| look | read and report | always; a Work with no playbook, or one that is only help (below), is at look |
 | propose | also make changes a person reviews before they take effect: a branch, a pull request, a comment | its playbook's current version is reviewed by the operator |
 | finish | also make changes that take effect directly: apply to a cluster, restart a workload | propose, and `levels.finish_after` (3) Works on that version ended well since the last miss |
 
 A kind of job is a playbook. A Work runs on the playbook that matched its goal when it started
 (`internal/flow/playbooks.go`); its row keeps the playbook's id and **version**, and its record when
 it ends keeps both with how it ended.
+
+**A strong match.** Which playbook is found is Town knowledge's search, and its score only ranks:
+a goal that shares one word with a playbook tops it when nothing shares more. So the score picks a
+candidate, and the playbook's own `when` says whether it is the job: the match is strong when its
+`when` names the watch whose finding started the Work, or when every word of its `when` is in the
+goal (Postgres's English words: `pods` is `pod`). Anything else is weak, and a playbook with no
+`when` is always weak. A weakly matched playbook is **help**: the Mayor reads its text, but the Work
+runs at look, its row keeps the playbook as help with why, and its record keeps the reason (label
+`help`: "matched playbook X weakly: its level is not used (…)") and no playbook, so the Work counts
+neither way for it. The same sentence is the level's evidence on every call the Work makes. When
+the Mayor's judge turn reports `fit: false` on the Work's playbook (it was another job that shared
+its words), the playbook becomes help from that answer on: the Work's later calls are at look, its
+misses and its end count neither way, and its record says why (`help`).
 
 **The version** is a hash of the playbook as written: title, state and the fields `when goal steps
 limits cause body` (`know.PlaybookVersion`). It is computed, never stored, so no writer can set it.
@@ -147,13 +160,12 @@ with the right `closed` label.
   good as the proof: a watch that stops printing a finding for another reason (it broke, its scope
   changed) makes a Work verified, and a `verify` read the worker wrote can show something weaker
   than the fix.
-- Which playbook a Work runs on is a text match of its goal against the playbooks (Town knowledge's
-  search, `internal/flow/playbooks.go`), so a goal worded like another job lands on that job's
-  playbook and inherits its level. What bounds it: the match is made once, by code, when the Work
-  starts, from the finding's summary or the overseer's question; the agent never picks it and
-  cannot change it mid-run, and the Mayor is told to leave a playbook that does not fit. The score
-  is on the Work's record (`labels.match`, the fused rank of the search) so a weak match is
-  visible; nothing yet refuses one.
+- A strong match is still words: a goal that holds every word of another job's `when`, or a
+  watch named in a `when` it does not belong to, lands on that job's playbook and inherits its level.
+  What bounds it: the match is made once, by code, when the Work starts, from the finding's summary
+  or the overseer's question; the agent never picks it, the Mayor can only set it aside
+  (`fit: false`), never raise one; and a `when` is part of the version, so the operator reviewed
+  it. The search score stays on the record (`labels.match`).
 - The hash binds the count to the text, not to what the text does: a playbook whose steps say
   "use the playbook's judgement" keeps its record as the systems it touches change.
 - Leave covers an exact argv for the rest of the Work, as many times as it is asked.

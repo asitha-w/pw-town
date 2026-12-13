@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,5 +95,28 @@ func TestCameBackNeedsTheSameDetails(t *testing.T) {
 	}
 	if n := misses("aaaa"); n != 1 {
 		t.Fatalf("the same details back after a verified end: %d came-back misses, want 1", n)
+	}
+}
+
+// TestPlaybookMatchStrength: a playbook found by words is the Work's job only when its when names
+// the watch of the finding or all its words are in the goal; a goal that shares a word is help.
+func TestPlaybookMatchStrength(t *testing.T) {
+	pool, ctx := schema(t), context.Background()
+	c := &Core{Pool: pool}
+	if _, err := know.Create(ctx, pool, know.Human, client.KnowNew{Type: "playbook", Slug: "bad-tag", Title: "A deployment runs a tag that does not exist",
+		State: "Point it at the last tag that exists.", Fields: map[string]any{"when": "the image-tags watch reports a missing image tag",
+			"steps": []any{map[string]any{"id": "A", "task": "find the last tag"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ goal, watch, why string }{
+		{"deployment web is scaled to zero", "replicas", "not every word of its when is in the goal, and it does not name the watch replicas)"},
+		{"deployment web is scaled to zero", "", "not every word of its when is in the goal)"},
+		{"deployment web: image tag v9 is missing", "image-tags", ""},
+		{"the image-tags watch reports a missing image tag on web", "", ""},
+	} {
+		_, book, why, err := c.bestPlaybook(ctx, tc.goal, tc.watch)
+		if err != nil || book.ID != "playbook/bad-tag" || tc.why == "" && why != "" || tc.why != "" && !strings.HasSuffix(why, tc.why) {
+			t.Errorf("%q from %q: %+v %q %v", tc.goal, tc.watch, book, why, err)
+		}
 	}
 }

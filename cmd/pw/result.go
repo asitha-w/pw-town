@@ -104,7 +104,7 @@ longer works.`,
 	f.StringVar(&after, "after", "", "with --verdict later: how long the Work sleeps before you judge it again (30m, 6h, 2d)")
 	f.StringArrayVar(&replies, "reply", nil, "with --verdict more: <parked step>=<reply to its worker>; repeat for each")
 	f.StringVar(&forStep, "for", "", "with --verdict ask: the parked step whose question goes to the overseer")
-	f.StringVar(&playbook, "playbook", "", "with --verdict answer: what you learned about a playbook, as YAML (id, worked, note; title, summary, when, goal, steps, limits to write or change one)")
+	f.StringVar(&playbook, "playbook", "", "with --verdict answer: what you learned about a playbook, as YAML (id, worked or fit: false, note; title, summary, when, goal, steps, limits to write or change one)")
 	return cmd
 }
 
@@ -119,7 +119,7 @@ func verdictBody(verdict, answer, action, steps, question, why, forStep, playboo
 		}
 		v["answer"], v["action"], v["evidence"] = answer, action, ev
 		if playbook != "" {
-			// id, worked, note, title and summary are the report's own; every other key is a
+			// id, worked, fit, note, title and summary are the report's own; every other key is a
 			// field of the playbook (when, goal, steps, limits, cause, aliases)
 			var doc map[string]any
 			if err := yaml.Unmarshal([]byte(playbook), &doc); err != nil || doc == nil {
@@ -128,7 +128,7 @@ func verdictBody(verdict, answer, action, steps, question, why, forStep, playboo
 			rb, fields := map[string]any{}, map[string]any{}
 			for k, val := range doc {
 				switch k {
-				case "id", "worked", "note", "title", "summary", "none":
+				case "id", "worked", "fit", "note", "title", "summary", "none":
 					rb[k] = val
 				default:
 					fields[k] = val

@@ -100,7 +100,7 @@ no miss.
 
 ## A known job needs no planning turn
 
-When the playbook that matched is reviewed for its current version and has exactly one step, the
+When the playbook that matched strongly (levels.md) is reviewed for its current version and has exactly one step, the
 Work runs that step at once: its task with the playbook's text, the finding, and the step's `uses`
 and `role` (a watch's connections and role when the step names none). Kept: the judge turn (or the
 plan's done rule) looks at the result before anything is told or counted, because the worker's own
