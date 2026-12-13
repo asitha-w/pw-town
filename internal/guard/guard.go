@@ -38,7 +38,8 @@ func Command(tool string, argv []string) string {
 	}
 	f, verb := floors[argv[0]], append(argv[:len(argv):len(argv)], "")[1] // "" when there is none
 	if f.verbs != nil && !slices.Contains(f.verbs, verb) || slices.Contains(f.notVerbs, verb) {
-		return fmt.Sprintf("%s %q: the broker carries %s %s, the verb first", argv[0], verb, argv[0], strings.Join(f.verbs, ", "))
+		first := map[bool]string{true: fmt.Sprintf("options after the verb: write %[1]s get -n x …, not %[1]s -n x get …; ", argv[0])}[strings.HasPrefix(verb, "-")]
+		return fmt.Sprintf("%s %q: %sthe broker carries %s %s, the verb first", argv[0], verb, first, argv[0], strings.Join(f.verbs, ", "))
 	}
 	for _, a := range argv[1:] {
 		if a == "--" {
@@ -185,14 +186,14 @@ func guardReason(in []byte, work string) string {
 }
 
 // plain splits cmd when it is one plain command: words, single quotes, and double quotes without
-// $, ` or \.
+// $ or ` (a backslash in them is read as sh reads it, so \" stays inside the quotes).
 func plain(cmd string) ([]string, error) {
 	const (
 		normal = iota
 		single
 		double
 	)
-	state, inWord := normal, false
+	state, inWord, esc := normal, false, false
 	var cur []rune
 	var words []string
 	end := func() {
@@ -210,10 +211,19 @@ func plain(cmd string) ([]string, error) {
 				cur = append(cur, r)
 			}
 		case double:
-			switch r {
-			case '"':
+			switch {
+			case esc: // as sh reads it: \ escapes " \ $ ` and a newline, and stays before anything else
+				if esc = false; !strings.ContainsRune("\"\\$`\n", r) {
+					cur = append(cur, '\\')
+				}
+				if r != '\n' {
+					cur = append(cur, r)
+				}
+			case r == '\\':
+				esc = true
+			case r == '"':
 				state = normal
-			case '$', '`', '\\':
+			case r == '$' || r == '`':
 				return nil, fmt.Errorf("%q inside double quotes", r)
 			default:
 				cur = append(cur, r)

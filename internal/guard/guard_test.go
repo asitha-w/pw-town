@@ -51,6 +51,12 @@ func TestGuard(t *testing.T) {
 		{in("Bash", "id -u", false, 0), false},
 		{in("Bash", "echo $UID", false, 0), false},
 		{in("Bash", "pw x kubectl get pods -n shop", false, 0), true},
+		// a backslash in double quotes is read as sh reads it: \" stays inside the quotes
+		{in("Bash", `pw result --verdict answer --answer "the field \"x\" is null" --evidence call-01x="n"`, false, 0), true},
+		{in("Bash", `pw advise "costs \$5 a day, \\ and \n"`, false, 0), true},
+		{in("Bash", `pw advise "\"; id; echo \""`, false, 0), true},
+		{in("Bash", `pw advise "\\"; id`, false, 0), false},
+		{in("Bash", `pw advise "\\$(id)"`, false, 0), false},
 	} {
 		if got := Guard(c.in, "") == nil; got != c.allow {
 			t.Errorf("%s: allow %v, want %v", c.in, got, c.allow)
@@ -221,5 +227,12 @@ func TestNever(t *testing.T) {
 		if got := Never(strings.Fields(cmd), never); got != want {
 			t.Errorf("%s: got %q, want %q", cmd, got, want)
 		}
+	}
+}
+
+// A kubectl command with an option before its verb is refused with the order to write instead.
+func TestVerbFirstSaysHow(t *testing.T) {
+	if rule := Command("kubectl", strings.Fields("kubectl -n x get pods")); !strings.Contains(rule, "write kubectl get -n x …, not kubectl -n x get …") {
+		t.Errorf("rule: %s", rule)
 	}
 }
