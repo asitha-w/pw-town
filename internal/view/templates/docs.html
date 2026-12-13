@@ -22,7 +22,8 @@ knowledge types, its watches and its connections), as data. */}}
 {{define "doc-parts"}}
 <table><tr><th>Part</th><th>What it is</th></tr>
 <tr><td>the core</td><td><code>pw core</code>: the API, the page, the Work workflow, the schedules and the cache of open waits. One process, in Docker.</td></tr>
-<tr><td>Postgres</td><td>The town's tables (schema <code>town</code>), its knowledge (schema <code>knowledge</code>) and DBOS's own tables.</td></tr>
+<tr><td>Postgres</td><td>The town's tables (schema <code>town</code>), the index of its knowledge and the reviews of playbooks (schema <code>knowledge</code>) and DBOS's own tables.</td></tr>
+<tr><td><code>knowledge/</code></td><td>The town's knowledge: one Markdown file per node, in a git repository the core commits each write to.</td></tr>
 <tr><td>DBOS</td><td>The durable workflow engine: every Work, run, watch run and proposal is a DBOS workflow that survives a restart.</td></tr>
 <tr><td>runners</td><td>Processes that take runs off their queues: an agent run (one Claude run, in a container), a watch's script or a brokered command (on this machine). A local runner also does the Doctor's rounds.</td></tr>
 <tr><td>the Mayor</td><td>The agent that plans a Work and judges each round.</td></tr>
@@ -48,8 +49,8 @@ knowledge types, its watches and its connections), as data. */}}
 {{end}}
 
 {{define "doc-storage"}}
-<p>One Postgres database: schema <code>town</code> (five tables: what the town is told, what it does now, what happened), schema <code>knowledge</code> (four tables: what it learned), and DBOS's own schema, which holds every workflow. Read from the schema files, <code>internal/store/migrations/</code> and <code>internal/store/enums.sql</code>. Solid lines are foreign keys; dashed lines are references by id that no key holds.</p>
-<div class="erd"><svg viewBox="0 0 784 700" role="img" aria-label="The town&#x27;s database as built: six tables in schema town, four in schema knowledge, and what DBOS holds; foreign keys as solid lines, references by id as dashed lines." xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="100%" height="100%" rx="6" fill="#f3f2ee"/>
+<p>One Postgres database: schema <code>town</code> (five tables: what the town is told, what it does now, what happened), schema <code>knowledge</code> (five tables: the index of the knowledge folder, which is the truth, and the reviews of playbooks), and DBOS's own schema, which holds every workflow. Read from the schema files, <code>internal/store/migrations/</code> and <code>internal/store/enums.sql</code>. Solid lines are foreign keys; dashed lines are references by id that no key holds.</p>
+<div class="erd"><svg viewBox="0 0 784 784" role="img" aria-label="The town&#x27;s database as built: six tables in schema town, five in schema knowledge, and what DBOS holds; foreign keys as solid lines, references by id as dashed lines." xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="100%" height="100%" rx="6" fill="#f3f2ee"/>
 <defs><marker id="erd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a1a1a"/></marker><marker id="erda" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a3400f"/></marker></defs>
 <text x="16" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">VALUES, DEFINITIONS, REACH</text>
 <text x="266" y="24" font-size="13" font-weight="700" fill="#1a1a1a" letter-spacing=".04em">WORK, RECORD, DBOS</text>
@@ -205,8 +206,8 @@ knowledge types, its watches and its connections), as data. */}}
 <text x="539" y="350" font-size="11" font-weight="400" fill="#1a1a1a">created_at, updated_at, by</text>
 <text x="539" y="367" font-size="11" font-weight="400" fill="#1a1a1a">tsv</text>
 <text x="732" y="367" font-size="9.5" text-anchor="end" fill="#5b5b5b">generated · word search</text>
-<text x="539" y="384" font-size="11" font-weight="400" fill="#1a1a1a">embedding, embedded_at</text>
-<text x="732" y="384" font-size="9.5" text-anchor="end" fill="#5b5b5b">vector(384)</text>
+<text x="539" y="384" font-size="11" font-weight="400" fill="#1a1a1a">hash</text>
+<text x="732" y="384" font-size="9.5" text-anchor="end" fill="#5b5b5b">of its file, as last read</text>
 <rect x="530" y="421" width="210" height="136" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
 <path d="M530 447V426a5 5 0 0 1 5 -5H735a5 5 0 0 1 5 5V447z" fill="#6a4a25"/>
 <text x="539" y="438.5" font-size="12.5" font-weight="700" fill="#ffffff">knowledge.entries</text>
@@ -219,7 +220,7 @@ knowledge types, its watches and its connections), as data. */}}
 <text x="539" y="512" font-size="11" font-weight="400" fill="#1a1a1a">at, text, ref, by</text>
 <text x="539" y="529" font-size="11" font-weight="700" fill="#1a1a1a">key</text>
 <text x="732" y="529" font-size="9.5" text-anchor="end" fill="#5b5b5b">unique · idempotency</text>
-<text x="539" y="546" font-size="11" font-weight="400" fill="#1a1a1a">tsv, embedding</text>
+<text x="539" y="546" font-size="11" font-weight="400" fill="#1a1a1a">tsv</text>
 <rect x="530" y="583" width="210" height="85" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
 <path d="M530 609V588a5 5 0 0 1 5 -5H735a5 5 0 0 1 5 5V609z" fill="#6a4a25"/>
 <text x="539" y="600.5" font-size="12.5" font-weight="700" fill="#ffffff">knowledge.edges</text>
@@ -228,6 +229,12 @@ knowledge types, its watches and its connections), as data. */}}
 <text x="539" y="640" font-size="11" font-weight="700" fill="#1a1a1a">src, dst</text>
 <text x="732" y="640" font-size="9.5" text-anchor="end" fill="#8a3b12">FK → nodes, cascade</text>
 <text x="539" y="657" font-size="11" font-weight="400" fill="#1a1a1a">by, at</text>
+<rect x="530" y="694" width="210" height="68" rx="5" fill="#fbfaf7" stroke="#1a1a1a" stroke-width="1"/>
+<path d="M530 720V699a5 5 0 0 1 5 -5H735a5 5 0 0 1 5 5V720z" fill="#6a4a25"/>
+<text x="539" y="711.5" font-size="12.5" font-weight="700" fill="#ffffff">knowledge.reviews</text>
+<text x="539" y="734" font-size="11" font-weight="700" fill="#1a1a1a">playbook, version</text>
+<text x="732" y="734" font-size="9.5" text-anchor="end" fill="#5b5b5b">PK · not in a file</text>
+<text x="539" y="751" font-size="11" font-weight="400" fill="#1a1a1a">at</text>
 <text x="530" y="40" font-size="11" font-weight="700" fill="#a3400f">when a Work finishes: what it learned</text><text x="530" y="53" font-size="11" font-weight="700" fill="#a3400f">is merged into a knowledge node,</text><text x="530" y="66" font-size="11" font-weight="700" fill="#a3400f">and its row is deleted</text></svg></div>
 <h3>Soft references</h3>
 <table><tr><th>From</th><th>To</th><th>What it says</th></tr>
@@ -236,7 +243,8 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>record.work</code></td><td>a Work's workflow id</td><td>Outlives the row: the record of kind work is how a finished Work is found.</td></tr>
 <tr><td><code>record.run</code></td><td>a DBOS workflow id</td><td>The run, watch run or Work it happened in; a control's: what it addressed (<code>watch:pods</code>).</td></tr>
 <tr><td><code>enums.ref</code></td><td>what an id names</td><td>A Work's or run's workflow id, a watch's or role's name, a wait's workflow and message.</td></tr>
-<tr><td><code>work.nodes[]</code></td><td><code>knowledge.nodes.id</code></td><td>The knowledge a Work concerns.</td></tr></table>
+<tr><td><code>work.nodes[]</code></td><td><code>knowledge.nodes.id</code></td><td>The knowledge a Work concerns.</td></tr>
+<tr><td><code>reviews.playbook</code></td><td><code>knowledge.nodes.id</code></td><td>The playbook reviewed; no key, so a rebuild of the index keeps every review.</td></tr></table>
 
 <h3>Typed collections</h3>
 <p><code>town.defs</code> holds five kinds; each row is one version of one name.</p>
@@ -389,7 +397,8 @@ knowledge types, its watches and its connections), as data. */}}
 
 {{define "doc-knowledge"}}
 <p>Knowledge is the town's memory: nodes by type (<code>system/…</code>, <code>work/…</code>, <code>playbook/…</code>, <code>runbook/…</code>), each with a title, a state, fields, entries (decisions, context, a log) and edges to other nodes. A finished Work's node <code>work/work-7</code> holds what it learned, linked to the systems it concerned.</p>
-<p><code>pw know find</code>, <code>describe</code> and <code>logs</code> read it; <code>pw know dump</code> and <code>pw know load</code> move it to another town.</p>
+<p>The files in the town folder's <code>knowledge/</code> are the truth: one Markdown file per node, <code>knowledge/&lt;type&gt;/&lt;slug&gt;.md</code>, in a git repository. The core is their one writer: each write through the API is a file and a commit that names who wrote (the session, a run, a Work, a watch). Postgres holds an index of them that <code>pw know find</code>, <code>describe</code> and <code>logs</code> read; <code>pw know rebuild</code> makes it again from the files alone.</p>
+<p>You may edit a file by hand. The core reads the edit within a minute (or at <code>pw know check</code>), checks it against its type, indexes it and commits it as yours. A file that does not check is left exactly as you wrote it, reported by <code>pw know check</code> and <code>pw doctor</code>, and its node keeps its last good form until you fix it. A playbook's review is not in its file: only <code>pw know set playbook/&lt;slug&gt; reviewed=true</code> gives it, it holds for that text, and an edit of the text in the file is a version nobody reviewed. The file shows it, as <code>reviewed:</code>, and nothing reads that line. Nothing that looks like a token is ever written to a file. A town moves with its folder: <code>git clone</code> the knowledge into the new town's folder, then <code>pw know rebuild</code>.</p>
 {{range .Ref.Types}}<details data-k="t/{{.Name}}"><summary><b>{{.Name}}</b></summary><pre class="quote tall">{{.Schema}}</pre></details>{{else}}<p class="muted">No type yet.</p>{{end}}
 {{range .Ref.Tables}}{{if hasprefix .Name "knowledge."}}{{template "reftable" .}}{{end}}{{end}}
 {{end}}
@@ -405,7 +414,7 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>pw show &lt;id&gt;</code></td><td>Anything with an id: a Work's state and story (<code>--given</code>: what each run was given), a run, a watch or job with its versions, schedule and runs, a role as its file, an item, a connection, a record.</td></tr>
 <tr><td><code>pw say work-7 "…"</code></td><td>Tell a live Work something; it reads it before its next round.</td></tr>
 <tr><td><code>pw again work-7 "what was wrong"</code></td><td>Send a Work back: a finished one starts again on its key, reading what it learned and your words first.</td></tr>
-<tr><td><code>pw end work-7</code></td><td>End one Work for good: its runs are killed, its waits leave the inbox, no knowledge is written.</td></tr>
+<tr><td><code>pw end work-7</code></td><td>End one Work for good: its runs are killed, its waits leave the inbox; its node keeps what it did and how it ended.</td></tr>
 <tr><td><code>pw stop</code>, <code>pw start</code></td><td>The kill switch: stop holds every Work and kills the runs going; start lets them go on.</td></tr></table>
 <h3>Watches, jobs and roles</h3>
 <table><tr><th>Command</th><th>What it does</th></tr>
@@ -420,7 +429,8 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>pw know new</code>, <code>pw know set</code>, <code>pw know state</code>, <code>pw know log</code>, <code>pw know decide</code>, <code>pw know context</code></td><td>Write a node, its fields, where it stands, a log line, a decision, a finding with its depth elsewhere.</td></tr>
 <tr><td><code>pw know link</code>, <code>pw know unlink</code>, <code>pw know block</code>, <code>pw know unblock</code></td><td>Edges between nodes; work waiting on work.</td></tr>
 <tr><td><code>pw know fold</code></td><td>Fold work nodes into a digest.</td></tr>
-<tr><td><code>pw know import</code>, <code>pw know dump</code>, <code>pw know load</code></td><td>Read a Markdown bundle; move knowledge between towns.</td></tr></table>
+<tr><td><code>pw know import</code></td><td>Read a Markdown bundle into the town.</td></tr>
+<tr><td><code>pw know check</code>, <code>pw know rebuild</code></td><td>Read the hand edits in the knowledge folder now and list the files that do not check; make the index again from the files alone.</td></tr></table>
 <h3>The town itself</h3>
 <table><tr><th>Command</th><th>What it does</th></tr>
 <tr><td><code>pw init</code>, <code>pw up</code>, <code>pw down</code></td><td>Make this folder a town; start it; stop it (data stays).</td></tr>

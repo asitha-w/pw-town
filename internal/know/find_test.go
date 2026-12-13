@@ -20,7 +20,7 @@ func exampleBundle(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	files, _ := filepath.Glob("testdata/bundle/*/*.md")
-	var ps []*Parsed
+	var ps []*File
 	for _, f := range files {
 		b, _ := os.ReadFile(f)
 		p, err := ParseNode(strings.TrimSuffix(filepath.Base(f), ".md"), b)
@@ -43,7 +43,7 @@ func exampleBundle(t *testing.T, pool *pgxpool.Pool) {
 			}
 		}
 		for _, e := range p.Entries {
-			if _, err := AddEntry(ctx, pool, Human, p.ID, e); err != nil {
+			if _, err := AddEntry(ctx, pool, Human, p.ID, e.KnowEntryIn); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -75,7 +75,7 @@ func TestFindRanksTheRightNodeFirst(t *testing.T) {
 	pool, ctx := db(t), context.Background()
 	exampleBundle(t, pool)
 	for _, p := range findPairs {
-		hits, err := Find(ctx, pool, client.KnowFind{Q: p.q}, nil)
+		hits, err := Find(ctx, pool, client.KnowFind{Q: p.q})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +101,7 @@ func TestFindFiltersAndOddWords(t *testing.T) {
 	exampleBundle(t, pool)
 	ids := func(f client.KnowFind) []string {
 		t.Helper()
-		hits, err := Find(ctx, pool, f, nil)
+		hits, err := Find(ctx, pool, f)
 		if err != nil {
 			t.Fatalf("find %+v: %v", f, err)
 		}
@@ -120,12 +120,12 @@ func TestFindFiltersAndOddWords(t *testing.T) {
 	if got := ids(client.KnowFind{Q: "edge", Limit: 2}); len(got) != 2 {
 		t.Errorf("limit 2: %v", got)
 	}
-	hits, err := Find(ctx, pool, client.KnowFind{Q: "banana smoothie recipe"}, nil)
+	hits, err := Find(ctx, pool, client.KnowFind{Q: "banana smoothie recipe"})
 	if err != nil || len(hits) > 0 && hits[0].Score >= FindThreshold {
 		t.Errorf("an unrelated query: %+v %v; want nothing above the threshold", hits, err)
 	}
 	for _, q := range []string{`"second order" -retry`, `order-api's 429s: (a|b) & !c <-> d`, "the and of", `'; drop table knowledge.nodes; --`, "日本語 ✓"} {
-		if _, err := Find(ctx, pool, client.KnowFind{Q: q}, nil); err != nil {
+		if _, err := Find(ctx, pool, client.KnowFind{Q: q}); err != nil {
 			t.Errorf("find %q: %v", q, err)
 		}
 	}
@@ -133,23 +133,7 @@ func TestFindFiltersAndOddWords(t *testing.T) {
 	if got := ids(client.KnowFind{Q: "-vault"}); slices.Contains(got, "work/product-431") || len(got) == 0 || got[0] != "system/secrets" {
 		t.Errorf("-vault: %v", got)
 	}
-	if _, err := Find(ctx, pool, client.KnowFind{Q: "  "}, nil); !errors.Is(err, ErrInvalid) {
+	if _, err := Find(ctx, pool, client.KnowFind{Q: "  "}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("no words: %v", err)
-	}
-}
-
-// With a query vector and embedded nodes, nearness is a third list.
-func TestFindUsesVectorsWhenPresent(t *testing.T) {
-	t.Parallel()
-	pool, ctx := db(t), context.Background()
-	exampleBundle(t, pool)
-	vec := make([]float32, 384)
-	vec[7] = 1
-	if _, err := pool.Exec(ctx, `UPDATE knowledge.nodes SET embedding = $1::vector WHERE id = 'work/platform-422'`, "["+strings.TrimSuffix(strings.Repeat("0,", 7)+"1,"+strings.Repeat("0,", 376), ",")+"]"); err != nil {
-		t.Fatal(err)
-	}
-	hits, err := Find(ctx, pool, client.KnowFind{Q: "qqzx wwvy"}, vec) // words that match nothing
-	if err != nil || len(hits) == 0 || hits[0].ID != "work/platform-422" {
-		t.Errorf("a query whose vector is nearest platform-422: %+v %v", hits, err)
 	}
 }

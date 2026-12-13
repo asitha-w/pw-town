@@ -422,8 +422,8 @@ func TestStorageShapeNamesTheSchema(t *testing.T) {
 	}
 	_, page := get(t, New(fakeSource{}, "t").Handler(), "/townhall/part/docs?doc=storage")
 	tables := regexp.MustCompile(`(?i)create table (\w+)\.(\w+)`).FindAllStringSubmatch(schema.String(), -1)
-	if len(tables) != 10 {
-		t.Errorf("%d tables in the schema files; the page draws ten: check it", len(tables))
+	if len(tables) != 11 {
+		t.Errorf("%d tables in the schema files; the page draws eleven: check it", len(tables))
 	}
 	for _, m := range tables {
 		if !strings.Contains(page, m[1]+"."+m[2]) {

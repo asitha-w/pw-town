@@ -1,4 +1,4 @@
-// Package storetest gives a test its own fresh Postgres database with vector and pg_trgm.
+// Package storetest gives a test its own fresh Postgres database with pg_trgm.
 package storetest
 
 import (
@@ -24,7 +24,7 @@ var (
 	notName = regexp.MustCompile(`[^a-z0-9_]+`)
 )
 
-// New creates a database named after the test, enables vector and pg_trgm, and drops it when the
+// New creates a database named after the test, enables pg_trgm, and drops it when the
 // test ends. It skips the test when PW_TEST_DATABASE_URL is unset, and fails it instead when
 // PW_REQUIRE_DB=1 or CI is set: there a check that skipped every database test is no check.
 func New(t testing.TB) (*pgxpool.Pool, string) {
@@ -71,7 +71,7 @@ func New(t testing.TB) (*pgxpool.Pool, string) {
 			t.Errorf("storetest: drop %s: %v", name, err)
 		}
 	})
-	if _, err := pool.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pg_trgm"); err != nil {
+	if _, err := pool.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm"); err != nil {
 		t.Fatalf("storetest: extensions in %s: %v", name, err)
 	}
 	return pool, dbURL

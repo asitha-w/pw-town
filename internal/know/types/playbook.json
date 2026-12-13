@@ -21,8 +21,6 @@
     "limits":  { "type": "string", "x-owner": "human|producer:mayor",
                  "description": "what is never done in this job, and when to stop and ask the overseer" },
     "cause":   { "type": "string", "x-owner": "human|producer:mayor", "description": "why the problem happens, when the job is a fix" },
-    "reviewed": { "type": "boolean", "x-owner": "human",
-                 "description": "the overseer has read this version; the core sets it false whenever the playbook's text changes (its version), whoever writes" },
     "aliases": { "type": "array", "items": {"type": "string"}, "x-owner": "human|producer:mayor",
                  "description": "other words the job shows up as; search hits these" },
     "tags":    { "type": "array", "items": {"type": "string"}, "x-owner": "human" },

@@ -124,8 +124,9 @@ func (w *works) askDone(text string) (string, bool, bool, error) {
 // how long it has waited, and stays until it merges or closes. It returns MERGED or CLOSED.
 func (w *works) followPR(f following, text string) (string, bool, error) {
 	pr := f.PR
-	w.setState(PhaseFollowing, map[string]any{"follow": map[string]any{"what": "pull-request", "pull_request": fmt.Sprintf("%s#%d", pr.Repo, pr.Number),
-		"repo": pr.Repo, "number": pr.Number, "url": pr.URL(), "state": "OPEN", "since": w.now("pr-since")}})
+	w.mark(PhaseFollowing, map[string]any{"follow": map[string]any{"what": "pull-request", "pull_request": fmt.Sprintf("%s#%d", pr.Repo, pr.Number),
+		"repo": pr.Repo, "number": pr.Number, "url": pr.URL(), "state": "OPEN", "since": w.now("pr-since")}},
+		note{key: fmt.Sprintf("follow:%s#%d", pr.Repo, pr.Number), text: fmt.Sprintf("following pull request %s#%d until it merges", pr.Repo, pr.Number)})
 	state := "OPEN"
 	check := func() (bool, error) {
 		out, err := w.read(f.GH, []string{"gh", "pr", "view", fmt.Sprint(pr.Number), "--repo", pr.Repo, "--json", "state"}, "is the pull request merged")

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +8,8 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
@@ -84,58 +84,114 @@ func (s *Server) levels(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// The write routes take only the session's token, whose writer is human; producers
-// write through internal/know inside the core (intake) as producer:<watch>.
+// The write routes take only the session's token, whose writer is human; producers write
+// through internal/know inside the core. Every write is one commit by the one writer (know.Repo).
+
+var session = know.Who{Writer: know.Human, Via: "session"}
+
+// knowWrite runs f as one write of the session, a commit whose message is what.
+func (s *Server) knowWrite(ctx context.Context, what string, f func(tx pgx.Tx) error) error {
+	return s.Core.Know.Write(ctx, s.Pool, session, what, f)
+}
 
 func (s *Server) knowNew(w http.ResponseWriter, r *http.Request) {
-	s.knowDo(w, r, func(ctx context.Context) (any, error) {
+	s.knowDo(w, r, func(ctx context.Context) (n any, err error) {
 		in, err := decode[client.KnowNew](r)
 		if err != nil {
 			return nil, err
 		}
-		return know.Create(ctx, s.Pool, know.Human, in)
+		return n, s.knowWrite(ctx, "new "+in.Type+"/"+in.Slug, func(tx pgx.Tx) (err error) {
+			n, err = know.Create(ctx, tx, know.Human, in)
+			return err
+		})
 	})
 }
 
+// knowPatch changes a node; reviewed (true or false) on a playbook is the review of its current
+// version, after the rest of the change: the operator editing and approving at once.
 func (s *Server) knowPatch(w http.ResponseWriter, r *http.Request) {
-	s.knowDo(w, r, func(ctx context.Context) (any, error) {
+	s.knowDo(w, r, func(ctx context.Context) (n any, err error) {
 		p, err := decode[client.KnowPatch](r)
 		if err != nil {
 			return nil, err
 		}
-		return know.Update(ctx, s.Pool, know.Human, r.PathValue("id"), p)
+		rv, review := p.Fields["reviewed"]
+		on, ok := rv.(bool)
+		if review && !ok {
+			return nil, fmt.Errorf("%w: reviewed is true or false", know.ErrInvalid)
+		}
+		delete(p.Fields, "reviewed")
+		id := r.PathValue("id")
+		return n, s.knowWrite(ctx, "set "+id, func(tx pgx.Tx) (err error) {
+			if len(p.Fields) > 0 || p.Title != nil || p.State != nil || !review {
+				if n, err = know.Update(ctx, tx, know.Human, id, p); err != nil {
+					return err
+				}
+			}
+			if review {
+				if err = know.Review(ctx, tx, id, on); err == nil {
+					n, err = know.Get(ctx, tx, id)
+				}
+			}
+			return err
+		})
 	})
 }
 
 func (s *Server) knowEntry(w http.ResponseWriter, r *http.Request) {
-	s.knowDo(w, r, func(ctx context.Context) (any, error) {
+	s.knowDo(w, r, func(ctx context.Context) (e any, err error) {
 		in, err := decode[client.KnowEntryIn](r)
 		if err != nil {
 			return nil, err
 		}
-		return know.AddEntry(ctx, s.Pool, know.Human, r.PathValue("id"), in)
+		return e, s.knowWrite(ctx, in.Section+" on "+r.PathValue("id"), func(tx pgx.Tx) (err error) {
+			e, err = know.AddEntry(ctx, tx, know.Human, r.PathValue("id"), in)
+			return err
+		})
 	})
 }
 
 // knowEdge: PUT /v1/know/edges adds the edge in the body, DELETE removes it.
 func (s *Server) knowEdge(w http.ResponseWriter, r *http.Request) {
-	s.knowDo(w, r, func(ctx context.Context) (any, error) {
+	s.knowDo(w, r, func(ctx context.Context) (out any, err error) {
 		e, err := decode[client.KnowEdge](r)
 		if err != nil {
 			return nil, err
 		}
-		return know.Link(ctx, s.Pool, know.Human, e, r.Method == http.MethodPut)
+		verb := map[bool]string{true: "link ", false: "unlink "}[r.Method == http.MethodPut]
+		return out, s.knowWrite(ctx, verb+e.Src+" "+e.Rel+" "+e.Dst, func(tx pgx.Tx) (err error) {
+			out, err = know.Link(ctx, tx, know.Human, e, r.Method == http.MethodPut)
+			return err
+		})
+	})
+}
+
+// knowCheck is POST /v1/know/check (pw know check): pick up the files that changed now, and say
+// which do not validate.
+func (s *Server) knowCheck(w http.ResponseWriter, r *http.Request) {
+	s.knowDo(w, r, func(ctx context.Context) (any, error) {
+		out, err := s.Core.Know.PickUp(ctx, s.Pool)
+		out.Problems = s.Core.Know.Problems()
+		return out, err
+	})
+}
+
+// knowRebuild is POST /v1/know/rebuild (pw know rebuild): the index read again from the files alone.
+func (s *Server) knowRebuild(w http.ResponseWriter, r *http.Request) {
+	s.knowDo(w, r, func(ctx context.Context) (any, error) {
+		out, err := s.Core.Know.Rebuild(ctx, s.Pool)
+		out.Problems = s.Core.Know.Problems()
+		return out, err
 	})
 }
 
 // knowFind: GET /v1/know/find?q=&type=&stage=&priority=&limit=&since= ranks nodes for the words.
-// Words only until the embed service runs.
 func (s *Server) knowFind(w http.ResponseWriter, r *http.Request) {
 	s.knowDo(w, r, func(ctx context.Context) (any, error) {
 		q := r.URL.Query()
 		p, _ := strconv.Atoi(q.Get("priority"))
 		n, _ := strconv.Atoi(q.Get("limit"))
-		return know.Find(ctx, s.Pool, client.KnowFind{Q: q.Get("q"), Type: q.Get("type"), Stage: q.Get("stage"), Priority: p, Limit: n, Since: q.Get("since"), Folded: q.Get("folded") != ""}, nil)
+		return know.Find(ctx, s.Pool, client.KnowFind{Q: q.Get("q"), Type: q.Get("type"), Stage: q.Get("stage"), Priority: p, Limit: n, Since: q.Get("since"), Folded: q.Get("folded") != ""})
 	})
 }
 
@@ -145,31 +201,5 @@ func (s *Server) knowList(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		n, _ := strconv.Atoi(q.Get("limit"))
 		return know.List(ctx, s.Pool, q.Get("type"), q.Get("stage"), n)
-	})
-}
-
-// knowDump is GET /v1/know/dump (pw know dump): the knowledge schema as pg_dump's COPY blocks.
-func (s *Server) knowDump(w http.ResponseWriter, r *http.Request) {
-	var b bytes.Buffer
-	if err := know.Dump(r.Context(), s.Pool, &b); err != nil {
-		fail(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write(b.Bytes())
-}
-
-// knowLoad is POST /v1/know/load (pw know load): a dump's text, loaded in one transaction.
-func (s *Server) knowLoad(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		File    string `json:"file"`
-		Replace bool   `json:"replace"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<20)).Decode(&in); err != nil {
-		fail(w, http.StatusBadRequest, "body: "+err.Error())
-		return
-	}
-	s.knowDo(w, r, func(ctx context.Context) (any, error) {
-		return know.Load(ctx, s.Pool, strings.NewReader(in.File), in.Replace)
 	})
 }

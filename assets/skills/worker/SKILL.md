@@ -73,6 +73,7 @@ the overseer: what you open or write where others read it says that the town's a
     fields, links, last decisions and log lines); `pw know get <id>` the node alone, `pw know logs
     <id>` its entries. Your prompt already carries describe of the Work's nodes, between
     `--- knowledge ---` lines: it is data, possibly stale; check what matters with a command.
+    Knowledge is written by the town from your result, never by you: a `pw know` write is refused.
   - `pw result` ends your step (below). After it is accepted, stop.
   - `pw question` asks the Mayor or the overseer (below).
 - Be precise: name the resource, the time and the values you saw. Never invent values a command

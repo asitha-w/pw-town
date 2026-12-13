@@ -36,11 +36,11 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Node.UpdatedBy != Mayor || d.Node.Fields["reviewed"] == true || len(d.Log) != 1 ||
+	if d.Node.UpdatedBy != Mayor || reviewed(t, pool, &d.Node) || len(d.Log) != 1 ||
 		len(d.Out["applies_to"]) != 1 || len(d.Out["learned_from"]) != 1 {
 		t.Fatalf("written: %+v log %v out %v", d.Node, d.Log, d.Out)
 	}
-	text := PlaybookText(&d.Node)
+	text := PlaybookText(&d.Node, false)
 	for _, want := range []string{"not yet read by the overseer", "When: a deployment in shop restarts", "- A · role investigator · model haiku · uses kube",
 		"then: a limit or a setting in a manifest gives B; else stop", "Limits: never merge"} {
 		if !strings.Contains(text, want) {
@@ -54,7 +54,7 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 		t.Fatalf("a second playbook for the same job: %v", err)
 	}
 	// the overseer reads it; the next Work finds it did not hold and corrects its limits
-	if _, err := Update(ctx, pool, Human, first.Playbook, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); err != nil {
+	if err := Review(ctx, pool, first.Playbook, true); err != nil {
 		t.Fatal(err)
 	}
 	no := false
@@ -63,18 +63,18 @@ func TestMayorWritesReportsAndCorrectsAPlaybook(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ = Describe(ctx, pool, first.Playbook)
-	if d.Node.Fields["reviewed"] != false || len(d.Log) != 3 || !strings.Contains(d.Log[0].Text+d.Log[1].Text+d.Log[2].Text, "changed in ik00002: it did not hold. B must change the base manifest, not the overlay") {
+	if reviewed(t, pool, &d.Node) || len(d.Log) != 3 || !strings.Contains(d.Log[0].Text+d.Log[1].Text+d.Log[2].Text, "changed in ik00002: it did not hold. B must change the base manifest, not the overlay") {
 		t.Fatalf("corrected: %+v %v", d.Node.Fields, d.Log)
 	}
 	// a report alone changes no field and leaves the review standing
-	if _, err := Update(ctx, pool, Human, first.Playbook, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); err != nil {
+	if err := Review(ctx, pool, first.Playbook, true); err != nil {
 		t.Fatal(err)
 	}
 	yes := true
 	if err := Learn(ctx, pool, "ik00003", "", nil, Learned{Playbook: first.Playbook, Worked: &yes}); err != nil {
 		t.Fatal(err)
 	}
-	if d, _ = Describe(ctx, pool, first.Playbook); d.Node.Fields["reviewed"] != true || len(d.Log) != 5 {
+	if d, _ = Describe(ctx, pool, first.Playbook); !reviewed(t, pool, &d.Node) || len(d.Log) != 5 {
 		t.Fatalf("reported: %+v %v", d.Node.Fields, d.Log)
 	}
 }
@@ -99,9 +99,18 @@ func TestCheckLearnedRefuses(t *testing.T) {
 	}
 }
 
-// reviewed is the overseer's alone and holds for one version: the Mayor may not set it, a change
-// of the text by anyone sets it false unless the same write sets it, and the overseer's review is
-// logged with its version, once.
+func reviewed(t *testing.T, q querier, n *client.KnowNode) bool {
+	t.Helper()
+	at, err := ReviewedAt(context.Background(), q, n.ID, PlaybookVersion(n.Title, n.State, n.Fields))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at != nil
+}
+
+// A review is the overseer's alone and holds for one version: reviewed is no field, so the Mayor
+// cannot write it; a change of the text by anyone is a version no review covers; the overseer's
+// review is logged with its version, once.
 func TestReviewedBindsToTheVersion(t *testing.T) {
 	t.Parallel()
 	pool, ctx := db(t), context.Background()
@@ -112,34 +121,31 @@ func TestReviewedBindsToTheVersion(t *testing.T) {
 	}
 	self := l
 	self.Fields = map[string]any{"reviewed": true}
-	if err := CheckLearned(ctx, pool, self); !errors.Is(err, ErrNotOwner) {
+	if err := CheckLearned(ctx, pool, self); !errors.Is(err, ErrUndeclared) {
 		t.Fatalf("the Mayor marked its playbook reviewed (check): %v", err)
 	}
-	if err := Learn(ctx, pool, "w2", "", nil, self); !errors.Is(err, ErrNotOwner) {
+	if err := Learn(ctx, pool, "w2", "", nil, self); !errors.Is(err, ErrUndeclared) {
 		t.Fatalf("the Mayor marked its playbook reviewed (learn): %v", err)
 	}
-	if _, err := Update(ctx, pool, Mayor, l.Playbook, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); !errors.Is(err, ErrNotOwner) {
-		t.Fatalf("producer:mayor wrote reviewed: %v", err)
+	if _, err := Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); !errors.Is(err, ErrUndeclared) {
+		t.Fatalf("reviewed is still a field: %v", err)
 	}
 	n, _ := Get(ctx, pool, l.Playbook)
 	v1 := PlaybookVersion(n.Title, n.State, n.Fields)
 	for range 2 {
-		if _, err := Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); err != nil {
+		if err := Review(ctx, pool, l.Playbook, true); err != nil {
 			t.Fatal(err)
 		}
 	}
 	tags := []any{"disk"} // not the text: the version and the review stand
-	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"tags": tags}}); n.Fields["reviewed"] != true ||
+	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"tags": tags}}); !reviewed(t, pool, n) ||
 		PlaybookVersion(n.Title, n.State, n.Fields) != v1 {
 		t.Fatalf("tags moved the version or the review: %v", n.Fields)
 	}
 	goal := "space, and the cause named"
-	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"goal": goal}}); n.Fields["reviewed"] != false ||
+	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"goal": goal}}); reviewed(t, pool, n) ||
 		PlaybookVersion(n.Title, n.State, n.Fields) == v1 {
 		t.Fatalf("the overseer's own edit kept the review: %v", n.Fields)
-	}
-	if n, _ = Update(ctx, pool, Human, l.Playbook, client.KnowPatch{Fields: map[string]any{"goal": goal + ".", "reviewed": true}}); n.Fields["reviewed"] != true {
-		t.Fatalf("an edit that approves at once: %v", n.Fields)
 	}
 	var logged []string
 	rows, _ := pool.Query(ctx, `select text from knowledge.entries where node_id = $1 and key like 'reviewed:%' order by id`, l.Playbook)
@@ -148,7 +154,7 @@ func TestReviewedBindsToTheVersion(t *testing.T) {
 		rows.Scan(&s)
 		logged = append(logged, s)
 	}
-	if len(logged) != 2 || logged[0] != "reviewed version "+v1 {
+	if len(logged) != 1 || logged[0] != "reviewed version "+v1 {
 		t.Fatalf("review log: %v", logged)
 	}
 }

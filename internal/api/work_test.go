@@ -374,11 +374,11 @@ func TestWorkEngine(t *testing.T) {
 		for _, s := range []func() (dbos.WorkflowStatus, error){hw.GetStatus, ha.GetStatus} {
 			eventually(t, 20*time.Second, "cancelled", func() bool { st, err := s(); return err == nil && st.Status == dbos.WorkflowStatusCancelled })
 		}
-		var rows, nodes int
+		var rows, ended int
 		pool.QueryRow(ctx, `select count(*) from town.work where id = $1`, stopped).Scan(&rows)
-		pool.QueryRow(ctx, `select count(*) from knowledge.nodes where id = $1`, "work/"+short).Scan(&nodes)
-		if rows != 0 || nodes != 0 || records(t, l, `kind = 'work' and work = $1 and labels->>'outcome' = 'stopped'`, stopped) != 1 {
-			t.Fatalf("a stopped Work: row %d, knowledge node %d", rows, nodes)
+		pool.QueryRow(ctx, `select count(*) from knowledge.entries where node_id = $1 and text like 'ended stopped%'`, "work/"+short).Scan(&ended)
+		if rows != 0 || ended != 1 || records(t, l, `kind = 'work' and work = $1 and labels->>'outcome' = 'stopped'`, stopped) != 1 {
+			t.Fatalf("a stopped Work: row %d, its node's end %d", rows, ended)
 		}
 		if n := records(t, l, `kind = 'control' and name in ('say', 'again') and labels->>'outcome' = 'done'`); n != 4 {
 			t.Fatalf("control records of say and again: %d", n)

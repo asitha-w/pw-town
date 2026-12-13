@@ -1,9 +1,10 @@
 package flow
 
 // A Work meets Town knowledge: the nodes it concerns and what workers are told about them when it
-// starts, and what it learned when it ends.
+// starts, its ledger on its own node at each milestone, and its answer when it ends.
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -22,7 +23,7 @@ import (
 // KnownCap is the most characters of describe text a worker prompt carries.
 const KnownCap = 6000
 
-// Producer is who writes what a Work learned into knowledge.
+// Producer is who writes a Work's ledger and what it learned into knowledge.
 const Producer = "producer:work"
 
 // known is what a Work settled about knowledge: the node ids and their describe text.
@@ -37,7 +38,7 @@ type known struct {
 func (c *Core) knownNodes(ctx context.Context, goal string, nodes []string) (known, error) {
 	k := known{Nodes: []string{}}
 	if len(nodes) == 0 && strings.TrimSpace(goal) != "" {
-		hits, err := know.Find(ctx, c.Pool, client.KnowFind{Q: goal, Type: "!playbook", Limit: 3}, nil)
+		hits, err := know.Find(ctx, c.Pool, client.KnowFind{Q: goal, Type: "!playbook", Limit: 3})
 		if err != nil {
 			return k, err
 		}
@@ -68,32 +69,91 @@ func (c *Core) knownNodes(ctx context.Context, goal string, nodes []string) (kno
 	return k, nil
 }
 
-// toKnowledge merges what a Work learned into knowledge: a log entry on its own node work/<work-n>
-// (made here, titled by the Work, linked to the systems among its nodes) and, for an answer, on
-// each of its nodes too. Keys carry the Work and a hash of the text, so a replay is a no-op.
-func (c *Core) toKnowledge(ctx context.Context, id, short string, in WorkIn, nodes []string, out WorkOut, answer string) error {
+// note is one line of a Work's ledger. key names the milestone within the Work, so a step run
+// again writes nothing twice; end marks the node done.
+type note struct {
+	key, text string
+	end       bool
+}
+
+// ledger writes notes onto the Work's node work/<short> as producer:work, one commit: the node is
+// made when missing (titled by the Work, linked to the systems it concerns), and each change the
+// Work carried that is not on it yet goes first, from its call record. The lines are code's, from
+// what the town recorded, never an agent's own account (docs/design/knowledge.md).
+func (c *Core) ledger(ctx context.Context, id, short string, ns ...note) error {
+	if short == "" || c.Know == nil || len(ns) == 0 {
+		return nil
+	}
+	var title string
+	nodes := []string{}
+	c.Pool.QueryRow(ctx, `select title, nodes from town.work where id = $1`, id).Scan(&title, &nodes)
+	node := "work/" + short
+	who := know.Who{Writer: Producer, Work: short}
+	return c.Know.Write(ctx, c.Pool, who, short+": "+ns[len(ns)-1].key, func(tx pgx.Tx) error {
+		own := client.KnowLine{Node: node, Type: "work", Title: runes.Cut(cmp.Or(title, short), 120, "")}
+		for _, n := range nodes {
+			if strings.HasPrefix(n, "system/") {
+				own.Links = append(own.Links, client.KnowLink{Rel: "concerns", To: n})
+			}
+		}
+		if err := know.Apply(ctx, tx, Producer, id, []client.KnowLine{own}); err != nil {
+			return err
+		}
+		rows, _ := tx.Query(ctx, `select id, coalesce(labels->>'connection', ''), coalesce(body->>'tool', ''), coalesce(body->'argv', '[]')
+			from town.record where kind = $1 and work = $2 and labels->>'change' = 'yes' and labels->>'refused' = 'no' order by id`, RecordCall, id)
+		var calls []note
+		var rec int64
+		var conn, tool string
+		var argv []string
+		if _, err := pgx.ForEachRow(rows, []any{&rec, &conn, &tool, &argv}, func() error {
+			calls = append(calls, note{key: fmt.Sprintf("call:%d", rec), text: runes.Cut(fmt.Sprintf("carried a change through %s: %s %s (record-%d)",
+				conn, tool, strings.Join(argv, " "), rec), 500, "…")})
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, n := range append(calls, ns...) {
+			e := client.KnowEntryIn{Section: "log", Text: runes.Cut(n.text, 2000, "…"), Key: "work:" + id + ":" + n.key}
+			if _, err := know.AddEntry(ctx, tx, Producer, node, e); err != nil {
+				return err
+			}
+			if n.end {
+				if _, err := know.Update(ctx, tx, Producer, node, client.KnowPatch{Fields: map[string]any{"stage": "done"}}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// ended is a Work's last ledger line, and its answer onto each node it concerns. Keys carry the
+// Work and a hash of the text, so a replay is a no-op.
+func (c *Core) ended(ctx context.Context, id, short string, in WorkIn, nodes []string, out WorkOut, answer string) error {
 	if short == "" {
 		return nil
 	}
-	text := answer
-	if text == "" {
-		text = out.Outcome + ": " + out.Reason
-	}
+	text := cmp.Or(answer, out.Outcome+": "+out.Reason)
 	sum := sha256.Sum256([]byte(text))
 	h := hex.EncodeToString(sum[:4])
 	body := runes.Cut(fmt.Sprintf("%s (%s, from %s %s): %s", short, out.Outcome, in.Source, in.Key, text), 2000, "")
-	own := client.KnowLine{Node: "work/" + short, Type: "work", Title: runes.Cut(in.Title, 120, ""), Log: body, Key: "work:" + id + ":" + h}
-	for _, n := range nodes {
-		if strings.HasPrefix(n, "system/") {
-			own.Links = append(own.Links, client.KnowLink{Rel: "concerns", To: n})
-		}
-		if answer == "" || n == own.Node {
-			continue
-		}
-		e := client.KnowEntryIn{Section: "log", Text: body, Key: fmt.Sprintf("work:%s:%s:%s", id, n, h)}
-		if _, err := know.AddEntry(ctx, c.Pool, Producer, n, e); err != nil && !errors.Is(err, know.ErrNotFound) {
-			return err
-		}
+	how := strings.Join(slices.DeleteFunc([]string{out.Outcome, out.Reason, out.Closed}, func(s string) bool { return s == "" }), ", ")
+	if err := c.ledger(ctx, id, short, note{key: "ended", text: "ended " + how + map[bool]string{true: ": " + answer}[answer != ""], end: true}); err != nil {
+		return err
 	}
-	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error { return know.Apply(ctx, tx, Producer, id, []client.KnowLine{own}) })
+	if answer == "" {
+		return nil
+	}
+	return c.Know.Write(ctx, c.Pool, know.Who{Writer: Producer, Work: short}, short+": its answer onto the nodes it concerns", func(tx pgx.Tx) error {
+		for _, n := range nodes {
+			if n == "work/"+short {
+				continue
+			}
+			e := client.KnowEntryIn{Section: "log", Text: body, Key: fmt.Sprintf("work:%s:%s:%s", id, n, h)}
+			if _, err := know.AddEntry(ctx, tx, Producer, n, e); err != nil && !errors.Is(err, know.ErrNotFound) {
+				return err
+			}
+		}
+		return nil
+	})
 }

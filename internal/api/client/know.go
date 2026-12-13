@@ -64,6 +64,7 @@ type KnowEntry struct {
 	Text     string    `json:"text"`
 	Ref      string    `json:"ref,omitempty"`
 	By       string    `json:"by"`
+	Key      string    `json:"key,omitempty"`
 	Replayed bool      `json:"replayed,omitempty" db:"-"`
 }
 
@@ -263,12 +264,18 @@ type KnowTypeNodes struct {
 	Nodes []GraphNode `json:"nodes"`
 }
 
-// KnowLoad is the answer to POST /v1/know/load (pw know load): what the load wrote. Entries whose
-// idempotency key the town had are not counted; Replaced counts the nodes --replace overwrote.
-type KnowLoad struct {
-	Types    int `json:"types"`
-	Nodes    int `json:"nodes"`
-	Entries  int `json:"entries"`
-	Edges    int `json:"edges"`
-	Replaced int `json:"replaced"`
+// KnowIndex is the answer to pw know check and pw know rebuild: the nodes per type, entries and
+// links the index holds after it, how many files it read in, and the files that do not validate.
+type KnowIndex struct {
+	Nodes    map[string]int `json:"nodes"`
+	Entries  int            `json:"entries"`
+	Edges    int            `json:"edges"`
+	Read     int            `json:"read"`
+	Problems []KnowProblem  `json:"problems"`
+}
+
+// KnowProblem is a file in the knowledge folder the town does not read in, and why.
+type KnowProblem struct {
+	Path string `json:"path"`
+	Why  string `json:"why"`
 }

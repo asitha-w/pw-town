@@ -4,7 +4,8 @@
   "type": "object",
   "required": ["stage"],
   "properties": {
-    "stage":       { "enum": ["active","parked","blocked","done"], "x-owner": "human" },
+    "stage":       { "enum": ["active","parked","blocked","done"], "x-owner": "human|producer:work",
+                     "description": "a town Work's node is done when the Work ends" },
     "priority":    { "type": "integer", "minimum": 1, "maximum": 9, "x-owner": "human|producer:github-sweep",
                      "x-owner-rule": "a producer may write it only while priority_by is not 'human'" },
     "priority_by": { "enum": ["human","sweep"], "x-owner": "human|producer:github-sweep" },

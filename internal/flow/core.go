@@ -7,6 +7,7 @@ import (
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -18,6 +19,8 @@ type Core struct {
 	F    *Flow
 	Pool *pgxpool.Pool
 	Town *town.Config
+	// Know is the knowledge folder, written only through it (docs/design/knowledge.md).
+	Know *know.Repo
 	// Hook, when set, is called at named points of a workflow: tests use it to stop the core there.
 	Hook func(point string)
 	// Waits is the cache of open waits (waits.go).

@@ -22,30 +22,20 @@ const FindThreshold = 1.0 / 63
 //go:embed find.sql
 var findSQL string
 
-// Find ranks nodes for words by full text (nodes and their entries), fuzzy match on title, aliases
-// and slug, and, when vec is given, nearness of the node's embedding, fused by reciprocal rank in
-// one query. Without vec, or with no node embedded, it is words only.
-func Find(ctx context.Context, pool *pgxpool.Pool, f client.KnowFind, vec []float32) ([]client.KnowHit, error) {
+// Find ranks nodes for words by full text (nodes and their entries) and fuzzy match on title,
+// aliases and slug, fused by reciprocal rank in one query.
+func Find(ctx context.Context, pool *pgxpool.Pool, f client.KnowFind) ([]client.KnowHit, error) {
 	if strings.TrimSpace(f.Q) == "" {
 		return nil, fmt.Errorf("%w: find needs words", ErrInvalid)
 	}
 	if f.Limit <= 0 || f.Limit > 100 {
 		f.Limit = 12
 	}
-	var v *string
-	if len(vec) > 0 {
-		s := make([]string, len(vec))
-		for i, x := range vec {
-			s[i] = strconv.FormatFloat(float64(x), 'g', -1, 32)
-		}
-		j := "[" + strings.Join(s, ",") + "]"
-		v = &j
-	}
 	since, err := Since(f.Since)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := pool.Query(ctx, findSQL, f.Q, v, f.Type, f.Stage, f.Priority, f.Limit, since, f.Folded)
+	rows, _ := pool.Query(ctx, findSQL, f.Q, f.Type, f.Stage, f.Priority, f.Limit, since, f.Folded)
 	hits, err := pgx.CollectRows(rows, pgx.RowToStructByPos[client.KnowHit])
 	if err != nil {
 		return nil, fmt.Errorf("find %q: %w", f.Q, err)

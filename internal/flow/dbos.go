@@ -30,6 +30,7 @@ type Flow struct {
 	Ctx    dbos.Context
 	DS     *dbos.DataSource // town tables in workflow transactions (core only)
 	Queues map[string]dbos.Queue
+	Log    *slog.Logger
 }
 
 // Launch configures DBOS with the fixed version and executor id, registers workflows and queues,
@@ -47,7 +48,7 @@ func Launch(ctx context.Context, o Options) (*Flow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dbos: %w", err)
 	}
-	f := &Flow{Ctx: dc, Queues: map[string]dbos.Queue{}}
+	f := &Flow{Ctx: dc, Queues: map[string]dbos.Queue{}, Log: o.Logger}
 	if o.Pool != nil {
 		if f.DS, err = dbos.NewDataSource(dc, o.Pool, dbos.WithDataSourceName("town")); err != nil {
 			return nil, fmt.Errorf("dbos data source: %w", err)

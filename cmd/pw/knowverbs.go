@@ -312,4 +312,31 @@ var knowVerbs = []knowVerb{
 	{use: "unblock <id> [--on <id>...]", short: "Remove blocked_by links: the named ones, or all of them",
 		long: "The stage stays as it is: the stage is the human's; when the last blocker lands, ask, then set it\n" +
 			"with pw know state <id> \"<sentence>\" --stage active.", args: cobra.ExactArgs(1), flags: []string{"on"}, run: block(false)},
+	{use: "check", short: "Read in the knowledge files you edited or pulled, and list those that do not validate",
+		long: "The files in <town>/knowledge are the town's knowledge; edit them in any editor or pull with git.\n" +
+			"The core reads changes in every minute; check does it now. A file that does not validate is\n" +
+			"left as it is and listed with why; its node keeps its last good form until you fix it.\n" +
+			"Exit 1 when one does not validate.", args: cobra.NoArgs, run: index("check")},
+	{use: "rebuild", short: "Rebuild the town's search index of knowledge from the files alone",
+		long: "The index in the database is derived from the files: rebuild deletes it and reads every file\n" +
+			"again in one transaction. Reviews of playbooks are not in the files and are kept.", args: cobra.NoArgs, run: index("rebuild")},
+}
+
+// index runs pw know check or rebuild: the counts, and each file that does not validate.
+func index(verb string) func(context.Context, *client.Client, []string, *knowOpts) (any, string, error) {
+	return func(ctx context.Context, c *client.Client, _ []string, _ *knowOpts) (any, string, error) {
+		var out client.KnowIndex
+		if _, err := c.Do(ctx, "POST", "/v1/know/"+verb, nil, &out); err != nil {
+			return nil, "", err
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "%s: read %d file(s); the index holds %v node(s) by type, %d entries, %d links", verb, out.Read, out.Nodes, out.Entries, out.Edges)
+		for _, p := range out.Problems {
+			fmt.Fprintf(&b, "\n  knowledge/%s: %s", p.Path, p.Why)
+		}
+		if len(out.Problems) > 0 {
+			return out, b.String(), exitErr(ExitError, "%s\n%d file(s) do not validate", b.String(), len(out.Problems))
+		}
+		return out, b.String(), nil
+	}
 }

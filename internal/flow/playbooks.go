@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -17,8 +18,9 @@ import (
 // offered by title and plans are checked against. Called when a Work starts and when the page
 // shows them.
 func LoadPlaybooks(ctx context.Context, q know.DB, cfg *town.Config) error {
-	rows, err := q.Query(ctx, `select id, title, coalesce(state, ''), fields
-		from knowledge.nodes where type = 'playbook' and fields->>'folded_into' is null order by updated_at desc limit 200`)
+	rows, err := q.Query(ctx, `select id, title, coalesce(state, ''), fields, (select coalesce(array_agg(version), '{}')
+		from knowledge.reviews r where r.playbook = n.id) from knowledge.nodes n where type = 'playbook' and fields->>'folded_into' is null
+		order by updated_at desc limit 200`)
 	if err != nil {
 		return err
 	}
@@ -26,11 +28,12 @@ func LoadPlaybooks(ctx context.Context, q know.DB, cfg *town.Config) error {
 	books := map[string]town.Playbook{}
 	for rows.Next() {
 		n := client.KnowNode{Type: "playbook"}
-		if err := rows.Scan(&n.ID, &n.Title, &n.State, &n.Fields); err != nil {
+		var reviews []string
+		if err := rows.Scan(&n.ID, &n.Title, &n.State, &n.Fields, &reviews); err != nil {
 			return err
 		}
-		reviewed, _ := n.Fields["reviewed"].(bool)
-		books[n.ID] = town.Playbook{ID: n.ID, Title: n.Title, Summary: n.State, Text: know.PlaybookText(&n), Reviewed: reviewed}
+		reviewed := slices.Contains(reviews, know.PlaybookVersion(n.Title, n.State, n.Fields))
+		books[n.ID] = town.Playbook{ID: n.ID, Title: n.Title, Summary: n.State, Text: know.PlaybookText(&n, reviewed), Reviewed: reviewed}
 	}
 	cfg.Playbooks = books
 	return rows.Err()
@@ -52,7 +55,7 @@ func (c *Core) bestPlaybook(ctx context.Context, goal string) (string, RanOnBook
 	if strings.TrimSpace(goal) == "" {
 		return "", RanOnBook{}, nil
 	}
-	hits, err := know.Find(ctx, c.Pool, client.KnowFind{Q: goal, Type: "playbook", Limit: 1}, nil)
+	hits, err := know.Find(ctx, c.Pool, client.KnowFind{Q: goal, Type: "playbook", Limit: 1})
 	if err != nil || len(hits) == 0 || hits[0].Score <= know.FindThreshold {
 		return "", RanOnBook{}, err
 	}
@@ -63,8 +66,9 @@ func (c *Core) bestPlaybook(ctx context.Context, goal string) (string, RanOnBook
 	if err != nil {
 		return "", RanOnBook{}, err
 	}
-	return know.PlaybookText(n), RanOnBook{ID: n.ID, Version: know.PlaybookVersion(n.Title, n.State, n.Fields),
-		Score: hits[0].Score, Steps: steps(n.Fields)}, nil
+	v := know.PlaybookVersion(n.Title, n.State, n.Fields)
+	at, err := know.ReviewedAt(ctx, c.Pool, n.ID, v)
+	return know.PlaybookText(n, at != nil), RanOnBook{ID: n.ID, Version: v, Score: hits[0].Score, Steps: steps(n.Fields)}, err
 }
 
 // Learned is a Mayor's playbook report as Town knowledge takes it.
@@ -82,7 +86,7 @@ func (c *Core) learn(ctx context.Context, work, short string, nodes []string, l 
 			systems = append(systems, n)
 		}
 	}
-	err := pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
+	err := c.Know.Write(ctx, c.Pool, know.Who{Writer: know.Mayor, Work: short}, short+": the Mayor's report on "+l.ID, func(tx pgx.Tx) error {
 		return know.Learn(ctx, tx, short, "work/"+short, systems, Learned(l))
 	})
 	for _, refused := range []error{know.ErrInvalid, know.ErrNotOwner, know.ErrUndeclared, know.ErrConflict, know.ErrNotFound} {

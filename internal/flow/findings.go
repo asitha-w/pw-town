@@ -69,7 +69,10 @@ func (c *Core) apply(w *run, in ApplyIn) error {
 		if serr := w.unit(Unit{Name: UnitKnow}, func(rec *Rec) error {
 			var err error
 			why, err = dbos.RunAsStep(ctx, func(sctx context.Context) (string, error) {
-				err := pgx.BeginFunc(sctx, c.Pool, func(tx pgx.Tx) error { return know.Apply(sctx, tx, "producer:"+in.Name, in.Run, lines) })
+				who := know.Who{Writer: "producer:" + in.Name, Via: "watch", Run: in.Run}
+				err := c.Know.Write(sctx, c.Pool, who, fmt.Sprintf("%s: %d line(s)", in.Name, len(lines)), func(tx pgx.Tx) error {
+					return know.Apply(sctx, tx, who.Writer, in.Run, lines)
+				})
 				if err != nil {
 					return err.Error(), nil
 				}

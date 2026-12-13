@@ -36,6 +36,19 @@ var coreChecks = map[string]coreCheck{
 	"spend-over":         checkSpend,
 	"town-stopped":       checkStopped,
 	"watch-failing":      checkWatches,
+	"knowledge-invalid":  checkKnowledge,
+}
+
+// checkKnowledge: each file of the knowledge folder the last pick-up did not read in.
+func checkKnowledge(_ context.Context, s *Server) ([]town.Problem, error) {
+	var out []town.Problem
+	if s.Core == nil || s.Core.Know == nil {
+		return nil, nil
+	}
+	for _, p := range s.Core.Know.Problems() {
+		out = append(out, town.NewProblem("knowledge-invalid", "knowledge/"+p.Path, "A knowledge file the town does not read in", p.Why, ""))
+	}
+	return out, nil
 }
 
 // Problems runs every core check once; a check that fails to run is itself not a problem row.

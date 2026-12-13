@@ -47,6 +47,7 @@ var Catalogue = map[string]Kind{
 	"spend-over":         {"core", "degraded", "safe", "pw config set limits..."},
 	"town-stopped":       {"core", "degraded", "safe", "pw start"},
 	"watch-failing":      {"core", "degraded", "safe", "pw show <watch>"},
+	"knowledge-invalid":  {"core", "degraded", "overseer", "fix the file, then pw know check"},
 	"disk-low":           {"CLI", "degraded", "safe", "free disk space"},
 }
 

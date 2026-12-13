@@ -51,11 +51,10 @@ func Standing(ctx context.Context, q know.DB, cfg *town.Config, playbook, versio
 	}
 	cur := know.PlaybookVersion(lv.Title, state, fields)
 	lv.Version = cmpStr(version, cur)
-	reviewed, _ := fields["reviewed"].(bool)
-	lv.Reviewed = reviewed && lv.Version == cur
-	if err := q.QueryRow(ctx, `select max(at) from knowledge.entries where key = $1`, "reviewed:"+playbook+":"+lv.Version).Scan(&lv.ReviewedAt); err != nil {
+	if lv.ReviewedAt, err = know.ReviewedAt(ctx, q, playbook, lv.Version); err != nil {
 		return lv, err
 	}
+	lv.Reviewed = lv.ReviewedAt != nil && lv.Version == cur
 	rows, err := q.Query(ctx, `select at, false from town.record w where kind = $1 and labels->>'playbook' = $2 and labels->>'version' = $3
 			and not exists (select 1 from town.record m where m.kind = $4 and m.name = 'again' and m.work = w.work and m.labels->>'outcome' = 'done')
 			and (labels->>'outcome' = 'verified' or labels->>'outcome' = 'answered' and labels->>'closed' = 'done'

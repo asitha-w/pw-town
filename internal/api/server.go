@@ -104,8 +104,8 @@ var routes = []route{
 	{"POST /v1/know/nodes/{id}/entries", []string{Session}, (*Server).knowEntry},
 	{"PUT /v1/know/edges", []string{Session}, (*Server).knowEdge},
 	{"DELETE /v1/know/edges", []string{Session}, (*Server).knowEdge},
-	{"GET /v1/know/dump", []string{Session}, (*Server).knowDump},
-	{"POST /v1/know/load", []string{Session}, (*Server).knowLoad},
+	{"POST /v1/know/check", []string{Session}, (*Server).knowCheck},
+	{"POST /v1/know/rebuild", []string{Session}, (*Server).knowRebuild},
 	{"POST /v1/stop", []string{Session}, (*Server).stop},
 	{"POST /v1/start", []string{Session}, (*Server).start},
 	{"POST /v1/clear", []string{Session}, (*Server).clear},
@@ -278,7 +278,15 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 		pool.Close()
 		return nil, nil, err
 	}
-	core := &flow.Core{Pool: pool, Town: cfg}
+	repo, err := know.OpenRepo(ctx, pool, filepath.Join(c.Dir, town.KnowledgeDir))
+	if err == nil {
+		_, err = repo.PickUp(ctx, pool) // the index follows the files: an empty one is built whole
+	}
+	if err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
+	core := &flow.Core{Pool: pool, Town: cfg, Know: repo}
 	f, err := flow.Launch(ctx, flow.Options{ExecutorID: "core", Pool: pool, Listen: []string{flow.QueueCore},
 		Town: cfg, Logger: c.Log, Register: func(d dbos.Context) {
 			core.RegisterCore(d)
@@ -306,7 +314,7 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 		c.Log.Warn("waits", "err", err)
 	}
 	wctx, stopWaits := context.WithCancel(context.WithoutCancel(ctx))
-	go func() { // the cache against DBOS, every minute: a difference is a problem the Doctor shows
+	go func() { // the cache against DBOS and the index against the files, every minute
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
 		for {
@@ -316,6 +324,9 @@ func StartCore(ctx context.Context, c CoreConfig) (*Server, func(), error) {
 			case <-t.C:
 				if _, err := core.CheckWaits(wctx); err != nil {
 					c.Log.Warn("waits", "err", err)
+				}
+				if _, err := repo.PickUp(wctx, pool); err != nil { // hand edits and git pulls
+					c.Log.Warn("knowledge", "err", err)
 				}
 			}
 		}
@@ -348,7 +359,7 @@ func ensureRoles(ctx context.Context, c CoreConfig) error {
 		return err
 	}
 	defer db.Close()
-	if _, err := db.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pg_trgm"); err != nil {
+	if _, err := db.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm"); err != nil {
 		return err
 	}
 	core, err1 := town.ReadSecret(c.Dir, town.DBPasswordFile("pw_core"))

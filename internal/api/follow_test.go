@@ -159,7 +159,7 @@ esac
 			Fields: map[string]any{"goal": "it is fixed", "steps": st}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := know.Update(ctx, pool, know.Human, "playbook/"+slug, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); err != nil {
+		if err := know.Review(ctx, pool, "playbook/"+slug, true); err != nil {
 			t.Fatal(err)
 		}
 		return "playbook/" + slug
@@ -300,8 +300,41 @@ esac
 		if lv := level(pbDrift); lv.Misses != 1 || lv.Level != "look" {
 			t.Fatalf("after the finding came back: %+v", lv)
 		}
+		// the Work that came back is given the earlier Work's node, which shows its milestones
+		ledger := func(id string) (string, string) {
+			var short string
+			pool.QueryRow(ctx, `select town.id_of('work', $1)`, id).Scan(&short)
+			es, _ := know.Entries(ctx, pool, "work/"+short, "log", 0)
+			var lines []string
+			for _, e := range es {
+				lines = append(lines, e.Text)
+			}
+			return "work/" + short, strings.Join(lines, "\n")
+		}
+		earlier, said := ledger(verified)
+		var nodes []string
+		pool.QueryRow(ctx, `select nodes from town.work where id = $1`, back).Scan(&nodes)
+		if len(nodes) == 0 || nodes[0] != earlier {
+			t.Fatalf("the Work that came back does not read %s first: %v", earlier, nodes)
+		}
+		for _, want := range []string{"started from watch drift", "planned:", "following pull request", "ended verified"} {
+			if !strings.Contains(said, want) {
+				t.Errorf("%s lacks %q:\n%s", earlier, want, said)
+			}
+		}
+		node, said := ledger(back)
+		eventually(t, 10*time.Second, "the node from its start", func() bool {
+			node, said = ledger(back)
+			return strings.Contains(said, "started") && strings.Contains(said, "read first: "+earlier)
+		})
 		if err := post(ctx, l.session, "/v1/work/"+back+"/stop", nil, nil); err != nil {
 			t.Fatal(err)
+		}
+		if n, _ := know.Get(ctx, pool, node); n == nil || n.Fields["stage"] != "done" {
+			t.Fatalf("a stopped Work's node: %+v", n)
+		}
+		if _, said = ledger(back); !strings.Contains(said, "ended stopped") {
+			t.Fatalf("a stopped Work left no end on its node:\n%s", said)
 		}
 	})
 

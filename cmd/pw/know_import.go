@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,8 +70,8 @@ func newKnowImport() *cobra.Command {
 	return cmd
 }
 
-func readBundle(dir string) ([]*know.Parsed, error) {
-	var nodes []*know.Parsed
+func readBundle(dir string) ([]*know.File, error) {
+	var nodes []*know.File
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
@@ -104,7 +106,7 @@ func readBundle(dir string) ([]*know.Parsed, error) {
 	return nodes, nil
 }
 
-func importBundle(cmd *cobra.Command, c *client.Client, nodes []*know.Parsed) (*importReport, error) {
+func importBundle(cmd *cobra.Command, c *client.Client, nodes []*know.File) (*importReport, error) {
 	ctx := cmd.Context()
 	types := map[string]*know.Type{}
 	for _, n := range nodes {
@@ -180,7 +182,12 @@ func importBundle(cmd *cobra.Command, c *client.Client, nodes []*know.Parsed) (*
 				rep.Edges++
 			}
 		}
-		for _, e := range n.Entries {
+		for _, l := range n.Entries {
+			e := l.KnowEntryIn
+			if e.Key == "" { // keyed by its content, so importing again adds nothing
+				sum := sha256.Sum256([]byte(n.ID + "\x00" + e.Section + "\x00" + e.Text + "\x00" + e.Ref))
+				e.Key = "import:" + hex.EncodeToString(sum[:12])
+			}
 			// a Context line needs a ref (the core's rule): one without " → <ref>" takes its first
 			// URL, and without a URL it is kept as a log line
 			if e.Section == "context" && e.Ref == "" {

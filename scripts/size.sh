@@ -12,9 +12,9 @@ budget() {
 	cmd/pw) echo 3750 ;;
 	internal/api) echo 7450 ;;
 	internal/doctor) echo 410 ;;
-	internal/flow) echo 4200 ;;
+	internal/flow) echo 4350 ;;
 	internal/guard) echo 500 ;;
-	internal/know) echo 1500 ;;
+	internal/know) echo 2250 ;;
 	internal/plan) echo 1050 ;;
 	internal/runes) echo 20 ;;
 	internal/runner) echo 950 ;;

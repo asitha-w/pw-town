@@ -10,21 +10,18 @@ import (
 	"github.com/asitha-w/pw-town/internal/store/storetest"
 )
 
-func TestVectorAndTrigram(t *testing.T) {
+func TestTrigram(t *testing.T) {
 	t.Parallel()
 	pool, _ := storetest.New(t)
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `
-		CREATE TABLE things (id int PRIMARY KEY, title text, embedding vector(3));
+		CREATE TABLE things (id int PRIMARY KEY, title text);
 		CREATE INDEX things_title_trgm ON things USING gin (title gin_trgm_ops);
-		INSERT INTO things VALUES (1, 'crash loop in shop', '[1,0,0]'), (2, 'certificate expiry', '[0,1,0]');`)
+		INSERT INTO things VALUES (1, 'crash loop in shop'), (2, 'certificate expiry');`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var id int
-	if err := pool.QueryRow(ctx, `SELECT id FROM things ORDER BY embedding <-> '[0.9,0.1,0]' LIMIT 1`).Scan(&id); err != nil || id != 1 {
-		t.Fatalf("nearest vector: id %d, err %v", id, err)
-	}
 	if err := pool.QueryRow(ctx, `SELECT id FROM things WHERE title % 'certficate expiry'`).Scan(&id); err != nil || id != 2 {
 		t.Fatalf("trigram match: id %d, err %v", id, err)
 	}

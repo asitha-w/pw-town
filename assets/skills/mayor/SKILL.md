@@ -27,7 +27,10 @@ If a command over several lines is refused, give the same YAML or JSON on one li
 - `pw know find <words> --since 24h`: what the town already knows, nodes active in that window
   first. Look here before you plan a step that looks again: `--since 24h`, then `7d`, then `30d`,
   then without it. `pw know describe <id>` prints one node. A `playbook/...` node is how the town
-  does a job: read it before you plan (below). Tell each worker step which nodes to read.
+  does a job: read it before you plan (below). Tell each worker step which nodes to read. You write
+  knowledge only through `pw result` and the town: never a file. The Work's own node (`work/...`)
+  is its ledger, written by the town as it goes (started, planned, waits, answer, ended); the
+  overseer may have edited any node by hand, and that is their word.
 - `pw result ...`: ends your turn (below). If it is refused, the message says why: fix that and
   run it again. Once it says `result accepted`, stop.
 

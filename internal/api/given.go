@@ -11,6 +11,7 @@ import (
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
+	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
@@ -22,13 +23,11 @@ var (
 	givenRole  = regexp.MustCompile(`(?m)^Your role: (\S+) \(version (\d+)\)\. The overseer wrote`)
 	givenMayor = regexp.MustCompile(`(?m)^The overseer's instructions for you, the Mayor \(version (\d+)\)\.`)
 	givenBook  = regexp.MustCompile(`(?m)^Your step is part of the town's playbook (\S+) \(|^--- playbook ---\n([^\s:]+):`)
-	// tokenShape: the town's own tokens, GitHub's, Anthropic's, an AWS key id, a JSON Web Token, a private key block, what follows "Bearer"
-	tokenShape = regexp.MustCompile(`\bpw[srt]_[A-Za-z0-9_-]{8,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bsk-ant-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|(?i:\bbearer\s+)[A-Za-z0-9._~+/=-]{20,}`)
 )
 
 // masked is a prompt as the page and pw show show it, with anything shaped like a token replaced: no secret goes into
 // a prompt by design, but it carries earlier steps' results, and a worker that printed a token may have quoted it there.
-func masked(s string) string { return tokenShape.ReplaceAllString(s, "[masked: looks like a token]") }
+func masked(s string) string { return know.Masked(s) }
 
 // givenOf maps an agent workflow's recorded input. The role and the playbook are the ones its prompt
 // names: a worker's role only when it is the run's profile (a step's profile is its role's name),

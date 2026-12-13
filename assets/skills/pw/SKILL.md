@@ -109,8 +109,13 @@ word, in their words.
 - Runbooks are how to do one thing to one system, and they live on that system's knowledge node: a
   Work reads the nodes it concerns before it plans. Add one on the overseer's word with `pw know
   context system/<slug> "<what it does, in their words>" --ref <path or URL>`; show what a system
-  has with `pw know describe system/<slug>`. A new town takes the old one's runbooks and playbooks
-  with its knowledge: `pw know dump <file>` in the old town, `pw know load <file>` in the new.
+  has with `pw know describe system/<slug>`. Knowledge is files: `knowledge/<type>/<slug>.md` in the
+  town folder, a git repository the core commits each write to. The overseer may edit a file by
+  hand; the core reads it within a minute (`pw know check` at once) and commits it as theirs. A
+  file that does not check is left as they wrote it and listed by `pw know check` and `pw doctor`:
+  say what is wrong and let them fix it; never rewrite their file. Writing `reviewed:` in a file
+  reviews nothing. A new town takes the old one's knowledge as a folder: `git clone <old
+  town>/knowledge <new town>/knowledge`, then `pw know rebuild` in the new town.
 - `pw stop` kills every agent run at once and holds the Works where they are; `pw start` lets them
   go on (the killed steps run again).
 

@@ -69,7 +69,9 @@ every file back in one transaction; `knowledge.reviews` and `knowledge.types` ar
 every start, every minute and on `pw know check` the core compares each file's hash with the one the
 index holds and reads in the files that differ, are new or are gone; an empty index is a full
 rebuild. A core whose folder is not yet a git repository while its index holds nodes refuses to
-start: that town has to move first (`scripts/move-knowledge.sh`).
+start: that town has to move first (`scripts/move-knowledge.sh`). A node only the index has (it never was read
+from a file nor written to one) is written out to its file and committed as its last writer's,
+never taken as deleted: nothing that is only in the index is lost.
 
 ## One writer
 
@@ -170,3 +172,7 @@ The playbook field `reviewed` and the rule that unset it.
 - `pw know import` still writes through the API, one commit per write.
 - `pw clear` restarts the Work numbers, so a new `work-1` appends to the old `work/work-1` node.
 - The ledger is a summary from the record; the record (calls, costs, asks) is the evidence.
+- Types live in the binary; a type only a database holds (none can be made today) moves with the
+  database, not with the folder.
+- Reviews are not in the folder: a town given another's knowledge by `git clone` starts with every
+  playbook unreviewed.

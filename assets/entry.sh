@@ -21,7 +21,9 @@ mkdir -p "$dst/.pw"
 for d in state hooks; do
   if [ -d "/town-rw/$d" ]; then rm -rf "$dst/.pw/$d"; ln -s "/town-rw/$d" "$dst/.pw/$d"; fi
 done
-if [ -d /town-rw/watches ]; then rm -rf "$dst/watches"; ln -s /town-rw/watches "$dst/watches"; fi
+for d in watches knowledge; do
+  if [ -d "/town-rw/$d" ]; then rm -rf "$dst/$d"; ln -s "/town-rw/$d" "$dst/$d"; fi
+done
 chown -R runner:runner "$dst"
 chmod -R go-rwx "$dst"
 export PW_TOWN="$dst" PW_IN_CONTAINER=1 HOME=/home/runner

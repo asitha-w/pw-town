@@ -76,7 +76,7 @@ func (c *Config) Compose(image string) ([]byte, error) {
 			Healthcheck: map[string]any{"test": []string{"CMD", "pg_isready", "-U", "postgres"}, "interval": "2s", "retries": 30}},
 		"core": {Image: image, Command: []string{"core", "--listen", ":8080"}, Restart: "unless-stopped", Environment: db,
 			Ports:     []string{fmt.Sprintf("127.0.0.1:%d:8080", c.Ports.Core)},
-			Volumes:   append(sec(SecretTokensJSON, DBPasswordFile("postgres"), DBPasswordFile("pw_core"), DBPasswordFile("pw_dbos")), "./state:/town-rw/state", "../watches:/town-rw/watches"),
+			Volumes:   append(sec(SecretTokensJSON, DBPasswordFile("postgres"), DBPasswordFile("pw_core"), DBPasswordFile("pw_dbos")), "./state:/town-rw/state", "../watches:/town-rw/watches", "../"+KnowledgeDir+":/town-rw/knowledge"),
 			DependsOn: waitDB, StopGrace: "30s"},
 	}
 	for _, r := range c.Runners {
@@ -106,7 +106,7 @@ func (c *Config) Compose(image string) ([]byte, error) {
 // Docker would create a directory in its place, which breaks the container and the later
 // `pw secret claude`.
 func EnsureMounts(dir string) error {
-	for _, d := range []string{"watches", WorkDir} { // the core's mirror of live watches; workers' work folders
+	for _, d := range []string{"watches", WorkDir, KnowledgeDir} { // the core's mirror of live watches; workers' work folders; knowledge
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			return err
 		}

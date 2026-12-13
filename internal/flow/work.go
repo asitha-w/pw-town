@@ -12,6 +12,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -294,8 +295,23 @@ func (c *Core) startWork(ctx context.Context, id string, in WorkIn) (workStart, 
 	if book.ID == "" {
 		ran = []byte(`{}`)
 	}
-	_, err = c.Pool.Exec(ctx, `update town.work set nodes = $2, state = state || $3 where id = $1`, id, k.Nodes, ran)
-	return st, err
+	if _, err = c.Pool.Exec(ctx, `update town.work set nodes = $2, state = state || $3 where id = $1`, id, k.Nodes, ran); err != nil {
+		return st, err
+	}
+	// the ledger starts with the Work: in this step, so no step is added to any Work's sequence
+	book.Version = cmp.Or(book.Version, "-")
+	ns := []note{{key: "started", text: fmt.Sprintf("started from %s %s: %s. Playbook %s (version %s), level %s",
+		in.Source, in.Key, runes.Cut(in.Goal, 300, "…"), cmp.Or(book.ID, "none"), book.Version, st.Level.Level)}}
+	var first []string
+	for _, n := range k.Nodes {
+		if strings.HasPrefix(n, "work/") {
+			first = append(first, n)
+		}
+	}
+	if len(first) > 0 {
+		ns = append(ns, note{key: "read-first", text: "read first: " + strings.Join(first, ", ")})
+	}
+	return st, c.ledger(ctx, id, st.Short, ns...)
 }
 
 // PatchFollow is false only in a test that records a Work as the code before the patch "follow"
@@ -502,7 +518,7 @@ var DoneTimeout = 30 * 24 * time.Hour
 // then it returns true and the Work works another round, with what they said and without its done
 // rule. How it closed is the record's closed label (docs/design/levels.md).
 func (w *works) answer(text, action, by string, learn *plan.Learn) (WorkOut, bool, error) {
-	w.setState("", map[string]any{"answer": runes.Cut(text, 4000, ""), "by": by})
+	w.mark("", map[string]any{"answer": runes.Cut(text, 4000, ""), "by": by}, note{key: "answer:" + hashOf(text), text: "answered (by " + by + "): " + text})
 	outcome := "answered"
 	if w.follows {
 		closed, verified, again, err := w.follow(text, action)
@@ -588,7 +604,12 @@ func (w *works) end(outcome, reason, answer string, err error) (WorkOut, error) 
 }
 
 // setState merges into the Work's state what a person reads (phase "" keeps the phase), as a step.
-func (w *works) setState(phase string, more map[string]any) {
+func (w *works) setState(phase string, more map[string]any) { w.mark(phase, more, note{}) }
+
+// mark is setState with a line for the Work's ledger, written in the same step: a milestone adds
+// no step to the Work's sequence. A line that cannot be written does not stop the Work; the end
+// is written again by finish.
+func (w *works) mark(phase string, more map[string]any, n note) {
 	if more == nil {
 		more = map[string]any{}
 	}
@@ -599,6 +620,11 @@ func (w *works) setState(phase string, more map[string]any) {
 	w.units++ // names the step; the unit counter is the workflow's own
 	dbos.RunAsStep(w.ctx, func(ctx context.Context) (bool, error) {
 		_, err := w.c.Pool.Exec(ctx, `update town.work set state = state || $2 where id = $1`, w.work, b)
+		if err == nil && n.key != "" {
+			if lerr := w.c.ledger(ctx, w.work, w.short, n); lerr != nil && w.c.F != nil {
+				w.c.F.Log.Warn("ledger", "work", w.short, "err", lerr)
+			}
+		}
 		return true, err
 	}, dbos.WithStepName(fmt.Sprintf("state:%d", w.units)))
 }
@@ -614,7 +640,8 @@ func (w *works) ask(kind, question string, options []string, timeout time.Durati
 func (w *works) wait(kind string, a Ask) (Reply, bool, error) {
 	var r Reply
 	var timedOut bool
-	w.setState(PhaseWaiting, nil)
+	n := w.waits + 1
+	w.mark(PhaseWaiting, nil, note{key: fmt.Sprintf("wait:%d", n), text: "waiting (" + kind + "): " + runes.Cut(firstLine(a.Question), 300, "…")})
 	err := w.unit(Unit{Name: UnitAsk}, func(rec *Rec) error {
 		var err error
 		w.waits++
@@ -623,7 +650,8 @@ func (w *works) wait(kind string, a Ask) (Reply, bool, error) {
 		rec.Labels["ask"] = kind
 		return err
 	})
-	w.setState(PhaseRunning, nil)
+	how := map[bool]string{true: "no reply in time", false: map[bool]string{true: "the finding went", false: "replied " + runes.Cut(firstLine(r.Text), 200, "…")}[r.From == FromNews]}[timedOut]
+	w.mark(PhaseRunning, nil, note{key: fmt.Sprintf("waited:%d", n), text: "the " + kind + " wait closed: " + how})
 	return r, timedOut, err
 }
 
@@ -690,16 +718,23 @@ func (w *works) savePlan() error {
 			s.Name = w.name(s.ID, s.Prompt, s.Uses)
 		}
 	}
-	w.setState(PhaseRunning, map[string]any{"plan": w.doc})
+	var names []string
+	for _, st := range w.doc.Steps {
+		names = append(names, cmp.Or(st.Name, st.ID))
+	}
+	text := "planned: " + strings.Join(names, ", ")
+	w.mark(PhaseRunning, map[string]any{"plan": w.doc}, note{key: "plan:" + hashOf(text), text: text})
 	return nil
 }
 
-// StopWork cancels a Work and the runs it has going (pw end), takes its waits out of the
-// cache, and ends it: a record of kind work (stopped), its row deleted. What it learned so far is
-// in its runs' records; knowledge gets nothing from a Work that was stopped.
+// StopWork cancels a Work and the runs it has going (pw end, pw clear), takes its waits out of the
+// cache, and ends it: a record of kind work (stopped), its row deleted. Its ledger keeps what it
+// found so far and gets its last line.
 func (c *Core) StopWork(ctx context.Context, id string) error {
 	var in WorkIn
-	if err := c.Pool.QueryRow(ctx, `select key, source, coalesce(watch, '') from town.work where id = $1`, id).Scan(&in.Key, &in.Source, &in.Watch); err != nil {
+	var short string
+	if err := c.Pool.QueryRow(ctx, `select key, source, coalesce(watch, ''), coalesce(town.id_of('work', id), '') from town.work where id = $1`,
+		id).Scan(&in.Key, &in.Source, &in.Watch, &short); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoWorkflow
 		}
@@ -709,17 +744,15 @@ func (c *Core) StopWork(ctx context.Context, id string) error {
 		return err
 	}
 	c.Waits.drop(id)
-	return c.finish(ctx, id, "", in, nil, WorkOut{Outcome: "stopped", Reason: "cancelled"}, "", 0)
+	return c.finish(ctx, id, short, in, nil, WorkOut{Outcome: "stopped", Reason: "cancelled"}, "", 0)
 }
 
-// finish is a Work's end in the database: what it learned onto its knowledge node (not for a
-// stopped one), then in one transaction its record, the row's delete and, for a watch's finding
-// that is still there and was answered (or let go), its settled row.
+// finish is a Work's end in the database: the last line of its ledger and its answer onto the
+// nodes it concerns, then in one transaction its record, the row's delete and, for a watch's
+// finding that is still there and was answered (or let go), its settled row.
 func (c *Core) finish(ctx context.Context, id, short string, in WorkIn, nodes []string, out WorkOut, answer string, rounds int) error {
-	if out.Outcome != "stopped" {
-		if err := c.toKnowledge(ctx, id, short, in, nodes, out, answer); err != nil {
-			return err
-		}
+	if err := c.ended(ctx, id, short, in, nodes, out, answer); err != nil {
+		return err
 	}
 	err := pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `insert into town.record (kind, name, work, labels, measures)
@@ -835,4 +868,11 @@ func (c *Core) Again(ctx context.Context, id, words string) (string, error) {
 		return again, ErrBusy
 	}
 	return again, err
+}
+
+func firstLine(s string) string { l, _, _ := strings.Cut(strings.TrimSpace(s), "\n"); return l }
+
+func hashOf(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:4])
 }

@@ -22,6 +22,9 @@ const (
 	StateDir   = ".pw/state"
 	WorkDir    = ".pw/work" // workers' work folders: mounted into docker runners, read by the local runner
 	PGData     = ".pw/pgdata"
+	// KnowledgeDir is the town's knowledge: one Markdown file per node, a git repository of its own
+	// that only the core writes (docs/design/knowledge.md).
+	KnowledgeDir = "knowledge"
 )
 
 // Secret files, relative to SecretsDir.

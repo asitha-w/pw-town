@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,13 +15,21 @@ import (
 
 	"github.com/asitha-w/pw-town/internal/api"
 	"github.com/asitha-w/pw-town/internal/api/client"
+	"github.com/asitha-w/pw-town/internal/flow"
 	"github.com/asitha-w/pw-town/internal/know"
 	"github.com/asitha-w/pw-town/internal/store"
 	"github.com/asitha-w/pw-town/internal/store/storetest"
 )
 
-// knowCore serves the API over a fresh database with the built-in types; pw talks to it as the Mayor.
+// knowCore serves the API over a fresh database with the built-in types and a knowledge folder of
+// its own; pw talks to it as the operator's session.
 func knowCore(t *testing.T) *pgxpool.Pool {
+	pool, _ := knowCoreDir(t, t.TempDir())
+	return pool
+}
+
+// knowCoreDir is knowCore on the knowledge folder dir, and its Repo.
+func knowCoreDir(t *testing.T, dir string) (*pgxpool.Pool, *know.Repo) {
 	pool, _ := storetest.New(t)
 	ctx := context.Background()
 	if err := store.Migrate(ctx, pool); err != nil {
@@ -28,12 +38,17 @@ func knowCore(t *testing.T) *pgxpool.Pool {
 	if err := know.LoadBuiltins(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
+	repo, err := know.OpenRepo(ctx, pool, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tok := api.NewToken("pwm_")
-	ts := httptest.NewServer((&api.Server{Pool: pool, Tokens: api.Tokens{api.Session: api.HashToken(tok)}}).Handler())
+	srv := &api.Server{Pool: pool, Tokens: api.Tokens{api.Session: api.HashToken(tok)}, Core: &flow.Core{Pool: pool, Know: repo}}
+	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	cl = client.New(ts.URL, tok)
 	t.Cleanup(func() { cl = nil })
-	return pool
+	return pool, repo
 }
 
 // pw runs one pw command and returns its stdout.
@@ -256,69 +271,53 @@ func TestKnowFold(t *testing.T) {
 	}
 }
 
-// A dump loads into a town with only the built-in types: nodes, entries, edges, a runbook (a type
-// of the town's own) and a playbook survive with their counts; an entry's idempotency key still
-// replays; find finds a loaded node; a second load is refused unless --replace.
-func TestKnowDumpLoad(t *testing.T) {
+// A node written through the API is a file in the knowledge folder and one commit naming the
+// session as its writer; the folder moved to another town (a copy, as git clone gives) and read
+// in from the files alone gives the same nodes, entries, links and search results.
+func TestKnowWritesFilesAndMovesAsAFolder(t *testing.T) {
 	ctx := context.Background()
-	src := knowCore(t)
+	dir := t.TempDir()
+	src, _ := knowCoreDir(t, dir)
 	for _, args := range [][]string{
 		{"know", "new", "system", "shop", "--title", "the shop namespace"},
 		{"know", "new", "work", "shop-12", "--title", "Checkout retry storm", "--field", "stage=active"},
 		{"know", "link", "work/shop-12", "concerns", "system/shop"},
 		{"know", "decide", "work/shop-12", "cap retries at 3", "--key", "d1"},
 		{"know", "log", "work/shop-12", "line one\ttab\\ and \"quotes\"\nline two"},
+		{"know", "context", "work/shop-12", "the retry budget", "--ref", "https://example.org/retries"},
 	} {
 		if out, err := pw(t, args...); err != nil {
 			t.Fatalf("pw %v: %q %v", args, out, err)
 		}
 	}
-	for _, q := range []string{
-		`insert into knowledge.types (name, schema) values ('runbook', '{"type": "object"}')`,
-		`insert into knowledge.nodes (id, type, title, updated_by) values ('runbook/restart-shop', 'runbook', 'Restart the shop', 'human')`,
-		`insert into knowledge.nodes (id, type, title, state, updated_by) values ('playbook/slow-shop', 'playbook', 'A slow shop', 'reviewed', 'producer:work')`,
-		`insert into knowledge.edges (src, rel, dst, by) values ('runbook/restart-shop', 'concerns', 'system/shop', 'human')`,
-		`update knowledge.nodes set embedding = array_fill(0.1, array[384])::vector, embedded_at = now() where id = 'system/shop'`,
-	} {
-		if _, err := src.Exec(ctx, q); err != nil {
-			t.Fatalf("%s: %v", q, err)
+	b, err := os.ReadFile(filepath.Join(dir, "work", "shop-12.md"))
+	if err != nil || !strings.Contains(string(b), "- concerns [the shop namespace](../system/shop.md)") || !strings.Contains(string(b), "cap retries at 3 <!-- k: d1 -->") {
+		t.Fatalf("work/shop-12.md: %v\n%s", err, b)
+	}
+	log := exec.Command("git", "-C", dir, "log", "--format=%s|%(trailers:key=Writer,valueonly)")
+	out, err := log.Output()
+	if err != nil || strings.Count(string(out), "|human (session)") != 6 || !strings.Contains(string(out), "link work/shop-12 concerns system/shop|") {
+		t.Fatalf("one commit per write, naming the session: %v\n%s", err, out)
+	}
+	type state struct{ nodes, entries, edges, hits string }
+	snap := func(pool *pgxpool.Pool) (s state) {
+		pool.QueryRow(ctx, `select string_agg(id || title || coalesce(state, '') || fields::text, ',' order by id) from knowledge.nodes`).Scan(&s.nodes)
+		pool.QueryRow(ctx, `select string_agg(node_id || section || at::text || text || coalesce(ref, '') || by || coalesce(key, ''), ',' order by node_id, at, text) from knowledge.entries`).Scan(&s.entries)
+		pool.QueryRow(ctx, `select string_agg(src || rel || dst || by, ',' order by src, rel, dst) from knowledge.edges`).Scan(&s.edges)
+		hits, _ := know.Find(ctx, pool, client.KnowFind{Q: "retry storm shop"})
+		for _, h := range hits {
+			s.hits += fmt.Sprintf("%s %.5f,", h.ID, h.Score)
 		}
+		return s
 	}
-	file := filepath.Join(t.TempDir(), "knowledge.sql")
-	if out, err := pw(t, "know", "dump", file); err != nil {
-		t.Fatalf("dump: %q %v", out, err)
+	want := snap(src)
+	moved := t.TempDir()
+	if out, err := exec.Command("git", "clone", "-q", dir, moved).CombinedOutput(); err != nil {
+		t.Fatalf("clone: %v %s", err, out)
 	}
-	counts := func(pool *pgxpool.Pool) (c [4]int) {
-		pool.QueryRow(ctx, `select (select count(*) from knowledge.types), (select count(*) from knowledge.nodes), (select count(*) from knowledge.entries),
-			(select count(*) from knowledge.edges)`).Scan(&c[0], &c[1], &c[2], &c[3])
-		return c
-	}
-	want := counts(src)
-
-	dst := knowCore(t)
-	out, err := pw(t, "know", "load", file)
-	if err != nil || counts(dst) != want || !strings.Contains(out, "load: 4 node(s) (0 replaced)") {
-		t.Fatalf("load: %q %v; counts %v, want %v", out, err, counts(dst), want)
-	}
-	var text string
-	var embedded bool
-	dst.QueryRow(ctx, `select text from knowledge.entries where node_id = 'work/shop-12' and section = 'log'`).Scan(&text)
-	dst.QueryRow(ctx, `select embedding is not null or embedded_at is not null from knowledge.nodes where id = 'system/shop'`).Scan(&embedded)
-	if text != "line one\ttab\\ and \"quotes\"\nline two" || embedded {
-		t.Fatalf("log entry %q, embedded %v", text, embedded)
-	}
-	if out, err := pw(t, "know", "decide", "work/shop-12", "cap retries at 3", "--key", "d1"); err != nil || counts(dst) != want {
-		t.Fatalf("a replayed key wrote: %q %v %v", out, err, counts(dst))
-	}
-	for _, q := range []string{"retry storm", "Restart the shop", "slow shop"} {
-		if out, err := pw(t, "know", "find", q); err != nil || !strings.Contains(out, "/") {
-			t.Fatalf("find %q: %q %v", q, out, err)
-		}
-	}
-	if out, err := pw(t, "know", "load", file); err == nil || !strings.Contains(err.Error(), "already has 4 of the file's nodes") {
-		t.Fatalf("a second load: %q %v", out, err)
-	}
-	if out, err := pw(t, "know", "load", "--replace", file); err != nil || counts(dst) != want || !strings.Contains(out, "(4 replaced)") {
-		t.Fatalf("load --replace: %q %v %v", out, err, counts(dst))
+	dst, _ := knowCoreDir(t, moved)
+	out2, err := pw(t, "know", "rebuild")
+	if got := snap(dst); err != nil || got != want {
+		t.Fatalf("rebuilt from the files: %q %v\n got %+v\nwant %+v", out2, err, got, want)
 	}
 }

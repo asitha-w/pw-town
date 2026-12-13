@@ -217,7 +217,7 @@ func TestLevels(t *testing.T) {
 	})
 
 	t.Run("reviewed is propose; a change above it is refused; silence is no", func(t *testing.T) {
-		if _, err := know.Update(ctx, pool, know.Human, pb, client.KnowPatch{Fields: map[string]any{"reviewed": true}}); err != nil {
+		if err := know.Review(ctx, pool, pb, true); err != nil {
 			t.Fatal(err)
 		}
 		if lv := level(); lv.Level != "propose" || lv.Good != 1 || lv.ReviewedAt == nil {
@@ -313,7 +313,7 @@ func TestLevels(t *testing.T) {
 		if old, _ := flow.Standing(ctx, pool, l.srv.Town, pb, before); old.Level != "look" || !strings.Contains(old.Why, "no longer") {
 			t.Fatalf("the old version: %+v", old)
 		}
-		know.Update(ctx, pool, know.Human, pb, client.KnowPatch{Fields: map[string]any{"reviewed": true}})
+		know.Review(ctx, pool, pb, true)
 		if lv := level(); lv.Level != "propose" || lv.Good != 0 {
 			t.Fatalf("the new version reviewed: %+v", lv)
 		}

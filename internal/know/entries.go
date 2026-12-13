@@ -14,7 +14,7 @@ import (
 	"github.com/asitha-w/pw-town/internal/api/client"
 )
 
-const entryCols = `id, node_id, section, at, text, coalesce(ref, ''), by`
+const entryCols = `id, node_id, section, at, text, coalesce(ref, ''), by, coalesce(key, '')`
 
 // AddEntry appends a decision, context or log entry to a node as writer and bumps the node's
 // version. An entry whose key is stored already is a replay: nothing changes, and the stored entry
@@ -29,6 +29,10 @@ func AddEntry(ctx context.Context, pool DB, writer, ref string, in client.KnowEn
 	if in.Section == "context" && in.Ref == "" {
 		return e, fmt.Errorf("%w: a context entry needs a ref: the path or URL that holds the depth", ErrInvalid)
 	}
+	if strings.ContainsAny(in.Key, "\n") || strings.Contains(in.Key, "-->") {
+		return e, fmt.Errorf("%w: a key is one line without -->", ErrInvalid)
+	}
+	in.Text, in.Ref = Masked(in.Text), Masked(in.Ref)
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		n, err := lockNode(ctx, tx, ref)
 		if err != nil {
@@ -42,7 +46,7 @@ func AddEntry(ctx context.Context, pool DB, writer, ref string, in client.KnowEn
 			return err
 		}
 		rows, err := tx.Query(ctx, `INSERT INTO knowledge.entries (node_id, section, text, ref, by, key, at)
-			VALUES ($1, $2, $3, nullif($4, ''), $5, nullif($6, ''), coalesce($7, now())) ON CONFLICT (key) DO NOTHING RETURNING `+entryCols,
+			VALUES ($1, $2, $3, nullif($4, ''), $5, nullif($6, ''), date_trunc('second', coalesce($7, now()))) ON CONFLICT (key) DO NOTHING RETURNING `+entryCols,
 			n.ID, in.Section, in.Text, in.Ref, writer, in.Key, in.At)
 		if err != nil {
 			return err
