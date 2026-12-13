@@ -12,7 +12,7 @@ Product page: https://asitha-w.github.io/pw-town/
 
 ## The constitution
 
-Full text: [`CONSTITUTION.md`](CONSTITUTION.md).
+Full text, and what is built so far: [`CONSTITUTION.md`](CONSTITUTION.md). Not all of it is built yet.
 
 - **The premise.** This town works on live systems, with authority that belongs to someone else: a
   mistake costs an outage, and the operator answers for it.
