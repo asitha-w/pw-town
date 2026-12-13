@@ -8,6 +8,8 @@ stay in your own Claude Code session, and the town does the legwork. You decide.
 
 Product page: https://asitha-w.github.io/pw-town/
 
+What the town is held to: [`CONSTITUTION.md`](CONSTITUTION.md).
+
 ## How it keeps watch
 
 Cheap when it's quiet, careful when it's not.
