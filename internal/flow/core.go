@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,6 +29,7 @@ type Core struct {
 	// Decide applies the overseer's answer to a proposal: the version active (approve) or rejected,
 	// and its schedule. The API sets it.
 	Decide func(ctx context.Context, kind, name string, version int, approve bool) error
+	sched  sync.Mutex // one SyncSchedules at a time: each deletes what its own read did not see
 }
 
 // RegisterCore registers the core's workflows.

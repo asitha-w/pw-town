@@ -56,6 +56,8 @@ func Cron(every time.Duration) (string, time.Duration) {
 // API after a watch changes state and at start (ApplySchedules is refused inside a workflow).
 // Missed ticks are not replayed.
 func (c *Core) SyncSchedules(ctx context.Context) error {
+	c.sched.Lock()
+	defer c.sched.Unlock()
 	rows, err := c.Pool.Query(ctx, `select kind, name, body, state from town.defs where kind in ('watch','job') and state in ('active','paused')`)
 	if err != nil {
 		return err
@@ -80,6 +82,9 @@ func (c *Core) SyncSchedules(ctx context.Context) error {
 		return nil
 	}); err != nil {
 		return err
+	}
+	if c.Hook != nil {
+		c.Hook("schedules-read")
 	}
 	want := map[string]bool{}
 	var specs []dbos.ScheduleSpec

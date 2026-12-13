@@ -10,8 +10,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
@@ -232,4 +235,40 @@ func TestWatches(t *testing.T) {
 			return strings.Contains(pw("list", "watch"), " cli ") && strings.Contains(show, "v1   active") && strings.Contains(show, "active · every 5m")
 		})
 	})
+}
+
+// Two schedule syncs at once: one that read the watches before a second was activated does not
+// delete the schedule the later sync made for it.
+func TestSyncSchedulesTakeTurns(t *testing.T) {
+	l := startLiveTown(t)
+	ctx := context.Background()
+	body := func(n string) string { return "#!/bin/sh\n# pw-watch: " + n + "\n# every: 5m\necho\n" }
+	addWatch(t, l, "first", 1, "active", body("first"))
+	addWatch(t, l, "second", 1, "proposed", body("second"))
+	read := make(chan struct{})
+	var once sync.Once
+	l.srv.Core.Hook = func(p string) {
+		if p == "schedules-read" {
+			once.Do(func() { close(read); time.Sleep(2 * time.Second) }) // the first sync, between its read and its deletes
+		}
+	}
+	done := make(chan error, 1)
+	go func() { done <- l.srv.Core.SyncSchedules(ctx) }()
+	<-read
+	if _, err := l.srv.Pool.Exec(ctx, `update town.defs set state = 'active' where kind = 'watch' and name = 'second'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.srv.Core.SyncSchedules(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	all, err := dbos.ListSchedules(l.srv.Core.F.Ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(all, func(s dbos.WorkflowSchedule) bool { return s.ScheduleName == flow.WatchSchedule("second") }) {
+		t.Fatalf("the active watch second has no schedule: %+v", all)
+	}
 }
