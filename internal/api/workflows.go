@@ -66,11 +66,6 @@ func (s *Server) Workflows(ctx context.Context) (client.Workflows, error) {
 	if e.Queues, err = queueLoads(d, flow.QueuesOf(s.Town)...); err != nil {
 		return e, err
 	}
-	if s.Town != nil {
-		for _, r := range s.Town.Runners {
-			e.Runners = append(e.Runners, client.RunnerRow{Name: r.Name, Where: r.Where, Serves: r.Serves})
-		}
-	}
 	ws, err := dbos.ListWorkflows(d, dbos.WithFilterStatus(dbos.WorkflowStatusError, dbos.WorkflowStatusMaxRecoveryAttemptsExceeded),
 		dbos.WithFilterSortDesc(), dbos.WithFilterLimit(10), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
 	for _, w := range ws {

@@ -34,6 +34,8 @@ type Source interface {
 	Workflows(context.Context) (client.Workflows, error)
 	Trends(context.Context) (client.Trends, error)
 	Definitions(context.Context) ([]client.DefRow, error)
+	Calls(context.Context) ([]client.CallRow, error)
+	Runners(context.Context) ([]client.Runner, error)
 }
 
 // View serves the page.

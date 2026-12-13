@@ -12,11 +12,11 @@ import (
 )
 
 // parts are the fragments of the page the script fetches on a stream event.
-var parts = []string{"header", "tabs", "inbox", "activity", "finished", "trends", "knowledge", "roles", "playbooks", "definitions",
+var parts = []string{"header", "tabs", "inbox", "activity", "calls", "finished", "trends", "knowledge", "roles", "playbooks", "definitions",
 	"connections", "health", "config", "docs"}
 
 // still are the parts that do not read the Town Hall snapshot: each reads its own data.
-var still = []string{"knowledge", "roles", "playbooks", "definitions", "connections", "trends", "config", "docs"}
+var still = []string{"calls", "knowledge", "roles", "playbooks", "definitions", "connections", "trends", "config", "docs"}
 
 // data is what the templates read.
 type data struct {
@@ -29,6 +29,8 @@ type data struct {
 	Workflows           client.Workflows
 	Trends              client.Trends
 	Defs                []client.DefRow
+	Calls               []client.CallRow
+	Runners             []client.Runner
 	Doc                 string // the page of the manual that is open
 	Full                bool   // the whole page: Health's workflows and failures, and Trends, are read when shown
 }
@@ -112,6 +114,8 @@ func (v *View) hall(r *http.Request, part string) (data, error) {
 	read("health header tabs", func() (e error) { d.Health, e = v.Src.Health(ctx); return })
 	read("docs roles playbooks config", func() (e error) { d.Ref, e = v.Src.Reference(ctx); return })
 	read("definitions", func() (e error) { d.Defs, e = v.Src.Definitions(ctx); return })
+	read("calls", func() (e error) { d.Calls, e = v.Src.Calls(ctx); return })
+	read("activity health", func() (e error) { d.Runners, e = v.Src.Runners(ctx); return })
 	// Health's workflows and failures, and Trends, cost queries a full page need not pay: each is
 	// read when its tab is shown, never on the tick
 	if err == nil && part == "health" {

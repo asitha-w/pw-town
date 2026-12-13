@@ -112,6 +112,10 @@ func (s *Server) WorkPage(ctx context.Context, id string) (client.WorkPage, erro
 			return p, err
 		}
 	}
+	if p.Calls, err = s.callRows(ctx, "work = $2", ref, 500); err != nil {
+		return p, err
+	}
+	slices.Reverse(p.Calls)
 	p.Story, err = s.story(ctx, p, steps)
 	return p, err
 }
@@ -172,20 +176,38 @@ func (s *Server) runs(ctx context.Context, ref string, live []client.RunRow) ([]
 		}
 		s.Pool.QueryRow(ctx, `select coalesce((measures->>'cost_usd')::float8, 0) from town.record where kind = $1 and run = $2`,
 			flow.RecordCost, w.ID).Scan(&r.CostUSD)
-		r.Calls, err = collect[client.CallRow](ctx, s, `select 'record-' || id, at, coalesce(body->>'tool', ''),
-			concat_ws(' ', body->>'tool', (select string_agg(a, ' ') from jsonb_array_elements_text(body->'argv') a)),
-			coalesce(labels->>'connection', ''), labels->>'refused' = 'yes', coalesce((body->>'exit_code')::int, 0),
-			left(concat_ws(E'\n', body->>'stdout', body->>'stderr'), 2000)
-			from town.record where kind = $1 and run = $2 order by at, id`, flow.RecordCall, w.ID)
-		if err != nil {
+		if r.Calls, err = s.callRows(ctx, "run = $2", w.ID, 500); err != nil {
 			return nil, err
 		}
-		for i := range r.Calls {
-			r.Calls[i].Command, r.Calls[i].Output = masked(r.Calls[i].Command), masked(r.Calls[i].Output)
-		}
+		slices.Reverse(r.Calls)
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// callRows are calls through the door from their records, newest first, at most limit: those whose
+// record r meets cond, a condition on its one argument $2. A call still waiting for the runner that
+// holds its connection says which runner and when it was last seen.
+func (s *Server) callRows(ctx context.Context, cond string, arg any, limit int) ([]client.CallRow, error) {
+	cs, err := collect[client.CallRow](ctx, s, `select 'record-' || id, at, coalesce(body->>'tool', ''),
+		concat_ws(' ', body->>'tool', (select string_agg(a, ' ') from jsonb_array_elements_text(body->'argv') a)),
+		coalesce(labels->>'connection', ''), coalesce((body->>'exit_code')::int, 0), left(concat_ws(E'\n', body->>'stdout', body->>'stderr'), 2000),
+		coalesce(town.id_of('work', work), ''), coalesce(work, ''), coalesce(town.id_of('run', run), ''), name, coalesce(labels->>'state', ''),
+		coalesce(labels->>'change', ''), coalesce(labels->>'needs', ''), coalesce(labels->>'level', ''), coalesce(labels->>'leave', ''),
+		coalesce(labels->>'runner', ''), coalesce(body->>'rule', ''), coalesce(body->>'reason', ''),
+		coalesce((select 'waiting for runner ' || h.runner || coalesce(', last seen ' || to_char(n.seen at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS"Z"'), ', never seen')
+			from town.handoffs h left join town.runners n on n.name = h.runner where h.id = r.labels->>'call' || '.command' and h.state = 'queued'), '')
+		from town.record r where kind = $1 and `+cond+` order by at desc, id desc limit $3`, flow.RecordCall, arg, limit)
+	for i := range cs {
+		c := &cs[i]
+		c.Command, c.Output, c.Reason, c.Rule = masked(c.Command), masked(c.Output), masked(c.Reason), masked(c.Rule)
+	}
+	return cs, err
+}
+
+// Calls is the page's Calls tab: the last calls through the door, newest first.
+func (s *Server) Calls(ctx context.Context) ([]client.CallRow, error) {
+	return s.callRows(ctx, "$2 = ''", "", 200)
 }
 
 // found is what a run came back with, in a line: a worker's finding, a Mayor's verdict, a question
@@ -273,6 +295,10 @@ func (s *Server) story(ctx context.Context, p client.WorkPage, steps []dbos.Step
 			}
 		}
 	}
+	ms, err := s.misses(ctx, p.Work.Ref)
+	for _, m := range ms {
+		add(m.At, "miss", "", m.Name+" against "+m.Playbook+" version "+m.Version, 0)
+	}
 	for _, sd := range p.Work.Said {
 		add(sd.At, "said", "", sd.Text, 0)
 	}
@@ -280,7 +306,7 @@ func (s *Server) story(ctx context.Context, p client.WorkPage, steps []dbos.Step
 		add(r.At, "finished", r.Record, strings.TrimSpace(r.Outcome+" "+r.Reason)+" after "+itoa(r.Rounds)+" rounds", r.CostUSD)
 	}
 	slices.SortStableFunc(out, func(a, b client.StoryLine) int { return a.At.Compare(b.At) })
-	return out, nil
+	return out, err
 }
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }

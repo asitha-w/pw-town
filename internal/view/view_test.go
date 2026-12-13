@@ -175,8 +175,13 @@ type fakeSource struct {
 	hp    client.HealthPage
 	ref   client.Reference
 	defs  []client.DefRow
+	cr    []client.CallRow
+	rs    []client.Runner
 	calls map[string]int // reads of the tabs read only when shown, when set
 }
+
+func (f fakeSource) Calls(context.Context) ([]client.CallRow, error)  { return f.cr, nil }
+func (f fakeSource) Runners(context.Context) ([]client.Runner, error) { return f.rs, nil }
 
 func (f fakeSource) KnowledgePage(context.Context, string, int, client.KnowFilter) (client.KnowPage, error) {
 	return f.kp, nil
@@ -198,8 +203,7 @@ func (f fakeSource) Workflows(context.Context) (client.Workflows, error) {
 	if f.calls != nil {
 		f.calls["health"]++
 	}
-	return client.Workflows{Failures: []client.FailureRow{{ID: "wf-1", Name: "work", Error: "boom"}}, Queues: []client.QueueRow{{Name: "agents:deep"}},
-		Runners: []client.RunnerRow{{Name: "deep-1", Serves: []string{"agents:deep"}}}}, nil
+	return client.Workflows{Failures: []client.FailureRow{{ID: "wf-1", Name: "work", Error: "boom"}}, Queues: []client.QueueRow{{Name: "agents:deep"}}}, nil
 }
 
 func (f fakeSource) Trends(context.Context) (client.Trends, error) {
@@ -220,7 +224,7 @@ func (f fakeSource) WorkPage(_ context.Context, id string) (client.WorkPage, err
 func hostileSource() fakeSource {
 	var f fakeSource
 	n := 0
-	for _, v := range []any{&f.h, &f.wp, &f.kp, &f.cs, &f.hp, &f.ref, &f.defs} {
+	for _, v := range []any{&f.h, &f.wp, &f.kp, &f.cs, &f.hp, &f.ref, &f.defs, &f.cr, &f.rs} {
 		fillHostile(reflect.ValueOf(v).Elem(), &n)
 	}
 	f.kp.Types[0].Count = 30
@@ -252,7 +256,7 @@ func TestTownHallPage(t *testing.T) {
 		if res.StatusCode != http.StatusOK || strings.Contains(body, "<html") {
 			t.Errorf("part %s: %d", p, res.StatusCode)
 		}
-		if p == "inbox" || p == "activity" || p == "finished" || p == "knowledge" {
+		if p == "inbox" || p == "activity" || p == "calls" || p == "finished" || p == "knowledge" || p == "playbooks" || p == "connections" {
 			checkPage(t, "part "+p, body)
 		} else if strings.Contains(body, hostiles[0]) || strings.Contains(body, hostiles[1]) {
 			t.Errorf("part %s: unescaped", p)
@@ -440,6 +444,74 @@ func TestStorageShapeNamesTheSchema(t *testing.T) {
 			t.Errorf("the page does not name the enums set %s", m[1])
 		} else if !slices.Contains(strings.Split(row[1], ", "), m[2]) {
 			t.Errorf("the page's set %s lacks the value %s", m[1], m[2])
+		}
+	}
+}
+
+// TestTheModelOnThePage: with records shaped as a town writes them, the page shows each Work's
+// level and the playbook version it stands on, a citizen, what a following Work waits on, every call
+// through the door (read or change; carried, carried under leave, refused with its rule, lost, waiting
+// for an absent runner), a pending leave with its command, how a Work ended (verified or only
+// answered), each playbook's standing and misses, each connection's ceiling and runner, and the
+// runners.
+func TestTheModelOnThePage(t *testing.T) {
+	at := time.Now().Add(-time.Hour)
+	reviewed := at.Add(-time.Hour)
+	var f fakeSource
+	lv := &client.Level{Playbook: "playbook/deploy-bad-image-tag", Version: "e42ac83e284b", Level: "propose", Reviewed: true, ReviewedAt: &reviewed, Good: 2, Need: 3,
+		Why: "reviewed; 2 of 3 good runs on this version since the last miss"}
+	f.h.Works = []client.WorkRow{{ID: "work-21", Ref: "work_5f9a_1", Title: "Deployment web in namespace shop is not ready", Phase: "following", Citizen: true, Level: lv, StartedAt: at,
+		Follow: &client.Follow{What: "verify", Landed: "changed", Command: "kubectl rollout status deployment/web -n shop through kube, showing: successfully rolled out", Since: &at}}}
+	f.h.Inbox = []client.Item{{Wait: client.Wait{Item: "item-14", Work: "work_5f9a_1", Kind: "leave", Options: []string{"yes", "no"}, Since: at,
+		Question: "An agent of this Work asks leave for one change it may not make on its own record:\n\n  kubectl set image deployment/web web=web:1.2 -n shop\n\nthrough kube"},
+		WorkID: "work-21", Replies: []string{"pw reply item-14 yes", "pw reply item-14 no"}}}
+	f.h.Finished = []client.Finished{{ID: "work-20", Ref: "work_04c5_1", Record: "record-809", Outcome: "verified", Closed: "shown", Changed: true, Playbook: lv.Playbook, Version: lv.Version, At: at},
+		{ID: "work-19", Ref: "work_6b35_1", Record: "record-1076", Outcome: "answered", Closed: "unverified", Changed: true, Citizen: true, At: at,
+			Help: "matched playbook playbook/deploy-bad-image-tag weakly: its level is not used (not every word of its when is in the goal)"}}
+	f.rs = []client.Runner{{Name: "local", Where: "local", Serves: []string{"watches", "calls"}, Holds: []string{"kube"}, Seen: &at},
+		{Name: "far", Where: "remote", Serves: []string{"calls"}, Holds: []string{"prod-kube"}, Waiting: 2}}
+	f.cr = []client.CallRow{
+		{ID: "record-992", At: at, Command: "kubectl set image deployment/web web=web:1.2 -n shop", Connection: "kube", Runner: "local", By: "citizen", Work: "work-21", Ref: "work_5f9a_1",
+			State: "done", Change: "yes", Needs: "finish", Level: "look", Leave: "item-14"},
+		{ID: "record-968", At: at, Command: "kubectl set image deployment/web web=web:1.2 -n shop", Connection: "kube", By: "citizen", Work: "work-21", Ref: "work_5f9a_1",
+			State: "refused", Change: "yes", Needs: "finish", Level: "look", Rule: "a change through kube counts as finish; this Work is at look"},
+		{ID: "record-990", At: at, Command: "kubectl get pods -n shop", Connection: "kube", Runner: "local", By: "worker", State: "done", Change: "no", Level: "look"},
+		{ID: "record-991", At: at, Command: "kubectl get pods -n prod", Connection: "prod-kube", By: "worker", State: "running", Change: "no", Waiting: "waiting for runner far, never seen"},
+		{ID: "record-993", At: at, Command: "kubectl get ns", Connection: "prod-kube", By: "worker", State: "lost", Change: "no"}}
+	f.ref.Playbooks = []client.Playbook{{ID: lv.Playbook, Title: "a deployment's image tag does not exist", Reviewed: true}, {ID: "playbook/oom", Title: "raise a memory limit"}}
+	f.ref.Levels = []client.Level{*lv, {Playbook: "playbook/oom", Version: "77aa", Level: "look", Need: 3, Why: "not reviewed: version 77aa"}}
+	f.ref.Misses = []client.Miss{{At: at, Name: "came-back", Work: "work-12", Ref: "work_3e67_2", Playbook: lv.Playbook, Version: "4dc8da26ca2c"}}
+	f.cs = []client.Connection{{ID: "connection-4", Name: "kube", Tool: "kubectl", Changes: "finish", Namespaces: []string{"shop"}, Runner: "local", State: "active", Agreement: "fix the shop"},
+		{ID: "connection-5", Name: "prod-kube", Tool: "kubectl", Changes: "none", Runner: "far", State: "active"}}
+	f.wp = client.WorkPage{Work: f.h.Works[0], Live: true, Calls: f.cr[:2]}
+	h := New(f, "home").Handler()
+	for part, wants := range map[string][]string{
+		"activity": {`<b class="sid">work-21</b> <span class="muted">citizen</span>`, "propose · round 0", `<span class="badge b-read">propose</span>`, `on <a href="/?node=playbook%2fdeploy-bad-image-tag#knowledge">playbook/deploy-bad-image-tag</a> version e42ac83e284b, reviewed · 2 of 3 good runs`,
+			"<b>following:</b> changed, waiting for kubectl rollout status", "successfully rolled out</pre>", `its ledger <a href="/?node=work/work-21#knowledge">work/work-21</a>`,
+			`<td><b>far</b></td><td>remote</td><td>calls</td><td>prod-kube</td>`,
+			`<td><span class="sev-broken">never seen</span></td><td><b class="sev-degraded">2</b></td>`},
+		"inbox": {`<b class="badge b-decide">item-14</b> <span class="muted">leave</span>`, "it asks leave for one change above its level", "kubectl set image deployment/web web=web:1.2 -n shop"},
+		"calls": {"<h3>Refused (1)</h3>", "a change through kube counts as finish; this Work is at look", "carried <b>under leave item-14</b>, exit 0", "change, counts as finish",
+			"<td>kube · local</td>", "waiting for runner far, never seen", "<b class=\"sev-degraded\">lost</b>", `<a href="/work/work_5f9a_1">work-21</a>`},
+		"finished": {`<b class="badge b-running">verified</b> <span class="muted">shown</span>`, "verified: the proof was seen", "answered, never proven: it counts neither way",
+			`playbook <a href="/?node=playbook%2fdeploy-bad-image-tag#knowledge">playbook/deploy-bad-image-tag</a> version e42ac83e284b`, "matched playbook playbook/deploy-bad-image-tag weakly"},
+		"playbooks":   {"Playbooks (2, 1 not reviewed)", "not reviewed: version 77aa", "<td><b>came-back</b></td>", `<a href="/work/work_3e67_2">work-12</a>`},
+		"connections": {"held by local", "a change counts as <b>finish</b>: carried for a Work at finish or above", "namespaces <b>shop</b>", "a change counts as <b>none</b>: read only, every change refused", "held by far"},
+	} {
+		_, b := get(t, h, "/townhall/part/"+part)
+		for _, want := range wants {
+			if !strings.Contains(b, want) {
+				t.Errorf("%s lacks %q", part, want)
+			}
+		}
+		if os.Getenv("PW_PAGE_OUT") != "" { // to look at: go test -run TheModel with PW_PAGE_OUT=<folder>
+			os.WriteFile(filepath.Join(os.Getenv("PW_PAGE_OUT"), part+".html"), []byte(b), 0o644)
+		}
+	}
+	_, b := get(t, h, "/work/work-7")
+	for _, want := range []string{"<b>A citizen:</b>", "<h2>Calls <span class=\"muted\">(2,", "carried <b>under leave item-14</b>", `<span class="badge b-read">propose</span>`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the Work page lacks %q", want)
 		}
 	}
 }

@@ -694,6 +694,7 @@ func (w *works) wait(kind string, a Ask) (Reply, bool, error) {
 	var r Reply
 	var timedOut bool
 	n := w.waits + 1
+	a.Kind = kind
 	w.mark(PhaseWaiting, nil, note{key: fmt.Sprintf("wait:%d", n), text: "waiting (" + kind + "): " + runes.Cut(firstLine(a.Question), 300, "…")})
 	err := w.unit(Unit{Name: UnitAsk}, func(rec *Rec) error {
 		var err error

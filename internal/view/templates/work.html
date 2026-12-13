@@ -1,11 +1,14 @@
-{{/* A Work's own page: its state while it lives, its record and knowledge node once it ended, its
-runs from DBOS (what each was given, what it found, its steps, its cost and tool calls) and its story.
+{{/* A Work's own page: its state and level while it lives, its record and knowledge node (its ledger)
+once it ended, every call it made through the door, its runs from DBOS (what each was given, what it
+found, its steps and cost) and its story.
 Everything a Work, an agent or a tool wrote is data: escaped, its links made safe, tokens masked by
 the core. */}}
 {{define "work"}}{{template "top" .}}{{with .P}}{{$w := .Work}}
 <section class="card">
   <h1>{{with $w.ID}}{{.}}{{else}}A Work{{end}} <span class="muted">· {{if .Live}}{{$w.Phase}}, round {{$w.Round}}{{else}}{{with .Record}}{{.Outcome}}{{end}}{{end}} · ${{printf "%.2f" $w.SpentUSD}}</span></h1>
   <div class="label">title:</div><pre class="quote">{{links $w.Title}}</pre>
+  {{if or $w.Citizen (and .Record .Record.Citizen)}}<p class="asked"><b>A citizen:</b> one agent that decides its next move from what it just saw, waits, and is woken fresh from the ledger the town wrote (below). Its wakes are its runs.</p>{{end}}
+  {{template "level" $w.Level}}
   <p class="muted">{{$w.Source}}{{with $w.Watch}} · watch {{.}}{{end}} · theme {{or $w.Theme "-"}} · key {{$w.Key}}{{if not $w.StartedAt.IsZero}} · started {{day $w.StartedAt}}{{end}} · workflow <code>{{$w.Ref}}</code></p>
   {{with $w.Goal}}<div class="label">goal:</div><pre class="quote">{{links .}}</pre>{{end}}
   {{with $w.Waits}}<h2>Waits on you</h2>{{range .}}<div class="row edge-blocked"><div class="crit"><b class="sid">{{.Item}}</b> <span class="meta">since {{day .Since}}{{with .Options}} · {{join . " | "}}{{end}}</span></div>
@@ -13,13 +16,18 @@ the core. */}}
   {{with $w.Plan}}<h2>Plan</h2><ol class="plan">{{range .}}<li class="step"><b>{{.ID}}</b> <span class="muted">{{.Do}}{{with .Role}} · role {{.}}{{end}}{{with .Name}} · {{.}}{{end}}</span>{{with .Text}}<pre class="quote">{{links .}}</pre>{{end}}</li>{{end}}</ol>{{end}}
   {{with $w.Answer}}<h2>Answer so far</h2><div class="label">as {{$w.By}} wrote it:</div>{{template "answer" .}}{{end}}
   {{with $w.News}}<h2>News</h2><p class="asked">its watch saw the finding {{.Seen}} times more · {{.State}}{{with .Summary}}: {{links .}}{{end}}</p>{{end}}
-  {{with $w.Follow}}<h2>Following</h2><p class="asked"><b>{{follow .}}</b>{{with .URL}} · {{links .}}{{end}}</p>{{end}}
+  {{with $w.Follow}}<h2>Following</h2>{{template "following" .}}{{end}}
   {{with $w.CameBack}}<p class="asked">Its finding came back after {{.}} ended verified: a miss for that Work's playbook.</p>{{end}}
   {{with $w.Said}}<h2>What you said to it</h2><ul class="lane">{{range .}}<li><span class="muted">{{day .At}}</span> {{links .Text}}</li>{{end}}</ul>{{end}}
-  {{with .Record}}<h2>How it ended</h2><p class="asked"><b>{{.Outcome}}</b>{{with .Reason}} ({{.}}){{end}}{{with .Closed}} · closed {{.}}{{end}} · {{day .At}} · {{.Rounds}} rounds · ${{printf "%.2f" .CostUSD}} · {{.Record}}</p>{{end}}
-  {{with .Node}}<h2>What it learned</h2><p class="asked">Its knowledge node: <a href="/?node={{.}}#knowledge">{{.}}</a></p>{{with $.P.NodeText}}<pre class="quote raw">{{links .}}</pre>{{end}}{{end}}
+  {{with .Record}}<h2>How it ended</h2><p class="asked"><b>{{.Outcome}}</b>{{with .Reason}} ({{.}}){{end}}{{with .Closed}} · closed {{.}}{{end}} · {{day .At}} · {{.Rounds}} rounds · ${{printf "%.2f" .CostUSD}} · {{.Record}}</p>
+  <p class="asked">{{if .Changed}}It carried a change{{else}}It changed nothing{{end}}{{with .PullRequest}}, pull request {{links .}}{{end}}. {{if eq .Outcome "verified"}}Verified: the change landed and its proof was seen.{{else if eq .Closed "unverified"}}Answered, but its change was never proven: it counts neither way for its playbook.{{end}}
+  {{if .Playbook}}It ran on <a href="/?node={{.Playbook}}#knowledge">{{.Playbook}}</a> version {{.Version}}.{{else if .Help}}{{.Help}}.{{else}}It ran on no playbook, at look.{{end}}</p>{{end}}
+  {{with .Node}}<h2>Its ledger and what it learned</h2><p class="asked">Its knowledge node: <a href="/?node={{.}}#knowledge">{{.}}</a></p>{{with $.P.NodeText}}<pre class="quote raw">{{links .}}</pre>{{end}}{{end}}
   <p class="label">In your session: <code>pw show {{or $w.ID $w.Ref}}</code>{{if .Live}} · <code>pw say {{$w.ID}} "…"</code> · <code>pw end {{$w.ID}}</code>{{else}} · <code>pw again {{or $w.ID $w.Ref}} "what was wrong"</code>{{end}}</p>
 </section>
+
+<section class="card" id="calls"><h2>Calls <span class="muted">({{len .Calls}}, oldest first: its runs' and its own reads while following)</span></h2>
+{{with .Calls}}{{template "calltable" .}}{{else}}<p class="muted">It made no call through the door.</p>{{end}}</section>
 
 <section class="card" id="story"><h2>Story <span class="muted">(in the order it happened)</span></h2>
 <table><tr><th>When</th><th>What</th><th>Id</th><th>Text</th><th>Cost</th></tr>
@@ -40,9 +48,6 @@ the core. */}}
   {{with .Steps}}<details class="run" data-k="s/{{len .}}"><summary>Its steps ({{len .}}), as DBOS recorded them</summary>
   <table><tr><th>Step</th><th>Name</th><th>Started</th><th>Took</th><th>Error</th></tr>
   {{range .}}<tr><td>{{.ID}}</td><td>{{.Name}}</td><td>{{clock .Start}}</td><td>{{ms .Ms}}</td><td>{{with .Error}}<span class="sev-broken">{{.}}</span>{{end}}</td></tr>{{end}}</table></details>{{end}}
-  {{with .Calls}}<details class="run" data-k="c/{{len .}}"><summary>Its tool calls ({{len .}})</summary>
-  <table><tr><th>When</th><th>Command</th><th>Connection</th><th>Exit</th><th>Output</th></tr>
-  {{range .}}<tr><td class="muted">{{clock .At}}</td><td><code>{{.Command}}</code>{{if .Refused}} <span class="sev-broken">stopped by its never list</span>{{end}}</td><td>{{or .Connection "-"}}</td><td>{{.Exit}}</td><td><pre class="quote">{{.Output}}</pre></td></tr>{{end}}</table></details>{{end}}
   {{if .ID}}<p class="label">In your session: <code>pw show {{.ID}}</code></p>{{end}}
 </details>{{else}}<p class="muted">{{if .Pruned}}Its runs are no longer kept.{{else}}No run yet.{{end}}</p>{{end}}
 </section>

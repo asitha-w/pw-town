@@ -2,6 +2,7 @@
 <div id="down" class="downbar" hidden>The town's core is not answering. In your session: <code>pw doctor</code>.</div>
 <section class="card tab" id="needs"><div id="p-inbox">{{template "part-inbox" .}}</div></section>
 <section class="card tab" id="running"><div id="p-activity">{{template "part-activity" .}}</div></section>
+<section class="card tab" id="calls"><div id="p-calls">{{template "part-calls" .}}</div></section>
 <section class="card tab" id="finished"><div id="p-finished">{{template "part-finished" .}}</div></section>
 <section class="card tab" id="trends"><div id="p-trends">{{template "part-trends" .}}</div></section>
 <section class="card tab" id="knowledge"><div id="p-knowledge">{{template "part-knowledge" .}}</div></section>
@@ -21,6 +22,7 @@ you act on. Without the script these are anchors and every section shows, one un
 {{define "part-tabs"}}{{$n := len .H.Inbox}}{{$sick := or (eq .Health.State "broken") (eq .Health.State "degraded") (.Problems "broken" "degraded")}}<div class="ngroup"><div class="nlabel">Runtime</div>
 <a href="#needs" data-tab="needs" data-n="{{$n}}"{{if $n}} class="hot"{{end}}>Inbox<b class="badge">{{$n}}</b></a>
 <a href="#running" data-tab="running" data-n="{{len .H.Works}}">Activity<b class="badge">{{len .H.Works}}</b></a>
+<a href="#calls" data-tab="calls">Calls</a>
 <a href="#finished" data-tab="finished">Finished</a>
 <a href="#trends" data-tab="trends">Trends</a></div>
 <div class="ngroup"><div class="nlabel">Context</div>
@@ -50,13 +52,14 @@ the watch's text: data, its links made safe; the commands are the core's. Then t
 {{with .Problems "note"}}<details><summary>{{len .}} notes</summary>{{template "problems" .}}</details>{{end}}{{end}}
 
 {{define "item"}}<details class="item" data-k="it/{{.Item}}" open>
-<summary><span><b class="badge b-decide">{{.Item}}</b></span>
+<summary><span><b class="badge b-decide">{{.Item}}</b>{{with .Kind}} <span class="muted">{{.}}</span>{{end}}</span>
   <span class="t">{{links (headline .Question)}}</span>
   <span class="c">{{.WorkID}}</span>
   <span class="c">{{with .Options}}{{join . " | "}}{{else}}your words{{end}}</span>
   <span class="c">{{template "since" .Since}}</span></summary>
 <div class="body">
   <div class="asked">{{if eq .WorkID "proposal"}}{{.Title}}{{else}}<a href="/work/{{.Work}}">{{.WorkID}}</a> · {{links .Title}}{{end}}{{if not .Until.IsZero}} · until {{day .Until}}{{end}}</div>
+  {{if eq .Kind "leave"}}<div class="label">it asks leave for one change above its level: yes carries exactly this command, for this Work only, and raises no level; no reply is no.</div>{{end}}
   <div class="label">what it asks, as the Work wrote it:</div><pre class="quote">{{links .Question}}</pre>
   <div class="label">reply in your session or terminal</div>
   {{range .Replies}}<div class="copybox"><code>{{.}}</code> <button class="copy" type="button">copy</button></div>{{end}}
@@ -75,6 +78,12 @@ the watch's text: data, its links made safe; the commands are the core's. Then t
 <table class="watches" id="residents"><tr><th>Resident</th><th>Is</th><th>Alive</th><th>Runs on</th><th>Last</th><th>Result</th><th>Next</th></tr>
 {{range .H.Residents}}<tr><td><b>{{.Name}}</b></td><td>{{.What}}</td><td>{{if .Alive}}<span class="wstate active">● yes</span>{{else}}<span class="wstate paused">❚❚ no</span>{{end}}</td><td>{{.Schedule}}</td>
 <td>{{with .Last}}{{day .}}{{else}}<span class="muted">no record</span>{{end}}</td><td>{{or .Result "-"}}</td><td>{{with .Next}}about {{day .}}{{else}}<span class="muted">-</span>{{end}}</td></tr>{{end}}</table>
+<h3>Runners ({{len .Runners}})</h3>
+<p class="muted">A runner carries what the core hands it: agent runs and watch scripts (<code>docker</code>, <code>local</code>) and the calls of the connections it holds (<code>local</code>, <code>remote</code>). A call for a runner that is away waits for it a short while, then is lost, on the record.</p>
+<table class="watches" id="runners"><tr><th>Runner</th><th>Where</th><th>Serves</th><th>Holds</th><th>Last seen</th><th>Calls waiting for it</th></tr>
+{{range .Runners}}<tr><td><b>{{.Name}}</b>{{with .State}} <span class="muted">{{.}}</span>{{end}}</td><td>{{.Where}}</td><td>{{join .Serves ", "}}</td><td>{{with .Holds}}{{join . ", "}}{{else}}<span class="muted">no connection</span>{{end}}</td>
+<td>{{with .Seen}}{{template "since" .}} ago{{else}}<span class="sev-broken">never seen</span>{{end}}</td><td>{{if .Waiting}}<b class="sev-degraded">{{.Waiting}}</b>{{else}}<span class="muted">0</span>{{end}}</td></tr>
+{{else}}<tr><td colspan="6" class="muted">No runner in town.yaml.</td></tr>{{end}}</table>
 <h3>Works ({{len .H.Works}})</h3>
 {{with .H.Works}}<div class="list"><div class="lhead"><span>Phase</span><span>Work</span><span>Round · spend</span><span>Theme</span><span>Started</span></div>
 {{range .}}{{template "workrow" .}}{{end}}</div>{{else}}<p class="muted">No Work is live.</p>{{end}}
@@ -93,16 +102,17 @@ the watch's text: data, its links made safe; the commands are the core's. Then t
 {{/* workrow: one live Work. Its title, goal, answer, news and what was said are data. */}}
 {{define "workrow"}}<details class="item" data-k="w/{{.Ref}}"{{if .Waits}} open{{end}}>
 <summary><span><b class="badge b-{{if .Waits}}decide{{else if eq .Phase "held"}}degraded{{else}}running{{end}}">{{if .Waits}}waits on you{{else}}{{.Phase}}{{end}}</b></span>
-  <span class="t"><b class="sid">{{.ID}}</b> {{links (headline .Title)}}</span>
-  <span class="c">round {{.Round}} · ${{printf "%.2f" .SpentUSD}}</span>
+  <span class="t"><b class="sid">{{.ID}}</b>{{if .Citizen}} <span class="muted">citizen</span>{{end}} {{links (headline .Title)}}</span>
+  <span class="c">{{with .Level}}{{.Level}} · {{end}}round {{.Round}} · ${{printf "%.2f" .SpentUSD}}</span>
   <span class="c">{{.Theme}}</span>
   <span class="c">{{template "since" .StartedAt}}</span></summary>
 <div class="body">
-  <div class="asked"><a href="/work/{{.Ref}}">Open {{.ID}}</a> · {{.Source}}{{with .Watch}} · watch {{.}}{{end}} · key {{.Key}}{{with .Later}} · sleeps {{.}}{{end}}</div>
+  <div class="asked"><a href="/work/{{.Ref}}">Open {{.ID}}</a> · {{.Source}}{{with .Watch}} · watch {{.}}{{end}} · key {{.Key}}{{with .Later}} · sleeps {{.}}{{end}}{{if .Citizen}} · a citizen: one agent, woken fresh from its ledger{{end}}{{with .ID}} · its ledger <a href="/?node=work/{{.}}#knowledge">work/{{.}}</a>{{end}}</div>
+  {{template "level" .Level}}
   {{with .Waits}}<div class="label">waits on you:</div>{{range .}}<div class="asked"><b>{{.Item}}</b> {{links (headline .Question)}}</div>{{range .Replies}}<div class="copybox"><code>{{.}}</code> <button class="copy" type="button">copy</button></div>{{end}}{{end}}{{end}}
   {{with .Goal}}<div class="label">goal:</div><pre class="quote">{{links (cut 600 .)}}</pre>{{end}}
   {{with .News}}<div class="asked">its watch saw the finding {{.Seen}} times more · {{.State}}{{with .Summary}}: {{links .}}{{end}}</div>{{end}}
-  {{with .Follow}}<div class="asked"><b>{{follow .}}</b>{{with .URL}} · {{links .}}{{end}}</div>{{end}}
+  {{with .Follow}}{{template "following" .}}{{end}}
   {{with .Said}}<div class="label">what you said to it:</div>{{range .}}<div class="asked">{{day .At}} · {{links .Text}}</div>{{end}}{{end}}
   {{with .Answer}}<div class="label">its answer so far, as {{$.By}} wrote it:</div>{{template "answer" .}}{{end}}
   {{template "runs" .Runs}}
@@ -113,6 +123,32 @@ the watch's text: data, its links made safe; the commands are the core's. Then t
 <td><span class="wstate {{if eq .Status "running"}}active{{else}}paused{{end}}">{{.Status}}{{if .Quiet}}, quiet{{end}}</span>{{with .Runner}} <span class="muted">{{.}}</span>{{end}}</td>
 <td>{{.Turns}}</td><td>${{printf "%.2f" .CostUSD}}</td><td>{{with .Last}}<code>{{.}}</code>{{else}}<span class="muted">-</span>{{end}}</td><td>{{template "since" .Started}}</td></tr>{{end}}</table>{{else}}<p class="muted">No run is going.</p>{{end}}{{end}}
 
+{{/* level: a Work's earned level, the playbook and version it stands on, and the evidence. */}}
+{{define "level"}}{{with .}}<div class="asked"><span class="badge b-{{if eq .Level "finish"}}running{{else if eq .Level "propose"}}read{{else}}note{{end}}">{{.Level}}</span>
+  {{with .Playbook}}on <a href="/?node={{.}}#knowledge">{{.}}</a> version {{$.Version}}{{if $.Reviewed}}, reviewed{{else}}, not reviewed{{end}} · {{$.Good}} of {{$.Need}} good runs{{with $.Misses}} · {{.}} misses{{end}} · {{end}}<span class="muted">{{.Why}}</span></div>{{end}}{{end}}
+
+{{/* following: what a Work waits on after its answer, since when, and the proof it waits for. */}}
+{{define "following"}}<div class="asked"><b>following:</b> {{follow .}}{{with .URL}} · {{links .}}{{end}}{{with .Since}} · since {{day .}} ({{template "since" .}}){{end}}</div>
+{{with .Command}}<div class="label">the proof it waits for (the verify read, then what its output must show):</div><pre class="quote">{{.}}</pre>{{end}}{{end}}
+
+{{/* Calls: every call through the door, newest first; refusals first. A command, its reason and its
+rule quote what an agent asked: shown as data. */}}
+{{define "part-calls"}}{{$refused := 0}}{{range .Calls}}{{if eq .State "refused"}}{{$refused = add $refused 1}}{{end}}{{end}}<h2>Calls <span class="muted">(the last {{len .Calls}} through the door, {{$refused}} refused)</span></h2>
+<p class="muted">An agent that thinks holds no login: every outside action is a call the broker checks, records and hands to the runner that holds the connection. A call is a <b>read</b> or a <b>change</b>; a change is carried when the Work's level is at least what a change through the connection counts as, or under your leave for that exact command. Refused, the agent may ask leave (<code>pw question --leave</code>): it comes to your Inbox.</p>
+<h3>Refused ({{$refused}})</h3>
+{{if $refused}}<table class="watches calls">{{template "callhead"}}{{range .Calls}}{{if eq .State "refused"}}{{template "callrow" .}}{{end}}{{end}}</table>{{else}}<p class="muted">No call refused among these.</p>{{end}}
+<h3>All</h3>
+{{with .Calls}}{{template "calltable" .}}{{else}}<p class="muted">No call yet.</p>{{end}}{{end}}
+
+{{define "calltable"}}<table class="watches calls">{{template "callhead"}}{{range .}}{{template "callrow" .}}{{end}}</table>{{end}}
+{{define "callhead"}}<tr><th>When</th><th>Who</th><th>Command</th><th>Connection · runner</th><th>Read or change</th><th>How it went</th></tr>{{end}}
+{{define "callrow"}}<tr><td class="muted">{{day .At}}</td><td>{{.By}}{{if .Work}}<br><a href="/work/{{.Ref}}">{{.Work}}</a>{{end}}{{with .Run}} <span class="muted">{{.}}</span>{{end}}</td>
+<td><code>{{.Command}}</code>{{with .Reason}}<br><span class="muted">why: {{.}}</span>{{end}}</td><td>{{or .Connection "-"}}{{with .Runner}} · {{.}}{{end}}</td>
+<td>{{if eq .Change "yes"}}change{{with .Needs}}, counts as {{.}}{{end}}{{else if eq .Change "no"}}read{{else}}<span class="muted">-</span>{{end}}{{with .Level}}<br><span class="muted">level {{.}}</span>{{end}}</td>
+<td>{{template "callstate" .}}</td></tr>{{end}}
+
+{{define "callstate"}}{{if eq .State "refused"}}<b class="sev-broken">refused</b><br><span class="muted">{{.Rule}}</span>{{else if eq .State "lost"}}<b class="sev-degraded">lost</b>: no runner finished it; never run twice{{else if eq .State "running"}}<b>running</b>{{with .Waiting}}<br><span class="sev-degraded">{{.}}</span>{{end}}{{else}}carried{{with .Leave}} <b>under leave {{.}}</b>{{end}}, exit {{.Exit}}{{end}}{{end}}
+
 {{/* Finished: the Works that ended, from their records of kind work. */}}
 {{define "part-finished"}}<h2>Settled <span class="muted">({{len .H.Settled}}: a watch's finding its last Work answered, printed again unchanged; it starts no Work until its details change or you send the Work again)</span></h2>
 {{with .H.Settled}}<table class="watches"><tr><th>Finding</th><th>Watch</th><th>Work</th><th>Answer</th><th>Settled</th><th>Last seen</th></tr>
@@ -120,13 +156,15 @@ the watch's text: data, its links made safe; the commands are the core's. Then t
 <h2>Finished <span class="muted">(the last {{len .H.Finished}}; DBOS keeps their runs {{.H.Kept}} days, the record and the knowledge node stay)</span></h2>
 {{with .H.Finished}}<div class="list"><div class="lhead"><span>Outcome</span><span>Work</span><span>Rounds · cost</span><span>Knowledge</span><span>Ended</span></div>
 {{range .}}<details class="item" data-k="f/{{.Record}}">
-<summary><span><b class="badge b-{{if or (eq .Outcome "answered") (eq .Outcome "verified")}}running{{else if eq .Outcome "stopped"}}note{{else}}done{{end}}">{{.Outcome}}</b></span>
-  <span class="t">{{with .ID}}<b class="sid">{{.}}</b> {{end}}{{links (headline (or .Title .Key))}}</span>
+<summary><span><b class="badge b-{{if eq .Outcome "verified"}}running{{else if eq .Outcome "answered"}}read{{else if eq .Outcome "stopped"}}note{{else}}done{{end}}">{{.Outcome}}</b>{{with .Closed}} <span class="muted">{{.}}</span>{{end}}</span>
+  <span class="t">{{with .ID}}<b class="sid">{{.}}</b> {{end}}{{if .Citizen}}<span class="muted">citizen</span> {{end}}{{links (headline (or .Title .Key))}}</span>
   <span class="c">{{.Rounds}} · ${{printf "%.2f" .CostUSD}}</span>
   <span class="c">{{or .Node "none"}}</span>
   <span class="c">{{template "since" .At}}</span></summary>
 <div class="body">
   <div class="asked"><a href="/work/{{.Ref}}">Open {{or .ID .Record}}</a> · {{.Source}}{{with .Watch}} · watch {{.}}{{end}} · key {{.Key}} · {{.Record}}{{with .Reason}} · {{.}}{{end}}{{with .Closed}} · closed {{.}}{{end}}</div>
+  <div class="asked">{{if .Changed}}it carried a change{{else}}it changed nothing{{end}}{{with .PullRequest}} · pull request {{links .}}{{end}} · {{if eq .Outcome "verified"}}verified: the proof was seen{{else if eq .Closed "unverified"}}answered, never proven: it counts neither way{{else}}{{.Outcome}}{{end}}</div>
+  <div class="asked">{{if .Playbook}}playbook <a href="/?node={{.Playbook}}#knowledge">{{.Playbook}}</a> version {{.Version}}{{else if .Help}}{{.Help}}{{else}}no playbook: it ran at look{{end}}</div>
   {{with .Node}}<div class="asked">what it learned: <a href="?node={{.}}#knowledge">{{.}}</a></div>{{end}}
   <div class="copybox"><code>pw show {{or .ID .Record}}</code> <button class="copy" type="button">copy</button></div>
 </div></details>{{end}}</div>{{else}}<p class="muted">No Work has finished yet.</p>{{end}}{{end}}
@@ -167,7 +205,7 @@ quote a tool's output: shown as data. */}}
 <h3>Queues ({{len $w.Queues}})</h3>
 <table class="watches"><tr><th>Queue</th><th>Waiting</th><th>Running</th><th>Oldest wait</th><th>Served by</th></tr>
 {{range $q := $w.Queues}}<tr><td><b>{{.Name}}</b></td><td>{{.Waiting}}</td><td>{{.Running}}</td><td>{{if .OldestS}}{{.OldestS}}s{{else}}<span class="muted">none</span>{{end}}</td>
-<td>{{if eq $q.Name "core"}}the core {{end}}{{range $r := $w.Runners}}{{range .Serves}}{{if eq . $q.Name}}{{$r.Name}} {{end}}{{end}}{{end}}</td></tr>
+<td>{{if eq $q.Name "core"}}the core {{end}}{{range $r := $.Runners}}{{range .Serves}}{{if eq . $q.Name}}{{$r.Name}} {{end}}{{end}}{{end}}</td></tr>
 {{else}}<tr><td colspan="5" class="muted">No queue.</td></tr>{{end}}</table></details>{{end}}{{end}}
 
 {{/* the Trends tab: figures from town.record alone, each a table by day and by week with the
@@ -220,7 +258,7 @@ text and a playbook's fields are written by the overseer and by agents: shown as
   {{with .Skill}}<details data-k="skill/{{$k}}"><summary>its skill, built in, the same in every town</summary><pre class="quote tall">{{.}}</pre></details>{{else}}<p class="muted">No skill: its prompt carries all it is told.</p>{{end}}
 </article>{{end}}
 <h2>Roles ({{len .Ref.Roles}})</h2>
-<p class="muted">Every worker is the same generic worker. The Mayor shapes each one when it plans a step: a role (what kind of worker it is), a playbook (how this problem was fixed before), both, or only the step's own task. A role's keys still carry their agreements.</p>
+<p class="muted">Every worker is the same generic worker. The Mayor shapes each one when it plans a step: a role (what kind of worker it is), a playbook (how this job was done before), both, or only the step's own task. A role names the connections its workers hold; what they may do through each is the connection's agreement and ceiling (Connections), at the Work's level.</p>
 {{range .Ref.Roles}}{{if ne .Name "mayor"}}<article class="row edge-running">
   <div class="crit"><b class="sid">{{.Short}}</b> <b>{{.Name}}</b> <span class="meta">v{{.Version}}{{with .Connections}} · connections {{join . ", "}}{{end}}{{with .Model}} · model {{.}}{{end}}{{if .Quiet}} · quiet{{end}}</span></div>
   <div class="facts">{{.About}}</div>
@@ -233,33 +271,43 @@ text and a playbook's fields are written by the overseer and by agents: shown as
 </article>{{end}}{{else}}<p class="muted">The town has no role.</p>{{end}}
 <p class="muted">A new role is a file that starts with <code># pw-role: &lt;name&gt;</code> and <code># about: &lt;one line&gt;</code>: <code>pw define role.md</code>.</p>{{end}}
 
-{{define "part-playbooks"}}<h2>Playbooks ({{len .Ref.Playbooks}})</h2>
-<p class="muted">A playbook says how the town does one job: when it applies, the goal, the agents to run and the decisions between them, the limits. It is written for the Mayor, which reads the one that matches before it plans and decides what each worker is given. The Mayor writes one when a job was done for the first time and corrects one that did not hold; those wait for you to read them.</p>
-{{range .Ref.Playbooks}}<article class="row edge-note">
-  <div class="crit"><a href="?node={{.ID}}#knowledge"><b>{{.ID}}</b></a> <b>{{.Title}}</b>{{if not .Reviewed}} <span class="muted">· written by the Mayor, not yet read by you</span>{{end}}</div>
+{{/* the Playbooks tab: each playbook's standing, computed from the record (flow.Standing), its text,
+and the misses that count against a version. A playbook's fields are written by the overseer and by
+agents: shown as data. */}}
+{{define "part-playbooks"}}{{$un := 0}}{{range .Ref.Levels}}{{if not .Reviewed}}{{$un = add $un 1}}{{end}}{{end}}<h2>Playbooks ({{len .Ref.Playbooks}}, {{$un}} not reviewed)</h2>
+<p class="muted">A playbook says how the town does one kind of job. A Work runs on the playbook that matched its goal strongly, at that playbook's level: <b>look</b> (read and report) until you review its current version, then <b>propose</b> (changes a person reviews: a branch, a pull request), then <b>finish</b> (changes that take effect directly) after <code>levels.finish_after</code> good runs on that version since the last miss. A good run ended verified, or handed over a job you closed as done; a miss (a pull request closed unmerged, a change with no proof, a fixed finding back, your <code>pw again</code>) drops one level. Any edit of the text is a new version that needs your review again. A connection's <code>changes:</code> is the ceiling: no level carries more.</p>
+{{range .Ref.Playbooks}}{{$id := .ID}}<article class="row edge-{{if .Reviewed}}running{{else}}note{{end}}">
+  <div class="crit"><a href="?node={{.ID}}#knowledge"><b>{{.ID}}</b></a> <b>{{.Title}}</b>{{if not .Reviewed}} <span class="muted">· this version is not reviewed by you</span>{{end}}</div>
+  {{range $.Ref.Levels}}{{if eq .Playbook $id}}{{template "level" .}}{{with .LastMiss}}<div class="facts">last miss {{day .}}</div>{{end}}{{with .ReviewedAt}}<div class="facts">reviewed {{day .}}</div>{{end}}{{end}}{{end}}
   {{with .Summary}}<div class="facts">{{.}}</div>{{end}}
-  <details data-k="rb/{{.ID}}"><summary>the playbook, as the Mayor reads it</summary><pre class="quote">{{.Text}}</pre></details>
-</article>{{else}}<p class="muted">The town has no playbook yet. The Mayor writes the first one when a Work finishes a job that will come again.</p>{{end}}
-<div class="label">when you have read one, in your session or terminal</div>
-<div class="copybox"><code>pw know set playbook/&lt;slug&gt; reviewed=true</code> <button class="copy" type="button">copy</button></div>{{end}}
+  <details data-k="rb/{{.ID}}"><summary>the playbook, as the Mayor and the workers read it</summary><pre class="quote">{{.Text}}</pre></details>
+</article>{{else}}<p class="muted">The town has no playbook yet. The Mayor writes the first one when a Work finishes a job that will come again; it starts at look.</p>{{end}}
+<div class="label">when you have read one, in your session or terminal: this reviews its current version</div>
+<div class="copybox"><code>pw know set playbook/&lt;slug&gt; reviewed=true</code> <button class="copy" type="button">copy</button></div>
+<h3>Misses ({{len .Ref.Misses}})</h3>
+{{with .Ref.Misses}}<table class="watches"><tr><th>When</th><th>Miss</th><th>Playbook</th><th>Version</th><th>Work</th></tr>
+{{range .}}<tr><td>{{day .At}}</td><td><b>{{.Name}}</b></td><td><a href="?node={{.Playbook}}#knowledge">{{.Playbook}}</a></td><td>{{.Version}}</td><td><a href="/work/{{.Ref}}">{{or .Work .Ref}}</a></td></tr>{{end}}</table>
+{{else}}<p class="muted">No miss on the record.</p>{{end}}{{end}}
 
 {{/* the Connections tab: each connection with what the Doctor last saw and its agreement, by id.
 The agreement, the never list, the label, the name and the target are yours, from town.yaml: shown
 as data. */}}
 {{define "part-connections"}}<h2>Connections ({{len (.Conns "active")}})</h2>
-<p class="muted">A connection is how the town reaches one system: a tool, the town's own login for it, and where it points. Its login stays on this machine; a worker thinks in a container with no login and reaches the connection only by asking the town's broker, and only when its step holds it. For each connection this is what you agreed a worker may do with it. The agreement goes into the brief of every worker whose step uses the connection. The broker refuses what the never list names before it runs, and records every call under the agreement. An agreement is a promise kept by the worker, not a lock, and a never list matches words: a login that can write can be asked to write. A change to an agreement revokes it and makes a new one under a new id.</p>
+<p class="muted">A connection is how the town reaches one system: a tool, the town's own login for it, where it points, and the runner that holds the login. The login never enters a container: a worker asks the broker, which carries a call only through a connection its step holds, refuses what the tool's floor and the never list name, holds a kubectl connection to its namespaces, and records every call under the agreement in force. What a change through it counts as is its ceiling (<code>changes</code>): <code>none</code> refuses every change. A change to any of these revokes the agreement and makes a new one under a new id.</p>
 {{range .Conns "active"}}{{template "connection" .}}{{else}}<p class="muted">The town has no connection. In your session: <code>pw connection add</code>.</p>{{end}}
 {{with .Conns "revoked"}}<details><summary>{{len .}} revoked</summary>{{range .}}{{template "connection" .}}{{end}}</details>{{end}}{{end}}
 
 {{define "connection"}}<article class="row edge-{{if ne .State "active"}}note{{else if and .Health (not .Health.OK)}}broken{{else}}running{{end}}">
   <div class="crit"><b class="sid">{{.ID}}</b> <b>{{or .Label .Target .Name}}</b>
-    <span class="meta">{{.Name}} · {{.Tool}}{{with .Target}} · target {{.}}{{end}} · {{if eq .State "active"}}since {{day .AgreedAt}}{{else}}{{day .AgreedAt}} to {{with .RevokedAt}}{{day .}}{{end}}{{end}}</span></div>
+    <span class="meta">{{.Name}} · {{.Tool}}{{with .Target}} · target {{.}}{{end}} · held by {{or .Runner "the local runner"}} · {{if eq .State "active"}}since {{day .AgreedAt}}{{else}}{{day .AgreedAt}} to {{with .RevokedAt}}{{day .}}{{end}}{{end}}</span></div>
   {{with .Health}}<div class="facts">{{template "health-state" .}} {{.Detail}} <span class="meta">checked {{day .CheckedAt}}</span></div>{{end}}
+  <div class="facts">a change counts as <b>{{or .Changes "none"}}</b>{{if or (eq .Changes "none") (not .Changes)}}: read only, every change refused{{else}}: carried for a Work at {{.Changes}} or above, or under your leave{{end}} · namespaces {{with .Namespaces}}<b>{{join . ", "}}</b>{{else}}any (no hold){{end}}</div>
+  {{with .Reads}}<div class="label">also reads (commands that begin with these words)</div><pre class="quote">{{join . "\n"}}</pre>{{end}}
   <div class="label">agreed</div><pre class="quote">{{.Agreement}}</pre>
-  <div class="label">never run (stopped by the hook)</div><pre class="quote">{{join .Never "\n"}}</pre>
-  <div class="facts">last 7 days: <b>{{.Calls7d}}</b> commands, <b>{{.Refused7d}}</b> stopped{{with .LastCall}} · last {{day .}}{{end}}</div>
+  <div class="label">never run (the broker refuses these)</div><pre class="quote">{{join .Never "\n"}}</pre>
+  <div class="facts">last 7 days: <b>{{.Calls7d}}</b> calls, <b>{{.Refused7d}}</b> refused{{with .LastCall}} · last {{day .}}{{end}} · <a href="#calls">Calls</a></div>
   {{if eq .State "active"}}<div class="label">change it, in your session or terminal (then pw config apply)</div>
-  <div class="copybox"><code>pw config set connections.{{.Name}}.agreement "{{.Agreement}}"</code> <button class="copy" type="button">copy</button></div>{{end}}
+  <div class="copybox"><code>pw config set connections.{{.Name}}.changes &lt;none|propose|finish&gt;</code> <button class="copy" type="button">copy</button></div>{{end}}
 </article>{{end}}
 
 {{define "health-state"}}<span class="badge b-{{if .OK}}running{{else}}{{or .Severity "degraded"}}{{end}}">{{if eq .Repair "repaired"}}repaired{{else if .OK}}ok{{else}}{{or .Severity "failing"}}{{end}}</span>{{end}}

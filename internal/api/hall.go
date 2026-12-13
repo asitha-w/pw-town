@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -122,17 +121,20 @@ func (s *Server) items(ctx context.Context, ws []client.Wait) ([]client.Item, er
 
 // rowState is what a Work's row keeps in state, as flow writes it.
 type rowState struct {
-	Phase  string           `json:"phase"`
-	Goal   string           `json:"goal"`
-	Plan   *plan.Doc        `json:"plan"`
-	Round  int              `json:"round"`
-	Answer string           `json:"answer"`
-	By     string           `json:"by"`
-	Later  string           `json:"later"`
-	News   *client.WorkNews `json:"news"`
-	Follow *client.Follow   `json:"follow"`
-	Back   string           `json:"came_back"`
-	Said   []client.Said    `json:"said"`
+	Phase   string           `json:"phase"`
+	Goal    string           `json:"goal"`
+	Plan    *plan.Doc        `json:"plan"`
+	Round   int              `json:"round"`
+	Answer  string           `json:"answer"`
+	By      string           `json:"by"`
+	Later   string           `json:"later"`
+	News    *client.WorkNews `json:"news"`
+	Follow  *client.Follow   `json:"follow"`
+	Back    string           `json:"came_back"`
+	Said    []client.Said    `json:"said"`
+	Citizen string           `json:"citizen"`
+	// the playbook it runs on (or, matched weakly or set aside, only help, with why)
+	Playbook struct{ ID, Version, Why string } `json:"playbook"`
 }
 
 // progress is one run on a Work's row while it runs: from its start, then the runner's posts.
@@ -173,7 +175,15 @@ func (s *Server) works(ctx context.Context, ref string, items []client.Item) ([]
 		json.Unmarshal(stj, &st)
 		json.Unmarshal(pj, &prog)
 		x.Phase, x.Round, x.Goal, x.Answer, x.By, x.Later, x.News, x.Said = st.Phase, st.Round, st.Goal, masked(st.Answer), st.By, st.Later, st.News, st.Said
-		x.Follow, x.CameBack = st.Follow, st.Back
+		x.Follow, x.CameBack, x.Citizen = st.Follow, st.Back, st.Citizen == "yes"
+		if s.Town != nil {
+			lv, err := flow.Standing(ctx, s.Pool, s.Town, st.Playbook.ID, st.Playbook.Version)
+			if err != nil {
+				rows.Close()
+				return nil, err
+			}
+			lv.Why, x.Level = cmp.Or(st.Playbook.Why, lv.Why), &lv
+		}
 		if st.Plan != nil {
 			for _, p := range st.Plan.Steps {
 				x.Plan = append(x.Plan, client.PlanStep{ID: p.ID, Name: p.Name, Do: p.Do, Role: p.Role, Text: masked(cmp.Or(p.Prompt, p.Question))})
@@ -311,7 +321,9 @@ func deref(p *string) string {
 func (s *Server) finished(ctx context.Context, ref string, limit int) ([]client.Finished, error) {
 	return collect[client.Finished](ctx, s, `select coalesce(town.id_of('work', r.work), ''), r.work, 'record-' || r.id, r.name,
 		coalesce(n.title, ''), r.at, coalesce(r.labels->>'outcome', ''), coalesce(r.labels->>'reason', ''), coalesce(r.labels->>'closed', ''), coalesce(r.labels->>'source', ''),
-		coalesce(r.labels->>'watch', ''), coalesce((r.measures->>'rounds')::int, 0), coalesce((r.measures->>'cost_usd')::float8, 0), coalesce(n.id, '')
+		coalesce(r.labels->>'watch', ''), coalesce((r.measures->>'rounds')::int, 0), coalesce((r.measures->>'cost_usd')::float8, 0), coalesce(n.id, ''),
+		coalesce(r.labels->>'playbook', ''), coalesce(r.labels->>'version', ''), coalesce(r.labels->>'help', ''), r.labels->>'citizen' is not null,
+		r.labels->>'changed' is not null, coalesce(r.labels->>'pull_request', '')
 		from town.record r left join knowledge.nodes n on n.id = 'work/' || town.id_of('work', r.work)
 		where r.kind = $1 and ($2 = '' or r.work = $2) order by r.at desc limit $3`, flow.RecordWork, ref, limit)
 }
@@ -346,8 +358,7 @@ func (s *Server) townLine(ctx context.Context, h client.Hall) (client.TownLine, 
 }
 
 // residents are the town's standing residents: the Mayor (its last turn, its turns running now),
-// the Doctor (its newest round), upkeep (its schedule) and each runner (heard from in the last
-// minute or not).
+// the Doctor (its newest round) and upkeep (its schedule). The runners are their own table (Runners).
 func (s *Server) residents(ctx context.Context, h client.Hall) ([]client.Resident, error) {
 	model := func(p string) string {
 		if s.Town == nil {
@@ -389,45 +400,5 @@ func (s *Server) residents(ctx context.Context, h client.Hall) ([]client.Residen
 			out = append(out, client.Resident{Name: "upkeep", What: "no AI", Alive: true, Schedule: sc.Every, Last: sc.Last, Next: &sc.Next})
 		}
 	}
-	type rr struct {
-		Name, Place string
-		Serves      []string
-		Seen, Since *time.Time
-		Version     string
-	}
-	rs, e := collect[rr](ctx, s, `select doc->>'name', coalesce(doc->>'place', ''), coalesce(array(select jsonb_array_elements_text(doc->'serves')), '{}'),
-		(live->>'seen')::timestamptz, (live->>'started_at')::timestamptz, coalesce(live->>'version', '') from town.defs where kind = 'runner' order by 1`)
-	for _, r := range rs {
-		x := client.Resident{Name: "runner " + r.Name, What: cmp.Or(r.Place, "runner") + ", serves " + strings.Join(r.Serves, ", "),
-			Alive: r.Seen != nil && time.Since(*r.Seen) < time.Minute, Schedule: "always on: takes runs off its queues", Last: r.Seen}
-		if r.Since != nil {
-			x.Result = "up since " + r.Since.Local().Format("2006-01-02 15:04")
-		}
-		if r.Version != "" {
-			x.Result = strings.TrimPrefix(x.Result+" · "+r.Version, " · ")
-		}
-		x.What += s.holds(ctx, r.Name)
-		out = append(out, x)
-	}
-	if s.Town != nil { // a runner of town.yaml never heard from
-		for _, r := range s.Town.Runners {
-			if !slices.ContainsFunc(rs, func(x rr) bool { return x.Name == r.Name }) {
-				out = append(out, client.Resident{Name: "runner " + r.Name, What: r.Where + ", serves " + strings.Join(r.Serves, ", ") + s.holds(ctx, r.Name),
-					Schedule: "always on: takes runs off its queues", Result: "never heard from"})
-			}
-		}
-	}
-	return out, cmp.Or(err, e)
-}
-
-// holds is ", holds a, b" for a runner holding connections, with the calls waiting for it.
-func (s *Server) holds(ctx context.Context, runner string) string {
-	if s.Town == nil {
-		return ""
-	}
-	held := slices.Sorted(maps.Keys(s.Town.Held(runner)))
-	var waiting int
-	s.Pool.QueryRow(ctx, `select count(*) from town.handoffs where runner = $1 and state = 'queued'`, runner).Scan(&waiting)
-	out := map[bool]string{true: ", holds " + strings.Join(held, ", ")}[len(held) > 0]
-	return out + map[bool]string{true: fmt.Sprintf(", %d calls waiting for it", waiting)}[waiting > 0]
+	return out, err
 }

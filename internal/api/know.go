@@ -70,18 +70,21 @@ func (s *Server) knowEntries(w http.ResponseWriter, r *http.Request) {
 // levels is GET /v1/levels: each playbook's level at its current version, and the evidence
 // (docs/design/levels.md).
 func (s *Server) levels(w http.ResponseWriter, r *http.Request) {
-	s.knowDo(w, r, func(ctx context.Context) (any, error) {
-		ids, err := collect[struct{ ID string }](ctx, s, `select id from knowledge.nodes where type = 'playbook' and fields->>'folded_into' is null order by id`)
-		out := []client.Level{}
-		for _, id := range ids {
-			lv, err := flow.Standing(ctx, s.Pool, s.Town, id.ID, "")
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, lv)
+	s.knowDo(w, r, func(ctx context.Context) (any, error) { return s.Levels(ctx) })
+}
+
+// Levels is each playbook's standing from the record (flow.Standing): pw list playbook and the page.
+func (s *Server) Levels(ctx context.Context) ([]client.Level, error) {
+	ids, err := collect[struct{ ID string }](ctx, s, `select id from knowledge.nodes where type = 'playbook' and fields->>'folded_into' is null order by id`)
+	out := []client.Level{}
+	for _, id := range ids {
+		lv, err := flow.Standing(ctx, s.Pool, s.Town, id.ID, "")
+		if err != nil {
+			return nil, err
 		}
-		return out, err
-	})
+		out = append(out, lv)
+	}
+	return out, err
 }
 
 // The write routes take only the session's token, whose writer is human; producers write

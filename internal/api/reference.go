@@ -11,6 +11,14 @@ import (
 	"github.com/asitha-w/pw-town/internal/flow"
 )
 
+// misses are the records that count against a playbook version (only those naming the Work ref,
+// when set), newest first: the town's misses and the overseer's pw again.
+func (s *Server) misses(ctx context.Context, ref string) ([]client.Miss, error) {
+	return collect[client.Miss](ctx, s, `select at, name, coalesce(town.id_of('work', work), ''), coalesce(work, ''), labels->>'playbook', coalesce(labels->>'version', '')
+		from town.record where (kind = $1 or kind = $2 and name = 'again' and labels->>'outcome' = 'done') and labels->>'playbook' is not null
+		and ($3 = '' or work = $3) order by at desc limit 50`, flow.RecordMiss, flow.RecordControl, ref)
+}
+
 // Reference is what the Documentation tab reads from the live town, so the manual shows this town
 // as it is: its settings, its tables as Postgres has them, its knowledge types and its watches.
 func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) {
@@ -67,6 +75,12 @@ func (s *Server) Reference(ctx context.Context) (r client.Reference, err error) 
 			sk, _ := assets.FS.ReadFile("skills/" + k + "/SKILL.md") // what the runner appends (cmd/pw runnerWork)
 			r.Standing = append(r.Standing, client.Standing{Kind: k, Model: a.Model, MaxTurns: a.MaxTurns, MaxUSD: a.MaxUSD, Skill: string(sk)})
 		}
+	}
+	if r.Levels, err = s.Levels(ctx); err != nil {
+		return r, err
+	}
+	if r.Misses, err = s.misses(ctx, ""); err != nil {
+		return r, err
 	}
 	if r.Usage, err = collect[client.RefUsage](ctx, s, `select coalesce(labels->>'model', ''), name, count(*)::int,
 		coalesce(sum((measures->>'tokens_in')::bigint), 0)::bigint, coalesce(sum((measures->>'tokens_out')::bigint), 0)::bigint, sum((measures->>'cost_usd')::float8)

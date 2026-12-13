@@ -7,14 +7,14 @@
 (() => {
   // each tab and the parts it shows; header and tabs are on every tab
   const tabs = {
-    needs: ["inbox"], running: ["activity"], finished: ["finished"], trends: ["trends"], knowledge: ["knowledge"], roles: ["roles"],
+    needs: ["inbox"], running: ["activity"], calls: ["calls"], finished: ["finished"], trends: ["trends"], knowledge: ["knowledge"], roles: ["roles"],
     playbooks: ["playbooks"], definitions: ["definitions"], connections: ["connections"], health: ["health"], config: ["config"], docs: ["docs"],
   };
   const still = ["knowledge", "roles", "playbooks", "definitions", "connections", "health", "trends", "config", "docs"]; // fetched when their tab is shown, not on every tick
   // the change stream names what changed (town_changed: work, waits, defs, record); these are the parts each changes
   const feeds = {
     work: ["header", "activity", "finished"], waits: ["header", "inbox", "activity", "definitions"],
-    defs: ["header", "activity", "definitions"], record: ["header", "activity", "finished", "health"],
+    defs: ["header", "activity", "definitions"], record: ["header", "activity", "calls", "finished", "health"],
   };
   const always = ["header", "tabs"];
   const down = document.getElementById("down");

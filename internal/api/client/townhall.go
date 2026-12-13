@@ -115,6 +115,8 @@ type WorkRow struct {
 	News      *WorkNews  `json:"news,omitempty"`
 	Follow    *Follow    `json:"follow,omitempty"`    // what it waits on after its answer
 	CameBack  string     `json:"came_back,omitempty"` // the Work of its key that ended verified before it
+	Citizen   bool       `json:"citizen,omitempty"`   // it runs as a citizen (docs/design/citizens.md)
+	Level     *Level     `json:"level,omitempty"`     // its playbook, the version and the level it stands at, or why it is at look
 	Said      []Said     `json:"said,omitempty"`
 	Plan      []PlanStep `json:"plan,omitempty"`
 	Waits     []Item     `json:"waits,omitempty"`
@@ -245,34 +247,63 @@ type RunStep struct {
 	Error string    `json:"error,omitempty"`
 }
 
-// CallRow is one tool call a run made, from its call record; Command and Output are masked.
+// CallRow is one call through the door, from its call record, as the page shows it; Command,
+// Output, Reason and Rule are masked. Waiting: the runner it waits for, while it does.
 type CallRow struct {
 	ID         string    `json:"id"` // record-812
 	At         time.Time `json:"at"`
 	Tool       string    `json:"tool"`
 	Command    string    `json:"command"`
 	Connection string    `json:"connection,omitempty"`
-	Refused    bool      `json:"refused,omitempty"`
 	Exit       int       `json:"exit_code"`
 	Output     string    `json:"output,omitempty"`
+	Work       string    `json:"work,omitempty"` // work-7
+	Ref        string    `json:"ref,omitempty"`  // the Work's workflow id
+	Run        string    `json:"run,omitempty"`  // run-12
+	By         string    `json:"by"`
+	State      string    `json:"state"`
+	Change     string    `json:"change,omitempty"`
+	Needs      string    `json:"needs,omitempty"` // what a change through the connection counts as
+	Level      string    `json:"level,omitempty"`
+	Leave      string    `json:"leave,omitempty"` // the item whose yes carried it
+	Runner     string    `json:"runner,omitempty"`
+	Rule       string    `json:"rule,omitempty"`
+	Reason     string    `json:"reason,omitempty"`
+	Waiting    string    `json:"waiting,omitempty"`
+}
+
+// Miss is a record that counts against a playbook version: a miss record, or pw again.
+type Miss struct {
+	At       time.Time `json:"at"`
+	Name     string    `json:"name"`
+	Work     string    `json:"work,omitempty"` // work-7
+	Ref      string    `json:"ref"`
+	Playbook string    `json:"playbook"`
+	Version  string    `json:"version"`
 }
 
 // Finished is a Work that ended, from its record of kind work.
 type Finished struct {
-	ID      string    `json:"id,omitempty"` // work-7, while the town keeps the id
-	Ref     string    `json:"ref"`
-	Record  string    `json:"record"` // record-812
-	Key     string    `json:"key"`
-	Title   string    `json:"title,omitempty"`
-	At      time.Time `json:"at"`
-	Outcome string    `json:"outcome"` // answered | verified | unanswered | stopped
-	Reason  string    `json:"reason,omitempty"`
-	Closed  string    `json:"closed,omitempty"` // how what followed the answer ended: done, gone, shown, unmerged, unverified, no-reply
-	Source  string    `json:"source"`
-	Watch   string    `json:"watch,omitempty"`
-	Rounds  int       `json:"rounds"`
-	CostUSD float64   `json:"cost_usd"`
-	Node    string    `json:"node,omitempty"` // work/work-7, when it exists
+	ID          string    `json:"id,omitempty"` // work-7, while the town keeps the id
+	Ref         string    `json:"ref"`
+	Record      string    `json:"record"` // record-812
+	Key         string    `json:"key"`
+	Title       string    `json:"title,omitempty"`
+	At          time.Time `json:"at"`
+	Outcome     string    `json:"outcome"` // answered | verified | unanswered | stopped
+	Reason      string    `json:"reason,omitempty"`
+	Closed      string    `json:"closed,omitempty"` // how what followed the answer ended: done, gone, shown, unmerged, unverified, no-reply
+	Source      string    `json:"source"`
+	Watch       string    `json:"watch,omitempty"`
+	Rounds      int       `json:"rounds"`
+	CostUSD     float64   `json:"cost_usd"`
+	Node        string    `json:"node,omitempty"` // work/work-7, when it exists
+	Playbook    string    `json:"playbook,omitempty"`
+	Version     string    `json:"version,omitempty"`
+	Help        string    `json:"help,omitempty"`
+	Citizen     bool      `json:"citizen,omitempty"`
+	Changed     bool      `json:"changed,omitempty"`
+	PullRequest string    `json:"pull_request,omitempty"`
 }
 
 // WorkPage is GET /v1/work/{id}: one Work, live or finished. A live Work has its row; a finished
@@ -285,6 +316,7 @@ type WorkPage struct {
 	NodeText string      `json:"node_text,omitempty"` // the node as pw know describe shows it
 	Runs     []RunRow    `json:"runs"`
 	Story    []StoryLine `json:"story"`
+	Calls    []CallRow   `json:"calls"` // every call of the Work, its runs' and its own reads while following
 	Kept     int         `json:"kept_days"`
 	Pruned   bool        `json:"pruned,omitempty"` // DBOS no longer holds the Work's workflow
 }
@@ -357,9 +389,8 @@ type DefRow struct {
 	Proposal *Item     `json:"proposal,omitempty"`
 }
 
-// Resident is one of the town's standing residents: the Mayor, the Doctor, upkeep and each runner.
-// Alive says whether it is up now (a runner heard from in the last minute; the others while the
-// core runs), Schedule what starts it, Last and Result what the town recorded of its last run.
+// Resident is one of the town's standing residents: the Mayor, the Doctor and upkeep. Alive says
+// whether it is up now, Schedule what starts it, Last and Result what the town recorded of its last run.
 type Resident struct {
 	Name     string     `json:"name"`
 	What     string     `json:"what"` // a model, or "no AI"
@@ -368,13 +399,6 @@ type Resident struct {
 	Last     *time.Time `json:"last,omitempty"`
 	Result   string     `json:"result,omitempty"`
 	Next     *time.Time `json:"next,omitempty"`
-}
-
-// RunnerRow is one runner of town.yaml as Health's queues show it.
-type RunnerRow struct {
-	Name   string   `json:"name"`
-	Where  string   `json:"where"` // local (your machine) | docker
-	Serves []string `json:"serves"`
 }
 
 // IDRef is GET /v1/id/{id}: what an id the town issued (run-12, watch-3, item-4) names.
@@ -413,7 +437,6 @@ type Given struct {
 type Workflows struct {
 	Workflows []WorkflowRow `json:"workflows"`
 	Queues    []QueueRow    `json:"queues"`
-	Runners   []RunnerRow   `json:"runners"`
 	Failures  []FailureRow  `json:"failures"`
 }
 

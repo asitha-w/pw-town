@@ -173,6 +173,7 @@ type Work struct {
 type Wait struct {
 	Item     string    `json:"item"`
 	Work     string    `json:"work"`
+	Kind     string    `json:"kind,omitempty"` // what kind of question (leave, merge, question …), as the unit ask labels it
 	Question string    `json:"question"`
 	Options  []string  `json:"options,omitempty"`
 	Message  string    `json:"message"`

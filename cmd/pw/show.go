@@ -178,7 +178,7 @@ func showRun(out io.Writer, work string, r client.RunRow) {
 		fmt.Fprintf(out, "step %d %s · %dms%s\n", s.ID, s.Name, s.Ms, map[bool]string{true: " · " + s.Error}[s.Error != ""])
 	}
 	for _, c := range r.Calls {
-		fmt.Fprintf(out, "call %s · %s · exit %d%s · %s\n", c.ID, c.Connection, c.Exit, map[bool]string{true: " · stopped by a never list"}[c.Refused], line(c.Command))
+		fmt.Fprintf(out, "call %s · %s · exit %d%s · %s\n", c.ID, c.Connection, c.Exit, map[bool]string{true: " · refused: " + c.Rule}[c.State == "refused"], line(c.Command))
 	}
 	if r.Given != nil {
 		fmt.Fprintln(out)

@@ -30,6 +30,7 @@ import (
 
 // Ask is one question for the overseer.
 type Ask struct {
+	Kind     string // what kind of question, as the unit ask labels it; on the wait for the page
 	Question string
 	Options  []string // empty: any text
 	Timeout  time.Duration
@@ -93,7 +94,7 @@ func WaitForPerson(ctx dbos.Context, c *Core, a Ask) (Reply, bool, error) {
 			return client.Wait{}, err
 		}
 		now := time.Now().UTC()
-		w := client.Wait{Item: item, Work: wf, Question: runes.Cut(a.Question, 4000, ""), Options: a.Options,
+		w := client.Wait{Item: item, Work: wf, Kind: a.Kind, Question: runes.Cut(a.Question, 4000, ""), Options: a.Options,
 			Message: "wait-" + strings.TrimPrefix(item, "item-"), Since: now, Until: now.Add(a.Timeout)}
 		c.Waits.add(w)
 		return w, nil

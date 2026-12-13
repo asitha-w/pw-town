@@ -12,10 +12,15 @@ knowledge types, its watches and its connections), as data. */}}
 {{define "doc-overview"}}
 <p>The town is a small set of agents that does platform legwork for one engineer, the overseer. It runs on this machine, on Postgres and DBOS, and reaches your systems only through the connections you agree to.</p>
 <p>Everything the town does is a <b>Work</b>: one durable workflow from what started it to what it learned. A watch's finding starts a Work, so does your question (<code>pw ask</code>) and a job on its schedule. A Work reads what the town knows, the Mayor plans it, workers run its steps, and when it needs you it opens a <b>wait</b>: an item in your inbox. When it ends, what it learned goes into knowledge and its row goes; the record of what happened stays.</p>
-<ul><li><b>Inbox</b>: each open wait, its question and the exact <code>pw reply</code> that answers it.</li>
-<li><b>Activity</b>: the residents, the live Works and the runs they have going, and every schedule.</li>
-<li><b>Finished</b>: the Works that ended, each with a link to what it learned.</li>
+<p>The town acts under authority you lend it and earns the rest: an agent that thinks holds no login, and every outside action is a <b>call</b> through one door that checks it, records it and hands it to the runner that holds the login. A change is carried only at the <b>level</b> the Work's playbook earned (look, propose, finish), under the connection's ceiling, or with your <b>leave</b> for that one command. A Work that changed something <b>follows</b> it until it is <b>verified</b>, and a miss moves its playbook back.</p>
+<ul><li><b>Inbox</b>: each open wait (a question, a leave, a merge to follow), its question and the exact <code>pw reply</code> that answers it.</li>
+<li><b>Activity</b>: the residents, the runners, the live Works with their level and what they follow, and every schedule.</li>
+<li><b>Calls</b>: every call through the door, read or change, carried, refused or lost, and why.</li>
+<li><b>Finished</b>: the Works that ended, verified or only answered, each with its ledger.</li>
+<li><b>Playbooks</b>: each playbook's level from the record, its review, its misses.</li>
+<li><b>Connections</b>: each login, its ceiling, its namespaces and the runner that holds it.</li>
 <li><b>Health</b>: what the Doctor and the core see, and what DBOS holds.</li></ul>
+<p>How each part is designed, and what it still does not do, is in the repository's <code>docs/</code>; <code>docs/README.md</code> is its index.</p>
 <p>The page only reads. Every change is a <code>pw</code> command in your session or terminal; the page shows the command to copy.</p>
 {{end}}
 
@@ -312,7 +317,7 @@ knowledge types, its watches and its connections), as data. */}}
 {{end}}
 
 {{define "doc-tables"}}
-<p>The town keeps six tables. Nothing in them copies what DBOS holds: there is no table of runs, waits or schedules.</p>
+<p>The town keeps eight tables. Nothing in them copies what DBOS holds: there is no table of runs, waits or schedules.</p>
 <table><tr><th>Table</th><th>Holds</th></tr>
 <tr><td><code>town.enums</code></td><td>Every allowed value of a kind, state or source column, and every id the town issued (<code>work-7</code>) with what it names. One trigger holds the other tables to it.</td></tr>
 <tr><td><code>town.defs</code></td><td>What you define: watches, roles, jobs, settings and runners, each by kind, name and version, with its state.</td></tr>
@@ -377,7 +382,7 @@ knowledge types, its watches and its connections), as data. */}}
 
 {{define "doc-runs"}}
 <p>A run is one child workflow of a Work, on a runner: a worker step or a Mayor turn, each one Claude run. Its input is what it was given (the prompt as sent, its model, profile, role, playbook and connections) and its output is what it found; DBOS keeps both, and the Work's page shows them with the run's steps, cost and tool calls.</p>
-<p>A run claims its token from the core; the token is good while DBOS has the run going. While it runs, its progress (turns, cost, last command) is on the Work's row. A worker that needs to ask parks with <code>pw question</code>: its question goes to the Mayor, who answers it or sends it on to you.</p>
+<p>A run claims its token from the core; the token is good while DBOS has the run going. While it runs, its progress (turns, cost, last command) is on the Work's row. A worker that needs to ask parks with <code>pw question</code>: its question goes to the Mayor, who answers it or sends it on to you. A worker refused a change asks leave for it (<code>pw question --leave &lt;call&gt;</code>): that comes straight to you, with the exact command.</p>
 {{end}}
 
 {{define "doc-roles"}}
@@ -471,5 +476,14 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td>connection, agreement</td><td>A login the town holds; what you agreed a worker may do with it.</td></tr>
 <tr><td>theme</td><td>What a Work came from: its watch, its job, or ask.</td></tr>
 <tr><td>the Mayor, workers, the Doctor</td><td>The planner and judge, the agents that run steps, the health check.</td></tr>
+<tr><td>call, the door</td><td>One outside action, asked of the broker and recorded; the door is the broker that checks, records and hands it to a runner.</td></tr>
+<tr><td>read, change</td><td>A call known to only read; anything else is a change.</td></tr>
+<tr><td>level</td><td>What a Work may change on its own, earned per playbook version from the record: look, propose, finish (and operator: your own <code>pw x</code>).</td></tr>
+<tr><td>reviewed, miss</td><td>Your mark on a playbook version; a record that counts against one.</td></tr>
+<tr><td>leave</td><td>Your yes for one refused change: that exact command, for that Work only.</td></tr>
+<tr><td>following, verified</td><td>A Work waiting on its change after its answer; how it ends when the proof was seen.</td></tr>
+<tr><td>settled</td><td>A finding answered and printed again unchanged: it starts no Work.</td></tr>
+<tr><td>citizen, ledger</td><td>A Work run by one agent woken fresh each time; the lines the town writes of what it did, in its node.</td></tr>
+<tr><td>runner, hand-off</td><td>A process that carries runs and calls (docker, local, remote); a call handed to the runner that holds its connection.</td></tr>
 <tr><td>the overseer</td><td>You.</td></tr></table>
 {{end}}

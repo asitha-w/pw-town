@@ -122,6 +122,9 @@ type Reference struct {
 	// the Roles tab: what each kind of agent is told at every run (the overseer's own words for the
 	// Mayor are the role mayor)
 	Standing []Standing `json:"standing"`
+	// each playbook's standing from the record (flow.Standing), and the last misses
+	Levels []Level `json:"levels"`
+	Misses []Miss  `json:"misses"`
 }
 
 // Standing is one kind of agent's standing instructions: its profile's model and limits as a run
