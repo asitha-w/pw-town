@@ -22,13 +22,13 @@ rules, the same `pw x`, the same work folder. It ends in one of four ways, each 
 | The citizen runs | The Work then | The next wake is told |
 |---|---|---|
 | `pw question "<q>" --notes …` | asks the operator directly (`flow.WaitForPerson`, kind `question`); no Mayor relay | their words, verbatim |
-| `pw question --leave <call> …` | asks leave for the refused command, as a planned Work does (shared `leave`) | given or not, and which item |
+| `pw question --leave <call> …` | asks leave for the refused command, as a planned Work does (shared `leave`); a command the operator already refused for this Work is not asked again | given or not, and which item |
 | `pw wait --pull-request o/r#n`, `--gone`, `--after 30m` | follows the pull request (shared `followPR`), waits for its finding's news, or sleeps | merged or closed, gone or still there, it is later |
 | `pw result …` | the independent look, then the answer and following through, as planned | (a send-back is told as the judge's or operator's words) |
 
 Every wait and every wake is a DBOS step, so a restart (`pw down`, `pw up`) resumes the workflow
-where it was; a session of a model never is resumed. No plan is written; no Mayor plans; there are
-no rounds of workers.
+where it was; a session of a model never is resumed. No Mayor plans; there are no rounds of
+workers.
 
 ## The ledger
 
@@ -37,13 +37,14 @@ of each wake and around each wait, from the record:
 
 ```
 - 10:02:11Z started from ask ask/why is web down: why is web down. Playbook none (version -), level look
-- 10:02:12Z wake 1: the start; level look: no playbook
+- 10:02:12Z wake 1: You are the first agent on this Work. Level look: no playbook: a Work with none is at look
 - 10:03:40Z wake 1: kubectl get pods -n shop through kube: read, carried, exit 0 (call-01jf…)
-- 10:03:55Z wake 1: kubectl set env deploy/web DB=db -n shop through kube: change, refused for the level (call-01jg…)
-- 10:04:00Z wake 1 asked leave for call-01jg…; its notes: web reads DB_HOST=dbx; ruled out OOM; next: set DB=db
+- 10:03:55Z wake 1: kubectl set env deploy/web DB=db -n shop through kube: change, refused: a change through kube counts as propose; this Work is at look (…) (call-01jg…)
+- 10:04:00Z wake 1 asked leave for call-01jg…: web reads the wrong database host. Its notes (the agent's own): ruled out OOM; next: set DB=db
+- 10:04:01Z waiting (leave): An agent of this Work asks leave for one change it may not make on its own record:
 - 10:20:00Z the leave wait closed: replied yes
-- 10:20:01Z wake 2: leave given (item-4) for call-01jg…: run exactly that command; level look
-- 10:21:00Z wake 2: kubectl set env deploy/web DB=db -n shop through kube: change, CARRIED under leave item-4, exit 0: it happened, never run it again (call-01jh…)
+- 10:20:01Z wake 2: Leave given (item-4): run exactly the same command again; the broker carries it for this Work only. Level look: no playbook: a Work with none is at look
+- 10:21:00Z wake 2: kubectl set env deploy/web DB=db -n shop through kube: change, CARRIED, exit 0: it happened, never run it again (under leave item-4) (call-01jh…)
 ```
 
 A call line has what was asked, through which connection, read or change, carried or refused (and
@@ -74,8 +75,9 @@ planned Work's code, unchanged; a citizen's `after_merge` is refused: it waits f
 - Each wake is a gated unit: the kill switch holds the Work until `pw start`; a day limit asks.
 - Judge send-backs count as rounds against `max_rounds`, as planned.
 - **No progress**, told by code: a wake that failed, or that ran no command it had not run before
-  and ended parked on the same thing as the wake before (the same question, the same wait). Two in
-  a row and the Work stops waking and asks the operator `more | stop`; silence is stop.
+  and ended on the same thing as the wake before (the same question, wait, leave or result). Two in
+  a row and the Work stops waking and asks the operator `more | stop`; silence is stop. A wake the
+  kill switch stopped does not count.
 
 ## Shared, and new
 

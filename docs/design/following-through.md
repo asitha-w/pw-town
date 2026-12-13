@@ -21,9 +21,10 @@ The Mayor's answer (or the done rule) ends the thinking. What follows is code (`
 answer ─┬─ nothing changed, nothing asked ───────────────────────────── ends answered (watch: settled)
         ├─ asks approval or direction (no pull request) ── done ─────── ends answered, closed done
         │                                                └ silence ──── ends unanswered, no-reply
-        └─ a pull request, or a change carried ─▶ following
+        └─ a pull request, or a change carried and nothing asked ─▶ following
 following: pull request open ── merged ─▶ [after_merge step] ─▶ verifying
                              └─ closed unmerged ─────────────────────── ends answered, closed unmerged (miss)
+                             └─ finding gone before it merged ───────── ends answered, closed gone
            verifying ── watch: finding gone ─────────────────────────── ends verified, closed gone
                      ── verify read shows what it should ────────────── ends verified, closed shown
                      ── no proof to wait on ─────────────────────────── ends answered, closed unverified
@@ -32,9 +33,9 @@ following: pull request open ── merged ─▶ [after_merge step] ─▶ veri
 - **The pull request** is in the worker's result, not in prose: `pull_request: {repo, number,
   after_merge}`. The core refuses a result whose pull request is not in the output of a change this
   step's attempt made (`gh pr create` printed its URL), so the record, not the agent, says it
-  exists. The Work checks it with a brokered read, `gh pr view <n> --repo <repo> --json
-  state,mergedAt,url`, through the gh connection the step held, every `follow.every`. The broker
-  carries only reads for the Work itself (caller `work`): it can never change anything.
+  exists. The Work checks it with a brokered read, `gh pr view <n> --repo <repo> --json state`,
+  through the connection whose change printed the pull request's URL, every `follow.every`. The
+  broker carries only reads for the Work itself (caller `work`): it can never change anything.
 - **The merge item** is a wait (`flow.WaitForPerson`, ask kind `merge`) opened when following
   starts, with the answer and one reply, `again`. It checks the pull request on its timer and closes
   by itself when it merges or closes. The operator never types `done`.
@@ -43,16 +44,17 @@ following: pull request open ── merged ─▶ [after_merge step] ─▶ veri
   connections and role; the broker holds the Work's level and asks leave above it, as levels.md
   says. No after_merge: straight to verifying.
 - **The proof.** A watch's Work: its watch stops printing the finding (the news `gone`). Any other
-  Work: the worker's `verify: {connection, command, shows}`, a brokered read whose output must
-  contain `shows`, run every `follow.every`. A Work that changed something and has neither ends
-  answered, closed `unverified`, and counts neither way.
+  Work: the worker's `verify: {connection, command, shows}`, a brokered read that must exit 0 with
+  `shows` in its output, run every `follow.every`; a verify read through a connection the step does
+  not hold is ignored. A Work that changed something and has neither ends answered, closed
+  `unverified`, and counts neither way.
 - **Telling once.** A pull request still open after `follow.tell_after`: the merge item is replaced
   once by one that says how long it has waited. A change landed (merged, or carried) and no proof
   after `follow.tell_after`: one item (`again`) says so plainly, and a miss `stuck` is written; the
   Work keeps waiting and the item closes by itself when the proof comes. Nothing is asked again
   after that, and nothing ends the Work for silence: the operator ends it with `pw end`.
 - **pw again** on an open merge or stuck item sends the Work back for another round, as on the
-  old done wait.
+  done wait.
 
 ## Settled findings
 
@@ -88,15 +90,10 @@ pull request and verify checks are a brokered read on a DBOS timer inside the wa
 
 ## Outcomes and levels
 
-`flow.Standing` still computes a level from the record only. A **good** outcome is a Work on the
-version that was not sent back before it ended and either ended `verified`, or ended `answered` closed `done`
-having carried no change (a person said a hand-over was done). A **miss** is `pw again` (its
-control record) or a record of kind `miss`: `unmerged` (a pull request closed unmerged), `stuck`
-(landed, no proof after `follow.tell_after`), `came-back` (the same details back). A Work that carried a change and was not
-verified, and a Work that changed nothing, count neither way. The work record keeps `outcome`,
-`closed`, `pull_request` (`owner/repo#n`), `changed`, `came_back`, a watch's finding's `hash` and the
-measure `asks`. A Work recorded before `hash` was kept has none, so its finding coming back writes
-no miss.
+What counts as a good outcome and as a miss, and how `flow.Standing` walks them:
+[`levels.md`](levels.md). The work record keeps `outcome`, `closed`, `pull_request`
+(`owner/repo#n`), `changed`, `came_back`, a watch's finding's `hash` and the measure `asks`. A Work
+recorded before `hash` was kept has none, so its finding coming back writes no miss.
 
 ## A known job needs no planning turn
 
@@ -104,8 +101,8 @@ When the playbook that matched strongly (levels.md) is reviewed for its current 
 Work runs that step at once: its task with the playbook's text, the finding, and the step's `uses`
 and `role` (a watch's connections and role when the step names none). Kept: the judge turn (or the
 plan's done rule) looks at the result before anything is told or counted, because the worker's own
-report is not evidence. An unreviewed playbook, one with several steps, and a Work sent back are
-planned by the Mayor as before.
+report is not evidence. An unreviewed playbook, one with several steps, a quiet finding and a Work
+sent back are planned by the Mayor.
 
 ## In-flight Works
 

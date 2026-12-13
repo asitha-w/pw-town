@@ -31,16 +31,12 @@ misses and its end count neither way, and its record says why (`help`).
 
 **The version** is a hash of the playbook as written: title, state and the fields `when goal steps
 limits cause body` (`know.PlaybookVersion`). It is computed, never stored, so no writer can set it.
-Any change to those starts a new version; a playbook put back word for word to an earlier text is
-that version again, with the outcomes recorded for it, but it needs the review again: the write
-that puts it back takes that version's review away (`know.moved`).
+Any change to those starts a new version, with no review and no outcomes of its own.
 
-**Reviewed** is the playbook field `reviewed`, which only the operator may write: its owner is
-`human` alone, and only the session's token writes knowledge as human. The store sets it false
-whenever a write changes the version, whoever writes, unless the same write sets it (the operator
-editing and approving at once). When the operator sets it true, the store adds a log line keyed by
-the version (`reviewed version <v>`), which is when it was reviewed. The Mayor's report on a
-playbook (`pw result --playbook`) can no longer name `reviewed`: it is refused as not its owner.
+**Reviewed** means the operator reviewed that version: a row of `knowledge.reviews`, which only the
+session writes (`pw know set playbook/<slug> reviewed=true`). It is not a field, so neither the
+Mayor nor a file can give it. How the mark is kept, and what putting back an earlier text does to
+it: [`knowledge.md`](knowledge.md#the-review-mark).
 
 **The level** is computed by code (`flow.Standing`) every time it is needed, from the record only:
 
@@ -56,7 +52,7 @@ back before it ended and either
 
 - ended `verified`: it changed something (a pull request that merged, or a change through the door)
   and its proof showed, with no one asked: the watch's finding went, or the step's `verify` read
-  showed what it should (docs/design/following-through.md), or
+  showed what it should ([`following-through.md`](following-through.md)), or
 - ended `answered`, carried no change, and asked the overseer to act and was closed by their `done`.
 
 A change with no proof counts neither way: a Work that changed something and had nothing to wait
@@ -70,7 +66,8 @@ A miss is `pw again` on a Work of the version (a live one waiting, or a finished
 record), or a `miss` record the town writes by itself when following through: `unmerged` (the pull
 request closed unmerged), `stuck` (landed, but no proof by `follow.tell_after`), `came-back` (a
 verified finding back within `follow.came_back` with the same details; the same key with other
-details is a new job). Each names the Work, the playbook and the version.
+details is a new job). Each names the Work, the playbook and the version. When the town writes each
+one: [`following-through.md`](following-through.md).
 A miss counts at its time: `pw again` on a Work that ended well leaves the good outcome it counted
 when it ended, so one miss drops one level, never two.
 
@@ -81,8 +78,8 @@ in town.yaml, `none` by default. `none` is read only: a change is refused always
 with or without leave. The operator may also name extra reads on a connection, `reads:`, each a
 command's first words (`kubectl exec -n db pg-0 -- psql -c`): a command that begins with exactly
 those words is a read. A kubectl connection may be held to namespaces, `namespaces:`
-(docs/design/door.md). All three are part of the agreement on record (`town.connections`);
-changing them revokes the row and makes a new one.
+([`door.md`](door.md#namespaces)). All three are part of the agreement on record
+([`door.md`](door.md#the-agreement-on-record)).
 
 ## Read or change, per tool
 
@@ -96,25 +93,27 @@ Beside the floor, in code (`internal/guard/reads.go`). Anything not known to be 
 | az | a command whose last command word is `list show query version`; `az rest` with no method other than GET and no `--body` |
 | gcx | `commands`, `help-tree`; a command whose second word is `list get query search show labels values` (`gcx metrics query`), or whose third is and whose second is not a change verb (`gcx alert rules list`, not `gcx dashboards delete get`) |
 
-## The door, in order
+## Read or change, at the door
 
-`call`, step `check` (`internal/flow/call.go`): the kill switch; the connection the caller holds;
-the first word and the floor; the never list; then **read or change**:
+The last check of `call`, step `check` (`internal/flow/call.go`), after the ones
+[`door.md`](door.md) lists, in order:
 
 1. a read is carried;
 2. a change through a connection with `changes: none` is refused;
-3. the operator's own `pw x` is carried (the session is the delegator: level `operator`);
-4. a change the Work has the operator's leave for (the same connection, the same argv) is carried,
+3. a change asked by a Work itself while it follows through (caller `work`) is refused: it reads
+   only;
+4. the operator's own `pw x` is carried (the session is the delegator: level `operator`);
+5. a change the Work has the operator's leave for (the same connection, the same argv) is carried,
    and its record names the leave;
-5. a change is carried when the Work's level is at least the connection's `changes`;
-6. else it is refused, with the rule: what it counts as, the level, why (reviewed when, good runs
+6. a change is carried when the Work's level is at least the connection's `changes`;
+7. else it is refused, with the rule: what it counts as, the level, why (reviewed when, good runs
    of how many, last miss), and how to ask.
 
 The call record gets `labels.level` (look, propose, finish, operator), `labels.change` (yes, no),
 `labels.leave` (the item that gave it) and in its body the evidence (`level`): playbook, version,
 reviewed at, good, need, last miss. The record alone says why the town acted. Every question a Work asks is a unit
-`ask` record with `labels.ask` (finding, limit, question, more, done, spend, plan, runner, leave), so
-what silence did is countable per kind.
+`ask` record with `labels.ask` (finding, limit, question, more, done, spend, plan, runner, leave,
+merge, stuck), so what silence did is countable per kind.
 
 ## Asking replaces the switch
 
@@ -122,8 +121,8 @@ what silence did is countable per kind.
   rounds are bounded by `limits.max_rounds` and `limits.work_usd`, which ask when used up.
 - The "investigate or done?" gate is gone: a watch's finding starts its Work at once, the Mayor
   planning (with the playbook, at its level; with none, at look) or its responder step running. A
-  finding the watch marked `respond: false` is as before: the operator is told and asked. A
-  flood made only of such findings is quiet too, so it asks the same way instead of starting.
+  finding the watch marked `respond: false` still asks the operator first: `investigate` or
+  `done`. A flood made only of such findings asks the same way instead of starting.
 - A worker refused a change asks for leave: `pw question --leave <call> "<why>" --notes …`. The
   step parks and the Work, without a Mayor turn, asks the operator (`flow.WaitForPerson`, options
   yes and no): the command, the connection, what it counts as, the level and why, the worker's

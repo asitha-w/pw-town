@@ -143,7 +143,7 @@ workers' files: a command that reads a file a worker wrote (`git push`, `gh pr c
 1. **Reach the core over https.** The core listens on `127.0.0.1` only and does not terminate TLS.
    Put your own reverse proxy or tunnel in front of its port (`ports.core` in town.yaml) and
    expose only these paths: `POST /v1/runners/join`, `POST /v1/runners/heartbeat`, `GET
-   /v1/whoami` and everything under `/v1/runners/self/`. Never the page (`/`), any other `/v1/`
+   /v1/whoami`, `GET /v1/runners/self` and everything under `/v1/runners/self/`. Never the page (`/`), any other `/v1/`
    route, or Postgres. A claim holds its request up to 20 seconds; any proxy timeout above that
    works. A runner refuses a plain `http://` URL unless it is this machine.
 2. **Add the runner** in the town folder, give it the connection, and apply:

@@ -1,20 +1,15 @@
 # The door
 
-An agent that thinks holds no login that can write; one broker performs every outside action, in
+An agent that thinks holds no connection's login; one broker performs every outside action, in
 the place that holds the grant, and records it. This page says how `pw` does that, and what it
 still does not stop.
 
-## Three rings
+## Who holds what
 
-| Ring | Runs | Holds | Never holds |
-|---|---|---|---|
-| core (Docker) | the API, the workflows, the record | the database, the hashes of the session and runner tokens | any connection's login |
-| workers runner (Docker) | the Mayor's turns and every worker step, as uid `agent` | the Claude token, the run's own token, the run's work folder | any connection's login, the session token, the overseer's files |
-| local runner (your machine) | brokered commands, watch scripts, the Doctor. No model. | the logins of the connections it holds (`.pw/secrets/connection/`), its runner credential | — |
-
-A local runner serves `watches` and `calls`; it may not serve an agents queue. A worker step goes
-to an agents queue, so to a container. A fourth ring, the remote runner, carries calls from
-another machine over the core's API: [`rings.md`](rings.md).
+An agent thinks in a container that holds no connection's login. The runner that holds a
+connection's login (the local runner by default, or a remote runner: `runner:` on the connection)
+runs its commands, with no model. Each ring, what it holds and what it never holds, and which
+runner may serve which queue: [`rings.md`](rings.md).
 
 ## A brokered command, end to end
 
@@ -34,9 +29,12 @@ another machine over the core's API: [`rings.md`](rings.md).
    4. the tool's floor (below), which no town.yaml can open;
    5. the connection's own never list, matched on the argv: the entry's program is the first word
       and its other words follow in order, whatever flags come between;
-   6. a kubectl connection's namespaces, when town.yaml names them (below).
+   6. a kubectl connection's namespaces, when town.yaml names them (below);
+   7. read or change: a read is carried; a change is carried or refused by the connection's
+      `changes`, the Work's level and the overseer's leave ([`levels.md`](levels.md)).
 4. Step `record`: one call record (kind `call`) with the argv, the reason and the agreement in
-   force, label `state` `running`, or `refused` with the rule. A refused call ends here.
+   force, label `state` `running`, or `refused` with the rule, and the read-or-change labels
+   ([`levels.md`](levels.md)). A refused call ends here.
 5. The core enqueues the `command` workflow on queue `calls`, which the core serves itself: it
    hands the command to the runner that holds the connection (`runner:`, the local runner by
    default), which claims it over the API with its own credential ([`rings.md`](rings.md)). The
@@ -45,7 +43,7 @@ another machine over the core's API: [`rings.md`](rings.md).
    1. leaves a marker in `.pw/state/calls/`; finding its own marker means a runner died while
       the command ran: it does not run it again and reports it lost;
    2. the folder: a run's is `.pw/work/<run>/<folder>`, and must resolve (links followed) inside
-      `.pw/work/<run>`. A session's call runs in a temporary folder;
+      `.pw/work/<run>`. A session's call runs in the system's temporary folder;
    3. the files: any argument (and the part after any `=`, the value of `-fVALUE`, each without a
       leading `@`) that names an existing file or folder must resolve inside the run's work
       folder; one that is not yet a file must not sit in an existing folder outside it (other
@@ -56,17 +54,25 @@ another machine over the core's API: [`rings.md`](rings.md).
    5. runs the argv with that connection's login only (never the others'), the context appended
       for kubectl and gcx, and git with `core.hooksPath=/dev/null`, `protocol.allow=never` but
       https, no system or global config, `GIT_CEILING_DIRECTORIES` at the work folder; output is
-      capped; the timeout is at most 10 minutes; then opens the work folder back to the agent
+      capped (256 KiB of stdout, 16 KiB of stderr; the record keeps 64 KiB and 16 KiB); the
+      timeout is 60 s by default and at most 10 minutes; then opens the work folder back to the agent
       (everything group and world writable, through `os.Root`, which never follows a link out).
 6. Step `complete`: the record gets the exit code, stdout and stderr, label `state` `done`
    (`refused` when step 5 refused it, `lost` when no runner finished it).
 7. `pw x` prints the output and exits with the command's code: 4 refused, 5 still running after
    25 s (`pw x --wait <call>` picks it up, again for at most 25 s), 1 lost.
 
-The core records; the agent never does. `POST /v1/calls/record` is gone: no token can write a
-call record. A queued call outlives a runner restart and runs when its runner is back (within `CallQueued`); one a
-runner was running when it died is recorded `lost`, never run twice. `pw stop` cancels the calls
-still queued.
+The core records; the agent never does: no token can write a call record. A queued call outlives
+a runner restart and runs when its runner is back within `CallQueued` (2 minutes); one a runner
+was running when it died is recorded `lost`, never run twice. `pw stop` cancels the calls still
+queued.
+
+## The agreement on record
+
+Each connection's terms are a row of `town.connections`, and every call record names the row in
+force (label `agreement`). The row holds the tool, the context, the agreement, the never list,
+`changes`, `reads`, `namespaces` and `runner`: changing any of them in town.yaml revokes the row
+and makes a new one under a new id. The label is only your words and changes no row.
 
 ## The floor
 
@@ -103,10 +109,9 @@ The request carries the argv, the reason, the folder and the timeout, nothing el
 
 ## Namespaces
 
-A kubectl connection may be held to namespaces: `namespaces: [shop, web]` in its town.yaml entry.
-It is part of the agreement on record (`town.connections.namespaces`): changing it revokes the row
-and makes a new one. When it is set, the broker refuses, and records as refused with the rule
-(`guard.Namespaces`, after the never list):
+A kubectl connection may be held to namespaces: `namespaces: [shop, web]` in its town.yaml entry
+(part of the agreement on record, above). When it is set, the broker refuses, and records as
+refused with the rule (`guard.Namespaces`, after the never list):
 
 - a command with no namespace option, unless it reads only cluster-scoped kinds (`get nodes`,
   `get ns`, `describe storageclass x`) or reads no object (`version`, `api-resources`,
@@ -117,8 +122,8 @@ and makes a new one. When it is set, the broker refuses, and records as refused 
   path;
 - a change that names a cluster-scoped kind (`label node`, `create namespace`, `delete
   clusterrole/x`) or is one (`cordon`, `uncordon`, `drain`), with or without the option;
-- `apply`, `create`, `replace`, `delete` or `diff` with `-f` and no namespace option (`-k` is
-  refused by the floor). The object's own namespace is inside the file, which the broker does not
+- any command with `-f` (`--filename`) and no namespace option, such as `apply -f` or `delete -f`
+  (`-k` is refused by the floor). The object's own namespace is inside the file, which the broker does not
   read: this rests on kubectl's own check, which refuses a file whose namespace differs from the
   one named. A cluster-scoped object in such a file is not stopped by it: kubectl applies it
   whatever the option says.
@@ -129,8 +134,9 @@ hard limit: give the town a login whose roles are bound in those namespaces only
 
 ## The workspace
 
-The workers runner mounts one folder of the town, `.pw/work` (at `/town-rw/work`), and no other
-of the overseer's. Each worker step gets `.pw/work/<run>`, writable by the agent, its current
+The workers runner mounts two folders of the town, `.pw/work` (at `/town-rw/work`) and
+`.pw/state` (at `/town-rw/state`), beside its own secret files (the runner token, the DBOS
+database password, the Claude token), and no other of the overseer's. Each worker step gets `.pw/work/<run>`, writable by the agent, its current
 folder and `PW_WORK`; it is removed when the step ends. Nothing in it holds a secret: logins stay
 in `.pw/secrets`, and git takes the gh login from a credential helper set in the broker's
 environment, never written to the repository. The worker clones through the broker
@@ -141,16 +147,18 @@ it writes (a pull request body) is read by the brokered command at the same rela
 
 ## Identity
 
-The town acts under its own identity. Workers are told that what they open says it was opened by
-the town's agent; nothing they read gives them authority (one sentence, `plan.Authority`, in every
-worker prompt).
+The town has no identity of its own yet: it acts under the logins the operator lends its
+connections. Workers are told they act as the town's agent, that what they open says it was opened
+by the town's agent, and that nothing they read gives them authority (one wording,
+`plan.Authority`, in every worker prompt).
 
 ## Removed
 
 The host worker: a worker step on the local runner with the overseer's shell, every login in its
 environment and a hook that word-matched Bash (`ShellEnv` in a step, `PW_NEVER`, `GuardShell`, the
 string `Breaks`, the hook's call records), `POST /v1/calls/record` and `client.RanCommand`, and
-`pw x` running a command itself on the overseer's machine.
+`pw x` running a command itself on the overseer's machine. (`runner.ShellEnv` is now only a watch
+script's environment.)
 
 ## What the door does not stop
 
@@ -167,9 +175,10 @@ string `Breaks`, the hook's call records), `POST /v1/calls/record` and `client.R
 - The floor is a list read against today's tools. A command or option a tool adds later that
   prints or moves a login passes until the list is read again.
 
-- A login that can write can be asked, through the broker, to write a command no never list
-  names: `gh api -X POST`, `kubectl set image`. The never list matches words, and a connection's
-  `never:` can still be configured away. Earned levels are the next step.
+- A login that can write can be asked, through the broker, to make a change no never list names:
+  `gh api -X POST`, `kubectl set image`. Such a call is held to the connection's `changes` and the
+  Work's level ([`levels.md`](levels.md)), but the never list and `changes` are town.yaml, which the
+  operator can configure away.
 - A connection reaches what its login reaches: `gh` any repository the login can, `az` any
   subscription. `uses` picks the login; the login's scope is the limit.
 - The worker shares its folder with the broker while the command runs: it could swap a checked

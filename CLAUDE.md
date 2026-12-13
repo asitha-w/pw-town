@@ -1,7 +1,8 @@
 # Platform Watch (`pw`)
 
 A small town of agents that does platform legwork for one engineer, built in Go on Postgres and
-DBOS. `README.md` says what it is and how the town reaches a user's systems; read it first.
+DBOS. `README.md` says what it is; `docs/README.md` indexes the rest (how it reaches a user's
+systems is `docs/design/door.md` and `docs/design/rings.md`). Read both first.
 
 ## Where things are
 

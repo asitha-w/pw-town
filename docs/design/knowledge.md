@@ -8,8 +8,8 @@ anything the town's rules are computed from, stay in Postgres. This page says ho
 
 `<town>/knowledge/` is a git repository of its own, beside `town.yaml`. One node is one file,
 `knowledge/<type>/<slug>.md`, so `system/edge` is `knowledge/system/edge.md`. Nothing else lives
-there: no secret, no command output, no record. The format is the one `pw know import` always read
-(`internal/know/import.go`), now written by the core too:
+there: no secret, no command output, no record. The core reads and writes this format
+(`internal/know/file.go`):
 
 ```markdown
 ---
@@ -81,11 +81,11 @@ through the API, a Mayor's playbook report, a Work's ledger, a watch's knowledge
 
 1. take the repository's lock (one writer at a time);
 2. pick up any hand edit first (below);
-3. in one transaction, the verbs as before: owners (`owner.go`), the type's schema, and the mask:
+3. in one transaction, the verbs: owners (`owner.go`), the type's schema, and the mask:
    anything shaped like a token is replaced before it reaches the index or a file;
 4. the nodes the transaction touched are re-rendered from the index and written; a node whose file
    holds an edit that does not validate is not overwritten: the write is refused (409);
-5. one commit of exactly those files (`git commit --only`), its message naming what and who:
+5. one commit of exactly those files (`git commit -- <paths>`), its message naming what and who:
    `Writer: producer:work`, `Work: work-7`, `Run: run-31` or `Writer: human (session)`;
 6. the transaction commits. If the commit fails, the files are put back and nothing is written.
    If the transaction fails after the commit, the file is ahead and the next pick-up reads it in.
@@ -117,16 +117,16 @@ core never merges text; git's history keeps both.
 
 `knowledge.reviews (playbook, version, at)`: one row per playbook version the operator reviewed.
 Only the session writes it (`pw know set playbook/<slug> reviewed=true`, which the API turns into a
-review of the current version, with a log line `reviewed version <v>`). `reviewed` is no longer a
-field of the playbook type: a Mayor's report that names it is refused as undeclared, and a file
-that says `reviewed: true` changes nothing. The version is a hash of the playbook's text, so an
-edit to the text, through the API or in the file, is a new version with no review row. A text put
-back word for word is its earlier version again: it keeps the outcomes recorded for that version
-(they are keyed by it), but the write that puts it back deletes that version's review row
-(`know.moved`), so it needs the operator's review again. A rebuild reads the same text back and
-moves no version, so it keeps every review. The level
-(`flow.Standing`) reads the table, never the file. A table, not `town.record`: the record has
-retention, and a review must outlive it.
+review of the current version, with a log line `reviewed version <v>`). `reviewed` is not a field of
+the playbook type: a Mayor's report that names it is refused as undeclared, and a file that says
+`reviewed: true` changes nothing. The version is a hash of the playbook's text
+([`levels.md`](levels.md)), so an edit to the text, through the API or in the file, is a new version
+with no review row. A text put back word for word is its earlier version again: it keeps the
+outcomes recorded for that version (they are keyed by it), but the write that puts it back deletes
+that version's review row (`know.moved`), so it needs the operator's review again. A rebuild reads
+the same text back and moves no version, so it keeps every review. The level (`flow.Standing`) reads
+the table, never the file. A table, not `town.record`: the record has retention, and a review must
+outlive it.
 
 ## A Work's ledger
 
@@ -144,11 +144,11 @@ A Work gets its node `work/<work-n>` in its first step, and code writes a log li
 | following | the pull request it waits on | the state step of following |
 | ended / stopped | the outcome and how it closed; stage `done` | `finish`, also for `pw end` and `pw clear` |
 
-One milestone is one commit. The lines are written inside steps the Work already records, keyed so
-a replay writes nothing twice: no step is added to any Work's sequence, and a Work recorded before
-this change gets its node at its next milestone. A Work stopped by the operator keeps the lines it
-had and gets a last one. A Work started for a finding whose earlier Work ended (not `pw again`) is
-given that Work's node first, as `pw again` is. `town.work` stays the live cache the page reads.
+One milestone is one commit. The lines are written inside steps the Work already records, keyed so a
+replay writes nothing twice: no step is added to any Work's sequence, and a Work recorded before the
+ledger existed gets its node at its next milestone. A Work stopped by the operator keeps the lines
+it had and gets a last one. A Work started for a finding whose earlier Work ended (not `pw again`)
+is given that Work's node first, as `pw again` is. `town.work` stays the live cache the page reads.
 
 ## Watches write files too
 
@@ -158,7 +158,7 @@ is the card an operator adds `access` to; the sweep's `work/<repo>-<n>` is the i
 decisions on), so splitting them between a file and an index-only part would give one node two
 truths. The volume is bounded by change, not by runs: a line whose fields are what the node has
 writes nothing, and a log line with a key already there is a replay. What is high-volume about a
-watch, each run with its output and findings, is `town.record`, as before.
+watch, each run with its output and findings, is `town.record`.
 
 ## Removed
 

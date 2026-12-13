@@ -56,7 +56,8 @@ word, in their words.
 ## Work
 
 - A quick look: `pw x` (it goes through the town's broker, so the town and the runner that holds
-  the connection must be up; a call for a runner that is away says so and waits up to two minutes). Anything longer, or that must outlive this session: `pw ask "<question>"`
+  the connection must be up; a call for a runner that is away waits up to two minutes, then is
+  recorded lost). Anything longer, or that must outlive this session: `pw ask "<question>"`
   (prints the Work's id), then follow it with `pw now` and report back in a few lines. `pw show
   <work id>` gives a Work's state (goal, plan, answer so far) and its story in order (its rounds,
   runs, questions, the replies, how it ended), live or finished. What a finished Work found is on
@@ -81,7 +82,7 @@ word, in their words.
   every Mayor or worker run is told besides is in its skill (`assets/skills`).
 - Pausing a watch or job on their word: `pw pause <watch or job id> --reason "<their words>"`;
   `pw resume <id>` undoes it. `pw list` shows the watches, jobs, roles, live Works and connections
-  by id; `pw show <id>` one of them.
+  by id (`pw list runner` the runners); `pw show <id>` one of them.
 - An approval in the inbox (replies `approve | reject`): say what it is and what approving does,
   ask, then `pw reply <item> approve` (or `reject`): that is the only way a proposal is approved. A
   wait that takes `done` hands them something to do outside the town: say it, and when they have
@@ -129,21 +130,31 @@ word, in their words.
   `pw config validate`, then `pw config apply`. `levels.finish_after` (3) is how many Works on a
   playbook's version must end well, with no miss since, before it may finish on its own.
 - Workers think in a container with no login. Each connection (a tool and the town's own login for
-  it) lives on this machine; a worker reaches it only through the broker (`pw x`), and only the
-  connections its step holds. Each has an agreement: the overseer's words for what a worker may do
+  it) is held by one runner: this machine's local runner, unless its `runner:` names a runner on
+  another machine. A worker reaches it only through the broker (`pw x`), and only the connections
+  its step holds. Each has an agreement: the overseer's words for what a worker may do
   with it, put into the brief of every worker whose step uses the connection, and a never list of
   commands the broker refuses. `pw list connection` lists them; `pw show <connection id>` shows one.
   Its `changes` (none, the default: read only; propose; finish) is what a change through it
   counts as, the ceiling the overseer delegates: a Work changes something only when its
   playbook's level reaches it, or with the overseer's leave. A kubectl connection's `namespaces:`
   holds it to those namespaces (the broker refuses the rest). Never raise a connection's `changes`,
-  add `reads:` or drop `namespaces:` on your own: it widens what the town may do; ask, in those words.
+  add `reads:`, drop `namespaces:` or move its `runner:` on your own: it widens what the town may do,
+  or where its login lives; ask, in those words.
 - A wait that asks leave (`asks leave for one change`, replies `yes | no`) is a worker asking to run
   one exact command its Work's level does not reach. Show the overseer the command, the connection
   and why, and reply only on their word. Yes lets that one Work run that one command; it raises no
   level. No reply is no.
-  Change one only on the overseer's word, in their words: `pw config set
+- An agreement or a never list: change one only on the overseer's word, in their words: `pw config set
   connections.<name>.agreement "<their words>"`, `pw config set connections.<name>.never
   '["gh pr merge"]'`, then `pw config apply`. An agreement is kept by the worker, not locked, and a
   never list matches words: say so when the overseer widens one, and say that a login that can
   write can be asked to write.
+- A runner on another machine carries the commands of the connections it holds, dialing out to the
+  town over https with a credential of its own; it runs no agent and no watch. Only on the
+  overseer's word, and with them deciding how the core is reached over https (INSTALL.md, "A runner
+  on another machine"): `pw config add-runner <name> --where remote --serves calls`, set the
+  connection's `runner: <name>`, `pw config apply`, then `pw config runner-token <name>` (shown
+  once, one use, one hour: give it to the overseer, never keep it). On that machine they run `pw
+  runner join --url <https URL> --token <token>`, log the connection in there, and keep `pw runner
+  --dir <folder>` running. `pw config revoke-runner <name>` stops its credential at once.

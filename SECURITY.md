@@ -18,7 +18,7 @@ with the logins of the connections it holds, and with nothing else of the town:
   use, one hour, kept as a hash).
 - It holds no database address or password, no DBOS, no session token, no runner token and no
   worker's files: it carries every call in an empty folder of its own.
-- Its credential can call `GET /v1/whoami`, its heartbeat, and `/v1/runners/self/…`: claim the
+- Its credential can call `GET /v1/whoami`, its heartbeat, and `/v1/runners/self` and `/v1/runners/self/…`: claim the
   calls handed to it, post their outcome, read the connections it holds. The guard refuses it on
   every other route: the record, the inbox, knowledge, the page's data, any session route, the runner
   token's routes. It cannot claim another runner's call, and it cannot start a call.
@@ -52,8 +52,10 @@ A runner container on the same machine can reach the core and read the page. Tha
 
 ## Workers
 
-- A worker thinks in a container that holds no login, no session token and none of your files: only
-  its run's token, the Claude token and its own work folder (`.pw/work/<run>`).
+- A worker thinks in a container that holds no connection's login, no session token and none of
+  your files. The workers runner's container mounts its run's token, the Claude token, the work
+  folders (`.pw/work`), and also the shared runner token, the DBOS database password and `.pw/state`
+  (runner logs, call markers); moving those out is open ([`docs/design/rings.md`](docs/design/rings.md)).
 - It reaches a system only through the broker (`pw x`): the core checks that its step holds the
   connection, that the first word is the connection's tool (no shell), that the tool's floor allows
   it (nothing that prints a login, sends it elsewhere or runs a program the worker wrote) and that
@@ -69,9 +71,10 @@ A runner container on the same machine can reach the core and read the page. Tha
   only by your yes in the inbox; no reply is no.
 - A connection's agreement is a promise kept by a model, not a lock; a never list matches words.
 - What a command prints goes to the worker: a login that can read secrets hands them over.
-- Every brokered command is recorded by the town, with its output; no token can write a call record.
-- Watch scripts and the Doctor run on your machine with every connection's login: they are text you
-  approved and run no model.
+- Every brokered command is recorded by the town, with its output for 14 days; no token can write a
+  call record.
+- Watch scripts and the Doctor run on your machine with the logins of every connection the local
+  runner holds: they are text you approved and run no model.
 
 ## Knowledge
 
