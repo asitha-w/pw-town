@@ -33,6 +33,7 @@ type Steps struct {
 	Claude  []string          // the claude command (argv prefix); tests use fakeclaude
 	Pw      string            // the pw binary the agent runs
 	Scratch string            // run folders; default /var/lib/pw/runs in a container, else a temp dir
+	Work    string            // workers' work folders; default /town-rw/work (.pw/work) in a container, else a temp dir
 	Skills  map[string]string // a step's kind (worker, mayor) → skill text, appended to the system prompt
 	// Settings is the --settings file's content: the pw guard-bash PreToolUse hook.
 	Settings []byte
@@ -67,18 +68,30 @@ func (s *Steps) step(ctx dbos.Context, in flow.StepIn) (flow.StepOut, error) {
 	return out, err
 }
 
-// run is one worker step or Mayor turn. A Mayor, and a worker in a container, has Bash running pw
-// only. A worker on the overseer's machine has the overseer's shell: every tool, the town's connections
-// in its environment, and a hook that stops what a connection's never list names and records the rest.
-// It returns the failure reason to use when no result came.
+// run is one worker step or Mayor turn, in a container. Both hold no login: a Mayor has Bash running
+// pw only; a worker also has git for local work and the file tools in its work folder, the run's
+// own folder of .pw/work, which the local runner sees too. Everything that reaches a system goes
+// through pw x, the broker. It returns the failure reason to use when no result came.
 func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 	set := in.Settings
-	tools, allowed, env := "Bash", "Bash(pw *)", []string(nil)
-	if in.Kind == "worker" && !InContainer() {
-		tools, allowed = "Bash,Read,Edit,Write,Glob,Grep", "Bash,Read,Edit,Write,Glob,Grep"
-		env = append(ShellEnv(s.Env.Dir, s.Env.Town), "PATH="+filepath.Dir(s.Pw)+":"+os.Getenv("PATH"))
+	tools, allowed, work := "Bash", "Bash(pw *)", ""
+	if in.Kind == "worker" {
+		tools, allowed = "Bash,Read,Edit,Write,Glob,Grep", "Bash(pw *),Bash(git *),Read,Edit,Write,Glob,Grep"
+		root := s.Work
+		if root == "" {
+			root = filepath.Join(os.TempDir(), "pw-work")
+			if InContainer() {
+				root = "/town-rw/work"
+			}
+		}
+		work = filepath.Join(root, in.Run)
+		if err := os.MkdirAll(work, 0o777); err != nil {
+			return "work folder: " + err.Error()
+		}
+		os.Chmod(work, 0o777) // the agent (uid agent) writes here, the local runner (the overseer) too
+		defer os.RemoveAll(work)
 	}
-	reason, _ := s.claude(ctx, in.Run, in.Prompt, set.Model, set.MaxUSD, env, func(dir string) []string {
+	reason, _ := s.claude(ctx, in.Run, in.Prompt, set.Model, set.MaxUSD, work, func(dir string) []string {
 		settings := filepath.Join(dir, "settings.json")
 		if os.WriteFile(settings, s.Settings, 0o644) != nil {
 			return nil // claude never starts without its guard hook
@@ -93,45 +106,10 @@ func (s *Steps) run(ctx context.Context, in flow.StepIn) string {
 	return reason
 }
 
-// ShellEnv is what a worker with the overseer's shell gets on top of a bare environment: the
-// overseer's PATH and HOME, each connection's login where its tool looks for it (so a command reaches a
-// system as the town's connection, never as whatever the overseer is logged in to), git pushing with the
-// gh connection, and the connections' never lists for the hook.
-func ShellEnv(dir string, c *town.Config) []string {
-	env := BaseEnv()
-	var kube, never []string
-	for name, cn := range c.Connections {
-		base := filepath.Join(dir, town.ConnectionDir(name))
-		switch cn.Tool {
-		case "kubectl":
-			kube = append(kube, filepath.Join(base, "kubeconfig"))
-		case "az":
-			env = append(env, "AZURE_CONFIG_DIR="+filepath.Join(base, "azure"))
-		case "gh":
-			env = append(env, "GH_CONFIG_DIR="+filepath.Join(base, "gh"), "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=2",
-				"GIT_CONFIG_KEY_0=credential.https://github.com.helper", "GIT_CONFIG_VALUE_0=",
-				"GIT_CONFIG_KEY_1=credential.https://github.com.helper", "GIT_CONFIG_VALUE_1=!gh auth git-credential")
-		case "gcx":
-			env = append(env, "GCX_CONFIG="+filepath.Join(base, town.ConnectionFile("gcx")))
-		}
-		_, n := cn.Terms()
-		for _, e := range n {
-			if cn.Context != "" { // one context's list does not stop the same tool on another
-				e += " @" + cn.Context
-			}
-			never = append(never, e)
-		}
-	}
-	slices.Sort(kube)
-	slices.Sort(never)
-	nj, _ := json.Marshal(slices.Compact(never))
-	return append(env, "KUBECONFIG="+strings.Join(kube, ":"), "NO_COLOR=1", "PW_NEVER="+string(nj))
-}
-
-// claude claims the run's token, runs claude in a run folder with the flags given, posts
-// progress and usage, uploads the transcript and removes the folder. It returns the failure
-// reason to use when no result came, and the run's last result line.
-func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD float64, env []string, flags func(dir string) []string) (string, runResult) {
+// claude claims the run's token, runs claude in a run folder with the flags given (in work, a
+// worker's work folder, when given), posts progress and usage, uploads the transcript and removes
+// the folder. It returns the failure reason to use when no result came, and the run's last result line.
+func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD float64, work string, flags func(dir string) []string) (string, runResult) {
 	core := s.Env.Core
 	var claim struct {
 		Token string `json:"token"`
@@ -174,10 +152,10 @@ func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD flo
 	cmd.Env = []string{"PATH=" + filepath.Dir(s.Pw) + ":/usr/local/bin:/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "TERM=dumb",
 		"DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "PW_CORE_URL=" + core.URL, "PW_TOKEN=" + claim.Token,
 		"CLAUDE_CODE_OAUTH_TOKEN=" + strings.TrimSpace(tok)}
-	if env != nil { // the overseer's HOME; claude's own state stays in the run folder
-		env = append(env, "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude"))
+	if work != "" { // a clone the broker made belongs to another uid: git in the container may still use it
+		cmd.Dir, cmd.Env = work, append(cmd.Env, "PW_WORK="+work, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*")
 	}
-	cmd.Env = append(append(cmd.Env, env...), s.ExtraEnv...)
+	cmd.Env = append(cmd.Env, s.ExtraEnv...)
 	streamF, err1 := os.Create(filepath.Join(dir, "stream.jsonl"))
 	stderrF, err2 := os.Create(filepath.Join(dir, "stderr"))
 	if err := errors.Join(err1, err2); err != nil {
@@ -217,11 +195,12 @@ func (s *Steps) claude(ctx context.Context, wf, prompt, model string, maxUSD flo
 	return failReason(res, runErr, cctx.Err()), res
 }
 
-// agentWrap runs claude (as uid agent in the image) in its own session and kills that whole
+// agentWrap runs claude (as uid agent in the image) in its own session, with every file it makes
+// writable by the local runner (umask 000: a worker's work folder is shared), and kills that whole
 // process group when the runner creates the stop file (pw stop, the run's cost cap) or after
 // MaxRun: in the image the runner cannot signal uid agent (no CAP_KILL), so the wrapper, running
 // as agent beside claude, does it. Arguments: the stop file, MaxRun in seconds, the command.
-const agentWrap = `stop=$1 end=$(( $(date +%s) + $2 )); shift 2
+const agentWrap = `umask 000; stop=$1 end=$(( $(date +%s) + $2 )); shift 2
 if command -v setsid >/dev/null 2>&1; then setsid "$@" & else "$@" & fi
 pid=$!
 ( while [ ! -e "$stop" ] && [ "$(date +%s)" -lt "$end" ]; do sleep 1; done

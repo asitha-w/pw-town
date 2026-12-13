@@ -24,7 +24,7 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td>the core</td><td><code>pw core</code>: the API, the page, the Work workflow, the schedules and the cache of open waits. One process, in Docker.</td></tr>
 <tr><td>Postgres</td><td>The town's tables (schema <code>town</code>), its knowledge (schema <code>knowledge</code>) and DBOS's own tables.</td></tr>
 <tr><td>DBOS</td><td>The durable workflow engine: every Work, run, watch run and proposal is a DBOS workflow that survives a restart.</td></tr>
-<tr><td>runners</td><td>Processes that take runs off their queues: an agent run (one Claude run) or a watch's script. A local runner also does the Doctor's rounds.</td></tr>
+<tr><td>runners</td><td>Processes that take runs off their queues: an agent run (one Claude run, in a container), a watch's script or a brokered command (on this machine). A local runner also does the Doctor's rounds.</td></tr>
 <tr><td>the Mayor</td><td>The agent that plans a Work and judges each round.</td></tr>
 <tr><td>workers</td><td>The agents that run a plan's steps, each shaped by a role, a playbook or both.</td></tr>
 <tr><td>the Doctor</td><td>The health check, no AI: this machine, the town, each connection.</td></tr>
@@ -101,7 +101,7 @@ knowledge types, its watches and its connections), as data. */}}
 <text x="25" y="460" font-size="11" font-weight="400" fill="#1a1a1a">agreement</text>
 <text x="218" y="460" font-size="9.5" text-anchor="end" fill="#5b5b5b">your words</text>
 <text x="25" y="477" font-size="11" font-weight="400" fill="#1a1a1a">never</text>
-<text x="218" y="477" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · the hook stops these</text>
+<text x="218" y="477" font-size="9.5" text-anchor="end" fill="#5b5b5b">jsonb · the broker refuses these</text>
 <text x="25" y="494" font-size="11" font-weight="400" fill="#1a1a1a">state</text>
 <text x="218" y="494" font-size="9.5" text-anchor="end" fill="#5b5b5b">active | revoked</text>
 <text x="25" y="511" font-size="11" font-weight="400" fill="#1a1a1a">agreed_at, revoked_at</text>
@@ -355,7 +355,7 @@ knowledge types, its watches and its connections), as data. */}}
 {{end}}
 
 {{define "doc-connections"}}
-<p>A connection is how the town reaches one system: a tool, the town's own login for it, where it points, and what you agreed a worker may do with it. Logins stay on this machine and never enter a container. The never list is stopped by the worker's hook before a command runs. Every call is recorded under the agreement in force.</p>
+<p>A connection is how the town reaches one system: a tool, the town's own login for it, where it points, and what you agreed a worker may do with it. Logins stay on this machine and never enter a container: a worker asks the broker (<code>pw x</code>), which runs only a connection its step holds and refuses what the never list names. The broker records every call under the agreement in force, before it runs and after.</p>
 <table><tr><th>Id</th><th>Connection</th><th>Name</th><th>Tool</th><th>Agreement</th><th>State</th><th>Calls, 7 days</th></tr>
 {{range .Connections}}<tr><td><b class="sid">{{.ID}}</b></td><td>{{or .Label .Target .Name}}</td><td>{{.Name}}</td><td>{{.Tool}}</td><td>{{.Agreement}}</td><td>{{.State}}</td><td>{{.Calls7d}} ({{.Refused7d}} stopped)</td></tr>
 {{else}}<tr><td colspan="7" class="muted">The town has no connection.</td></tr>{{end}}</table>
@@ -408,7 +408,7 @@ knowledge types, its watches and its connections), as data. */}}
 <tr><td><code>pw config add-runner</code>, <code>pw config restart-runner</code></td><td>Add a runner; restart a local one.</td></tr>
 <tr><td><code>pw connection add</code>, <code>pw connection login</code>, <code>pw connection check</code></td><td>Give the town a login (kube, gcx; az, gh) and check them. <code>pw list connection</code> lists them.</td></tr>
 <tr><td><code>pw secret claude</code></td><td>Store the Claude token the town's agents use.</td></tr>
-<tr><td><code>pw x kubectl …</code></td><td>Run one command as a connection of the town, recorded.</td></tr>
+<tr><td><code>pw x kubectl …</code></td><td>Ask the broker to run one command as a connection of the town, recorded.</td></tr>
 <tr><td><code>pw clear</code></td><td>Clear the town's work; what you set up stays.</td></tr>
 <tr><td><code>pw skill install</code>, <code>pw version</code></td><td>The /pw skill for every folder; this pw's version.</td></tr></table>
 <p class="muted">Agents and the town's own processes run <code>pw result</code>, <code>pw question</code>, <code>pw core</code> and <code>pw runner</code>; help does not list them.</p>

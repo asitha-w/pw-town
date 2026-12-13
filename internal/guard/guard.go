@@ -4,122 +4,123 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
-// Guard is `pw guard-bash`, the PreToolUse hook of every agent run: it allows a Bash
-// command only when it is exactly one plain `pw` invocation, never in the background and never
-// with a timeout over 120 s. It fails closed: anything it cannot parse is denied. It returns
-// the hook's stdout (empty when allowed).
-func Guard(in []byte) []byte { return deny(guardReason(in)) }
+// Guard is `pw guard-bash`, the PreToolUse hook of every agent run, which runs in a container. The
+// Mayor (work is "") may run Bash only, exactly one plain `pw` invocation, never in the background
+// and never with a timeout over 120 s. A worker (work is its work folder) may also run one plain
+// local `git` command, read anywhere in the container, and edit or write files in its work folder;
+// everything that reaches a system goes through `pw x`. It fails closed: anything it cannot parse is
+// denied. It returns the hook's stdout (empty when allowed).
+func Guard(in []byte, work string) []byte { return deny(guardReason(in, work)) }
 
-// GuardShell is the hook of a worker that runs with the overseer's shell: any tool and any command
-// but one that breaks a connection's never list. Like Guard it fails closed: input it cannot parse
-// is denied, since an unread command would pass every never list. It returns the hook's stdout and
-// the entry broken.
-func GuardShell(in []byte, never []string) ([]byte, string) {
-	var h struct {
-		ToolInput struct {
-			Command string `json:"command"`
-		} `json:"tool_input"`
+// Tools a worker has beside Bash; Edit and Write only in its work folder.
+var workerTools = map[string]bool{"Read": true, "Glob": true, "Grep": true, "Edit": true, "Write": true}
+
+// remote are the git subcommands that reach a remote: a worker runs them through the broker.
+var remote = map[string]bool{"clone": true, "fetch": true, "pull": true, "push": true, "ls-remote": true, "submodule": true}
+
+// Command is why the broker refuses argv as a command of a connection whose tool is tool, or "".
+// The first word is exactly the tool (no path: the runner finds it), or git for a gh connection;
+// then the tool's floor (floors), which no town.yaml can open. git carries only the subcommands that
+// reach GitHub, the options on gitOptions, every URL on https://github.com/.
+func Command(tool string, argv []string) string {
+	if len(argv) == 0 || argv[0] != tool && !(tool == "gh" && argv[0] == "git") {
+		return fmt.Sprintf("the first word must be %s, this connection's tool", map[bool]string{true: "gh or git", false: tool}[tool == "gh"])
 	}
-	if json.Unmarshal(in, &h) != nil {
-		return deny("unreadable hook input"), ""
+	for _, a := range argv {
+		if strings.ContainsRune(a, 0) {
+			return "an argument holds a NUL byte"
+		}
 	}
-	n := Breaks(h.ToolInput.Command, never)
-	if n == "" {
-		return nil, ""
+	f, verb := floors[argv[0]], ""
+	if len(argv) > 1 {
+		verb = argv[1]
 	}
-	return deny(fmt.Sprintf("%q is on a connection's never list: the overseer agreed this is never run. Do not work around it; say so in your finding", n)), n
+	if f.verbs != nil && !slices.Contains(f.verbs, verb) || slices.Contains(f.notVerbs, verb) {
+		return fmt.Sprintf("%s %q: the broker carries %s %s, the verb first", argv[0], verb, argv[0], strings.Join(f.verbs, ", "))
+	}
+	for _, a := range argv[1:] {
+		if a == "--" {
+			break // what follows is not the tool's (a command run in a pod)
+		}
+		if rule := f.refuses(a, verb); rule != "" {
+			return argv[0] + " " + rule
+		}
+	}
+	if argv[0] != "git" {
+		return ""
+	}
+	for _, a := range argv[2:] {
+		name, _, _ := strings.Cut(a, "=")
+		if strings.HasPrefix(a, "-") && !slices.Contains(gitOptions[verb], name) {
+			return fmt.Sprintf("git %s option %s is not carried (it carries %s)", verb, name, strings.Join(gitOptions[verb], " "))
+		}
+		if strings.HasPrefix(a, "+") {
+			return fmt.Sprintf("%q: a forced refspec is not carried", a)
+		}
+		if strings.Contains(a, "::") || strings.Contains(a, "@") && strings.Contains(a, ":") {
+			return fmt.Sprintf("%q: git reaches https://github.com/ only", a)
+		}
+	}
+	return ""
 }
 
-// Breaks is the first never entry cmd runs, or "". An entry is words ("gh pr merge", "az delete"):
-// it matches a command of the line (split on ; | & ( ) and newlines outside quotes) whose program
-// is the first word and that has the rest after it in that order, so flags between them do not
-// hide them. A quoted argument is one word, and is looked into as a command of its own (sh -c "..."),
-// but not pw's: what a worker tells the town is text. An entry that ends in "@<context>" is one
-// connection's: it stands when the command names that context (--context) or none.
-func Breaks(cmd string, never []string) string {
-	var cmds [][]string
-	var words []string
-	var cur []rune
-	var quote rune
-	inWord := false
-	end := func(sep bool) {
-		if inWord {
-			words = append(words, string(cur))
+// refuses is why one argument breaks the floor: a refused word, a refused option in any form
+// (--x, --x=v, -x, -xv, or inside a group of short options as pflag reads one), or a URL off the
+// verb's list.
+func (f floor) refuses(a, verb string) string {
+	if prefixes, ok := f.urls[verb]; ok {
+		v := a
+		if strings.HasPrefix(a, "-") {
+			_, v, _ = strings.Cut(a, "=")
 		}
-		cur, inWord = nil, false
-		if sep && len(words) > 0 {
-			cmds, words = append(cmds, words), nil
+		if strings.Contains(v, "//") && !slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(v, p) }) {
+			return fmt.Sprintf("%q: %s reaches %s only", v, verb, strings.Join(append(prefixes, "a path")[:max(1, len(prefixes))], " "))
 		}
 	}
-	for _, r := range cmd {
-		switch {
-		case quote != 0:
-			if r == quote {
-				quote = 0
-			} else {
-				cur = append(cur, r)
-			}
-		case r == '\'' || r == '"':
-			quote, inWord = r, true
-		case r == ' ' || r == '\t':
-			end(false)
-		case strings.ContainsRune(";|&\n()`", r):
-			end(true)
-		default:
-			cur, inWord = append(cur, r), true
+	switch {
+	case !strings.HasPrefix(a, "-"):
+		if slices.Contains(f.words, a) {
+			return fmt.Sprintf("%s: not through the broker (it prints, moves or widens a login, or runs a program)", a)
 		}
-	}
-	end(true)
-	for _, w := range cmds {
-		for len(w) > 1 && strings.Contains(w[0], "=") { // VAR=x before the program
-			w = w[1:]
+	case strings.HasPrefix(a, "--"):
+		if name, _, _ := strings.Cut(a, "="); slices.Contains(f.flags, name) || slices.Contains(f.verbFlags[verb], name) {
+			return fmt.Sprintf("%s: the connection decides where it points, as whom and what it prints", name)
 		}
-		named := context(w)
-		for _, n := range never {
-			want := strings.Fields(n)
-			if w[0] != want[0] && !strings.HasSuffix(w[0], "/"+want[0]) {
-				continue
+	default:
+		for _, c := range a[1:] {
+			if slices.Contains(f.flags, "-"+string(c)) {
+				return fmt.Sprintf("-%c: the connection decides where it points, as whom and what it prints", c)
 			}
-			if at, ok := strings.CutPrefix(want[len(want)-1], "@"); ok {
-				if want = want[:len(want)-1]; named != "" && named != at {
-					continue
-				}
-			}
-			want = want[1:]
-			for _, a := range w[1:] {
-				if len(want) > 0 && strings.EqualFold(a, want[0]) {
-					want = want[1:]
-				}
-			}
-			if len(want) == 0 {
-				return n
-			}
-		}
-		if w[0] == "pw" || strings.HasSuffix(w[0], "/pw") {
-			continue
-		}
-		for _, a := range w[1:] {
-			if strings.ContainsAny(a, " \t") {
-				if n := Breaks(a, never); n != "" {
-					return n
-				}
+			if strings.ContainsRune(f.short, c) {
+				break // the rest is this option's value
 			}
 		}
 	}
 	return ""
 }
 
-// context is the context a command names: --context x or --context=x.
-func context(w []string) string {
-	for i, a := range w {
-		if v, ok := strings.CutPrefix(a, "--context="); ok {
-			return v
+// Never is the never entry argv breaks, or "". An entry is words ("gh pr merge", "az delete"): it
+// matches when its program is argv's first word and its other words follow in that order, so flags
+// between them do not hide them. Each call is checked against its own connection's list.
+func Never(argv, never []string) string {
+	for _, n := range never {
+		want := strings.Fields(n)
+		if len(want) == 0 || len(argv) == 0 || argv[0] != want[0] {
+			continue
 		}
-		if a == "--context" && i+1 < len(w) {
-			return w[i+1]
+		want = want[1:]
+		for _, a := range argv[1:] {
+			if len(want) > 0 && strings.EqualFold(a, want[0]) {
+				want = want[1:]
+			}
+		}
+		if len(want) == 0 {
+			return n
 		}
 	}
 	return ""
@@ -134,13 +135,24 @@ func deny(reason string) []byte {
 	return out
 }
 
-func guardReason(in []byte) string {
+func guardReason(in []byte, work string) string {
 	var h struct {
 		ToolName  string          `json:"tool_name"`
 		ToolInput json.RawMessage `json:"tool_input"`
 	}
 	if json.Unmarshal(in, &h) != nil {
 		return "unreadable hook input"
+	}
+	if work != "" && workerTools[h.ToolName] {
+		var f struct {
+			Path string `json:"file_path"`
+		}
+		json.Unmarshal(h.ToolInput, &f)
+		if rel, err := filepath.Rel(work, filepath.Clean(f.Path)); (h.ToolName == "Edit" || h.ToolName == "Write") &&
+			(err != nil || !filepath.IsAbs(f.Path) || rel == ".." || strings.HasPrefix(rel, "../")) {
+			return h.ToolName + " only in your work folder " + work
+		}
+		return ""
 	}
 	if h.ToolName != "Bash" {
 		return h.ToolName + " is not allowed; only Bash running pw"
@@ -159,15 +171,25 @@ func guardReason(in []byte) string {
 	if b.Timeout != nil && *b.Timeout > 120000 {
 		return "timeout above 120000 ms is not allowed"
 	}
-	if err := onePW(b.Command); err != nil {
+	words, err := plain(b.Command)
+	switch {
+	case err != nil:
 		return "only one plain `pw` command is allowed (" + err.Error() + ")"
+	case words[0] == "pw":
+		return ""
+	case words[0] != "git" || work == "":
+		return "only one plain `pw` command is allowed (first word is not pw)"
+	case len(words) < 2 || strings.HasPrefix(words[1], "-"):
+		return "git: the subcommand first"
+	case remote[words[1]]:
+		return "git " + words[1] + " reaches a remote: run it through the broker, pw x --connection <gh connection> git " + words[1] + " ..."
 	}
 	return ""
 }
 
-// onePW returns nil when cmd is one plain `pw` invocation: words, single quotes, and double
-// quotes without $, ` or \.
-func onePW(cmd string) error {
+// plain splits cmd when it is one plain command: words, single quotes, and double quotes without
+// $, ` or \.
+func plain(cmd string) ([]string, error) {
 	const (
 		normal = iota
 		single
@@ -195,7 +217,7 @@ func onePW(cmd string) error {
 			case '"':
 				state = normal
 			case '$', '`', '\\':
-				return fmt.Errorf("%q inside double quotes", r)
+				return nil, fmt.Errorf("%q inside double quotes", r)
 			default:
 				cur = append(cur, r)
 			}
@@ -208,18 +230,18 @@ func onePW(cmd string) error {
 			case ' ', '\t':
 				end()
 			case ';', '&', '|', '>', '<', '(', ')', '$', '`', '\\', '\n', '\r', '{', '}', '#', '!':
-				return fmt.Errorf("%q outside quotes", r)
+				return nil, fmt.Errorf("%q outside quotes", r)
 			default:
 				cur, inWord = append(cur, r), true
 			}
 		}
 	}
 	if state != normal {
-		return errors.New("unterminated quote")
+		return nil, errors.New("unterminated quote")
 	}
 	end()
-	if len(words) == 0 || words[0] != "pw" {
-		return errors.New("first word is not pw")
+	if len(words) == 0 {
+		return nil, errors.New("no command")
 	}
-	return nil
+	return words, nil
 }

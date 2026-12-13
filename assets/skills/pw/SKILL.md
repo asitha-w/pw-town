@@ -55,7 +55,8 @@ word, in their words.
 
 ## Work
 
-- A quick look: `pw x`. Anything longer, or that must outlive this session: `pw ask "<question>"`
+- A quick look: `pw x` (it goes through the town's broker, so the town and its local runner must be
+  up). Anything longer, or that must outlive this session: `pw ask "<question>"`
   (prints the Work's id), then follow it with `pw now` and report back in a few lines. `pw show
   <work id>` gives a Work's state (goal, plan, answer so far) and its story in order (its rounds,
   runs, questions, the replies, how it ended), live or finished. What a finished Work found is on
@@ -107,11 +108,13 @@ word, in their words.
 - Shape: read with `pw config get [path]`, change with `pw config set <path> <value>`, check with
   `pw config validate`, then `pw config apply`. `pw config set autonomy autonomous` lets the Mayor
   run its next rounds without asking; `extension` asks first.
-- Workers run on the overseer's machine with their shell. Each connection (a tool and the town's
-  own login for it) has an agreement: the overseer's words for what a worker may do with it, put
-  into the brief of every worker whose step uses the connection, and a never list of commands a
-  hook stops. `pw list connection` lists them; `pw show <connection id>` shows one.
+- Workers think in a container with no login. Each connection (a tool and the town's own login for
+  it) lives on this machine; a worker reaches it only through the broker (`pw x`), and only the
+  connections its step holds. Each has an agreement: the overseer's words for what a worker may do
+  with it, put into the brief of every worker whose step uses the connection, and a never list of
+  commands the broker refuses. `pw list connection` lists them; `pw show <connection id>` shows one.
   Change one only on the overseer's word, in their words: `pw config set
   connections.<name>.agreement "<their words>"`, `pw config set connections.<name>.never
-  '["gh pr merge"]'`, then `pw config apply`. An agreement is kept by the worker, not locked: say
-  so when the overseer widens one, and say that the connection's own login is the only hard limit.
+  '["gh pr merge"]'`, then `pw config apply`. An agreement is kept by the worker, not locked, and a
+  never list matches words: say so when the overseer widens one, and say that a login that can
+  write can be asked to write.

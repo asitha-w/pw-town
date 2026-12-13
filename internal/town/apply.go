@@ -90,7 +90,7 @@ func (c *Config) Compose(image string) ([]byte, error) {
 			}
 			svcs[fmt.Sprintf("runner-%s-%d", r.Name, i)] = composeService{Image: image, Command: []string{"runner", "--name", r.Name},
 				Restart: "unless-stopped", Environment: env, StopGrace: "30s",
-				Volumes:   append(sec(TokenFile("runner"), DBPasswordFile("pw_dbos"), SecretClaude), "./state:/town-rw/state"),
+				Volumes:   append(sec(TokenFile("runner"), DBPasswordFile("pw_dbos"), SecretClaude), "./state:/town-rw/state", "./work:/town-rw/work"),
 				DependsOn: map[string]map[string]string{"postgres": {"condition": "service_healthy"}, "core": {"condition": "service_started"}}}
 		}
 	}
@@ -106,8 +106,10 @@ func (c *Config) Compose(image string) ([]byte, error) {
 // Docker would create a directory in its place, which breaks the container and the later
 // `pw secret claude`.
 func EnsureMounts(dir string) error {
-	if err := os.MkdirAll(filepath.Join(dir, "watches"), 0o755); err != nil { // the core's mirror of live watches
-		return err
+	for _, d := range []string{"watches", WorkDir} { // the core's mirror of live watches; workers' work folders
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			return err
+		}
 	}
 	for _, n := range []string{SecretClaude, TokenFile("runner")} {
 		p := filepath.Join(dir, SecretsDir, n)

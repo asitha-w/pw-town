@@ -22,8 +22,8 @@ import (
 )
 
 // lifeRunner is a runner process serving the agents queues whose agent workflow answers from the
-// test's script. A worker run reports one call with its run token and its cost with the runner
-// token, as a real run does.
+// test's script. A worker run asks the broker for one command with its run token, in its work
+// folder, and reports its cost with the runner token, as a real run does.
 func lifeRunner(t *testing.T, l *liveTown, judge func(goal string, n int) map[string]any) {
 	t.Helper()
 	cfg, err := town.Load(l.dir)
@@ -43,7 +43,7 @@ func lifeRunner(t *testing.T, l *liveTown, judge func(goal string, n int) map[st
 		switch {
 		case in.Kind == "mayor" && strings.HasPrefix(in.Prompt, "Write the plan"):
 			return result(map[string]any{"plan": map[string]any{"goal": "look at " + goal,
-				"steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look at the " + goal}}}}), nil
+				"steps": []map[string]any{{"id": "A", "do": "agent", "prompt": "look at the " + goal, "uses": []string{"kube"}}}}}), nil
 		case in.Kind == "mayor":
 			mu.Lock()
 			n := judged[goal]
@@ -57,9 +57,10 @@ func lifeRunner(t *testing.T, l *liveTown, judge func(goal string, n int) map[st
 		if _, err := rc.Do(ctx, "POST", "/v1/runs/"+run+"/claim", nil, &claim); err != nil {
 			return flow.StepOut{Outcome: "failed", Reason: "claim: " + err.Error()}, nil
 		}
-		call := client.RanCommand{ID: "call-" + strings.ReplaceAll(run, ":", "-"), Command: "kubectl get nodes"}
-		if _, err := client.New(l.url, claim.Token).Do(ctx, "POST", "/v1/calls/record", call, nil); err != nil {
-			return flow.StepOut{Outcome: "failed", Reason: "call: " + err.Error()}, nil
+		os.MkdirAll(filepath.Join(l.dir, town.WorkDir, run), 0o777)
+		var call client.Call
+		if _, err := client.New(l.url, claim.Token).Do(ctx, "POST", "/v1/calls", client.Call{Tool: "kubectl", Argv: []string{"get", "nodes"}}, &call); err != nil || call.State != "done" {
+			return flow.StepOut{Outcome: "failed", Reason: fmt.Sprintf("call: %v %+v", err, call)}, nil
 		}
 		if _, err := rc.Do(ctx, "POST", "/v1/runs/"+run+"/usage", map[string]any{"model": "m", "cost_usd": 0.25}, nil); err != nil {
 			return flow.StepOut{Outcome: "failed", Reason: "usage: " + err.Error()}, nil

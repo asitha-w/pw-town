@@ -31,7 +31,7 @@ func TestEdit(t *testing.T) {
 	if !strings.Contains(d, "+     count: 3") || !strings.Contains(d, "-     count: 2") || !strings.Contains(d, "+   - name: deep") {
 		t.Fatalf("diff:\n%s", d)
 	}
-	if b2, _ := n2.Marshal(); !strings.Contains(string(b2), "# the runner on this machine: workers and watch scripts, with the town's keys") {
+	if b2, _ := n2.Marshal(); !strings.Contains(string(b2), "# the runner on this machine: watch scripts and brokered commands, with the town's logins") {
 		t.Fatal("comment lost")
 	}
 }

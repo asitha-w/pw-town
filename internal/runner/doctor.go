@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
@@ -15,7 +16,7 @@ import (
 func AsConnection(dir string, c *town.Config) doctor.Exec {
 	return func(ctx context.Context, connection string, argv []string) (string, string, int) {
 		call := client.Call{Connection: connection, Tool: argv[0], Argv: argv[1:]}
-		Local(ctx, dir, c, &call, 30*time.Second)
+		Local(ctx, dir, c, &call, os.TempDir(), "", 30*time.Second)
 		return call.Stdout, call.Stderr, *call.ExitCode
 	}
 }

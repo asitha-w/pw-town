@@ -123,7 +123,7 @@ func newAddRunner() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&r.Where, "where", "docker", "local or docker")
-	cmd.Flags().StringSliceVar(&r.Serves, "serves", []string{"agents"}, "queues: agents, agents:<class>, watches")
+	cmd.Flags().StringSliceVar(&r.Serves, "serves", []string{"agents"}, "queues: agents, agents:<class> (docker), watches, calls (local)")
 	cmd.Flags().IntVar(&r.Count, "count", 1, "instances (1 for local)")
 	return cmd
 }

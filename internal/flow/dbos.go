@@ -76,10 +76,10 @@ func Launch(ctx context.Context, o Options) (*Flow, error) {
 // Shutdown stops DBOS.
 func (f *Flow) Shutdown() { dbos.Shutdown(f.Ctx, 10*time.Second) }
 
-// QueuesOf is every queue the town registers: the core queue, the built-in agents and watches
-// queues and every one in town.yaml.
+// QueuesOf is every queue the town registers: the core queue, the built-in agents, watches and
+// calls queues and every one in town.yaml.
 func QueuesOf(c *town.Config) []string {
-	qs := []string{QueueCore, QueueAgents, QueueStaff, QueueWatches}
+	qs := []string{QueueCore, QueueAgents, QueueStaff, QueueWatches, QueueCalls}
 	if c != nil {
 		qs = append(qs, c.Queues()...)
 	}

@@ -54,6 +54,8 @@ func TestRules(t *testing.T) {
 	for _, tc := range []struct{ edit, want string }{
 		{"name: home => name: Home!", "name"},
 		{"      - agents:staff => " + "      - agents:Bad", "is not agents"},
+		{"      - watches => " + "      - agents", "agents think in a container"},
+		{"      - agents:staff => " + "      - calls", "only a local runner serves calls"},
 		{"  - name: local => " + "  - name: workers", "defined twice"},
 		{"    where: docker => " + "    where: remote", "must be local or docker"},
 		{"      - runner-x7f3k2 => " + "      - runner-a1b2c3", "used twice"},

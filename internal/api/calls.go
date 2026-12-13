@@ -5,64 +5,67 @@ import (
 	"encoding/json"
 	"net/http"
 	"path"
-	"slices"
-	"strings"
+	"time"
 
 	"github.com/asitha-w/pw-town/internal/api/client"
 	"github.com/asitha-w/pw-town/internal/flow"
-	"github.com/asitha-w/pw-town/internal/runes"
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5"
 )
 
-// callRecord is POST /v1/calls/record: one command run with the town's connections on the overseer's
-// machine, or stopped by a connection's never list. A worker's hook reports each Bash command of its
-// step; its connection is the step's connection whose tool the command runs (for kubectl and gcx, the one whose
-// context it names), and a command of no connection is recorded without one. pw x reports the call it
-// ran, with the connection it ran as.
-func (s *Server) callRecord(w http.ResponseWriter, r *http.Request) {
-	var in client.RanCommand
-	words := []string{}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) == nil {
-		words = strings.Fields(in.Command)
-	}
-	if !strings.HasPrefix(in.ID, "call-") || len(words) == 0 {
-		fail(w, http.StatusBadRequest, `body: {"id": "call-...", "command", "stdout", "never"}`)
+// CallWait is how long a request waits for a brokered command before it answers "running": under
+// the 90 s that anything a worker runs may block.
+var CallWait = 80 * time.Second
+
+// callStart is POST /v1/calls: the broker. Who asks comes from the token: the session holds every
+// connection, a run the connections of its step (its uses). The core checks, records and runs the
+// call (flow.Core.call) and answers when it ends, or as running after CallWait.
+func (s *Server) callStart(w http.ResponseWriter, r *http.Request) {
+	var in client.Call
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil || in.Tool == "" {
+		fail(w, http.StatusBadRequest, `body: {"tool", "argv", "connection", "reason", "folder", "timeout_s"}`)
 		return
 	}
-	ctx, p := r.Context(), Who(r)
-	by, kind, reason := "session", "session", in.Reason
-	var connection *string
-	if _, ok := s.Town.Connections[in.Connection]; ok && p.Caller == Session {
-		connection = &in.Connection
+	p := Who(r)
+	ci := flow.CallIn{ID: flow.NewCallID(), By: "session", Run: "session", Connection: in.Connection, Argv: append([]string{in.Tool}, in.Argv...),
+		Reason: in.Reason, TimeoutS: min(max(in.TimeoutS, 1), 600)}
+	if in.TimeoutS == 0 {
+		ci.TimeoutS = 60
 	}
 	if p.Caller == Run {
-		by, kind, reason = p.Run, p.Kind, "in the worker's shell"
-		for _, u := range p.Uses {
-			cn := s.Town.Connections[u]
-			runs := slices.Contains(words, cn.Tool) || (cn.Tool == "gh" && slices.Contains(words, "git"))
-			if runs && (connection == nil || (cn.Context != "" && slices.Contains(words, cn.Context))) {
-				connection = &u
-			}
+		ci.By, ci.Run, ci.Work, ci.Uses = p.Kind, p.Run, p.Work, p.Uses
+		if p.Kind == "worker" {
+			ci.Folder = path.Clean("/" + in.Folder)[1:]
 		}
 	}
-	rule := ""
-	if in.Never != "" {
-		rule = "never: " + in.Never
-	}
-	body, _ := json.Marshal(map[string]any{"tool": path.Base(words[0]), "argv": words[1:], "reason": reason, "rule": rule, "exit_code": in.ExitCode,
-		"stdout": runes.Cut(in.Stdout, 64<<10, "…"), "stderr": runes.Cut(in.Stderr, 16<<10, "…")})
-	// the call's record, once per call id (the hook may report a call again); its labels carry the
-	// agreement in force (town.connections.id) and the names the Trends count by
-	if _, err := s.Pool.Exec(ctx, `insert into town.record (kind, name, run, work, labels, body)
-		select $1, $2, $3, nullif($9, ''), jsonb_strip_nulls(jsonb_build_object('call', $6::text, 'connection', $4::text, 'agreement',
-			(select id from town.connections c where c.name = $4 and c.state = 'active'), 'tool', case when $5 in ('kubectl', 'az', 'gh', 'git', 'gcx') then $5 else 'other' end, 'refused', $7::text)), $8
-		where not exists (select 1 from town.record where kind = $1 and run = $3 and labels->>'call' = $6)`,
-		flow.RecordCall, kind, by, connection, path.Base(words[0]), in.ID, map[bool]string{true: "yes", false: "no"}[in.Never != ""], body, p.Work); err != nil {
+	if err := s.Core.StartCall(ci); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.reply(w, r, http.StatusOK, map[string]string{"id": in.ID})
+	s.awaitCall(w, r, ci.ID)
+}
+
+// callGet is GET /v1/calls/{id}: a call that was still running, waited for again. A run may ask
+// only for its own calls.
+func (s *Server) callGet(w http.ResponseWriter, r *http.Request) {
+	id, p := r.PathValue("id"), Who(r)
+	var run string
+	if s.Pool.QueryRow(r.Context(), `select run from town.record where kind = $1 and labels->>'call' = $2`, flow.RecordCall, id).Scan(&run) != nil ||
+		p.Caller == Run && run != p.Run {
+		fail(w, http.StatusNotFound, "no call "+id+" of yours")
+		return
+	}
+	s.awaitCall(w, r, id)
+}
+
+func (s *Server) awaitCall(w http.ResponseWriter, r *http.Request, id string) {
+	out, _, err := s.Core.AwaitCall(id, CallWait)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.reply(w, r, http.StatusOK, client.Call{ID: id, Connection: out.Connection, State: out.State, Rule: out.Rule, ExitCode: out.ExitCode,
+		Stdout: out.Stdout, Stderr: out.Stderr})
 }
 
 // stopSetting is the kill switch (the setting stopped): who set it, since when, and whether it stops

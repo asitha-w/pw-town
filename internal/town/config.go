@@ -80,7 +80,7 @@ type Connection struct {
 	Context string `yaml:"context,omitempty"`
 	Label   string `yaml:"label,omitempty"` // your words for what it reaches: "Production cluster"
 	// Agreement is what a worker using this connection is told it may and may not do; Never is
-	// the commands the worker's hook stops whatever it thinks (word sequences: "gh pr merge").
+	// the commands the broker refuses whatever the worker thinks (word sequences: "gh pr merge").
 	// Empty: the tool's defaults (Terms).
 	Agreement string   `yaml:"agreement,omitempty"`
 	Never     []string `yaml:"never,omitempty"`
@@ -102,7 +102,7 @@ var terms = map[string]struct {
 	"az": {"Read only: show, list and graph queries. Change nothing in Azure, read no secret.",
 		[]string{"az delete", "az create", "az update", "az set", "az start", "az stop", "az restart", "az keyvault secret"}},
 	"gh": {"Read issues, pull requests and runs. When the brief asks for a change, clone the repository, work on a new branch and open a " +
-		"pull request, in the repository's own style for branches, commits and titles, as the overseer and with no mention of the town. " +
+		"pull request, in the repository's own style for branches, commits and titles; its body says it was opened by the town's agent. " +
 		"Then stop: never merge, never push to the default branch, never force-push, never close or delete what others made.",
 		[]string{"gh pr merge", "gh pr close", "gh repo delete", "gh secret", "gh variable", "gh auth token", "gh release create",
 			"gh workflow run", "git push --force", "git push -f", "git push origin main", "git push origin master"}},
@@ -443,11 +443,15 @@ func (c *Config) Validate() []ConfigError {
 			bad(p+".serves", "runner %q serves nothing", r.Name)
 		}
 		for _, q := range r.Serves {
+			agents := q == "agents" || strings.HasPrefix(q, "agents:") && reClass.MatchString(q[len("agents:"):])
 			switch {
-			case q == "agents" || q == "watches":
-			case strings.HasPrefix(q, "agents:") && reClass.MatchString(q[len("agents:"):]):
+			case agents && r.Where == "local":
+				bad(p+".serves", "%q: agents think in a container, with no login; serve it from a docker runner", q)
+			case q == "calls" && r.Where != "local":
+				bad(p+".serves", "calls run with the connections' logins, which stay on this machine: only a local runner serves calls")
+			case agents || q == "watches" || q == "calls":
 			default:
-				bad(p+".serves", "%q is not agents, agents:<class> or watches", q)
+				bad(p+".serves", "%q is not agents, agents:<class>, watches or calls", q)
 			}
 		}
 		if len(r.ExecutorIDs) > 0 && len(r.ExecutorIDs) != r.Instances() {

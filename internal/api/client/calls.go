@@ -4,19 +4,22 @@ import (
 	"time"
 )
 
-// Call is one command run with a connection, or stopped by its never list, as pw x and the Doctor
-// run it on this machine; the core keeps it as a call record.
+// Call is one brokered command: what pw x asks for (Connection, Tool, Argv, Reason, Folder,
+// TimeoutS) and what the core answers (ID, State, Rule, ExitCode, Stdout, Stderr). State is running,
+// done, refused (Rule says why) or lost (no runner finished it). The Doctor uses it for its checks.
 type Call struct {
-	ID         string   `json:"id"`
+	ID         string   `json:"id,omitempty"`
 	Connection string   `json:"connection,omitempty"`
 	Tool       string   `json:"tool,omitempty"`
 	Argv       []string `json:"argv,omitempty"`
 	Reason     string   `json:"reason,omitempty"`
-	Decision   string   `json:"decision"` // allowed | refused
+	Folder     string   `json:"folder,omitempty"` // a worker's folder, relative to its work folder
+	TimeoutS   int      `json:"timeout_s,omitempty"`
+	State      string   `json:"state,omitempty"`
 	Rule       string   `json:"rule,omitempty"`
 	ExitCode   *int     `json:"exit_code,omitempty"`
-	Stdout     string   `json:"stdout"`
-	Stderr     string   `json:"stderr"`
+	Stdout     string   `json:"stdout,omitempty"`
+	Stderr     string   `json:"stderr,omitempty"`
 }
 
 // Heartbeat is the body of POST /v1/runners/heartbeat.
@@ -29,20 +32,6 @@ type Heartbeat struct {
 	StartedAt time.Time `json:"started_at"`
 }
 
-// RanCommand is one Bash command of a worker that runs with the overseer's shell, as its hook
-// reports it: after it ran, or when a connection's never list stopped it (Never is the entry).
-type RanCommand struct {
-	ID      string `json:"id"`
-	Command string `json:"command"`
-	Stdout  string `json:"stdout,omitempty"`
-	Never   string `json:"never,omitempty"`
-	// set by pw x and the Doctor, which run as a connection the caller named
-	Connection string `json:"connection,omitempty"`
-	Stderr     string `json:"stderr,omitempty"`
-	ExitCode   *int   `json:"exit_code,omitempty"`
-	Reason     string `json:"reason,omitempty"`
-}
-
 // Connection is one row of GET /v1/connections: a connection of town.yaml with the id of its
 // agreement (connection-3), the commands recorded under it, and what the Doctor last saw of it.
 type Connection struct {
@@ -52,12 +41,12 @@ type Connection struct {
 	Target    string     `json:"target,omitempty"`
 	Label     string     `json:"label,omitempty"`
 	Agreement string     `json:"agreement"` // what a worker using it is told it may do
-	Never     []string   `json:"never"`     // the commands the worker's hook stops
+	Never     []string   `json:"never"`     // the commands the broker refuses
 	State     string     `json:"state"`     // active | revoked
 	AgreedAt  time.Time  `json:"agreed_at"`
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 	Calls7d   int        `json:"calls_7d"`   // commands recorded under it in the last 7 days
-	Refused7d int        `json:"refused_7d"` // of those, stopped by the never list
+	Refused7d int        `json:"refused_7d"` // of those, refused by the broker
 	LastCall  *time.Time `json:"last_call,omitempty"`
 	Health    *Health    `json:"health,omitempty"` // nil until the Doctor has checked it
 }

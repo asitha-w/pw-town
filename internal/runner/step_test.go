@@ -96,31 +96,48 @@ func TestStepSettingsUnwritable(t *testing.T) {
 	}
 }
 
-// A worker on the overseer's machine gets a shell: every tool, the town's keys where each tool
-// looks for its login, and the keys' never lists for its hook. A Mayor keeps Bash running pw only.
-func TestStepShell(t *testing.T) {
+// TestStepHoldsNothing: what the runner launches for a worker holds no connection's login, no
+// session or runner token and no path into the town's secrets: only its own run token, the Claude
+// token and its work folder, where it starts. A Mayor keeps Bash running pw only.
+func TestStepHoldsNothing(t *testing.T) {
 	dir := t.TempDir()
+	for _, f := range []string{town.TokenFile("session"), town.TokenFile("runner"), town.SecretClaude} {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, town.SecretsDir, f)), 0o700)
+		os.WriteFile(filepath.Join(dir, town.SecretsDir, f), []byte("secret-"+filepath.Base(f)), 0o600)
+	}
 	claude, argsF := filepath.Join(dir, "claude"), filepath.Join(dir, "args")
-	os.WriteFile(claude, []byte("#!/bin/sh\necho \"$@\" > "+argsF+".$PW_KIND_T\nenv >> "+argsF+".$PW_KIND_T\n"), 0o755)
+	os.WriteFile(claude, []byte("#!/bin/sh\necho \"$@\" > "+argsF+".$PW_KIND_T\nenv >> "+argsF+".$PW_KIND_T\npwd >> "+argsF+".$PW_KIND_T\n"), 0o755)
 	var st atomic.Value
 	st.Store("running")
-	InContainer = func() bool { return false }
-	c := &town.Config{Connections: map[string]town.Connection{"kube-dev": {Tool: "kubectl", Context: "dev"}, "gh": {Tool: "gh"}}}
+	c := &town.Config{Connections: map[string]town.Connection{"kube-dev": {Tool: "kubectl", Context: "dev"}, "gh": {Tool: "gh"},
+		"az": {Tool: "az"}, "graf": {Tool: "gcx", Context: "g"}}}
 	env := &Env{Dir: dir, Town: c, Core: fakeCore(t, &st), Log: slog.New(slog.DiscardHandler)}
+	work := filepath.Join(dir, "work")
 	for _, kind := range []string{"worker", "mayor"} {
-		s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "runs"), ExtraEnv: []string{"PW_KIND_T=" + kind}}
+		s := &Steps{Env: env, Claude: []string{claude}, Pw: "/usr/bin/true", Scratch: filepath.Join(dir, "runs"), Work: work, ExtraEnv: []string{"PW_KIND_T=" + kind}}
 		s.run(context.Background(), flow.StepIn{Run: "work_a1." + kind, Kind: kind, Prompt: "p", Settings: town.Agent{Model: "haiku", MaxTurns: 5, MaxUSD: 1}})
 	}
 	w, _ := os.ReadFile(argsF + ".worker")
-	for _, want := range []string{"--allowedTools Bash,Read,Edit,Write,Glob,Grep", "KUBECONFIG=" + filepath.Join(dir, town.ConnectionDir("kube-dev"), "kubeconfig"),
-		"GH_CONFIG_DIR=", "GIT_CONFIG_VALUE_1=!gh auth git-credential", `"gh pr merge"`, `"kubectl delete @dev"`, "HOME=" + os.Getenv("HOME") + "\n", "CLAUDE_CONFIG_DIR="} {
+	for _, want := range []string{"--allowedTools Bash(pw *),Bash(git *),Read,Edit,Write,Glob,Grep", "PW_WORK=" + filepath.Join(work, "work_a1.worker"),
+		"\n" + filepath.Join(work, "work_a1.worker") + "\n", "PW_TOKEN=pwt_x", "CLAUDE_CODE_OAUTH_TOKEN=secret-" + filepath.Base(town.SecretClaude)} {
 		if !strings.Contains(string(w), want) {
 			t.Errorf("worker: no %s in\n%s", want, w)
 		}
 	}
 	m, _ := os.ReadFile(argsF + ".mayor")
-	if !strings.Contains(string(m), "--allowedTools Bash(pw *)") || strings.Contains(string(m), "PW_NEVER") || strings.Contains(string(m), "KUBECONFIG") {
+	if !strings.Contains(string(m), "--allowedTools Bash(pw *) ") || strings.Contains(string(m), "PW_WORK") {
 		t.Errorf("mayor:\n%s", m)
+	}
+	for kind, b := range map[string][]byte{"worker": w, "mayor": m} {
+		for _, bad := range []string{"KUBECONFIG", "GH_CONFIG_DIR", "AZURE_CONFIG_DIR", "GCX_CONFIG", "credential", "secret-session", "secret-runner",
+			filepath.Join(dir, town.SecretsDir), "HOME=" + os.Getenv("HOME") + "\n"} {
+			if strings.Contains(string(b), bad) {
+				t.Errorf("%s holds %s:\n%s", kind, bad, b)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(work, "work_a1.worker")); err == nil {
+		t.Error("the work folder outlived its step")
 	}
 }
 

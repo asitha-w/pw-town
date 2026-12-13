@@ -63,6 +63,9 @@ func Run(ctx context.Context, o Options) error {
 			if slices.Contains(r.Serves, flow.QueueWatches) {
 				(&Watches{Env: env}).Register(d)
 			}
+			if slices.Contains(r.Serves, flow.QueueCalls) {
+				(&Calls{Env: env}).Register(d)
+			}
 			if o.Work != nil {
 				o.Work(d, env)
 			}

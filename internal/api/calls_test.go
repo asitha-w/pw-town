@@ -22,8 +22,8 @@ import (
 	"github.com/asitha-w/pw-town/internal/town"
 )
 
-// liveTown is a running core (in process, over httptest) and a local runner holding connection
-// kube, with a fake kubectl that counts its runs.
+// liveTown is a running core (in process, over httptest) and a local runner holding connections
+// kube and gh, serving watches and calls, with a fake kubectl that counts its runs.
 type liveTown struct {
 	dir, count string
 	srv        *Server
@@ -73,8 +73,8 @@ func startLiveTownPool(t *testing.T, maxConns int, edits ...func(*town.Config)) 
 	c, _ := town.Load(dir)
 	c.Connections = map[string]town.Connection{"kube": {Tool: "kubectl", Context: "kind-x"}, "gh": {Tool: "gh"}}
 	// worker steps and Mayor turns are fakes registered with the core; the local runner, in this
-	// process, runs the watch scripts with the fake kubectl
-	c.Runners[0].Serves, c.Runners[1].Serves = []string{"agents", "agents:staff"}, []string{"watches"}
+	// process, runs the watch scripts and brokered commands with the fake kubectl
+	c.Runners[0].Serves, c.Runners[1].Serves = []string{"agents", "agents:staff"}, []string{"watches", "calls"}
 	c.Runners[0].ExecutorIDs, c.Runners[1].ExecutorIDs = []string{"runner-w1"}, []string{"runner-l1"}
 	for _, e := range edits {
 		e(c)

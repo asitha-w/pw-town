@@ -6,6 +6,7 @@ package flow
 
 import (
 	"context"
+	"errors"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/jackc/pgx/v5"
@@ -50,11 +51,15 @@ func (c *Core) capped(a town.Agent) town.Agent {
 
 // StopRuns cancels every agent run that is queued or running (pw stop): its runner kills its claude
 // at its next progress post, and its Work, finding the town stopped, holds and runs the step again
-// after pw start. It returns how many it cancelled.
+// after pw start. Brokered commands still queued are cancelled too (each call is recorded lost); one
+// already running finishes within its timeout. It returns how many agent runs it cancelled.
 func (c *Core) StopRuns(ctx context.Context) (int, error) {
 	ws, err := dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterName(WfAgent), dbos.WithFilterStatus(dbos.WorkflowStatusPending,
 		dbos.WorkflowStatusEnqueued), dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
-	for _, w := range ws {
+	cs, cerr := dbos.ListWorkflows(c.F.Ctx, dbos.WithFilterName(WfCommand), dbos.WithFilterStatus(dbos.WorkflowStatusEnqueued),
+		dbos.WithFilterLoadInput(false), dbos.WithFilterLoadOutput(false))
+	err = errors.Join(err, cerr)
+	for _, w := range append(ws, cs...) {
 		if err == nil {
 			err = dbos.CancelWorkflow(c.F.Ctx, w.ID)
 		}

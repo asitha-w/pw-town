@@ -48,13 +48,18 @@ func TestChecks(t *testing.T) {
 	wantRefused(t, err, "where: docker in town.yaml but runs on the host")
 }
 
-// A local runner may serve agents: workers run on the overseer's machine with their shell.
+// A local runner never serves agents: an agent that thinks never runs where the logins are. Only a
+// local runner serves calls.
 func TestChecksLocalAgents(t *testing.T) {
 	dir, c := setup(t)
 	c.Runners[1].Serves = append(c.Runners[1].Serves, "agents")
-	if _, _, err := Check(dir, c, "local", 0); err != nil {
-		t.Fatal(err)
-	}
+	_, _, err := Check(dir, c, "local", 0)
+	wantRefused(t, err, "agents think in a container")
+	dir, c = setup(t)
+	c.Runners[0].Serves = append(c.Runners[0].Serves, "calls")
+	InContainer = func() bool { return true }
+	_, _, err = Check(dir, c, "workers", 0)
+	wantRefused(t, err, "only a local runner serves calls")
 }
 
 func TestChecksConnectionFiles(t *testing.T) {

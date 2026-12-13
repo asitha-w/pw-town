@@ -45,7 +45,7 @@ func Check(dir string, c *town.Config, name string, index int) (town.Runner, str
 		return r, "", refuse("runner %s is where: %s in town.yaml but runs %s", name, r.Where,
 			map[bool]string{true: "in a container", false: "on the host"}[InContainer()])
 	}
-	for id := range c.Connections { // a local runner's workers and watch scripts use every connection of the town
+	for id := range c.Connections { // a local runner's brokered commands and watch scripts use every connection of the town
 		if r.Where != "local" {
 			break
 		}

@@ -2,9 +2,6 @@
   "hooks": {
     "PreToolUse": [
       { "matcher": "*", "hooks": [ { "type": "command", "command": "pw guard-bash", "timeout": 10 } ] }
-    ],
-    "PostToolUse": [
-      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "pw guard-bash", "timeout": 10 } ] }
     ]
   }
 }

@@ -21,6 +21,7 @@ const (
 	QueueAgents  = "agents"
 	QueueStaff   = "agents:staff"
 	QueueWatches = "watches"
+	QueueCalls   = "calls" // brokered commands: served by a local runner, which holds the connections
 	AgentsPrefix = "agents:"
 )
 
@@ -32,6 +33,8 @@ const (
 	WfScript   = "script"   // on a runner: runs a watch script and returns its raw output
 	WfWork     = "work"     // a Work from start to finish: knowledge, plan, runs, waits, what it learned
 	WfAgent    = "agent"    // on a runner: one Claude run, a worker step or a Mayor turn
+	WfCall     = "call"     // a brokered command: checked, recorded, run on a local runner, recorded again
+	WfCommand  = "command"  // on a local runner: one brokered command with its connection's login
 	WfProposal = "proposal" // a proposed watch or job waits for the overseer's approval
 	WfUpkeep   = "upkeep"   // daily housekeeping of DBOS's history and of town.record
 )

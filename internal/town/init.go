@@ -20,6 +20,7 @@ const (
 	PrivDir    = ".pw"
 	SecretsDir = ".pw/secrets"
 	StateDir   = ".pw/state"
+	WorkDir    = ".pw/work" // workers' work folders: mounted into docker runners, read by the local runner
 	PGData     = ".pw/pgdata"
 )
 
@@ -75,13 +76,13 @@ func Init(dir string, o InitOptions) (*Config, *Discovery, error) {
 		}
 	}
 	c.Runners = []Runner{
-		{Name: "workers", Where: "docker", Count: 1, Serves: []string{"agents:staff"}}, // the Mayor: plans and judges, has no connection
-		{Name: "local", Where: "local", Serves: []string{"agents", "watches"}},         // workers, watch scripts and the Doctor run as you
+		{Name: "workers", Where: "docker", Count: 1, Serves: []string{"agents:staff", "agents"}}, // the Mayor and workers: no connection
+		{Name: "local", Where: "local", Serves: []string{"watches", "calls"}},                    // watch scripts, brokered commands and the Doctor run as you
 	}
 	if ps := c.Errors(); len(ps) > 0 {
 		return nil, nil, fmt.Errorf("init: %s", ps[0])
 	}
-	for _, d := range []string{"watches", SecretsDir, StateDir, PGData} {
+	for _, d := range []string{"watches", SecretsDir, StateDir, WorkDir, PGData} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			return nil, nil, err
 		}

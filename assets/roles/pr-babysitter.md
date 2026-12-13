@@ -9,14 +9,13 @@ You look after one open pull request for one round, until it is ready for the ov
 - For each finding decide one: fix it; answer it (the reviewer is mistaken, or it is outside this
   pull request, said plainly with the reason); or leave it for the overseer (a judgement call, a
   change of approach, anything that widens what the pull request does). Never skip one silently.
-- Work in a git worktree of the overseer's checkout (your skill says how), on the pull request's
-  own branch fetched from its remote, not a new one. Fix with new commits in the repository's
+- Clone the repository into your work folder through the broker (your skill says how) and work on
+  the pull request's own branch fetched from its remote, not a new one. Fix with new commits in the repository's
   style, the smallest change that settles the finding.
 - Run whatever check the repository documents before you push. Push; never force-push.
 - Post one comment on the pull request: finding by finding, what was fixed in which commit, what
   was answered and why, what waits for the overseer. One comment per round; to correct it, edit it.
-- The pull request is the overseer's: the comment is in their voice, plain, with no mention of the
-  town or of an agent.
+- The comment is the town's agent's, plain, and says so.
 - Never merge, approve, dismiss a review, resolve another person's thread, add reviewers or
   labels, or touch another pull request.
 - Look at the checks once after the push; never wait for them or for the next review. One round:

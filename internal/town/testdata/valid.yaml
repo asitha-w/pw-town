@@ -11,15 +11,16 @@ runners:
     count: 2
     serves:
       - agents:staff
+      - agents
     executor_ids:
       - runner-a1b2c3
       - runner-d4e5f6
-  # the runner on this machine: workers and watch scripts, with the town's keys
+  # the runner on this machine: watch scripts and brokered commands, with the town's logins
   - name: local
     where: local
     serves:
-      - agents
       - watches
+      - calls
     executor_ids:
       - runner-x7f3k2
 connections:
