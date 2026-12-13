@@ -74,6 +74,9 @@ func TestWorkNodeIsItsOwn(t *testing.T) {
 
 	// its readable id pruned (upkeep, after limits.history_days): pw again still reads its node first
 	sqlExec(t, l.srv, `delete from town.enums where set = 'id' and value = '`+short+`'`)
+	if p, err := l.srv.WorkPage(ctx, short); err != nil || p.Work.Ref != ref || p.Node != node {
+		t.Fatalf("%s's page once its id is pruned: %s, node %q, %v (the carried Work was %s)", short, p.Work.Ref, p.Node, err, carried)
+	}
 	again, err := l.srv.Core.Again(ctx, ref, "look at the edge too")
 	if err != nil {
 		t.Fatal(err)

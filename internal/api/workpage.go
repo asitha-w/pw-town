@@ -38,7 +38,8 @@ func (s *Server) workGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // workOf is the workflow id of a Work named by its id (work-7), its workflow id, its record
-// (record-812) or, once its id is pruned, its knowledge node's entries (work/work-7).
+// (record-812) or, once its id is pruned, a line on its node (work/work-7, or -2, ... when that name
+// was taken) keyed by a Work this town has a record of, never a carried node's Work.
 func (s *Server) workOf(ctx context.Context, id string) string {
 	id = strings.ToLower(strings.TrimPrefix(id, "work/"))
 	var ref string
@@ -47,7 +48,9 @@ func (s *Server) workOf(ctx context.Context, id string) string {
 		(select work from town.record where kind = $2 and 'record-' || id = $1),
 		(select id from town.work where id = $1),
 		(select work from town.record where kind = $2 and work = $1),
-		(select split_part(key, ':', 2) from knowledge.entries where node_id = 'work/' || $1 and key like 'work:%' limit 1), '')`,
+		(select split_part(e.key, ':', 2) from knowledge.entries e, generate_series(1, 99) i where e.node_id = 'work/' || $1 ||
+			case when i > 1 then '-' || i else '' end and e.key like 'work:%' and exists (select 1 from town.record r
+			where r.kind = $2 and r.work = split_part(e.key, ':', 2)) order by i limit 1), '')`,
 		id, flow.RecordWork).Scan(&ref)
 	return ref
 }
