@@ -66,16 +66,17 @@ still queued.
 ## The floor
 
 Each tool's commands and global options were read once (kubectl 1.37, gh 2.92, az 2.85, gcx 0.2)
-against three questions: does it print the login, send the login elsewhere,
-or run a program or read config from a path the worker can write? Whatever answered yes is refused
+against four questions: does it print the login, send the login elsewhere,
+mint a new credential and hand it back, or run a program or read config from a path the worker can
+write? Whatever answered yes is refused
 in code, `internal/guard/floor.go`, before the never list. It is a list: a tool upgrade that adds
 a command or an option means reading it again.
 
 | Tool | Carried | Refused |
 |---|---|---|
-| kubectl | the verb first, from a list: `get describe logs top events explain api-resources api-versions version cluster-info auth apply create delete replace patch label annotate set scale rollout autoscale expose run exec cp debug attach wait diff cordon uncordon drain taint certificate` | any other verb (`config`, `proxy`, `port-forward`, `edit`, `plugin`, `kustomize`, `alpha`, and an unknown verb, which would run a `kubectl-<verb>` plugin); `--kubeconfig --context --cluster --user --server/-s --token --as --as-group --as-uid --certificate-authority --client-certificate --client-key --username --password --insecure-skip-tls-verify --as-user-extra --kuberc --proxy-url --vmodule --tls-server-name --cache-dir --profile --profile-output -v/--v -k/--kustomize --enable-alpha-plugins --enable-exec --enable-helm --helm-command` |
-| gh | the verb first, from a list: `api pr issue repo run workflow release search label status cache secret variable ruleset project gist org` | `auth`, `config`, `alias`, `extension`, `codespace`, `browse` and any unknown verb (an alias or an extension); the words `clone checkout sync set-default` anywhere (gh's own git; a worker clones with brokered git); `--hostname --clone --web/-w --editor`; a `gh api` URL off `https://api.github.com/` |
-| az | any command not refused (its tree is too large for a list; dynamic extension install is off) | first word `config extension cloud find init feedback interactive upgrade self-test bicep login logout ssh`; the words `login logout get-access-token get-credentials install-cli ssh` anywhere; `--debug --expose-token`; `az rest` with `--resource`, or a URL off `https://management.azure.com/` and `https://graph.microsoft.com/` |
+| kubectl | the verb first, from a list: `get describe logs top events explain api-resources api-versions version cluster-info auth apply create delete replace patch label annotate set scale rollout autoscale expose run exec cp debug attach wait diff cordon uncordon drain taint` | any other verb (`config`, `proxy`, `port-forward`, `edit`, `plugin`, `kustomize`, `alpha`, `certificate` (approving a signing request mints a client certificate), and an unknown verb, which would run a `kubectl-<verb>` plugin); the word `token` (`create token`); `--kubeconfig --context --cluster --user --server/-s --token --as --as-group --as-uid --certificate-authority --client-certificate --client-key --username --password --insecure-skip-tls-verify --as-user-extra --kuberc --proxy-url --vmodule --tls-server-name --cache-dir --profile --profile-output -v/--v -k/--kustomize --enable-alpha-plugins --enable-exec --enable-helm --helm-command` |
+| gh | the verb first, from a list: `api pr issue repo run workflow release search label status cache secret variable ruleset project gist org` | `auth`, `config`, `alias`, `extension`, `codespace`, `browse` and any unknown verb (an alias or an extension); the words `clone checkout sync set-default deploy-key` anywhere (`ssh-key` and `gpg-key` are not on the verbs) (gh's own git; a worker clones with brokered git); `--hostname --clone --web/-w --editor`; a `gh api` URL off `https://api.github.com/` |
+| az | any command not refused (its tree is too large for a list; dynamic extension install is off) | first word `config extension cloud find init feedback interactive upgrade self-test bicep login logout ssh`; the words `login logout get-access-token get-credentials install-cli ssh` anywhere, and those that mint or show a secret: `create-for-rbac credential keys list-keys generate-sas show-connection-string connection-string list-publishing-credentials list-publishing-profiles admin-key query-key token`; `--debug --expose-token`; `az rest` with `--resource`, or a URL off `https://management.azure.com/` and `https://graph.microsoft.com/` |
 | gcx | the verb first, from a list: `aio11y alert api appo11y datasources dashboards fleet frontend irm k6 kg logs metrics profiles slo synth traces resources commands help-tree` | `config login setup skills providers dev completion`; the words `edit serve login config`; `--context --config --log-http-payload --verbose/-v`; `gcx api` with anything but a path |
 | git | `clone fetch push ls-remote`, the subcommand first, the options on a short list per subcommand | every other option (`-c`, `--upload-pack`, `--receive-pack`, `--template`, `--recurse-submodules`, `--reference` …), a forced refspec (`+x:main`), a URL off `https://github.com/` (no `ext::`, no `user@host:`). A commit, a branch and a merge are local work, done with git in the container |
 
@@ -119,6 +120,13 @@ string `Breaks`, the hook's call records), `POST /v1/calls/record` and `client.R
 - A command's output can hold secrets the login can read: `kubectl get secret -o yaml`, `az
   keyvault secret show`, `gh secret` never shows values but a workflow log can. That is the
   login's scope, not the door's: give the town a login that cannot read them.
+- A login that can make credentials can make one and hand it back: the worker then uses it from
+  the container's network and never comes through the door again. The floor refuses the plain
+  commands that do it (`kubectl create token`, `kubectl certificate`, `gh repo deploy-key`, `az ad
+  sp create-for-rbac`, `az … credential`, `az … keys`, a SAS, a connection string), but not the
+  rest of the class: `kubectl apply` of a service-account token Secret or a signing request,
+  `gh api` (a deploy key, an app token) and `az rest` (an app password) reach the same APIs and
+  cannot be listed. Only the login's scope closes it.
 - The floor is a list read against today's tools. A command or option a tool adds later that
   prints or moves a login passes until the list is read again.
 

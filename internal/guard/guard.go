@@ -36,10 +36,7 @@ func Command(tool string, argv []string) string {
 			return "an argument holds a NUL byte"
 		}
 	}
-	f, verb := floors[argv[0]], ""
-	if len(argv) > 1 {
-		verb = argv[1]
-	}
+	f, verb := floors[argv[0]], append(argv[:len(argv):len(argv)], "")[1] // "" when there is none
 	if f.verbs != nil && !slices.Contains(f.verbs, verb) || slices.Contains(f.notVerbs, verb) {
 		return fmt.Sprintf("%s %q: the broker carries %s %s, the verb first", argv[0], verb, argv[0], strings.Join(f.verbs, ", "))
 	}

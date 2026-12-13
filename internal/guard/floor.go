@@ -3,9 +3,9 @@ package guard
 import "strings"
 
 // floor is a tool's part of the broker that no town.yaml can open, checked before the never list.
-// Each tool's commands were read once against three questions: does it print the login, send it
-// elsewhere, or run a program or read config from a path the worker can write? What answered yes is
-// here. It is a list: a tool upgrade that adds a command or option means reading it again.
+// Each tool's commands were read once against four questions: does it print the login, send it
+// elsewhere, mint a new credential and hand it back, or run a program or read config from a path the
+// worker can write? What answered yes is here. It is a list: a tool upgrade that adds a command or option means reading it again.
 type floor struct {
 	verbs     []string            // the only words allowed right after the tool; nil: any not refused
 	notVerbs  []string            // words refused right after the tool
@@ -20,13 +20,15 @@ var github = []string{"https://github.com/"}
 
 var floors = map[string]floor{
 	// kubectl: no config, proxy, port-forward, edit, plugin, kustomize or alpha (not on verbs; an
-	// unknown verb would run a kubectl-<verb> plugin); no option that names another kubeconfig,
+	// unknown verb would run a kubectl-<verb> plugin); no certificate (approving a signing request
+	// mints a client certificate) and no create token; no option that names another kubeconfig,
 	// cluster, server, user or credential, a cache or profile path, a kustomize plugin, or a -v that
 	// logs requests.
 	"kubectl": {
 		verbs: strings.Fields("get describe logs top events explain api-resources api-versions version cluster-info auth " +
 			"apply create delete replace patch label annotate set scale rollout autoscale expose run exec cp debug attach wait diff " +
-			"cordon uncordon drain taint certificate"),
+			"cordon uncordon drain taint"),
+		words: []string{"token"},
 		flags: strings.Fields("--kubeconfig --context --cluster --user --server -s --token --as --as-group --as-uid " +
 			"--certificate-authority --client-certificate --client-key --username --password --insecure-skip-tls-verify " +
 			"--as-user-extra --kuberc --proxy-url --vmodule --tls-server-name --cache-dir --profile --profile-output -v --v -k " +
@@ -36,20 +38,25 @@ var floors = map[string]floor{
 	},
 	// gh: no auth, config, alias, extension, codespace or browse (not on verbs; an unknown verb runs
 	// an alias or an extension); nothing that clones or checks out with gh's own git (a worker clones
-	// with git), opens a browser or editor, or names another host; gh api reaches api.github.com.
+	// with git), adds a key (deploy-key; ssh-key and gpg-key are not on verbs), opens a browser or
+	// editor, or names another host; gh api reaches api.github.com.
 	"gh": {
 		verbs: strings.Fields("api pr issue repo run workflow release search label status cache secret variable ruleset project gist org"),
-		words: strings.Fields("clone checkout sync set-default"),
+		words: strings.Fields("clone checkout sync set-default deploy-key"),
 		flags: strings.Fields("--hostname --clone --web -w --editor"),
 		short: "RtbFfHXqLBlamjpTeEoOnDcdgiNkuyzSrs",
 		urls:  map[string][]string{"api": {"https://api.github.com/"}},
 	},
 	// az: no login, token, config, extension, cloud (endpoints), ssh, credential download (aks
-	// get-credentials, acr login) or installer; no --debug; az rest reaches ARM and Graph, and never
+	// get-credentials, acr login) or installer; nothing that mints or shows a secret (a service
+	// principal's password, an app or acr credential, account keys, a SAS, a connection string, a
+	// publishing profile, an acr token); no --debug; az rest reaches ARM and Graph, and never
 	// with --resource (which sends a token to any URL).
 	"az": {
-		notVerbs:  strings.Fields("config extension cloud find init feedback interactive upgrade self-test bicep login logout ssh"),
-		words:     strings.Fields("login logout get-access-token get-credentials install-cli ssh"),
+		notVerbs: strings.Fields("config extension cloud find init feedback interactive upgrade self-test bicep login logout ssh"),
+		words: strings.Fields("login logout get-access-token get-credentials install-cli ssh create-for-rbac credential " +
+			"keys list-keys generate-sas show-connection-string connection-string list-publishing-credentials " +
+			"list-publishing-profiles admin-key query-key token"),
 		flags:     strings.Fields("--debug --expose-token"),
 		verbFlags: map[string][]string{"rest": {"--resource"}},
 		urls:      map[string][]string{"rest": {"https://management.azure.com/", "https://graph.microsoft.com/"}},

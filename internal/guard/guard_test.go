@@ -186,6 +186,17 @@ func TestCommand(t *testing.T) {
 		{"gcx", "gcx resources edit dashboards/x", false},
 		{"gcx", "gcx metrics query up -vvv", false},
 		{"gcx", "gcx api /api/health", true},
+		// minting: a new credential handed back to the worker
+		{"kubectl", "kubectl create token default -n x", false},
+		{"kubectl", "kubectl certificate approve csr-x", false},
+		{"kubectl", "kubectl create namespace door", true},
+		{"gh", "gh repo deploy-key add key.pub", false},
+		{"gh", "gh ssh-key add key.pub", false},
+		{"az", "az ad sp create-for-rbac -n x", false},
+		{"az", "az ad app credential reset --id x", false},
+		{"az", "az storage account keys list -n x", false},
+		{"az", "az acr credential show -n x", false},
+		{"az", "az storage container generate-sas -n x", false},
 	} {
 		if got := Command(c.tool, strings.Fields(c.argv)); (got == "") != c.ok {
 			t.Errorf("%s as %s: %q, want ok %v", c.argv, c.tool, got, c.ok)
