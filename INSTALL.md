@@ -106,21 +106,33 @@ to clone.
 
 ## Moving knowledge to a new town
 
-A town's knowledge (its types, nodes, entries and edges) moves as one file. From a running town:
+A town's knowledge is the folder `knowledge/` in the town folder, a git repository; Postgres holds
+only an index of it. To give a new town the old one's knowledge, clone the folder into the new
+town's folder before its first `pw up`, or with its core stopped, then read it in:
 
 ```sh
-pw know dump knowledge.sql        # in the old town's folder
-pw know load knowledge.sql        # in the new town's folder
+git clone <old town>/knowledge <new town>/knowledge
+pw know rebuild                   # in the new town's folder, once it is up
 ```
 
-From an older town's database, whose core is down or has no `pw know dump`, the file is pg_dump's
-own: the knowledge schema has not changed, and `pw know load` reads pg_dump's COPY blocks.
+The reviews of playbooks are not in the files (only your session gives one): review each again in
+the new town, `pw know set playbook/<slug> reviewed=true`.
+
+A town made before knowledge was files keeps it in its database only, and its new core refuses to
+start until it moves. **Back the town up first**: its Postgres up, its core stopped
+(`docker stop pw-<id>-core-1`; the id is in town.yaml):
 
 ```sh
-pg_dump --data-only --schema=knowledge "$OLD_DATABASE_URL" > knowledge.sql
+docker exec pw-<id>-postgres-1 pg_dump -U postgres pwtown > town-backup.sql
+sh scripts/move-knowledge.sh <town folder>            # what would move
+sh scripts/move-knowledge.sh <town folder> --apply    # the files, one commit per node
+pw up
+pw know rebuild                                       # the index, from the files alone
+sh scripts/move-knowledge.sh <town folder> --check    # nothing lost: counts before and after
 ```
 
-The load is one transaction. It adds the types the new town lacks, every node, the entries whose
-idempotency key the town has not stored, and the edges. A node the new town already has stops the
-load before anything is written; `pw know load --replace knowledge.sql` overwrites it. Embeddings
-are not carried: a loaded node has none, and `pw know find` finds it by its words.
+`--apply` writes every node, with its entries and links, to `knowledge/<type>/<slug>.md`, carries
+each reviewed playbook's review into `knowledge.reviews`, and drops the embedding columns and the
+`vector` extension, which nothing read. It keeps a snapshot of every node, entry and link, and
+`--check` compares the index rebuilt from the files with it: a line for anything lost, the counts
+per type, and only when nothing was lost is the snapshot dropped. A second `--apply` moves nothing.
