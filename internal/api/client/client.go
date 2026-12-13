@@ -14,7 +14,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -36,11 +35,9 @@ type Principal struct {
 // Client is how the CLI and the runners talk to the core. It is safe for use by many
 // goroutines (a runner shares one).
 type Client struct {
-	URL    string
-	token  string
-	HTTP   *http.Client
-	mu     sync.Mutex
-	header http.Header // the last response's headers
+	URL   string
+	token string
+	HTTP  *http.Client
 }
 
 // Error is a refusal or failure the core answered with.
@@ -114,9 +111,6 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) (int,
 		Error string `json:"error"`
 	}
 	json.Unmarshal(b, &env) // a body that is not an object carries none
-	c.mu.Lock()
-	c.header = resp.Header
-	c.mu.Unlock()
 	if resp.StatusCode >= 400 {
 		if env.Error == "" {
 			env.Error = http.StatusText(resp.StatusCode)
@@ -199,18 +193,4 @@ func (c *Client) Put(ctx context.Context, path, contentType string, body []byte)
 		return &Error{Status: resp.StatusCode, Msg: strings.TrimSpace(string(b))}
 	}
 	return nil
-}
-
-// Whoami asks the core who this token is.
-func (c *Client) Whoami(ctx context.Context) (Principal, error) {
-	var p Principal
-	_, err := c.Do(ctx, http.MethodGet, "/v1/whoami", nil, &p)
-	return p, err
-}
-
-// LastHeader is the headers of the last response.
-func (c *Client) LastHeader() http.Header {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.header
 }

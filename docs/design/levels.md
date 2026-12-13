@@ -84,8 +84,10 @@ version starts over only when its playbook changes: a new version.
 Each connection says what a change made through it counts as: `changes: none | propose | finish`
 in town.yaml, `none` by default. `none` is read only: a change is refused always, at every level,
 with or without leave. The operator may also name extra reads on a connection, `reads:`, each a
-command's first words (`kubectl exec -n db pg-0 -- psql -c`): a command that begins with exactly
-those words is a read. A kubectl connection may be held to namespaces, `namespaces:`
+command's first words (`kubectl exec -n db pg-0 -- pg_isready`): a command that begins with exactly
+those words is a read, whatever words follow them. Name only a program that changes nothing
+whatever it is given: `psql -c`, `sh -c` or any client that takes a statement makes every
+statement a read, a change included. A kubectl connection may be held to namespaces, `namespaces:`
 ([`door.md`](door.md#namespaces)). All three are part of the agreement on record
 ([`door.md`](door.md#the-agreement-on-record)).
 
@@ -172,7 +174,7 @@ not used: the worker asks again.
 
 - The read/change split is a word list, like the floor: a tool's new verb, or a read verb a plugin
   or server-side hook turns into a write, is misjudged until the list is read again. `reads:` is the
-  operator's own words and can be wide (`psql -c` runs any SQL).
+  operator's own words and is as wide as the program it names.
 - The login is still the only hard limit. A level never adds reach a login lacks; a login that can
   do more than `changes` says is held back by this list only.
 - Earned is only as good as the operator's judgement: one who marks every playbook reviewed and

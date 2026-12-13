@@ -18,7 +18,7 @@ func TestErrorsCarryStatusAndMessage(t *testing.T) {
 		w.Write([]byte(`{"error":"a runner token cannot do this"}`))
 	}))
 	defer ts.Close()
-	_, err := New(ts.URL, "tok").Whoami(context.Background())
+	_, err := New(ts.URL, "tok").Do(context.Background(), http.MethodGet, "/v1/whoami", nil, nil)
 	var e *Error
 	if !errors.As(err, &e) || e.Status != http.StatusForbidden || e.Msg != "a runner token cannot do this" {
 		t.Fatalf("err = %v", err)
@@ -28,7 +28,7 @@ func TestErrorsCarryStatusAndMessage(t *testing.T) {
 func TestUnreachableCoreSaysSo(t *testing.T) {
 	ts := httptest.NewServer(http.NotFoundHandler())
 	ts.Close()
-	if _, err := New(ts.URL, "tok").Whoami(context.Background()); err == nil || !bytes.Contains([]byte(err.Error()), []byte("core unreachable")) {
+	if _, err := New(ts.URL, "tok").Do(context.Background(), http.MethodGet, "/v1/whoami", nil, nil); err == nil || !bytes.Contains([]byte(err.Error()), []byte("core unreachable")) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -59,7 +59,6 @@ func TestSharedClientIsSafeAndBounded(t *testing.T) {
 			defer func() { done <- struct{}{} }()
 			for range 20 {
 				c.Do(context.Background(), http.MethodGet, "/x", nil, nil)
-				c.LastHeader().Get("X-Pw-Now")
 			}
 		}()
 	}

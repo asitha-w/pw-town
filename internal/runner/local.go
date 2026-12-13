@@ -97,8 +97,8 @@ func gitConfig(kv [][2]string) []string {
 	return env
 }
 
-// ConnectionEnv is where a connection's tool finds its login: that connection's files only, never
-// another's or the overseer's own; one whose login is not ready, a folder that cannot exist.
+// ConnectionEnv is where a connection's tool finds its login: that connection's files, never another
+// connection's (not ready: a folder that cannot exist). HOME stays the overseer's (BaseEnv).
 func ConnectionEnv(dir, name string, cn town.Connection) []string {
 	base := map[bool]string{true: filepath.Join(dir, town.ConnectionDir(name)), false: filepath.Join(os.DevNull, "no-login")}[town.ConnectionFiles(dir, name, cn) == nil]
 	switch cn.Tool {

@@ -143,7 +143,7 @@ func TestRunnerSteps(t *testing.T) {
 		t.Fatalf("tokens %d", len(toks))
 	}
 	for _, tok := range append(toks, "pwt_"+fmt.Sprintf("%x", id+".A.1")+"_0000") {
-		if _, err := client.New(l.url, tok).Whoami(ctx); status(t, err) != http.StatusUnauthorized {
+		if _, err := client.New(l.url, tok).Do(ctx, http.MethodGet, "/v1/whoami", nil, nil); status(t, err) != http.StatusUnauthorized {
 			t.Fatalf("token %.20s…: %v", tok, err)
 		}
 	}

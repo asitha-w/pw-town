@@ -58,7 +58,7 @@ func status(t *testing.T, err error) int {
 func TestNoTokenIs401(t *testing.T) {
 	_, ts := testServer(t, nil, routes)
 	for _, tok := range []string{"", "not-a-token"} {
-		_, err := client.New(ts.URL, tok).Whoami(context.Background())
+		_, err := client.New(ts.URL, tok).Do(context.Background(), http.MethodGet, "/v1/whoami", nil, nil)
 		if got := status(t, err); got != http.StatusUnauthorized {
 			t.Errorf("token %q: status %d, want 401", tok, got)
 		}
@@ -70,7 +70,8 @@ func TestEachRoleReachesWhoami(t *testing.T) {
 	_, ts := testServer(t, pool, routes)
 	ctx := context.Background()
 	for caller, tok := range callerTokens {
-		p, err := client.New(ts.URL, tok).Whoami(ctx)
+		var p client.Principal
+		_, err := client.New(ts.URL, tok).Do(ctx, http.MethodGet, "/v1/whoami", nil, &p)
 		if err != nil || p.Caller != caller {
 			t.Errorf("%s token: whoami = %+v, %v", caller, p, err)
 		}
@@ -82,7 +83,7 @@ func TestEachRoleReachesWhoami(t *testing.T) {
 func TestForgedRunTokenIs401(t *testing.T) {
 	s, ts := testServer(t, nil, routes)
 	for _, tok := range []string{"pwt_" + hex.EncodeToString([]byte("work:x:1.A.1")) + "_00", s.runToken("work:x:1.A.1"), "pwt_zz_zz"} {
-		_, err := client.New(ts.URL, tok).Whoami(context.Background())
+		_, err := client.New(ts.URL, tok).Do(context.Background(), http.MethodGet, "/v1/whoami", nil, nil)
 		if got := status(t, err); got != http.StatusUnauthorized {
 			t.Errorf("token %q: status %d, want 401", tok, got)
 		}
