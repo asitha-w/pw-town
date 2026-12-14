@@ -10,43 +10,45 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800;9..144,900&family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg: #1b1d21; --card: #25282d; --raise: #2d3036; --line: #34383f;
-  --fg: #ece6da; --muted: #c4bdb0;
-  --falu: #e07a5f;    /* where the model thinks */
-  --moss: #8aa37b;    /* free and deterministic */
-  --mustard: #e9c46a; /* where you decide */
-  --on-color: #1b1d21;
+  --bg: #ffffff; --card: #ffffff; --raise: #f4f6fa; --line: #e1e5ee; --tint: #fff4ee;
+  --fg: #0b1633; --muted: #5a6072;
+  --accent: #ff4600;
+  --falu: #d93b00;    /* where the model thinks */
+  --moss: #1b7a4b;    /* free and deterministic */
+  --mustard: #4a4fd6; /* where you decide */
+  --on-color: #0b1633;
   /* the product's own UI surface */
   --ui-bg: #0f1012; --ui-side: #131417; --ui-card: #191b1e; --ui-line: #2a2d31; --ui-raise: #22252a; --ui-code: #22252a;
-  --display: "Fraunces", Georgia, serif;
+  --display: "Sora", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  color-scheme: dark;
+  --shadow: 0 1px 2px rgba(11,22,51,.05), 0 10px 28px -14px rgba(11,22,51,.18);
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 500 17px/1.6 "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.65 "Sora", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 a { color: var(--falu); text-underline-offset: 3px; }
 a:hover { color: var(--fg); }
 code { font-family: var(--mono); font-size: .84em; background: var(--raise); padding: 1px 6px; border-radius: 5px; color: var(--fg); overflow-wrap: anywhere; }
 .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
 section { padding: 80px 0; }
-h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -.005em; line-height: 1.15; margin: 0; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -.03em; line-height: 1.15; margin: 0; }
 h2 { font-size: clamp(26px, 3.2vw, 36px); margin-bottom: 16px; }
 h3 { font-size: 22px; }
 p { margin: 0 0 12px; }
 .lead { font-size: 19px; color: var(--muted); max-width: 560px; }
 .moss { color: var(--moss); } .falu { color: var(--falu); } .mustard { color: var(--mustard); }
-.kicker { font: 600 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 18px; }
+.kicker { font: 600 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 18px; }
 
 /* control: the layers that hold a Work */
 .ctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
-.ctl article { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--mustard); border-radius: 12px; padding: 22px 24px; }
+.ctl article { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--mustard); border-radius: 14px; padding: 22px 24px; box-shadow: var(--shadow); }
 .ctl .k { font: 600 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mustard); display: block; margin-bottom: 12px; }
 .ctl h3 { font-size: 21px; margin-bottom: 8px; } .ctl p { color: var(--muted); font-size: 16px; margin: 0; }
-.ctl-note { margin-top: 28px; padding: 18px 22px; border-left: 3px solid var(--falu); background: var(--card); border-radius: 0 10px 10px 0; color: var(--muted); max-width: 860px; }
+.ctl-note { margin-top: 28px; padding: 18px 22px; border-left: 3px solid var(--accent); background: var(--raise); border-radius: 0 10px 10px 0; color: var(--muted); max-width: 860px; }
 .ctl-note b { color: var(--fg); }
 .ctl-quote { max-width: 760px; margin: 0 0 36px; } .quote-big.ctl-quote span { color: var(--mustard); }
 /* roles and playbooks */
@@ -66,43 +68,46 @@ p { margin: 0 0 12px; }
 .tr .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; margin-bottom: 4px; }
 .tr .keys i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); }
 .tr svg { display: block; width: 100%; height: auto; }
-.tr svg text { fill: #9b9fa3; font: 500 12px "Inter", system-ui, sans-serif; }
+.tr svg text { fill: #9b9fa3; font: 500 12px "Sora", system-ui, sans-serif; }
 
 /* image slots: an intentional block until the image exists */
-.slot { position: relative; margin: 0; background: var(--card); border: 1px solid rgba(138,163,123,.55); border-radius: 18px; overflow: hidden; }
+.slot { position: relative; margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 .slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .r169 { aspect-ratio: 16 / 9; } .r11 { aspect-ratio: 1 / 1; } .r165 { aspect-ratio: 16 / 5; }
 
 /* header */
-.top { position: absolute; top: 0; left: 0; right: 0; z-index: 5; }
+.top { position: relative; z-index: 5; background: var(--bg); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 76px; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--fg); text-decoration: none; }
-.logo { position: relative; width: 28px; height: 28px; border-radius: 7px; background: var(--falu); overflow: hidden; flex: none; }
+.brand { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-weight: 700; font-size: 21px; letter-spacing: -.03em; color: var(--fg); text-decoration: none; }
+.logo { position: relative; width: 28px; height: 28px; border-radius: 7px; background: var(--accent); overflow: hidden; flex: none; }
 .logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.top nav { display: flex; gap: 26px; font-size: 15px; }
-.top nav a { color: var(--muted); text-decoration: none; font-weight: 600; }
-.top nav a:hover { color: var(--fg); }
-@media (max-width: 760px) { .top nav a:not(.gh) { display: none; } }
+.top nav { display: flex; align-items: center; gap: 22px; font-size: 13.5px; }
+.top nav a { color: var(--fg); text-decoration: none; font-weight: 600; }
+.top nav a:hover { color: var(--falu); }
+.top nav a.gh { border: 1.5px solid var(--fg); border-radius: 999px; padding: 7px 14px; }
+.top nav a.nx { color: var(--falu); }
+@media (max-width: 1080px) { .top nav a:not(.gh):not(.nx) { display: none; } }
 
 /* hero */
-.hero { position: relative; padding: 150px 0 80px; overflow: hidden; }
+.hero { position: relative; padding: 72px 0 80px; overflow: hidden; }
 .hero::before, .hero::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 0; }
-.hero::before { width: 760px; height: 760px; left: -220px; top: -260px; background: radial-gradient(closest-side, rgba(224,122,95,.05), transparent); }
-.hero::after { width: 620px; height: 620px; right: -160px; bottom: -260px; background: radial-gradient(closest-side, rgba(233,196,106,.03), transparent); }
+.hero::before { width: 760px; height: 760px; left: -220px; top: -260px; background: radial-gradient(closest-side, rgba(74,79,214,.09), transparent); }
+.hero::after { width: 620px; height: 620px; right: -160px; bottom: -260px; background: radial-gradient(closest-side, rgba(255,70,0,.06), transparent); }
 .hero .wrap { position: relative; z-index: 1; display: grid; grid-template-columns: 1.15fr 1fr; gap: 56px; align-items: end; }
-.hero h1 { font-size: clamp(2rem, 4.5vw, 3.2rem); font-weight: 600; line-height: 1.18; letter-spacing: -.01em; color: var(--fg); max-width: 15em; }
-.hero h1 em { font-style: normal; color: #c9806c; white-space: nowrap; }
+.hero h1 { font-size: clamp(2.2rem, 5.2vw, 3.9rem); font-weight: 600; line-height: 1.08; letter-spacing: -.045em; color: var(--fg); max-width: 15em; }
+.hero h1 em { font-style: normal; color: var(--accent); white-space: nowrap; }
 .hero .sub { font-size: 20px; color: var(--muted); max-width: 520px; margin: 28px 0 34px; }
-.btn { display: inline-flex; padding: 13px 22px; border-radius: 999px; font-weight: 700; text-decoration: none; font-size: 16px; }
-.btn.primary { background: rgba(224,122,95,.15); color: var(--falu); border: 1px solid rgba(224,122,95,.35); }
-.btn.primary:hover { background: rgba(224,122,95,.22); color: var(--fg); }
-.btn.ghost { color: var(--fg); border: 1px solid var(--line); margin-left: 10px; }
+.btn { display: inline-flex; padding: 12px 22px; border-radius: 999px; font-weight: 700; text-decoration: none; font-size: 15px; }
+.btn.primary { background: var(--accent); color: var(--fg); border: 1.5px solid var(--accent); }
+.btn.primary:hover { background: #ff6226; border-color: #ff6226; color: var(--fg); }
+.btn.ghost { color: var(--fg); border: 1.5px solid var(--fg); margin-left: 10px; }
+.btn.ghost:hover { background: var(--fg); color: #fff; }
 .hero figure { margin-bottom: 8px; transform: translateY(40px); }
 @media (max-width: 900px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); } .hero figure { transform: none; } }
 
 /* $0 */
 .zero { display: grid; grid-template-columns: 1fr 1.2fr; gap: 64px; align-items: center; }
-.zero-num { font-family: var(--display); font-weight: 600; font-size: clamp(3.5rem, 7vw, 4.75rem); line-height: 1; color: rgba(138,163,123,.8); letter-spacing: -.02em; }
+.zero-num { font-family: var(--display); font-weight: 600; font-size: clamp(3.5rem, 7vw, 4.75rem); line-height: 1; color: var(--moss); letter-spacing: -.05em; }
 .zero-cap { font-family: var(--display); font-size: clamp(20px, 2.2vw, 26px); font-weight: 600; margin-top: 14px; max-width: 14em; }
 .ladder { list-style: none; margin: 0; padding: 0; position: relative; }
 .ladder::before { content: ""; position: absolute; left: 11px; top: 14px; bottom: 14px; width: 2px; background: var(--line); }
@@ -155,8 +160,8 @@ p { margin: 0 0 12px; }
 .rel { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; }
 @media (max-width: 900px) { .rel { grid-template-columns: minmax(0, 1fr); gap: 40px; } }
 .rel > * { min-width: 0; }
-.quote-big { font-family: var(--display); font-size: clamp(22px, 2.6vw, 30px); font-weight: 600; line-height: 1.12; margin: 0 0 28px; }
-.quote-big span { color: #c9806c; }
+.quote-big { font-family: var(--display); font-size: clamp(22px, 2.6vw, 30px); font-weight: 600; line-height: 1.2; letter-spacing: -.03em; margin: 0 0 28px; }
+.quote-big span { color: var(--falu); }
 .costs { list-style: none; margin: 0; padding: 0; }
 .costs li { padding: 16px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .costs li span { color: var(--muted); }
@@ -168,7 +173,7 @@ td.d { color: var(--muted); }
 tr.hl td.wf { color: var(--falu); }
 
 /* mockups */
-.shot { margin: 48px 0 0; border-radius: 14px; overflow: hidden; border: 1px solid #000; background: var(--ui-bg); box-shadow: 0 0 0 6px var(--card), 0 30px 70px -30px rgba(0,0,0,.7); color: var(--fg); }
+.shot { --fg: #ece6da; --muted: #c4bdb0; --falu: #e07a5f; --moss: #8aa37b; --mustard: #e9c46a; margin: 48px 0 0; border-radius: 14px; overflow: hidden; border: 1px solid #0b1633; background: var(--ui-bg); box-shadow: 0 0 0 6px var(--raise), 0 30px 60px -30px rgba(11,22,51,.45); color: var(--fg); }
 .chrome { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; background: var(--ui-card); border-bottom: 1px solid var(--ui-line); font: 500 12px/1 var(--mono); color: var(--muted); }
 .chrome i { width: 11px; height: 11px; border-radius: 50%; background: #34373c; display: inline-block; }
 .chrome .url { margin-left: 10px; background: var(--ui-bg); border: 1px solid var(--ui-line); padding: 5px 12px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -226,14 +231,14 @@ tr.hl td.wf { color: var(--falu); }
 .fo-card h3 { font-size: 24px; margin-bottom: 8px; }
 .fo-card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .fo-card .kind { display: block; font: 600 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
-.fo-card.pw { border-color: rgba(224,122,95,.45); background: var(--card); }
+.fo-card.pw { border-color: var(--accent); background: var(--tint); }
 .fo-card.pw .kind, .fo-card.pw h3 { color: var(--falu); }
 .fo-row { border-top: 1px solid var(--line); }
 .fo-row:last-child { border-bottom: 1px solid var(--line); }
 .fo-dim { display: flex; align-items: center; gap: 12px; padding: 22px 0; font-weight: 700; color: var(--muted); font-size: 15px; }
 .fo-dim svg { width: 22px; height: 22px; flex: none; }
 .fo-gt, .fo-pw { padding: 22px 24px; font-size: 17px; font-weight: 500; color: var(--muted); display: flex; align-items: center; }
-.fo-pw { color: var(--fg); font-weight: 600; background: var(--card); border-left: 1px solid rgba(224,122,95,.5); }
+.fo-pw { color: var(--fg); font-weight: 600; background: var(--tint); border-left: 1px solid var(--accent); }
 .fo-row.hot .fo-pw { color: var(--moss); } .fo-row.sec .fo-pw { color: var(--mustard); }
 .fo-note { margin-top: 28px; font-size: 16px; color: var(--muted); }
 .fo-note b { color: var(--fg); }
@@ -251,25 +256,25 @@ tr.hl td.wf { color: var(--falu); }
   .fo-pw { border-left: 0; box-shadow: inset 0 0 0 1px var(--falu); }
 }
 
-footer { border-top: 1px solid var(--line); padding: 44px 0 60px; color: var(--muted); font-size: 15px; }
+footer { border-top: 1px solid var(--line); background: var(--raise); padding: 44px 0 60px; color: var(--muted); font-size: 15px; }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
 
 @media (max-width: 600px) {
   .wrap { padding: 0 16px; }
   section { padding: 52px 0; }
-  .hero { padding: 104px 0 48px; }
+  .hero { padding: 40px 0 48px; }
   body { font-size: 16px; }
   .btn.ghost { margin-left: 0; margin-top: 10px; }
 }
 .hero .wrap { grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); align-items: center; }
 .hero figure.cabins { margin: 0; transform: none; justify-self: end; max-width: 380px; width: 100%; }
-.hero figure.cabins img { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); transform: rotate(1.5deg); }
+.hero figure.cabins img { display: block; width: 100%; height: auto; border-radius: 18px; box-shadow: 0 24px 50px -18px rgba(11,22,51,.35); transform: rotate(1.5deg); }
 @media (max-width: 900px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); } .hero figure.cabins { justify-self: start; max-width: 260px; } }
 .feat { grid-template-columns: minmax(0, 1fr); max-width: 720px; padding: 32px 0; gap: 0; }
 .feat:last-child { padding-bottom: 0; }
 .feat.has-art { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); max-width: none; gap: 48px; }
 .feat.has-art:nth-of-type(even) pre.art { order: -1; }
-pre.art { margin: 0; font: 500 13px/1.45 var(--mono); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; overflow-x: auto; min-width: 0; white-space: pre; }
+pre.art { margin: 0; font: 500 13px/1.45 var(--mono); color: var(--muted); background: var(--raise); border: 1px solid var(--line); border-radius: 14px; padding: 20px; overflow-x: auto; min-width: 0; white-space: pre; }
 pre.art.wide { margin-top: 40px; text-align: center; }
 pre.art.wide .in { display: inline-block; text-align: left; }
 pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y { color: var(--mustard); } pre.art .f { color: var(--fg); }
@@ -295,9 +300,35 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
 .watches .d { grid-column: 1 / -1; }
 .watch-note { margin: 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 @media (max-width: 900px) { .duo { grid-template-columns: minmax(0, 1fr); gap: 48px 0; } }
+th { text-align: left; padding: 0 14px 11px 0; font: 600 12px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+/* work in progress */
+.wip-bar { background: var(--fg); color: #fff; text-align: center; font-size: 13px; font-weight: 600; padding: 10px 16px; line-height: 1.4; }
+.wip-bar a { color: #ff8552; text-decoration: none; margin-left: 10px; white-space: nowrap; }
+.wip-bar a:hover { color: #fff; }
+#next { background: var(--raise); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.wip-tag { display: inline-flex; align-items: center; gap: 8px; font: 600 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--falu); background: var(--tint); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 999px; padding: 7px 12px; margin-bottom: 18px; }
+.wip-tag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+#next .lead { max-width: 720px; }
+#next .ctl-quote { margin: 28px 0 12px; }
+#next .why { color: var(--muted); max-width: 760px; }
+#next h3.sub { margin: 56px 0 6px; }
+#next .ctl { margin-top: 36px; }
+#next .ctl-note { background: var(--card); }
+.diagram { margin: 36px 0 0; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 26px 26px 20px; box-shadow: var(--shadow); }
+.diagram .scroll { overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.diagram figcaption { color: var(--muted); font-size: 15px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.cmp { margin-top: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 26px 12px; box-shadow: var(--shadow); overflow-x: auto; }
+.cmp table { min-width: 560px; }
+.cmp td { width: 50%; color: var(--muted); }
+.cmp td + td { color: var(--fg); font-weight: 500; }
+.cmp th + th { color: var(--falu); }
+@media (max-width: 600px) { .diagram { padding: 16px; } .cmp { padding: 16px 16px 6px; } }
 </style>
 </head>
 <body>
+
+<div class="wip-bar">Work in progress: v3 is being built. This page describes 2.1, the version you install today.<a href="#next">See the shape of v3 →</a></div>
 
 <header class="top">
   <div class="wrap">
@@ -305,7 +336,7 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
     <nav aria-label="Sections">
       <a href="#zero">$0</a>
       <a href="#how">How it works</a><a href="#different">Keeps watch</a><a href="#roles">Roles</a><a href="#control">Control</a><a href="#constitution">Constitution</a>
-      <a href="#see">See it</a><a href="#start">Quick start</a>
+      <a href="#see">See it</a><a class="nx" href="#next">Next: v3</a><a href="#start">Quick start</a>
       <a class="gh" href="https://github.com/asitha-w/pw-town">GitHub</a>
     </nav>
   </div>
@@ -751,6 +782,152 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
   </div>
 </section>
 
+<section id="next">
+  <div class="wrap">
+    <span class="wip-tag">Work in progress</span>
+    <h2>Next: the shape of v3</h2>
+    <p class="lead">Everything else on this page is 2.1, the version you install today. v3 is being built and is not released. This is where the town is going.</p>
+    <p class="quote-big ctl-quote">v3 keeps the constitution and <span>drops the door</span>.</p>
+    <p class="why">In 2.1 every outside command goes through one door: one command per model turn, no pipes, no scripts. That keeps the agent safe, and makes it slow and clumsy. In v3 the agent is trusted inside a context the town chooses for it.</p>
+
+    <figure class="diagram">
+      <div class="scroll">
+<svg viewBox="0 0 960 250" role="img" aria-label="A Work is placed by a DBOS queue on a runner. The agent there has a full shell and reaches live systems through the town's own connections always, and through a lent connection only for this Work. When it must ask the overseer it writes an ask line in the ledger and ends; the reply places a fresh agent that reads the ledger.">
+  <defs>
+    <marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0b1633"/></marker>
+    <marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d93b00"/></marker>
+  </defs>
+  <g fill="#ffffff" stroke="#0b1633" stroke-width="1.3">
+    <rect x="12" y="40" width="120" height="52" rx="8"/>
+    <rect x="172" y="40" width="120" height="52" rx="8"/>
+    <rect x="332" y="40" width="140" height="52" rx="8"/>
+    <rect x="560" y="12" width="150" height="44" rx="8"/>
+    <rect x="560" y="76" width="150" height="44" rx="8" fill="#fff4ee" stroke="#d93b00" stroke-width="2" stroke-dasharray="6 4"/>
+    <rect x="800" y="40" width="148" height="52" rx="8"/>
+    <rect x="332" y="170" width="140" height="52" rx="8"/>
+    <rect x="560" y="170" width="150" height="52" rx="8"/>
+  </g>
+  <g fill="none" stroke="#0b1633" stroke-width="1.3">
+    <line x1="132" y1="66" x2="170" y2="66" marker-end="url(#b1)"/>
+    <line x1="292" y1="66" x2="330" y2="66" marker-end="url(#b1)"/>
+    <line x1="472" y1="58" x2="558" y2="36" marker-end="url(#b1)"/>
+    <line x1="472" y1="74" x2="558" y2="96" stroke="#d93b00" marker-end="url(#b2)"/>
+    <line x1="710" y1="36" x2="798" y2="58" marker-end="url(#b1)"/>
+    <line x1="710" y1="96" x2="798" y2="74" stroke="#d93b00" marker-end="url(#b2)"/>
+    <line x1="402" y1="92" x2="402" y2="168" marker-end="url(#b1)"/>
+    <polyline points="332,196 232,196 232,94" marker-end="url(#b1)"/>
+    <line x1="462" y1="92" x2="558" y2="180" stroke-dasharray="3 3" marker-end="url(#b1)"/>
+  </g>
+  <g font-family="Sora, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0b1633" text-anchor="middle">
+    <text x="72" y="62">Work</text>
+    <text x="232" y="62">DBOS queue</text>
+    <text x="402" y="62">Agent</text>
+    <text x="635" y="31">Own connections</text>
+    <text x="635" y="95" fill="#d93b00">Lent connection</text>
+    <text x="874" y="71">Live systems</text>
+    <text x="402" y="192">Ask line</text>
+    <text x="635" y="192">Ledger</text>
+  </g>
+  <g font-family="Sora, system-ui, sans-serif" font-size="9.6" fill="#5a6072" text-anchor="middle">
+    <text x="72" y="79">finding, ask, job</text>
+    <text x="232" y="79">picks the runner</text>
+    <text x="402" y="79">full shell, own scripts</text>
+    <text x="635" y="47">town's identity, always</text>
+    <text x="635" y="111" fill="#d93b00">your context, this Work only</text>
+    <text x="402" y="209">in the ledger; no agent alive</text>
+    <text x="635" y="209">the Work's node, in git</text>
+    <text x="410" y="134" text-anchor="start">asks, then ends</text>
+    <text x="282" y="189">your reply</text>
+    <text x="224" y="140" text-anchor="end">a fresh agent is placed</text>
+    <text x="224" y="154" text-anchor="end">and reads the ledger</text>
+    <text x="530" y="150" text-anchor="start">writes as it goes</text>
+    <text x="874" y="110">each command logged by a shim</text>
+  </g>
+</svg>
+      </div>
+      <figcaption>Authority is decided once, when the Work is placed: which runner, which logins. Inside that, the agent works as an engineer would.</figcaption>
+    </figure>
+
+    <div class="ctl">
+      <article><span class="k">The ledger</span><h3>One Markdown file per Work, in git</h3><p>A header and an append-only list of typed lines: goal, placed, note, ask, reply, claim, verdict, ended. Every message about a Work is a line here.</p></article>
+      <article><span class="k">Placement</span><h3>A run gets only its Work's logins</h3><p>DBOS places the Work on the runner that holds the context it needs. It starts a run exactly once, restarts one that crashed, and holds no meaning.</p></article>
+      <article><span class="k">Waits</span><h3>A wait is an ask with no reply yet</h3><p>The agent writes its question and ends. No agent sits idle holding context. Your reply places a fresh agent, which reads the ledger.</p></article>
+      <article><span class="k">Dispatch and Check</span><h3>Two narrow jobs, no Mayor</h3><p>Dispatch writes the goal and its proof, and picks the runner. Check is a different agent with the same access: it says done, or not done and what is missing.</p></article>
+      <article><span class="k">Connections</span><h3>Own, or lent</h3><p>The town's own login works always. Your context is lent to one Work you approved and ends with it, every command marked. Production writes and deletes are never lent.</p></article>
+      <article><span class="k">State</span><h3>Losing the database loses no meaning</h3><p>The ledger, knowledge and playbooks live in git. The record is plain files beside them. Postgres holds only DBOS's queues and timers.</p></article>
+    </div>
+
+    <figure class="diagram">
+      <div class="scroll">
+<svg viewBox="0 0 960 200" role="img" aria-label="Dispatch writes the goal and its proof into the ledger and places the Work. The agent works to the goal. Check reads the goal from the ledger; a Work that is not done goes back to Dispatch with what is missing.">
+  <defs>
+    <marker id="c1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0b1633"/></marker>
+    <marker id="c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d93b00"/></marker>
+  </defs>
+  <g fill="#ffffff" stroke="#0b1633" stroke-width="1.3">
+    <rect x="182" y="10" width="510" height="40" rx="8" fill="#f4f6fa"/>
+    <rect x="12" y="90" width="110" height="52" rx="8"/>
+    <rect x="182" y="90" width="130" height="52" rx="8"/>
+    <rect x="372" y="90" width="130" height="52" rx="8"/>
+    <rect x="562" y="90" width="130" height="52" rx="8"/>
+    <rect x="780" y="90" width="168" height="52" rx="8"/>
+  </g>
+  <g fill="none" stroke="#0b1633" stroke-width="1.3">
+    <line x1="122" y1="116" x2="180" y2="116" marker-end="url(#c1)"/>
+    <line x1="312" y1="116" x2="370" y2="116" marker-end="url(#c1)"/>
+    <line x1="502" y1="116" x2="560" y2="116" marker-end="url(#c1)"/>
+    <line x1="692" y1="116" x2="778" y2="116" marker-end="url(#c1)"/>
+    <line x1="247" y1="88" x2="247" y2="52" stroke-dasharray="3 3" marker-end="url(#c1)"/>
+    <line x1="437" y1="50" x2="437" y2="88" stroke-dasharray="3 3" marker-end="url(#c1)"/>
+    <line x1="627" y1="50" x2="627" y2="88" stroke-dasharray="3 3" marker-end="url(#c1)"/>
+    <polyline points="627,142 627,170 247,170 247,144" stroke="#d93b00" stroke-width="1.8" marker-end="url(#c2)"/>
+  </g>
+  <g font-family="Sora, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0b1633" text-anchor="middle">
+    <text x="437" y="27">Ledger: the goal and its proof</text>
+    <text x="67" y="112">Work</text>
+    <text x="247" y="112">Dispatch</text>
+    <text x="437" y="112">Agent</text>
+    <text x="627" y="112">Check</text>
+    <text x="864" y="112">Done</text>
+  </g>
+  <g font-family="Sora, system-ui, sans-serif" font-size="9.6" fill="#5a6072" text-anchor="middle">
+    <text x="437" y="42">the Work's node in git; the agent cannot change the goal</text>
+    <text x="67" y="129">finding, ask, job</text>
+    <text x="247" y="129">runner and logins</text>
+    <text x="437" y="129">works to the goal</text>
+    <text x="627" y="129">same access, fresh agent</text>
+    <text x="864" y="129">proven; counts for the level</text>
+    <text x="253" y="74" text-anchor="start">writes the goal</text>
+    <text x="443" y="74" text-anchor="start">reads, adds notes</text>
+    <text x="633" y="74" text-anchor="start">reads the goal</text>
+    <text x="437" y="187" fill="#d93b00">not done: sent back, with what is missing</text>
+  </g>
+</svg>
+      </div>
+      <figcaption>The goal is fixed at dispatch and kept in the ledger, so Check measures the work against what was asked, not against what the agent says it did. After two send-backs the Work asks you.</figcaption>
+    </figure>
+
+    <h3 class="sub">What replaces the door</h3>
+    <div class="cmp">
+      <table aria-label="2.1 compared with v3">
+        <thead><tr><th>2.1, today</th><th>v3, in progress</th></tr></thead>
+        <tbody>
+          <tr><td>Every command checked by the broker</td><td>The login is the limit; the agreement is read and trusted</td></tr>
+          <tr><td>Level and leave checked per command</td><td>Checked once at placement: which logins this run gets</td></tr>
+          <tr><td>Recorded by the broker</td><td>Recorded by a shim that logs the command, then runs the tool</td></tr>
+          <tr><td>A worker may run only <code>pw</code></td><td>A full shell: scripts, pipes, loops</td></tr>
+          <tr><td>The Mayor plans and judges</td><td>Dispatch places, Check verifies</td></tr>
+          <tr><td>Waits held in DBOS workflows</td><td>Waits are ledger lines; DBOS only places runs and keeps the clocks</td></tr>
+          <tr><td>A remote runner, registered with a token</td><td>Another town with its own id; a hand-over is a ledger line</td></tr>
+          <tr><td>The record and town tables in Postgres</td><td>The ledger in git, the record in files</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="ctl-note"><b>Said plainly:</b> the shim is a record, not a lock. An agent could step around it. That is the trust v3 accepts, and why authority is fixed at placement.</p>
+    <p class="ctl-note"><b>Stays as it is:</b> watches and loops, the Doctor, knowledge in git, levels earned per playbook, following through to a proven change, spend limits, the town's page.</p>
+  </div>
+</section>
+
 <section id="gastown">
   <div class="wrap">
     <h2>Gas Town and pw-town</h2>
@@ -761,14 +938,14 @@ pre.art .m { color: var(--moss); } pre.art .r { color: var(--falu); } pre.art .y
         <div class="fo-card gt" role="columnheader"><span class="kind">A coding factory</span><h3>Gas Town</h3><p>Many agents writing code in parallel.</p></div>
         <div class="fo-card pw" role="columnheader"><span class="kind">A platform watch</span><h3>pw-town</h3><p>Zero-cost deterministic loops, and guard rails on every agent step.</p></div>
       </div>
-      <div class="fo-row hot" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/></svg>When nothing is wrong</div><div class="fo-gt" role="cell">Agents on continuous patrol</div><div class="fo-pw" role="cell">$0. No model runs</div></div>
-      <div class="fo-row hot" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watchers</div><div class="fo-gt" role="cell">Agents</div><div class="fo-pw" role="cell">Deterministic scripts, $0 a tick</div></div>
-      <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Works on</div><div class="fo-gt" role="cell">Git repositories</div><div class="fo-pw" role="cell">Live systems, read-only by default</div></div>
-      <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Guard rails</div><div class="fo-gt" role="cell">A merge queue and verification gates</div><div class="fo-pw" role="cell">One door for every command: the floor, your never list, earned levels</div></div>
-      <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Limits and record</div><div class="fo-gt" role="cell">Concurrency limits, telemetry</div><div class="fo-pw" role="cell">Capped spend, every command recorded</div></div>
-      <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>Work comes from</div><div class="fo-gt" role="cell">You, via the Mayor</div><div class="fo-pw" role="cell">Watches, or you</div></div>
-      <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Remembers in</div><div class="fo-gt" role="cell">Git</div><div class="fo-pw" role="cell">Knowledge in git, the record in Postgres</div></div>
-      <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="#c4bdb0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Models</div><div class="fo-gt" role="cell">Multi-vendor</div><div class="fo-pw" role="cell">Claude Code</div></div>
+      <div class="fo-row hot" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/></svg>When nothing is wrong</div><div class="fo-gt" role="cell">Agents on continuous patrol</div><div class="fo-pw" role="cell">$0. No model runs</div></div>
+      <div class="fo-row hot" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watchers</div><div class="fo-gt" role="cell">Agents</div><div class="fo-pw" role="cell">Deterministic scripts, $0 a tick</div></div>
+      <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Works on</div><div class="fo-gt" role="cell">Git repositories</div><div class="fo-pw" role="cell">Live systems, read-only by default</div></div>
+      <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Guard rails</div><div class="fo-gt" role="cell">A merge queue and verification gates</div><div class="fo-pw" role="cell">One door for every command: the floor, your never list, earned levels</div></div>
+      <div class="fo-row sec" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Limits and record</div><div class="fo-gt" role="cell">Concurrency limits, telemetry</div><div class="fo-pw" role="cell">Capped spend, every command recorded</div></div>
+      <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>Work comes from</div><div class="fo-gt" role="cell">You, via the Mayor</div><div class="fo-pw" role="cell">Watches, or you</div></div>
+      <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Remembers in</div><div class="fo-gt" role="cell">Git</div><div class="fo-pw" role="cell">Knowledge in git, the record in Postgres</div></div>
+      <div class="fo-row" role="row"><div class="fo-dim" role="rowheader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Models</div><div class="fo-gt" role="cell">Multi-vendor</div><div class="fo-pw" role="cell">Claude Code</div></div>
     </div>
     <p class="fo-note"><b>Shared roots.</b> The town and its Mayor come from Steve Yegge's Gas Town. Source: <a href="https://github.com/steveyegge/gastown">Gas Town on GitHub</a></p>
   </div>
